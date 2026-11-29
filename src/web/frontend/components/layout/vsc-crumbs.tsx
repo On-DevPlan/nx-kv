@@ -1,5 +1,6 @@
-// VS Code 式面包屑（任务页顶条，#254/#259/#261/#294）：段间「>」分隔、点段弹同级下拉；
-// 下拉里**目录项悬停展开第二列**——该目录队列的任务清单（#294 核心诉求）。
+// VS Code 式面包屑（任务页顶条，#254/#259/#261/#294/#295）：段间「>」分隔、点段弹同级下拉；
+// 下拉里**目录行点箭头原地展开**——该目录队列的任务缩进列在同一块面板内（#295）：
+// 不弹第二层浮层，鼠标不必挪到右边去追内容。
 // 悬浮整行亮出**复制**钮（路径复制偏好两态）；下拉里的**任务条目** hover 亮出双操作——
 // 复制该任务路径 + 预览（旁路打开该任务原文，onPreviewTask 由宿主任务页给）。
 // #261 明确：双按钮在下拉条目上，不在当前任务段上。
@@ -63,7 +64,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
     if (s.hash && app.onNavigate) app.onNavigate(s.hash);
   };
 
-  // #294：第二列 = 目录展开出的任务，点击落该任务页（跨目录用各自的 hash）
+  // #294/#295：展开出的任务条目，点击落该任务页（跨目录用各自的 hash）
   const pickChild = (_parent: VscSibling, child: VscSibling) => {
     setMenu(null);
     if (child.hash && app.onNavigate) app.onNavigate(child.hash);
@@ -91,7 +92,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
               type="button"
               className="vsc-crumb-t"
               disabled={!seg.siblings.length}
-              title={seg.siblings.length ? `显示「${seg.label}」的同级（目录悬停可展开任务）` : seg.label}
+              title={seg.siblings.length ? `显示「${seg.label}」的同级（目录行点 › 可展开任务）` : seg.label}
               onClick={(e) => openSiblings(seg, e)}
             >
               {seg.label}

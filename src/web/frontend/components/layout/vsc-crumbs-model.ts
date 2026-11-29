@@ -23,7 +23,7 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
     taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
-    children = #294：目录项**展开**出的该目录任务（第二列），点击落该目录的任务页。 */
+    children = #294/#295：目录行**展开**出的该目录任务（面板内缩进子层），点击落该目录的任务页。 */
 export interface VscSibling {
   label: string;
   hash: string;
@@ -37,7 +37,7 @@ export interface VscSibling {
   /** 子项的复制寻址：跨目录时不能借 trail.cwd，各自带自己的 cwd / 目录名 */
   cwd?: string;
   dirName?: string;
-  /** 目录项展开出的任务清单（#294：hover 该行 → 第二列） */
+  /** 目录行展开出的任务清单（#295：点 › 在面板内缩进列出） */
   children?: VscSibling[];
 }
 
@@ -88,7 +88,7 @@ function sortTasks(list: LocalTask[]): LocalTask[] {
  * 一条队列 → 任务条目（`#id` + 状态后缀），`anchor` 是任务页路由前缀
  * （`#/dir/<key>` 或 `#/group/<id>`；点击后拼 `?task=`）。
  *
- * #294：任务段下拉与**目录项展开的第二列**共用这一份口径——软删 / 迁出过滤、
+ * #294/#295：任务段下拉与**目录行展开的子层**共用这一份口径——软删 / 迁出过滤、
  * 状态序、上限 cap（下拉里不做分页，超长靠容器内滚）。
  */
 export function taskSiblingsOf(
@@ -222,8 +222,8 @@ export function vscTrailOf(
     .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id, iconName: 'flow' }));
 
   // ── 段 2：组（无看板归属 = 目录本身）；下拉 = 同命名空间的其余目录 ──
-  // #294：目录项带 children（该队列的任务清单），hover 展开第二列——「展开对应的目录，
-  // 显示该目录下的 topic 任务」。空目录不给 children（不出第二列）。
+  // #294/#295：目录行带 children（该队列的任务清单），点 › 在面板内展开——「展开对应的
+  // 目录，显示该目录下的 topic 任务」。空目录不给 children（不出展开箭头）。
   const dirs = ns ? nsDirsOf(ns, rows, boards) : ungroupedDirs(rows, boards, nsList);
   const ownerSiblings: VscSibling[] = dirs
     .filter((t) => t.key !== topic!.key)

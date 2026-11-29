@@ -94,14 +94,11 @@
   background: var(--soft, #f1f0ec);
   color: var(--ink, #16181c);
 }
-/* ── 下拉面板（#294）：两列——同级清单 + 目录展开出的任务 ──
-   外壳沿用 .pp-menu（fixed / 内滚 / 阴影），这里只管行内排版与第二列的层级。 */
+/* ── 下拉面板（#294 / #295）：单列面板内树形展开 ──
+   外壳沿用 .pp-menu（fixed / 内滚 / 阴影）；不是浮层套浮层——目录行点箭头原地展开，
+   子任务缩进列在下面（VS Code 资源管理器的手感）。 */
 .vsc-menu {
   z-index: 101;
-}
-.vsc-menu.is-sub {
-  z-index: 102;
-  box-shadow: var(--shadow, 0 8px 24px rgba(20, 22, 26, 0.16));
 }
 .vsc-menu-head {
   display: flex;
@@ -111,6 +108,17 @@
   color: var(--mid, #838a93);
   font-size: 10.5px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.vsc-menu-title {
+  /* 段名可能很长（组名 = 仓库名）：截断，别把右侧提示挤没 */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2, #4b515a);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 .vsc-menu-count {
   margin-left: auto;
@@ -119,14 +127,29 @@
   font-size: 10px;
 }
 .vsc-menu-row {
-  /* 目录项：整行可点，行尾「›」提示可展开 */
+  /* 整行可点（跳过去）；行首箭头单独负责展开，互不干扰 */
   position: relative;
+  cursor: pointer;
+  /* 比通用菜单项紧一档：同级清单常有十几条，行高大了要滚很久 */
+  padding: 5px 8px;
+  gap: 6px;
 }
-.vsc-menu-row.is-open {
+/* 打开面板时焦点落在首行（键盘 ↑/↓ 才有落点）——用整行底色表示当前行，
+   不用浏览器默认那圈 3px 黑框；真正用键盘时才上细描边 */
+.vsc-menu-row:focus {
+  outline: none;
   background: var(--soft, #f1f0ec);
 }
+.vsc-menu-row:focus-visible {
+  outline: 1px solid var(--accent, #2f6feb);
+  outline-offset: -1px;
+}
+.vsc-menu-row.is-open > .vsc-menu-label {
+  color: var(--ink, #16181c);
+  font-weight: 600;
+}
 .vsc-menu-label {
-  /* 占满剩余宽度：长目录名截断，行尾的「›」/hover 操作不会被挤走 */
+  /* 占满剩余宽度：长目录名截断，行尾数量 / hover 操作不会被挤走 */
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -138,16 +161,65 @@
   font-size: 11px;
   color: var(--mid, #838a93);
 }
-.vsc-menu-caret {
+/* 展开箭头：16×16 命中区，比字形大一圈，点得准 */
+.vsc-menu-twisty {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: -4px;
+  border-radius: 4px;
+  color: var(--mid, #838a93);
+  cursor: pointer;
+}
+.vsc-menu-twisty:hover {
+  background: rgba(20, 22, 26, 0.08);
+  color: var(--ink, #16181c);
+}
+/* 叶子目录：不占位也不要 hover，但保留同宽好让文字对齐 */
+.vsc-menu-twisty.is-leaf {
+  visibility: hidden;
+}
+.vsc-menu-caret {
+  display: inline-block;
   font-size: 13px;
   line-height: 1;
-  color: var(--mid, #838a93);
-  padding-left: 2px;
+  transition: transform 0.12s;
+}
+.vsc-menu-twisty.is-open .vsc-menu-caret {
+  transform: rotate(90deg);
 }
 .vsc-menu-row:hover .vsc-menu-caret,
-.vsc-menu-row.is-open .vsc-menu-caret {
+.vsc-menu-twisty.is-open .vsc-menu-caret {
   color: var(--ink, #16181c);
+}
+/* 目录行尾的任务数：紧贴标签，不做右对齐（右对齐会和 hover 操作抢位置） */
+.vsc-menu-row .vsc-menu-count {
+  margin-left: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* 子层：左侧一条细引导线，缩进一档——层级靠缩进表达，不靠第二块面板 */
+.vsc-tree-kids {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 4px 14px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line, #e6e3da);
+}
+.vsc-menu-row.is-child {
+  font-size: 12px;
+  padding: 4px 8px 4px 6px;
+  color: var(--ink-2, #4b515a);
+}
+.vsc-menu-row.is-child:hover {
+  color: var(--ink, #16181c);
+}
+.vsc-tree-kids .is-empty {
+  font-size: 11.5px;
+  padding-left: 6px;
 }
 .vsc-menu .is-empty {
   color: var(--mid, #838a93);

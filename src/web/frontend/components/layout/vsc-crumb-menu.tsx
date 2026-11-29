@@ -1,22 +1,22 @@
-// 面包屑下拉面板（#294）：两列结构，对齐 VS Code 的面包屑下拉。
+// 面包屑下拉面板（#294 / #295）：**在一列面板内部树形展开**，不再弹第二层浮层。
 //
-// 第一列 = 该段的同级清单（段名当标题）。带 children 的**目录项**右侧有「›」，
-// hover 就在右邻展开第二列——该目录队列里的任务（#id + 状态），点击落该任务页。
-// 这是 #294 的核心诉求：「展开对应的目录，显示对应目录下的 topic 任务」。
+// 结构对齐 VS Code 的资源管理器 / 大纲：
+//   · 面板只有一列（宽度 CRUMB_MENU_W），列出该段的同级；
+//   · 带任务的**目录行**，行首有展开箭头「›」，点它（或键盘激活）在原位展开——
+//     该目录队列的任务缩进列在下面（#id + 状态），再点收起；
+//   · 点行的其余部分是「跳过去」（目录页 / 命名空间切换 / 任务页），与展开互不干扰。
 //
-// 位置上：贴在**被点的段**下方（不再跟着鼠标坐标），两列都按视口夹取；
-// 第二列右侧放不下时翻到左侧。宽度比 #259 的 150 宽一档（224 / 248），
-// 并沿用 .pp-menu 的内滚上限（长清单不顶出视口）。
+// 为什么不用右侧浮层（#295 用户反馈）：鼠标一挪就换内容、位置乱跳，且两列并排看着像两个弹窗。
+// 展开状态按**业务 key**（topicKey / hash）记，不按下标——数据每 15s 刷新会重建 siblings 数组，
+// 按下标记会让展开项错位、按对象判等会自己收起（vsc-crumbs.tsx 也按段类型记面板）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useDismiss } from '../popup/dismiss.js';
 import { taskCopyPayload } from './vsc-crumbs-model.js';
 import type { VscSibling } from './vsc-crumbs-model.js';
 
-/** 第一列宽度（同级清单）；#294 验收：150 太窄，长目录名全被截断。 */
-export const CRUMB_MENU_W = 224;
-/** 第二列宽度（目录展开出的任务清单）——比第一列再宽一点，容得下「#269（已完成）」。 */
-export const CRUMB_SUB_W = 248;
+/** 面板宽度（单列，含子层缩进）；比 #259 的 150 宽——长目录名 + 子任务行都截不短。 */
+export const CRUMB_MENU_W = 300;
 /** 面板与触发段的间距（视觉上「贴住」但不相连）。 */
 const GAP = 6;
 /** 视口安全边距。 */
@@ -37,17 +37,22 @@ export interface VscCrumbMenuProps {
   style: 'raw' | 'prompt';
   /** 一级项点击（父组件决定：切命名空间 / 跳目录 / 跳任务） */
   onPick: (s: VscSibling) => void;
-  /** 第二列（目录展开出的任务）点击 */
+  /** 展开出的任务条目点击（落该目录的任务页） */
   onPickChild: (parent: VscSibling, child: VscSibling) => void;
   onCopy: (text: string, toast: string) => void;
   /** 只有**当前队列**的任务能旁路预览原文（别的目录要先把页面切过去） */
   onPreviewTask?: ((taskId: string) => void) | null;
-  /** 当前队列 key：决定第二列要不要亮「预览」 */
+  /** 当前队列 key：决定任务行要不要亮「预览」 */
   currentTopicKey: string;
   onClose: () => void;
 }
 
-/** 一行的行尾操作：复制（+ 仅当前队列可用的预览）。 */
+/** 一行的稳定身份：优先业务 key（topicKey），退回 hash / nsId，最后才用下标。 */
+function rowKeyOf(s: VscSibling, i: number): string {
+  return s.topicKey || s.hash || s.nsId || s.taskId || 'row-' + i;
+}
+
+/** 行尾操作：复制（+ 仅当前队列可用的预览）。 */
 function RowActions({
   s,
   style,
@@ -106,78 +111,115 @@ export default function VscCrumbMenu({
   currentTopicKey,
   onClose,
 }: VscCrumbMenuProps) {
-  // 展开的目录项：i = 第一列下标，top = 该行在视口里的顶边（第二列与它对齐）
-  const [open, setOpen] = useState<{ i: number; top: number } | null>(null);
-  const mainRef = useRef<HTMLDivElement | null>(null);
-  const subRef = useRef<HTMLDivElement | null>(null);
+  // 展开中的目录（业务 key 列表）——可同时展开多个，便于并排比较两个目录的任务
+  const [open, setOpen] = useState<string[]>([]);
+  const boxRef = useRef<HTMLDivElement | null>(null);
 
-  const isInside = useCallback(
-    (e: MouseEvent) =>
-      (mainRef.current && mainRef.current.contains(e.target as Node)) ||
-      (subRef.current && subRef.current.contains(e.target as Node)),
-    []
-  );
+  const isInside = useCallback((e: MouseEvent) => !!boxRef.current && boxRef.current.contains(e.target as Node), []);
   useDismiss({ onDismiss: onClose, capture: true, stopProp: true, isInside });
 
-  // 位置：贴被点段下方，左右都夹在视口内
+  // 位置：贴被点段下方，左右夹在视口内
   const left = Math.max(EDGE, Math.min(anchor.left, window.innerWidth - CRUMB_MENU_W - EDGE));
   const top = Math.max(EDGE, anchor.bottom + GAP);
 
-  const active = open ? items[open.i] : null;
-  const kids = active && active.children ? active.children : [];
-  // 第二列：优先放右侧；右侧放不下就翻到左侧（面板本身也可能被顶到视口外）
-  const subLeft =
-    left + CRUMB_MENU_W + 2 + CRUMB_SUB_W + EDGE <= window.innerWidth
-      ? left + CRUMB_MENU_W + 2
-      : Math.max(EDGE, left - CRUMB_SUB_W - 2);
-  const subTop = open ? Math.max(EDGE, Math.min(open.top, window.innerHeight - 220)) : top;
+  // 打开即把焦点交给首行：↑/↓ 才有落点（Esc 仍由 useDismiss 收，回车选当前行）
+  useEffect(() => {
+    boxRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, []);
 
-  // 清单换了（数据每 15s 刷新一次会重建数组）不该把展开状态清掉：
-  // 只在该下标的目录项已经没有 children 时才收起第二列。
+  // 清单换了（15s 刷新会重建数组）：只剔除**已经不存在的目录**，别整体重置
   useEffect(() => {
     setOpen((cur) => {
-      if (!cur) return cur;
-      const it = items[cur.i];
-      return it && it.children && it.children.length ? cur : null;
+      if (!cur.length) return cur;
+      const alive = new Set(items.map((s, i) => rowKeyOf(s, i)));
+      const next = cur.filter((k) => alive.has(k));
+      return next.length === cur.length ? cur : next;
     });
   }, [items]);
 
+  const toggle = (key: string) =>
+    setOpen((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : cur.concat(key)));
+
+  // ↑/↓ 在面板内换焦点（含展开出的子行）——VS Code 下拉的键盘手感；展开/收起用 ←/→ 或回车
+  const moveFocus = (e: { key: string; preventDefault: () => void }) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = Array.from(boxRef.current ? boxRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]') : []);
+    if (!rows.length) return;
+    e.preventDefault();
+    const cur = rows.indexOf(document.activeElement as HTMLElement);
+    const i = e.key === 'ArrowDown' ? Math.min(rows.length - 1, cur + 1) : Math.max(0, cur - 1);
+    rows[i]?.focus();
+  };
+
   return (
-    <>
-      <div className="pp-menu vsc-menu" style={{ left, top, width: CRUMB_MENU_W }} ref={mainRef} role="menu">
-        <div className="pp-menu-heading vsc-menu-head">{title}</div>
-        {items.length === 0 ? (
-          <div className="pp-menu-item is-empty">（没有同级）</div>
-        ) : (
-          items.map((s, i) => {
-            const hasKids = !!(s.children && s.children.length);
-            return (
-              <button
-                key={(s.nsId || '') + s.hash + s.label + i}
-                type="button"
+    <div
+      className="pp-menu vsc-menu"
+      style={{ left, top, width: CRUMB_MENU_W }}
+      ref={boxRef}
+      role="menu"
+      aria-label={title}
+      onKeyDown={moveFocus}
+    >
+      <div className="pp-menu-heading vsc-menu-head">
+        <span className="vsc-menu-title">{title}</span>
+        {items.some((s) => s.children && s.children.length) ? (
+          <span className="vsc-menu-count">点 › 展开目录任务</span>
+        ) : null}
+      </div>
+      {items.length === 0 ? (
+        <div className="pp-menu-item is-empty">（没有同级）</div>
+      ) : (
+        items.map((s, i) => {
+          const key = rowKeyOf(s, i);
+          const kids = s.children || [];
+          const isOpen = open.includes(key) && kids.length > 0;
+          return (
+            <div className="vsc-tree" key={key}>
+              <div
+                className={'pp-menu-item vsc-menu-row' + (isOpen ? ' is-open' : '')}
                 role="menuitem"
-                className={'pp-menu-item vsc-menu-row' + (open && open.i === i ? ' is-open' : '')}
-                title={s.label + (s.note ? s.note : '') + (hasKids ? '（悬停展开该目录的任务）' : '')}
-                onMouseEnter={(e) => {
-                  if (!hasKids) { setOpen(null); return; }
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setOpen({ i, top: r.top });
-                }}
-                onFocus={(e) => {
-                  if (!hasKids) { setOpen(null); return; }
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setOpen({ i, top: r.top });
-                }}
+                tabIndex={0}
+                title={s.label + (s.note || '') + (kids.length ? `（${kids.length} 条任务，点 › 展开）` : '')}
                 onClick={() => onPick(s)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onPick(s);
+                  } else if (kids.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                    e.preventDefault();
+                    setOpen((cur) =>
+                      e.key === 'ArrowRight'
+                        ? cur.includes(key) ? cur : cur.concat(key)
+                        : cur.includes(key) ? cur.filter((k) => k !== key) : cur
+                    );
+                  }
+                }}
               >
-                {s.iconName ? <span className="pp-menu-item-ico"><Icon name={s.iconName} size={12} /></span> : null}
-                <span className="vsc-menu-label">{s.label}</span>
-                {s.note ? <span className="vsc-menu-note">{s.note}</span> : null}
-                {hasKids ? (
-                  <span className="vsc-menu-caret" aria-hidden>
-                    ›
+                {kids.length ? (
+                  <span
+                    role="button"
+                    className={'vsc-menu-twisty' + (isOpen ? ' is-open' : '')}
+                    title={isOpen ? `收起「${s.label}」的任务` : `展开「${s.label}」的任务`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggle(key);
+                    }}
+                  >
+                    <span className="vsc-menu-caret" aria-hidden>
+                      ›
+                    </span>
+                  </span>
+                ) : (
+                  <span className="vsc-menu-twisty is-leaf" aria-hidden />
+                )}
+                {s.iconName ? (
+                  <span className="pp-menu-item-ico">
+                    <Icon name={s.iconName} size={12} />
                   </span>
                 ) : null}
+                <span className="vsc-menu-label">{s.label}</span>
+                {s.note ? <span className="vsc-menu-note">{s.note}</span> : null}
+                {kids.length ? <span className="vsc-menu-count vsc-menu-num">{kids.length}</span> : null}
                 <span className="pp-menu-acts">
                   <RowActions
                     s={s}
@@ -187,44 +229,42 @@ export default function VscCrumbMenu({
                     onPreviewTask={onPreviewTask}
                   />
                 </span>
-              </button>
-            );
-          })
-        )}
-      </div>
-      {active && (
-        <div className="pp-menu vsc-menu is-sub" style={{ left: subLeft, top: subTop, width: CRUMB_SUB_W }} ref={subRef} role="menu">
-          <div className="pp-menu-heading vsc-menu-head">
-            {active.label}
-            <span className="vsc-menu-count">{kids.length ? kids.length + ' 条任务' : '无任务'}</span>
-          </div>
-          {kids.length === 0 ? (
-            <div className="pp-menu-item is-empty">（该目录还没有任务）</div>
-          ) : (
-            kids.map((c, j) => (
-              <button
-                key={c.hash + j}
-                type="button"
-                role="menuitem"
-                className="pp-menu-item vsc-menu-row"
-                title={c.label + (c.note || '')}
-                onClick={() => onPickChild(active, c)}
-              >
-                <span className="vsc-menu-label">{c.label}</span>
-                <span className="pp-menu-acts">
-                  <RowActions
-                    s={c}
-                    style={style}
-                    currentTopicKey={currentTopicKey}
-                    onCopy={onCopy}
-                    onPreviewTask={onPreviewTask}
-                  />
-                </span>
-              </button>
-            ))
-          )}
-        </div>
+              </div>
+              {isOpen ? (
+                <div className="vsc-tree-kids" role="group" aria-label={s.label + ' 的任务'}>
+                  {kids.map((c, j) => (
+                    <div
+                      key={c.hash + j}
+                      className="pp-menu-item vsc-menu-row is-child"
+                      role="menuitem"
+                      tabIndex={0}
+                      title={c.label + (c.note || '')}
+                      onClick={() => onPickChild(s, c)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPickChild(s, c);
+                        }
+                      }}
+                    >
+                      <span className="vsc-menu-label">{c.label}</span>
+                      <span className="pp-menu-acts">
+                        <RowActions
+                          s={c}
+                          style={style}
+                          currentTopicKey={currentTopicKey}
+                          onCopy={onCopy}
+                          onPreviewTask={onPreviewTask}
+                        />
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })
       )}
-    </>
+    </div>
   );
 }

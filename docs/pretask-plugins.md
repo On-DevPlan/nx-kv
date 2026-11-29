@@ -143,7 +143,7 @@ export default definePlugin({
 | `order` | 初始排序；用户排序会覆盖 |
 | `default` | 插件级默认（仅作主题未配置时的回落；下拉不标「默认」） |
 | `builtin` | 内置入口徽标 |
-| `slots` / `values` | 插件参数页的槽位声明与默认值；宿主只透传，不渲染模板 |
+| `values` | draft 入口的默认槽位值（宿主只透传给 `buildDraft`）；`slots` 等插件自定义字段由插件自定，宿主原样透传 |
 | `ui.row` | 下拉行组件（插件自带）；否则用 `label/icon` |
 | `ui.form` | draft 参数页（进插件页面） |
 | `ui.panel` + `panel.title` | panel 入口打开的页面 |

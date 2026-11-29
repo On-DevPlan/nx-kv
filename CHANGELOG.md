@@ -2,6 +2,20 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.75.3] - 2026-11-29 插件 SDK 只保留通用契约 + 边界门禁
+
+### Changed
+
+- **`SlotDecl` / `EntryView.slots` 从 SDK 移除**：槽位声明属于 task-template 插件自己的业务类型
+  （`TemplateSlot`），插件 client 通过本地扩展类型读取；宿主前端不再声明 `slots` 字段，只透传
+  `values` 给 `buildDraft`。
+- **`check-plugin-isolation` 增加 SDK 边界门禁**：`packages/plugin-sdk/src` 只允许 `index.ts` /
+  `client.ts`，SDK `exports` 只允许 `.` / `./client`，根 `./plugin-sdk` 子路径只允许
+  `./plugin-sdk` / `./plugin-sdk/client`，且 SDK 源码不得 import `node:` 内置模块——
+  防止数据库、模板等插件业务实现再次回流 SDK。
+- 三个内置插件的 SDK 导入面复核：只使用 `definePlugin` / `paramsOf` / 通用 context、
+  entry、candidate、client 类型与 `PluginDb` 存储句柄；业务表与迁移全部留在各自插件包内。
+
 ## [0.75.2] - 2026-11-29 任务模板归位插件；宿主不再渲染任何模板
 
 ### Changed

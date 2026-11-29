@@ -1,5 +1,7 @@
 // nx-kv 内部插件 SDK：server 半侧契约。
 //
+// 边界：本包只放**通用插件契约**（生命周期 / context / entry / candidate / gettask / UI 类型），
+// 不承载任何插件业务实现或业务存储——数据库、任务模板等能力属于各自插件包。
 // 插件包只依赖本包与 Node 内置能力；宿主不 import 插件包内部，插件也不 import 宿主 src。
 // v1 是进程内可信插件；API 版本先固定 '^1'，后续 worker/sidecar 用同一份契约。
 
@@ -101,15 +103,6 @@ export interface PretaskContext {
   location?: PluginLocation;
 }
 
-export interface SlotDecl {
-  key: string;
-  label: string;
-  type: 'text';
-  required?: boolean;
-  hint?: string;
-  default?: string;
-}
-
 export interface PretaskDraft {
   body: string;
   title?: string;
@@ -149,8 +142,10 @@ export interface EntryView {
   order: number;
   default?: boolean;
   builtin?: boolean;
-  /** kind=draft：插件声明的槽位（宿主只透传给插件参数页，不参与渲染）。 */
-  slots?: SlotDecl[];
+  /**
+   * kind=draft 的默认槽位值：宿主原样传给 `buildDraft`，不解释其含义。
+   * 槽位声明本身的形状由各插件自定义（如 task-template 的 `slots`），宿主只透传。
+   */
   values?: Record<string, string>;
   /** 插件 client bundle 注册的 UI 组件 key。 */
   ui?: { row?: string; form?: string; panel?: string };

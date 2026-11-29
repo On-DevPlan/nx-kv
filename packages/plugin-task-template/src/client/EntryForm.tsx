@@ -1,9 +1,19 @@
 // 槽位填写中间页（插件自带 UI）：填完调 pretask.draft，再交给宿主创建真实任务。
 import { useState } from 'react';
-import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
+import type { EntryView, PluginClientApi } from '@nx-kv/plugin-sdk/client';
+
+/** 插件自己的槽位声明（宿主只透传，不解释；形状不进 SDK）。 */
+interface TemplateSlot {
+  key: string;
+  label: string;
+  hint?: string;
+  default?: string;
+}
+
+type TemplateEntry = EntryView & { slots?: TemplateSlot[] };
 
 export default function EntryForm({ api }: { api: PluginClientApi }) {
-  const entry = api.entry;
+  const entry = api.entry as TemplateEntry | undefined;
   const slots = entry?.slots || [];
   const [values, setValues] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};

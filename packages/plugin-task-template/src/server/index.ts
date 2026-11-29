@@ -20,6 +20,7 @@ import {
   templateOfEntry,
   updateTemplate,
   varsOfRow,
+  type TemplateSlot,
 } from './templates.js';
 
 function summaryOf(body: string): string {
@@ -39,7 +40,7 @@ function draftEntry(input: {
   order: number;
   isDefault: boolean;
   builtin: boolean;
-}): EntryView {
+}): EntryView & { slots: TemplateSlot[] } {
   const slots = slotsOfBody(input.body);
   return {
     id: input.entryId,

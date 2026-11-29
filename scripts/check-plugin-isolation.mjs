@@ -177,6 +177,37 @@ if (!files.includes('packages/')) {
   errors.push('根 package.json 的 files 缺少 "packages/"（内置插件产物要随包分发）');
 }
 
+// ── 6：SDK 只放通用插件契约（插件业务实现 / 存储不得进 SDK） ────────────
+// 插件 SDK 是「生命周期 + UI 类型」的公共契约，不是插件业务的回收站：
+//   · 源码只允许 index.ts（server 契约）/ client.ts（UI 契约）；
+//   · exports 只允许 . / ./client；根的 ./plugin-sdk 子路径同样只允许这两个；
+//   · 不得 import node: 内置模块（数据库 / 模板等实现应放各自插件包）。
+const sdkSrc = join(ROOT, 'packages', 'plugin-sdk', 'src');
+const SDK_FILES = new Set(['index.ts', 'client.ts']);
+const sdkSourceFiles = walk(sdkSrc, ['.ts']);
+for (const file of sdkSourceFiles) {
+  const rel = relative(sdkSrc, file).replace(/\\/g, '/');
+  if (!SDK_FILES.has(rel)) {
+    errors.push(`packages/plugin-sdk/src/${rel}: SDK 只允许 index.ts / client.ts（插件业务实现与存储放各自插件包）`);
+  }
+  for (const spec of importsOf(readFileSync(file, 'utf8'))) {
+    if (spec.startsWith('node:')) {
+      errors.push(`${relOf(file)}: 插件 SDK 不得 import ${spec}（SDK 只放通用契约）`);
+    }
+  }
+}
+const sdkPkg = JSON.parse(readFileSync(join(ROOT, 'packages', 'plugin-sdk', 'package.json'), 'utf8'));
+for (const key of Object.keys(sdkPkg.exports || {})) {
+  if (key !== '.' && key !== './client' && key !== './package.json') {
+    errors.push(`packages/plugin-sdk/package.json: SDK 只允许导出 . / ./client（多出 ${key}）`);
+  }
+}
+for (const key of Object.keys(rootPkg.exports || {})) {
+  if (key.startsWith('./plugin-sdk') && key !== './plugin-sdk' && key !== './plugin-sdk/client') {
+    errors.push(`package.json exports: 根的插件 SDK 子路径只允许 ./plugin-sdk 与 ./plugin-sdk/client（多出 ${key}）`);
+  }
+}
+
 if (errors.length) {
   console.error('[check-plugin-isolation] 插件边界不合规：');
   for (const e of errors) console.error('  ✗ ' + e);

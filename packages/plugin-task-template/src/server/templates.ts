@@ -1,9 +1,19 @@
 // 任务模板插件的业务存储：模板行 + 默认入口设置。
 import crypto from 'node:crypto';
-import type { PluginDb, PretaskContext, SlotDecl } from '@nx-kv/plugin-sdk';
+import type { PluginDb, PretaskContext } from '@nx-kv/plugin-sdk';
 import { templateSlots } from './template.js';
 import { NEWTASK_REF_BODY } from './builtin-body.js';
 import { canUse, normalizeScope } from './scope.js';
+
+/** 任务模板自己的槽位声明（插件业务类型，不进 SDK）。 */
+export interface TemplateSlot {
+  key: string;
+  label: string;
+  type: 'text';
+  required?: boolean;
+  hint?: string;
+  default?: string;
+}
 
 export const PLUGIN_ID = 'task-template';
 export const BUILTIN_LOCAL_ID = 'ref';
@@ -33,7 +43,7 @@ export interface TemplateView {
   scope: string[];
   vars: Record<string, string>;
   sortOrder: number;
-  slots: SlotDecl[];
+  slots: TemplateSlot[];
   createdAt: number;
   updatedAt: number;
 }
@@ -61,7 +71,7 @@ export function varsOfRow(raw: unknown): Record<string, string> {
   return parseObject(raw);
 }
 
-function slotsOf(body: string): SlotDecl[] {
+function slotsOf(body: string): TemplateSlot[] {
   return templateSlots(body).map((key) => ({ key, label: key, type: 'text' as const }));
 }
 
@@ -312,6 +322,6 @@ export function templateOfEntry(db: PluginDb, entryId: string): { row: TemplateR
   return row ? { row, body: row.body } : null;
 }
 
-export function slotsOfBody(body: string): SlotDecl[] {
+export function slotsOfBody(body: string): TemplateSlot[] {
   return slotsOf(body);
 }

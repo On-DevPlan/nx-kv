@@ -1,15 +1,6 @@
 // pretask 入口的宿主侧类型（/api/pretask/entries 响应；与 SDK EntryView 对齐）。
 import type { PretaskContext } from '@nx-kv/plugin-sdk';
 
-export interface PretaskSlot {
-  key: string;
-  label: string;
-  type: 'text';
-  required?: boolean;
-  hint?: string;
-  default?: string;
-}
-
 export interface PretaskEntry {
   id: string;
   pluginId: string;
@@ -21,7 +12,6 @@ export interface PretaskEntry {
   order: number;
   default?: boolean;
   builtin?: boolean;
-  slots?: PretaskSlot[];
   values?: Record<string, string>;
   ui?: { row?: string; form?: string; panel?: string };
   panel?: { title?: string };

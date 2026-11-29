@@ -294,5 +294,5 @@ export function paramsOf(raw: unknown): Record<string, any> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, any>) : {};
 }
 
-// 只读 SQLite 能力（外部数据库插件等使用）；实现见 ./sqlite.ts。
-export * from './sqlite.js';
+// 数据库（SQLite / MySQL / Redis…）的浏览与行管理属于各插件自己的实现，
+// SDK 只提供插件生命周期、UI 与 pretask / gettask 切口，不内置数据库适配器。

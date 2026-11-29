@@ -2,6 +2,18 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.75.1] - 2026-11-29 插件 SDK 移除 SQLite 实现（归位到 nx-kv-db）
+
+### Changed
+
+- **插件 SDK 不再内置 SQLite 能力**：`packages/plugin-sdk/src/sqlite.ts` 删除，
+  `inspectSqlite` / `readSqliteTable` / `readSqliteStructure` / `updateSqliteRow` /
+  `insertSqliteRow` / `deleteSqliteRow` / `runSqliteQuery` / `splitSqlStatements` 不再从
+  `nx-kv/plugin-sdk` 导出。数据库（SQLite / MySQL / Redis…）的解析、行级 CRUD 与 SQL 执行
+  属于插件自己的实现，宿主只负责插件生命周期、UI 外壳与 pretask / gettask 切入点。
+- 对应实现已迁入外部插件 `nx-kv-db@0.1.1`（`src/server/sqlite.ts`）；已发布的
+  `nx-kv-db@0.1.0` 因构建时内联 SDK 不受影响。
+
 ## [0.75.0] - 2026-11-29 外部插件（独立仓库 / npm）+ 插件页全屏 + 移除 debug 数据库
 
 ### Added

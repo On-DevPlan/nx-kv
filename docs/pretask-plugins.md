@@ -882,9 +882,9 @@ registerPlugin('<id>', {
 
 ### 17.3 SDK 能力
 
-- `nx-kv/plugin-sdk`：`definePlugin` / `paramsOf` / 插件 context 类型 / 候选类型；
-  以及只读 SQLite 能力 `inspectSqlite` / `readSqliteTable` / `readSqliteStructure` /
-  `updateSqliteRow` / `insertSqliteRow` / `deleteSqliteRow` / `runSqliteQuery`。
+- `nx-kv/plugin-sdk`：`definePlugin` / `paramsOf` / 插件 context 类型 / 候选类型。
+  数据库（SQLite / MySQL / Redis…）的浏览与行管理属于插件自己的实现，SDK 不内置数据库适配器
+  （参考外部插件 `nx-kv-db` 的 `src/server/sqlite.ts`）。
 - `nx-kv/plugin-sdk/client`：`PluginClientApi` / `PluginUiDefinition` 等 client 类型。
 - 外部插件的 dist 不应残留 `from 'nx-kv'` / `@nx-kv/*` 运行时引用（构建时内联 SDK）。
 

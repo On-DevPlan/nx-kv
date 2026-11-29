@@ -2,7 +2,7 @@
 // 纯函数直测（不碰 DOM / 网络），夹具即最小 rows/boards/ns。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyPayloadOf, nsDirsOf, nsFirstTargetOf, taskCopyPayload, vscTrailOf } from '../../src/web/frontend/components/layout/vsc-crumbs-model.js';
+import { copyPayloadOf, nsDirsOf, nsFirstTargetOf, pathCopyPayload, taskCopyPayload, vscTrailOf } from '../../src/web/frontend/components/layout/vsc-crumbs-model.js';
 
 // ── 夹具：ns「nx」含看板 nx（成员 nx-kv / nx-sk）+ 直挂仓库 solo；队列 nx-kv 有任务 ──
 const TOPIC_NXKV = {
@@ -70,7 +70,7 @@ test('ns 段同级 = 其余命名空间（不含当前），带 nsId', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, prefs);
   assert.ok(t);
   const nsSeg = t.segments[0];
-  assert.deepEqual(nsSeg.siblings, [{ label: 'b', hash: '', nsId: 'ns_b' }]);
+  assert.deepEqual(nsSeg.siblings, [{ label: 'b', hash: '', nsId: 'ns_b', iconName: 'flow' }]);
 });
 
 test('组段同级 = 同命名空间的其余目录（board 成员展开 + 直挂仓库，去重，排除当前）', () => {
@@ -154,4 +154,71 @@ test('#261 任务段下拉条目带 taskId；taskCopyPayload 按任意任务生�
   assert.equal(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', 'raw'), 'D:\\dev\\nx-kv #31');
   assert.match(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', 'prompt'), /show --id 31/);
   assert.equal(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '', 'prompt'), 'D:\\dev\\nx-kv');
+});
+
+test('#294 目录项展开：同级目录带 children（该目录的任务，状态序、软删过滤），空目录不带', () => {
+  // 给兄弟目录 nx-sk 造两条任务（一条软删），并给当前队列 nx-kv 留一条已删的
+  const rows = [
+    {
+      ...TOPIC_NXKV,
+      tasks: [
+        ...TOPIC_NXKV.tasks,
+        { id: 41, status: 'pending', deletedAt: '2026-11-20 00:00:00', migratedTo: null },
+      ],
+    },
+    {
+      ...TOPIC_NXSK,
+      tasks: [
+        { id: 12, status: 'done', doneAt: '2026-11-20 08:00:00', deletedAt: '', migratedTo: null },
+        { id: 11, status: 'pending', deletedAt: '', migratedTo: null },
+        { id: 13, status: 'pending', deletedAt: '2026-11-21 00:00:00', migratedTo: null },
+      ],
+    },
+    TOPIC_SOLO,
+    TOPIC_FREE,
+  ];
+  const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, rows, REPO_DATA, PREFS);
+  const owner = t.segments[1];
+  const sk = owner.siblings.find((s) => s.label === 'nx-sk');
+  assert.ok(sk, '兄弟目录应在同级清单里');
+  assert.equal(sk.hash, '#/dir/t_sk', '点目录项本身仍然跳目录页');
+  assert.deepEqual(
+    sk.children.map((c) => c.label),
+    ['#11', '#12（已完成）'],
+    '该目录的任务：pending 在前、软删过滤'
+  );
+  assert.equal(sk.children[0].hash, '#/dir/t_sk?task=11', '第二列落在该目录的任务页');
+  assert.equal(sk.children[0].topicKey, 't_sk', '子项要知道自己属于哪条队列（预览开关按它判）');
+  assert.equal(sk.children[0].cwd, 'D:\\dev\\nx-sk', '跨目录复制要带它自己的 cwd');
+  // 没有任务的目录不给 children（不出第二列）
+  const solo = owner.siblings.find((s) => s.label === 'solo');
+  assert.equal(solo.children, undefined);
+});
+
+test('#294 任务段不把软删任务列进来（children 与任务段同一份过滤口径）', () => {
+  const rows = [
+    {
+      ...TOPIC_NXKV,
+      tasks: [
+        ...TOPIC_NXKV.tasks,
+        { id: 41, status: 'pending', deletedAt: '2026-11-20 00:00:00', migratedTo: null },
+        { id: 42, status: 'done', migratedTo: 't_other', deletedAt: '' },
+      ],
+    },
+    TOPIC_NXSK,
+    TOPIC_SOLO,
+    TOPIC_FREE,
+  ];
+  const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, rows, REPO_DATA, PREFS);
+  const ids = t.segments[2].siblings.map((s) => s.taskId);
+  assert.equal(ids.includes('41'), false, '软删不入下拉');
+  assert.equal(ids.includes('42'), false, '已迁出不入下拉');
+});
+
+test('#294 路径钮复制载荷：路径 + 任务号；没任务号时只有路径', () => {
+  const withTask = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
+  assert.equal(pathCopyPayload(withTask), 'D:\\dev\\nx-kv #30');
+  const noTask = vscTrailOf({ view: 'dir', key: 't_kv' }, ROWS, REPO_DATA, PREFS);
+  assert.equal(pathCopyPayload(noTask), 'D:\\dev\\nx-kv');
+  assert.equal(pathCopyPayload(null), '');
 });

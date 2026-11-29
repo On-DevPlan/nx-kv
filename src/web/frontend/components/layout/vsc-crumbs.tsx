@@ -1,23 +1,24 @@
-// VS Code 式面包屑（任务页顶条，#254/#259/#261）：段间「>」分隔、点段弹同级下拉
-// （定宽 150、超高容器内滚、贴视口夹取）；悬浮整行亮出**复制**钮（路径复制偏好两态）；
-// 下拉里的**任务条目** hover 亮出双操作——复制该任务路径 + 预览（旁路打开该任务原文，
-// onPreviewTask 由宿主任务页给）。#261 明确：双按钮在下拉条目上，不在当前任务段上。
+// VS Code 式面包屑（任务页顶条，#254/#259/#261/#294）：段间「>」分隔、点段弹同级下拉；
+// 下拉里**目录项悬停展开第二列**——该目录队列的任务清单（#294 核心诉求）。
+// 悬浮整行亮出**复制**钮（路径复制偏好两态）；下拉里的**任务条目** hover 亮出双操作——
+// 复制该任务路径 + 预览（旁路打开该任务原文，onPreviewTask 由宿主任务页给）。
+// #261 明确：双按钮在下拉条目上，不在当前任务段上。
 // 旧 RouteBreadcrumb（[ 目录 / #N ] 方括号式）继续服务其余页面；任务页只换这条。
 import { useMemo, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
-import { PopMenu } from '../popup/index.jsx';
-import type { PopMenuItem } from '../popup/index.jsx';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../toast/index.jsx';
-import { copyPayloadOf, nsFirstTargetOf, taskCopyPayload, vscTrailOf } from './vsc-crumbs-model.js';
+import VscCrumbMenu from './vsc-crumb-menu.jsx';
+import type { CrumbAnchor } from './vsc-crumb-menu.jsx';
+import { copyPayloadOf, nsFirstTargetOf, pathCopyPayload, vscTrailOf } from './vsc-crumbs-model.js';
 import type { VscSegment, VscSibling, VscTrail } from './vsc-crumbs-model.js';
 import './vsc-crumbs.css';
 
+/** 展开中的段：锚点 + 段类型。 */
 interface MenuState {
-  x: number;
-  y: number;
-  width?: number;
-  items: Array<PopMenuItem | string>;
+  anchor: CrumbAnchor;
+  /** 记**段类型**而不是 segment 对象——数据刷新会重建 segments，按对象判等会让面板瞬间自关 */
+  kind: VscSegment['kind'];
 }
 
 export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId: string) => void) | null } = {}) {
@@ -41,58 +42,40 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
     }
   };
 
-  const openSiblings = (seg: VscSegment, e: { clientX: number; clientY: number }) => {
+  // #294：面板贴**被点的段**（按钮 rect），不再跟鼠标坐标——换段时位置稳定
+  const openSiblings = (seg: VscSegment, e: { currentTarget: HTMLElement }) => {
     if (!seg.siblings.length) return;
-    setMenu({
-      x: e.clientX,
-      y: e.clientY + 6,
-      width: 150, // #259 验收：下拉定宽 150px
-      items: seg.siblings.map((s: VscSibling) => ({
-        label: s.label,
-        icon: s.nsId ? 'flow' : undefined,
-        onClick: () => {
-          if (s.nsId) {
-            // 命名空间项：先切侧栏分区，再落它的首个成员页（看板 → 组页；否则 → 目录页）
-            app.patchPrefs?.({ focusNs: s.nsId });
-            const ns = ((app.prefs || {}).namespaces || []).find((n) => n.id === s.nsId);
-            const hash = nsFirstTargetOf(ns, app.rows || [], (app.repoData || {}).boards || []);
-            if (hash && app.onNavigate) app.onNavigate(hash);
-            else toast(`已切到「${s.label}」（还没有可打开的目录）`);
-            return;
-          }
-          if (s.hash && app.onNavigate) app.onNavigate(s.hash);
-        },
-        // #261 验收：下拉任务条目 hover 出双操作——复制该任务路径 + 预览该任务原文
-        hoverActions:
-          s.taskId && seg.kind === 'task' ? (
-            <>
-              <span
-                role="button"
-                title={style === 'prompt' ? '复制该任务的访问提示词' : '复制该任务的路径 + 任务号'}
-                onClick={() =>
-                  copyText(
-                    taskCopyPayload(trail.cwd, trail.dirName, s.taskId || '', style),
-                    style === 'prompt' ? '已复制访问提示词' : '已复制路径'
-                  )
-                }
-              >
-                <Icon name="copy" size={12} />
-              </span>
-              {onPreviewTask && (
-                <span role="button" title="预览原文（旁路打开）" onClick={() => onPreviewTask(s.taskId || '')}>
-                  <Icon name="eye" size={12} />
-                </span>
-              )}
-            </>
-          ) : undefined,
-      })),
-    });
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ anchor: { left: r.left, bottom: r.bottom }, kind: seg.kind });
+  };
+
+  const pickSibling = (s: VscSibling) => {
+    setMenu(null);
+    if (s.nsId) {
+      // 命名空间项：先切侧栏分区，再落它的首个成员页（看板 → 组页；否则 → 目录页）
+      app.patchPrefs?.({ focusNs: s.nsId });
+      const ns = ((app.prefs || {}).namespaces || []).find((n) => n.id === s.nsId);
+      const hash = nsFirstTargetOf(ns, app.rows || [], (app.repoData || {}).boards || []);
+      if (hash && app.onNavigate) app.onNavigate(hash);
+      else toast(`已切到「${s.label}」（还没有可打开的目录）`);
+      return;
+    }
+    if (s.hash && app.onNavigate) app.onNavigate(s.hash);
+  };
+
+  // #294：第二列 = 目录展开出的任务，点击落该任务页（跨目录用各自的 hash）
+  const pickChild = (_parent: VscSibling, child: VscSibling) => {
+    setMenu(null);
+    if (child.hash && app.onNavigate) app.onNavigate(child.hash);
   };
 
   const copyTitle =
     style === 'prompt'
       ? '复制访问提示词（CLI 指令 + 引导）——设置 → 偏好可切换为原始路径'
       : '复制路径 + 任务号——设置 → 偏好可切换为访问提示词';
+
+  // 面板内容按**段类型**从当前 trail 现取：数据刷新（行变化）时面板不闪关、内容跟着更新
+  const menuSeg = menu ? trail.segments.find((s) => s.kind === menu.kind) || null : null;
 
   return (
     <div className="vsc-crumbs">
@@ -108,7 +91,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
               type="button"
               className="vsc-crumb-t"
               disabled={!seg.siblings.length}
-              title={seg.siblings.length ? `显示「${seg.label}」的同级` : seg.label}
+              title={seg.siblings.length ? `显示「${seg.label}」的同级（目录悬停可展开任务）` : seg.label}
               onClick={(e) => openSiblings(seg, e)}
             >
               {seg.label}
@@ -116,13 +99,13 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
           </span>
         ))}
       </nav>
-      {/* #279 验收修正：本地路径**单独显示**，不融进面包屑——点一下复制完整路径 */}
+      {/* #279 验收修正：本地路径**单独显示**，不融进面包屑——点一下复制完整路径（#294 起带任务号） */}
       {trail.cwd && (
         <button
           type="button"
           className="vsc-local"
-          title={`${trail.cwd}（点击复制本地路径）`}
-          onClick={() => copyText(trail.cwd, '已复制本地路径')}
+          title={`${pathCopyPayload(trail)}（点击复制本地路径 + 任务号）`}
+          onClick={() => copyText(pathCopyPayload(trail), trail.taskId ? '已复制本地路径 + 任务号' : '已复制本地路径')}
         >
           {trail.cwd}
         </button>
@@ -132,7 +115,21 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
         onClick={() => copyText(copyPayloadOf(trail, style), style === 'prompt' ? '已复制访问提示词' : '已复制路径')}>
         <Icon name="copy" size={13} />
       </button>
-      {menu && <PopMenu x={menu.x} y={menu.y} width={menu.width} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && menuSeg && (
+        <VscCrumbMenu
+          key={menu.kind}
+          anchor={menu.anchor}
+          title={menuSeg.label}
+          items={menuSeg.siblings}
+          style={style}
+          currentTopicKey={trail.topicKey}
+          onPick={pickSibling}
+          onPickChild={pickChild}
+          onCopy={copyText}
+          onPreviewTask={onPreviewTask}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }

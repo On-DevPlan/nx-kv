@@ -22,13 +22,23 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 ) => { board?: BoardRow | null; topic?: LocalTopic | null; taskRow?: LocalTask | null };
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
-    taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。 */
+    taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
+    children = #294：目录项**展开**出的该目录任务（第二列），点击落该目录的任务页。 */
 export interface VscSibling {
   label: string;
   hash: string;
   nsId?: string;
   taskId?: string;
   note?: string;
+  /** 行首图标（命名空间项用 flow）：图标表类别、文字说名字 */
+  iconName?: string;
+  /** 该目录队列的 key（判断「是不是当前队列」用——只有当前队列能旁路预览原文） */
+  topicKey?: string;
+  /** 子项的复制寻址：跨目录时不能借 trail.cwd，各自带自己的 cwd / 目录名 */
+  cwd?: string;
+  dirName?: string;
+  /** 目录项展开出的任务清单（#294：hover 该行 → 第二列） */
+  children?: VscSibling[];
 }
 
 /** 面包屑一段。 */
@@ -72,6 +82,39 @@ function sortTasks(list: LocalTask[]): LocalTask[] {
     }
     return 0;
   });
+}
+
+/**
+ * 一条队列 → 任务条目（`#id` + 状态后缀），`anchor` 是任务页路由前缀
+ * （`#/dir/<key>` 或 `#/group/<id>`；点击后拼 `?task=`）。
+ *
+ * #294：任务段下拉与**目录项展开的第二列**共用这一份口径——软删 / 迁出过滤、
+ * 状态序、上限 cap（下拉里不做分页，超长靠容器内滚）。
+ */
+export function taskSiblingsOf(
+  topic: LocalTopic | null | undefined,
+  anchor: string,
+  opts: { excludeId?: string; cap?: number } = {}
+): VscSibling[] {
+  if (!topic || !topic.key) return [];
+  const excludeId = String(opts.excludeId || '');
+  const cap = opts.cap ?? 40;
+  const topicKey = String(topic.key);
+  const cwd = String(topic.cwd || '');
+  const dirName = String(topic.name || topic.key);
+  const list = sortTasks(
+    ((topic.tasks || []) as LocalTask[]).filter(
+      (t) => t && !t.deletedAt && !t.migratedTo && String(t.id) !== excludeId
+    )
+  );
+  return list.slice(0, cap).map((t) => ({
+    label: '#' + String(t.id) + statusNote(t),
+    hash: anchor + '?task=' + encodeURIComponent(String(t.id)),
+    taskId: String(t.id),
+    topicKey,
+    cwd,
+    dirName,
+  }));
 }
 
 /** ns items → 可打开目录队列（board 成员展开 + 仓库直挂；按 topicKey 去重，保持 items 序）。 */
@@ -176,28 +219,33 @@ export function vscTrailOf(
   // ── 段 1：命名空间（下拉 = 其余 ns，点击先切侧栏再落成员页）──
   const nsSiblings: VscSibling[] = nsList
     .filter((n) => !ns || n.id !== ns.id)
-    .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id }));
+    .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id, iconName: 'flow' }));
 
   // ── 段 2：组（无看板归属 = 目录本身）；下拉 = 同命名空间的其余目录 ──
+  // #294：目录项带 children（该队列的任务清单），hover 展开第二列——「展开对应的目录，
+  // 显示该目录下的 topic 任务」。空目录不给 children（不出第二列）。
   const dirs = ns ? nsDirsOf(ns, rows, boards) : ungroupedDirs(rows, boards, nsList);
   const ownerSiblings: VscSibling[] = dirs
     .filter((t) => t.key !== topic!.key)
-    .map((t) => ({ label: String(t.name || t.key), hash: '#/dir/' + encodeURIComponent(String(t.key)) }));
+    .map((t) => {
+      const key = String(t.key);
+      const kids = taskSiblingsOf(t, '#/dir/' + encodeURIComponent(key), { cap: 30 });
+      const sib: VscSibling = {
+        label: String(t.name || key),
+        hash: '#/dir/' + encodeURIComponent(key),
+        topicKey: key,
+        cwd: String(t.cwd || ''),
+        dirName: String(t.name || key),
+      };
+      if (kids.length) sib.children = kids;
+      return sib;
+    });
 
   // ── 段 3：任务；下拉 = 同队列其余任务 ──
   const taskSiblings: VscSibling[] = [];
   if (route.task) {
     const anchor = isGroup && board ? '#/group/' + encodeURIComponent(String(board.id)) : '#/dir/' + encodeURIComponent(String(topic.key));
-    const list = sortTasks(((topic.tasks || []) as LocalTask[]).filter(
-      (t) => t && !t.deletedAt && !t.migratedTo && String(t.id) !== taskId
-    ));
-    for (const t of list.slice(0, 40)) {
-      taskSiblings.push({
-        label: '#' + String(t.id) + statusNote(t),
-        hash: anchor + '?task=' + encodeURIComponent(String(t.id)),
-        taskId: String(t.id),
-      });
-    }
+    taskSiblings.push(...taskSiblingsOf(topic, anchor, { excludeId: taskId }));
   }
 
   const segments: VscSegment[] = [
@@ -235,4 +283,15 @@ export function taskCopyPayload(cwd: string, dirName: string, taskId: string, st
 /** 复制内容（#254 偏好两态）——当前任务即 trail 上的 taskCopyPayload。 */
 export function copyPayloadOf(trail: VscTrail, style: 'raw' | 'prompt' | undefined): string {
   return taskCopyPayload(trail.cwd, trail.dirName, trail.taskId, style);
+}
+
+/**
+ * 本地路径段（面包屑后面那段 `D:\…`）的复制载荷：#294 验收——「复制按钮把序号也复制一下」。
+ * 路径钮始终给**原始寻址**（路径 + 任务号），不随 copyPathStyle 变成提示词块：
+ * 它在这条顶条上的语义就是「把这一行地址带走」。
+ */
+export function pathCopyPayload(trail: VscTrail | null | undefined): string {
+  const base = String((trail && trail.cwd) || (trail && trail.dirName) || '');
+  const id = String((trail && trail.taskId) || '');
+  return id ? base + ' #' + id : base;
 }

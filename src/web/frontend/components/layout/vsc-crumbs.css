@@ -94,6 +94,68 @@
   background: var(--soft, #f1f0ec);
   color: var(--ink, #16181c);
 }
+/* ── 下拉面板（#294）：两列——同级清单 + 目录展开出的任务 ──
+   外壳沿用 .pp-menu（fixed / 内滚 / 阴影），这里只管行内排版与第二列的层级。 */
+.vsc-menu {
+  z-index: 101;
+}
+.vsc-menu.is-sub {
+  z-index: 102;
+  box-shadow: var(--shadow, 0 8px 24px rgba(20, 22, 26, 0.16));
+}
+.vsc-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 标题行是说明性文字，不与条目抢注意力 */
+  color: var(--mid, #838a93);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+.vsc-menu-count {
+  margin-left: auto;
+  flex: none;
+  color: var(--faint, #8a8578);
+  font-size: 10px;
+}
+.vsc-menu-row {
+  /* 目录项：整行可点，行尾「›」提示可展开 */
+  position: relative;
+}
+.vsc-menu-row.is-open {
+  background: var(--soft, #f1f0ec);
+}
+.vsc-menu-label {
+  /* 占满剩余宽度：长目录名截断，行尾的「›」/hover 操作不会被挤走 */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vsc-menu-note {
+  flex: none;
+  font-size: 11px;
+  color: var(--mid, #838a93);
+}
+.vsc-menu-caret {
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--mid, #838a93);
+  padding-left: 2px;
+}
+.vsc-menu-row:hover .vsc-menu-caret,
+.vsc-menu-row.is-open .vsc-menu-caret {
+  color: var(--ink, #16181c);
+}
+.vsc-menu .is-empty {
+  color: var(--mid, #838a93);
+  cursor: default;
+}
+.vsc-menu .is-empty:hover {
+  background: none;
+}
 /* 顶条上的遗留信号（原 mdw-path 行下沉到这里）：未保存 / 目录已不存在 */
 .mdw-top-note {
   flex: none;

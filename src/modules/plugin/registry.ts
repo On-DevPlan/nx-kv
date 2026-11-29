@@ -79,53 +79,68 @@ export function resetPluginCache(): void {
   cache = null;
 }
 
+/** 单个插件包的加载（读清单 + import + 校验；不判重——去重由 doLoad 按登记顺序仲裁）。 */
+async function loadOne(ref: PluginPackageRef & { external: boolean; source: string }): Promise<
+  { info: PluginPackageInfo; plugin: NxkvPlugin | null; error: string }
+> {
+  const info = readPackageInfo(ref);
+  if (!info) {
+    return {
+      info: {
+        packageName: ref.name,
+        dir: isAbsolute(ref.dir) ? ref.dir : resolve(PKG_ROOT, ref.dir),
+        api: '',
+        server: '',
+        client: '',
+        style: '',
+        external: !!ref.external,
+        source: ref.source || '',
+      },
+      plugin: null,
+      error: `插件包 ${ref.name || ref.dir} 的 package.json 缺失或没有可用的 nxkv 清单（目录 ${ref.dir}）`,
+    };
+  }
+  if (!existsSync(info.server)) {
+    return { info, plugin: null, error: `插件 server 产物不存在：${info.server}（先构建插件，或检查 nxkv.server）` };
+  }
+  try {
+    const mod = (await import(pathToFileURL(info.server).href)) as Record<string, any>;
+    const plugin = (mod.default || mod.plugin) as NxkvPlugin | undefined;
+    if (!plugin || typeof plugin !== 'object') throw new Error('server 入口没有默认导出插件对象');
+    if (!plugin.api || !/^\^1(\.|$)/.test(String(plugin.api))) throw new Error(`不支持的插件 API：${String(plugin.api)}`);
+    if (!plugin.id || /[:.]/.test(String(plugin.id))) throw new Error(`非法插件 id：${String(plugin.id)}`);
+    if (typeof plugin.entries !== 'function') throw new Error('插件缺少 entries()');
+    if (typeof plugin.buildDraft !== 'function') throw new Error('插件缺少 buildDraft()');
+    return { info, plugin, error: '' };
+  } catch (e) {
+    return { info, plugin: null, error: String((e as Error).message || e) };
+  }
+}
+
+/**
+ * 加载全部插件：import 阶段并行（各包互相独立、入口只构造纯对象），
+ * 去重与输出顺序按登记顺序串行仲裁（内置在前、外部按登记顺序）——语义与串行版一致。
+ */
 async function doLoad(): Promise<LoadedPlugin[]> {
+  const refs = allRefs();
+  const loaded = await Promise.all(refs.map(loadOne));
   const out: LoadedPlugin[] = [];
   const seenIds = new Set<string>();
-  for (const ref of allRefs()) {
-    const info = readPackageInfo(ref);
-    if (!info) {
+  for (const hit of loaded) {
+    if (!hit.plugin) {
+      out.push({ info: hit.info, plugin: null, error: hit.error });
+      continue;
+    }
+    if (seenIds.has(hit.plugin.id)) {
       out.push({
-        info: {
-          packageName: ref.name,
-          dir: isAbsolute(ref.dir) ? ref.dir : resolve(PKG_ROOT, ref.dir),
-          api: '',
-          server: '',
-          client: '',
-          style: '',
-          external: !!ref.external,
-          source: ref.source || '',
-        },
+        info: hit.info,
         plugin: null,
-        error: `插件包 ${ref.name || ref.dir} 的 package.json 缺失或没有可用的 nxkv 清单（目录 ${ref.dir}）`,
+        error: `插件 id「${hit.plugin.id}」已被内置或其他插件占用（外部插件按登记顺序跳过）`,
       });
       continue;
     }
-    if (!existsSync(info.server)) {
-      out.push({ info, plugin: null, error: `插件 server 产物不存在：${info.server}（先构建插件，或检查 nxkv.server）` });
-      continue;
-    }
-    try {
-      const mod = (await import(pathToFileURL(info.server).href)) as Record<string, any>;
-      const plugin = (mod.default || mod.plugin) as NxkvPlugin | undefined;
-      if (!plugin || typeof plugin !== 'object') throw new Error('server 入口没有默认导出插件对象');
-      if (!plugin.api || !/^\^1(\.|$)/.test(String(plugin.api))) throw new Error(`不支持的插件 API：${String(plugin.api)}`);
-      if (!plugin.id || /[:.]/.test(String(plugin.id))) throw new Error(`非法插件 id：${String(plugin.id)}`);
-      if (typeof plugin.entries !== 'function') throw new Error('插件缺少 entries()');
-      if (typeof plugin.buildDraft !== 'function') throw new Error('插件缺少 buildDraft()');
-      if (seenIds.has(plugin.id)) {
-        out.push({
-          info,
-          plugin: null,
-          error: `插件 id「${plugin.id}」已被内置或其他插件占用（外部插件按登记顺序跳过）`,
-        });
-        continue;
-      }
-      seenIds.add(plugin.id);
-      out.push({ info, plugin, error: '' });
-    } catch (e) {
-      out.push({ info, plugin: null, error: String((e as Error).message || e) });
-    }
+    seenIds.add(hit.plugin.id);
+    out.push({ info: hit.info, plugin: hit.plugin, error: '' });
   }
   return out;
 }

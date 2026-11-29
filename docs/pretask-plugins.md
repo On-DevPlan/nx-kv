@@ -143,7 +143,7 @@ export default definePlugin({
 | `order` | 初始排序；用户排序会覆盖 |
 | `default` | 插件级默认（仅作主题未配置时的回落；下拉不标「默认」） |
 | `builtin` | 内置入口徽标 |
-| `slots` / `previewBody` / `values` | 无 form 的 draft 预览与槽位 |
+| `slots` / `values` | 插件参数页的槽位声明与默认值；宿主只透传，不渲染模板 |
 | `ui.row` | 下拉行组件（插件自带）；否则用 `label/icon` |
 | `ui.form` | draft 参数页（进插件页面） |
 | `ui.panel` + `panel.title` | panel 入口打开的页面 |
@@ -883,8 +883,10 @@ registerPlugin('<id>', {
 ### 17.3 SDK 能力
 
 - `nx-kv/plugin-sdk`：`definePlugin` / `paramsOf` / 插件 context 类型 / 候选类型。
-  数据库（SQLite / MySQL / Redis…）的浏览与行管理属于插件自己的实现，SDK 不内置数据库适配器
-  （参考外部插件 `nx-kv-db` 的 `src/server/sqlite.ts`）。
+  数据库（SQLite / MySQL / Redis…）的浏览与行管理、任务模板的槽位 / 渲染都属于插件自己的实现，
+  SDK 不内置数据库适配器，也不提供模板 subpath（参考外部插件 `nx-kv-db` 的 `src/server/sqlite.ts`
+  与内置插件 `plugin-task-template` 的 `src/server/template.ts`）。
+  宿主只负责 action → 中间页 → 取插件返回的任务文本，`buildDraft` 之外不做任何模板渲染。
 - `nx-kv/plugin-sdk/client`：`PluginClientApi` / `PluginUiDefinition` 等 client 类型。
 - 外部插件的 dist 不应残留 `from 'nx-kv'` / `@nx-kv/*` 运行时引用（构建时内联 SDK）。
 

@@ -9,7 +9,6 @@ import type {
   PretaskContext,
   PretaskDraft,
 } from '@nx-kv/plugin-sdk';
-import { renderTemplateBody } from './template.js';
 import { badInput, notFound } from '../../core/errors.js';
 import { db } from './repo/db.js';
 import { allState, setState, stateOf } from './repo/state.js';
@@ -397,18 +396,12 @@ export async function buildDraft(query: DraftQuery): Promise<PretaskDraft> {
   if (!entry) throw notFound(`入口不存在或当前主题不可见：${entryId}`);
   if (entry.kind === 'panel') throw badInput(`入口 ${entryId} 是面板入口，不能生成草稿`);
 
-  try {
-    const draft = await hit.plugin.buildDraft(contextOf(hit.plugin, ctx), entryId, values || {});
-    const body = String((draft && draft.body) || '');
-    if (!body.trim()) throw new Error('插件返回了空草稿');
-    return { body, ...(draft && draft.title ? { title: String(draft.title) } : {}) };
-  } catch (e) {
-    if (entry.previewBody) {
-      const body = renderTemplateBody(entry.previewBody, values);
-      if (body.trim()) return { body };
-    }
-    throw e;
-  }
+  // 任务正文完全由插件生成：宿主只把「入口 + 槽位值」交给 buildDraft，
+  // 不渲染任何模板（槽位 / 预览 / 正文格式都是插件自己的实现）。
+  const draft = await hit.plugin.buildDraft(contextOf(hit.plugin, ctx), entryId, values || {});
+  const body = String((draft && draft.body) || '');
+  if (!body.trim()) throw new Error('插件返回了空草稿');
+  return { body, ...(draft && draft.title ? { title: String(draft.title) } : {}) };
 }
 
 /** 插件自有 RPC（插件管理页面/目录批注页用）。ctx 由宿主页面透传，宿主负责补全。 */

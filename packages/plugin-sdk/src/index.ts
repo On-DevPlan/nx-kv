@@ -149,9 +149,8 @@ export interface EntryView {
   order: number;
   default?: boolean;
   builtin?: boolean;
-  /** kind=draft：模板槽位与原始正文。 */
+  /** kind=draft：插件声明的槽位（宿主只透传给插件参数页，不参与渲染）。 */
   slots?: SlotDecl[];
-  previewBody?: string;
   values?: Record<string, string>;
   /** 插件 client bundle 注册的 UI 组件 key。 */
   ui?: { row?: string; form?: string; panel?: string };

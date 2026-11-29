@@ -2,6 +2,19 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.75.2] - 2026-11-29 任务模板归位插件；宿主不再渲染任何模板
+
+### Changed
+
+- **插件 SDK 移除 `nx-kv/plugin-sdk/template` subpath**：`templateSlots` / `renderTemplateBody`
+  不再由 SDK 提供；任务模板的槽位抽取与渲染归内置插件 `plugin-task-template` 自己实现
+  （`packages/plugin-task-template/src/server/template.ts`）。
+- **pretask 草稿的正文完全由插件生成**：宿主删除 `buildDraft` 的 `entry.previewBody` 兜底渲染、
+  前端 `PretaskEntry.previewBody` 字段与 `src/modules/plugin/template.ts`；宿主链路收敛为
+  「action → 中间页（插件自带）→ 插件返回的任务文本」，宿主不参与任何槽位替换。
+- SDK 现在只保留 `nx-kv/plugin-sdk`（生命周期 / context / 候选类型）与
+  `nx-kv/plugin-sdk/client`（UI 类型）两个入口。
+
 ## [0.75.1] - 2026-11-29 插件 SDK 移除 SQLite 实现（归位到 nx-kv-db）
 
 ### Changed

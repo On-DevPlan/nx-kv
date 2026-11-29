@@ -22,7 +22,6 @@ export interface PretaskEntry {
   default?: boolean;
   builtin?: boolean;
   slots?: PretaskSlot[];
-  previewBody?: string;
   values?: Record<string, string>;
   ui?: { row?: string; form?: string; panel?: string };
   panel?: { title?: string };

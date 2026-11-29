@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { createTestStore } from '../support/test-store.mjs';
 import { migrate } from '../../src/core/db/migrator.ts';
+import { templateSlots, renderTemplateBody } from '../../packages/plugin-task-template/src/server/template.ts';
+import { normalizeScope, canUse, isScopeEntry } from '../../packages/plugin-task-template/src/server/scope.ts';
 
 test('插件宿主与 task-template：入口/草稿/CRUD/可见性/开关', async () => {
   const s = await createTestStore();
@@ -136,4 +138,32 @@ test('v18 存量用户模板：v19 暂存 → v20 drop → 插件激活导入并
   } finally {
     s.reset();
   }
+});
+
+test('templateSlots：首次出现顺序去重，忽略空槽', () => {
+  assert.deepEqual(templateSlots('## {{问题}}\n\n{{问题}}\n{{ 背景 }}\n{{}}\n{{   }}'), ['问题', '背景']);
+  assert.deepEqual(templateSlots('没有槽位'), []);
+});
+
+test('renderTemplateBody：填值替换，没值留空', () => {
+  const body = '问题：{{问题}}\n背景：{{背景}}';
+  assert.equal(renderTemplateBody(body, { 问题: '怎么扩展附件类型' }), '问题：怎么扩展附件类型\n背景：');
+  assert.equal(renderTemplateBody(body, {}), '问题：\n背景：');
+  assert.ok(!renderTemplateBody(body, { 问题: 'x' }).includes('{{'), '不留 mustache');
+});
+
+test('scope：词表校验 / 归一 / 三把钥匙命中', () => {
+  assert.equal(isScopeEntry('*'), true);
+  assert.equal(isScopeEntry('repo:test/projA'), true);
+  assert.equal(isScopeEntry('topic:'), false);
+  assert.equal(isScopeEntry('user:abc'), false);
+  assert.deepEqual(normalizeScope(['topic:x', '*', 'topic:x', 'garbage']), ['topic:x', '*']);
+  const ctx = { topicKey: 't1', repoKey: 'r1', groupKey: 'g1' };
+  assert.equal(canUse(['*'], ctx), true);
+  assert.equal(canUse(['topic:t1'], ctx), true);
+  assert.equal(canUse(['repo:r1'], ctx), true);
+  assert.equal(canUse(['group:g1'], ctx), true);
+  assert.equal(canUse(['topic:other'], ctx), false);
+  assert.equal(canUse([], ctx), false);
+  assert.equal(canUse([], {}), true, '管理上下文（三钥皆空）可见');
 });

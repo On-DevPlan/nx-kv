@@ -1,7 +1,7 @@
 // task-template 插件 server 入口：下拉入口、槽位草稿、模板 CRUD RPC、存储迁移与旧数据导入。
 import { definePlugin, paramsOf } from '@nx-kv/plugin-sdk';
 import type { EntryView, PluginContext, PretaskDraft } from '@nx-kv/plugin-sdk';
-import { renderTemplateBody } from '@nx-kv/plugin-sdk/template';
+import { renderTemplateBody } from './template.js';
 import { NEWTASK_REF_BODY } from './builtin-body.js';
 import { migrateStorage, STORAGE_VERSION } from './storage.js';
 import {
@@ -51,7 +51,6 @@ function draftEntry(input: {
     order: input.order,
     default: input.isDefault,
     builtin: input.builtin,
-    previewBody: input.body,
     slots,
     values: input.values,
     ui: { row: 'entry-row', ...(slots.length ? { form: 'entry-form' } : {}) },

@@ -1,7 +1,7 @@
 // 任务模板插件的业务存储：模板行 + 默认入口设置。
 import crypto from 'node:crypto';
 import type { PluginDb, PretaskContext, SlotDecl } from '@nx-kv/plugin-sdk';
-import { templateSlots } from '@nx-kv/plugin-sdk/template';
+import { templateSlots } from './template.js';
 import { NEWTASK_REF_BODY } from './builtin-body.js';
 import { canUse, normalizeScope } from './scope.js';
 

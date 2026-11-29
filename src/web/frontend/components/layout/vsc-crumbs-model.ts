@@ -23,7 +23,8 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
     taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
-    children = #294/#295：目录行**展开**出的该目录任务（面板内缩进子层），点击落该目录的任务页。 */
+    children = #294/#295：目录行**展开**出的该目录任务（面板内缩进子层），点击落该目录的任务页。
+    preview = #297：任务行 hover 时浮出的预览卡片数据（标题 / 摘要 / 状态 / 时间）。 */
 export interface VscSibling {
   label: string;
   hash: string;
@@ -39,6 +40,25 @@ export interface VscSibling {
   dirName?: string;
   /** 目录行展开出的任务清单（#295：点 › 在面板内缩进列出） */
   children?: VscSibling[];
+  /** 任务行的预览载荷（#297 Hover Card；目录行没有） */
+  preview?: TaskPreview;
+}
+
+/** 任务预览卡的内容（#297）：只放展示所需的纯数据，渲染交给组件。 */
+export interface TaskPreview {
+  id: string;
+  /** 标题：首个 markdown 标题，没有就用首行 */
+  title: string;
+  /** 正文摘要（已去 markdown 标记，换行保留；视觉截断由卡片行数钳制） */
+  excerpt: string;
+  status: string;
+  /** 状态中文（待领取 / 草稿 / 进行中 / 已完成），未知态回落原始 status */
+  statusLabel: string;
+  createdAt: string;
+  doneAt: string;
+  round: number;
+  /** 正文内嵌图片数（![](...) 的个数）——卡片只报数，不拉附件 */
+  images: number;
 }
 
 /** 面包屑一段。 */
@@ -84,6 +104,90 @@ function sortTasks(list: LocalTask[]): LocalTask[] {
   });
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  pending: '待领取',
+  plan: '草稿',
+  claimed: '进行中',
+  done: '已完成',
+};
+
+/**
+ * markdown → 近似纯文本（#297 摘要用）：保留换行与文字，去掉标记本身。
+ * 图片退化成 `[图:名字]`（原文里的图片是附件引用，卡片不拉图，只留占位）。
+ */
+export function taskPlainText(src: unknown): string {
+  let text = String(src ?? '').replace(/\r\n?/g, '\n');
+  text = text.replace(/<!--[\s\S]*?-->/g, '');
+  text = text.replace(/```[^\n]*\n?/g, '');
+  text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_m, name: string) => {
+    // 图名当占位，但别让一长串文件名独占一行
+    const n = String(name || '').trim();
+    return n ? `[图:${n.length > 16 ? n.slice(0, 16) + '…' : n}]` : '[图]';
+  });
+  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  text = text.replace(/<\/?[a-zA-Z][^>]*>/g, '');
+  text = text.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+  text = text.replace(/^\s{0,3}>\s?/gm, '');
+  text = text.replace(/^\s{0,3}[-*+]\s+\[[ xX]\]\s*/gm, '');
+  text = text.replace(/^\s{0,3}[-*+]\s+/gm, '');
+  text = text.replace(/^\s{0,3}\d+[.)]\s+/gm, '');
+  text = text.replace(/^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/gm, ''); // 表格分隔行
+  text = text.replace(/^\s*[-*_]{3,}\s*$/gm, '');
+  text = text.replace(/`{1,3}/g, '');
+  text = text.replace(/(\*\*|__)([\s\S]*?)\1/g, '$2');
+  text = text.replace(/~~([\s\S]*?)~~/g, '$1');
+  text = text
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+$/g, '').replace(/^[ \t]+/, ''))
+    .join('\n');
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** 拆出标题（首个 markdown 标题行；没有就用首个非空行）与「剩下的正文」。 */
+function splitTitle(raw: string): { title: string; rest: string } {
+  const text = raw.replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = (lines[i] ?? '').match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
+    if (m) {
+      return {
+        title: taskPlainText(m[1]).slice(0, 80),
+        rest: [...lines.slice(0, i), ...lines.slice(i + 1)].join('\n'),
+      };
+    }
+  }
+  const idx = lines.findIndex((l) => l.trim() !== '');
+  if (idx < 0) return { title: '', rest: '' };
+  return {
+    title: taskPlainText(lines[idx]).slice(0, 80),
+    rest: [...lines.slice(0, idx), ...lines.slice(idx + 1)].join('\n'),
+  };
+}
+
+/**
+ * 任务 → 预览卡数据（#297）。纯函数：卡片只吃这份结果，不自己碰正文。
+ *
+ * `maxLen` 是硬上限（超了直接截断，防止单条任务把卡片撑爆）；卡片里的视觉截断
+ * 由 CSS 行数钳制（浏览器补省略号），footer 恒定给「点开看全文」的出口。
+ */
+export function taskPreviewOf(t: LocalTask | null | undefined, maxLen = 400): TaskPreview | null {
+  if (!t || t.id == null) return null;
+  const raw = String(t.text ?? '');
+  const { title, rest } = splitTitle(raw);
+  const plain = taskPlainText(rest);
+  return {
+    id: String(t.id),
+    title,
+    excerpt: plain.length > maxLen ? plain.slice(0, maxLen).trimEnd() : plain,
+    status: String(t.status || ''),
+    statusLabel: STATUS_LABEL[String(t.status || '')] || String(t.status || ''),
+    createdAt: String(t.createdAt || ''),
+    doneAt: String(t.doneAt || t.completedAt || ''),
+    round: Number(t.round) > 0 ? Number(t.round) : 1,
+    images: (raw.match(/!\[/g) || []).length,
+  };
+}
+
 /**
  * 一条队列 → 任务条目（`#id` + 状态后缀），`anchor` 是任务页路由前缀
  * （`#/dir/<key>` 或 `#/group/<id>`；点击后拼 `?task=`）。
@@ -114,6 +218,7 @@ export function taskSiblingsOf(
     topicKey,
     cwd,
     dirName,
+    preview: taskPreviewOf(t) ?? undefined,
   }));
 }
 

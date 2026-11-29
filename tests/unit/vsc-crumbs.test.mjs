@@ -2,7 +2,7 @@
 // 纯函数直测（不碰 DOM / 网络），夹具即最小 rows/boards/ns。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyPayloadOf, nsDirsOf, nsFirstTargetOf, pathCopyPayload, taskCopyPayload, vscTrailOf } from '../../src/web/frontend/components/layout/vsc-crumbs-model.js';
+import { copyPayloadOf, nsDirsOf, nsFirstTargetOf, pathCopyPayload, taskCopyPayload, taskPlainText, taskPreviewOf, taskSiblingsOf, vscTrailOf } from '../../src/web/frontend/components/layout/vsc-crumbs-model.js';
 
 // ── 夹具：ns「nx」含看板 nx（成员 nx-kv / nx-sk）+ 直挂仓库 solo；队列 nx-kv 有任务 ──
 const TOPIC_NXKV = {
@@ -221,4 +221,73 @@ test('#294 路径钮复制载荷：路径 + 任务号；没任务号时只有路
   const noTask = vscTrailOf({ view: 'dir', key: 't_kv' }, ROWS, REPO_DATA, PREFS);
   assert.equal(pathCopyPayload(noTask), 'D:\\dev\\nx-kv');
   assert.equal(pathCopyPayload(null), '');
+});
+
+// ── #297 任务预览 Hover Card 的数据口径（纯函数，卡片只吃这份结果）──
+
+test('#297 taskPreviewOf：拆首个标题当 title、正文去 markdown 标记留换行', () => {
+  const t = {
+    id: 297,
+    status: 'claimed',
+    round: 2,
+    createdAt: '2026-11-29 15:20:02',
+    text: [
+      '# 面包屑优化',
+      '',
+      '正文 **加粗** 与 [链接](https://x) 和 ![截图](abc)',
+      '',
+      '> 引用行',
+      '',
+      '- 要点一',
+    ].join('\n'),
+  };
+  const p = taskPreviewOf(t);
+  assert.equal(p.id, '297');
+  assert.equal(p.title, '面包屑优化');
+  assert.equal(p.statusLabel, '进行中');
+  assert.equal(p.round, 2);
+  assert.equal(p.images, 1);
+  // 标题只出现在 title，摘要里不能再有 H1 的 `#`
+  assert.match(p.excerpt, /正文 加粗 与 链接 和 \[图:截图\]/);
+  assert.match(p.excerpt, /引用行/);
+  assert.match(p.excerpt, /要点一/);
+  assert.equal(p.excerpt.includes('#'), false, '摘要不留标题符号');
+  assert.equal(p.excerpt.includes('**'), false, '摘要不留强调标记');
+});
+
+test('#297 taskPreviewOf：没有标题行 → 首个非空行当 title；摘要超硬上限即截断', () => {
+  const noHead = taskPreviewOf({ id: 5, status: 'pending', text: '普通首行\n第二行内容' });
+  assert.equal(noHead.title, '普通首行');
+  assert.match(noHead.excerpt, /第二行内容/);
+
+  const long = taskPreviewOf({ id: 6, status: 'done', doneAt: '2026-11-25 09:00:00', text: '# t\n' + 'x'.repeat(400) }, 100);
+  assert.equal(long.excerpt.length, 100, 'maxLen 是硬上限');
+  assert.equal(long.statusLabel, '已完成');
+  assert.equal(long.doneAt, '2026-11-25 09:00:00');
+
+  assert.equal(taskPreviewOf(null), null);
+  assert.equal(taskPreviewOf({ id: 7, status: 'weird', text: '' }).statusLabel, 'weird', '未知状态回落原值');
+});
+
+test('#297 taskPlainText：图片占位、链接留文字、列表/引用/代码围栏标记去掉', () => {
+  const out = taskPlainText('## 小节\n> 引\n- A\n1. B\n```js\ncode\n```\n![n](u) [t](u) `c`');
+  assert.match(out, /小节/);
+  assert.match(out, /引/);
+  assert.match(out, /A\nB/);
+  assert.match(out, /code/);
+  assert.match(out, /\[图:n\] t c/);
+  assert.equal(out.includes('```'), false);
+  assert.equal(out.includes('](u)'), false);
+});
+
+test('#297 任务段与目录展开的任务项都带 preview；空队列不产出条目', () => {
+  const rows = [{
+    ...TOPIC_NXKV,
+    tasks: [{ id: 50, status: 'pending', createdAt: '2026-11-28 10:00:00', text: '# 标题五十\n\n正文' }],
+  }, { ...TOPIC_NXSK, tasks: [] }, TOPIC_SOLO, TOPIC_FREE];
+  const sibs = taskSiblingsOf(rows[0], '#/dir/t_kv');
+  assert.equal(sibs.length, 1);
+  assert.equal(sibs[0].preview.title, '标题五十');
+  assert.equal(sibs[0].preview.statusLabel, '待领取');
+  assert.deepEqual(taskSiblingsOf(rows[1], '#/dir/t_sk'), []);
 });

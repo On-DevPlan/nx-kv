@@ -206,12 +206,28 @@ export function backupDatabase(db: DbApi, { dir, tag, keep = 5, from }: BackupOp
   if (keep > 0) {
     let names: string[] = [];
     try {
-      names = readdirSync(dir).filter((f) => /^nxkv-(v|manual-).*\.db$/.test(f)).sort();
+      names = readdirSync(dir).filter((f) => /^nxkv-(v|manual-).*\.db$/.test(f));
     } catch {
       names = [];
     }
-    const victims = names.slice(0, Math.max(0, names.length - keep));
-    for (const f of victims) {
+    // 保留「最近」N 份 = 按 **mtime** 排序。绝不能按文件名排：`nxkv-v*` 与 `nxkv-manual-*`
+    // 的字典序与生成时间无关（'m' < 'v'），按名字切会把刚写的那份当成最旧的删掉
+    // ——备份命令报「成功」而备份已不存在（2026-11-29 实测）。
+    const latestFirst = names
+      .map((f) => {
+        let mtime = 0;
+        try {
+          mtime = statSync(join(dir, f)).mtimeMs;
+        } catch {
+          /* 读不到 stat 的排最后，交给下一轮 */
+        }
+        return { f, mtime };
+      })
+      .sort((a, b) => b.mtime - a.mtime);
+    const survivors = new Set(latestFirst.slice(0, keep).map((x) => x.f));
+    survivors.add(target.slice(dir.length).replace(/^[\\/]/, '')); // 双保险：本次刚写的永不删
+    for (const f of names) {
+      if (survivors.has(f)) continue;
       try {
         rmSync(join(dir, f), { force: true });
         removed.push(f);

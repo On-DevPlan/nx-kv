@@ -189,13 +189,20 @@ export function verifyStore(db: DbApi, { appDir }: { appDir?: string } = {}): Ve
   add('状态分布合计 = tasks 行数', total === statusTotal, `${total} vs ${statusTotal}`);
 
   // ── topics.key 是 (cwd, group_key) 的纯函数 ──
+  // 组队列是例外：key = `group:<组key>`、cwd 为空（组没有物理目录，见 ensureGroupTopic），
+  // 不参与 cwd 派生校验——否则 topicKeyOf('') 会直接抛错，整轮校验中断。
   const topics = db.all('SELECT id, key, cwd, group_key, next_seq FROM topics');
   const keyBad: Array<Record<string, any>> = [];
+  let groupTopics = 0;
   for (const t of topics) {
+    if (String(t.key).startsWith('group:')) {
+      groupTopics += 1;
+      continue;
+    }
     const expect = topicKeyOf(t.cwd, t.group_key || '');
     if (expect !== t.key) keyBad.push({ id: t.id, key: t.key, expect });
   }
-  add('topics.key = topicKeyOf(cwd, group_key)', keyBad.length === 0, JSON.stringify(keyBad.slice(0, 5)));
+  add('topics.key = topicKeyOf(cwd, group_key)', keyBad.length === 0, `${JSON.stringify(keyBad.slice(0, 5))}（另有组队列 ${groupTopics} 条按 group:<key> 派生，不参与此项）`);
 
   // ── 跨表类型硬规则（FOREIGN KEY 只能保证"行存在"，保证不了"类型对"）──
   const topicGroupBad = Number(
@@ -206,10 +213,12 @@ export function verifyStore(db: DbApi, { appDir }: { appDir?: string } = {}): Ve
   );
   add('topics.group_key 指向 type=group 的行', topicGroupBad === 0, `违规 ${topicGroupBad} 条`);
 
+  // 组队列同理：repo_key 指向组行是设计（ensureGroupTopic 两边都写组 key），
+  // 校验要放行 key=group:<组key> 的行，只挡「目录队列绑到组」。
   const topicRepoBad = Number(
     (db.get(
       `SELECT count(*) AS c FROM topics t LEFT JOIN repos r ON r.key = t.repo_key
-        WHERE r.key IS NULL OR r.type = 'group'`
+        WHERE r.key IS NULL OR (r.type = 'group' AND t.key NOT LIKE 'group:%')`
     ) || {}).c || 0
   );
   add('topics.repo_key 指向非组行', topicRepoBad === 0, `违规 ${topicRepoBad} 条`);

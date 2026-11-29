@@ -163,9 +163,12 @@ test('syncRefIndex 幂等：重复跑不叠行，整表重建不残留旧绑定'
   assert.equal(a.bindings, b.bindings);
   assert.equal(rows('SELECT count(*) AS c FROM ref_bindings')[0].c, 1);
 
-  // 换绑到另一篇 ref → 整表重建后只剩新绑定
+  // 换绑到另一篇 ref → 整表重建后只剩新绑定。
+  // 注意按 key 定位，不能用 repos[0]：登记仓库时库里会先有 `local/todo`（本地兜底仓库），
+  // 新仓库不一定在第一位（2026-11-29 实测该用例因此读到错的那条，断言恒红）。
   const store2 = structuredClone(s);
-  store2.repos[0].doc = { ref: R.other };
+  const target = store2.repos.find((x) => x.key === 'github.com/me/x');
+  target.doc = { ref: R.other };
   await syncRefIndex({ store: store2 });
   assert.deepEqual(rows('SELECT ref_id FROM ref_bindings').map((x) => x.ref_id), [R.other]);
 });

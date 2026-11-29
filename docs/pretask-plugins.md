@@ -899,3 +899,26 @@ nx-kv plugin list --json        # 应出现 external:true 与 source
 nx-kv plugin remove <id>
 ```
 
+### 17.5 独立开发：`plugin dev`
+
+插件开发者不必启动完整任务面板，也不改 nx-kv 源码；用 npm 上的 `nx-kv` 即可：
+
+```bash
+nx-kv plugin dev <插件目录> [--port 7978] [--home <dev存储目录>] [--no-build] [--no-open]
+nx-kv plugin dev <插件目录> --check      # 只做契约检查，CI 可直接跑
+```
+
+- **隔离**：只加载目标插件；dev SQLite 默认在系统临时目录 `nx-kv-plugin-dev/<pluginId>/dev.db`，
+  不写 `~/.nx-kv`，也不登记到 `plugin add` 的注册表。
+- **页面**：`/` 是通用开发壳，注入 `NxkvReact` / `NxkvReactDOM` / `NxkvJsxRuntime` /
+  `NxkvPluginHost`，加载 `/plugins/<id>/client.js|style.css`，用最小 `PluginClientApi` 渲染插件页
+  （`rpc` / `host.get` / `toast` / `navigate` / `closePage`；`draft` / `createDraft` 会提示改用完整宿主）。
+- **服务端**：`/api/plugins/rpc` 直接调用插件 `rpc`；`/api/plugins/context` 返回最小上下文。
+  `tree` / `file` / pretask / 任务创建不在 dev host 内——需要完整链路时用 `nx-kv serve`。
+- **热更新**：watch `dist/server` / `dist/client`，变化后通过 SSE 通知浏览器刷新；server 半侧用
+  query 重新 import，无需重启 dev 命令。
+- **`--check`**：检查 nxkv 清单、server/client/style 产物、server 加载、`migrateStorage`、
+  `entries` / `gettask` / `candidates` 声明与 RPC 清单；失败退出码 1。
+
+dev 壳的构建产物在 `src/web/public/plugin-dev/`；`pnpm build` 会一起构建，单独构建用 `pnpm build:plugin-dev`。
+

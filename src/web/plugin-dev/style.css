@@ -1,0 +1,147 @@
+/* 插件独立开发壳：只提供最小页面骨架与宿主同名的 CSS 变量。
+   插件自己的样式仍由 /plugins/<id>/style.css 提供，并自带变量 fallback。 */
+:root {
+  --paper: #fff;
+  --ink: #222;
+  --ink-2: #4b515a;
+  --line: #e4e2dc;
+  --muted: #8a8f98;
+  --bg: #f6f4ef;
+  --accent: #2f7a5f;
+  --mdw-accent-line: #b7d4c8;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dev-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.dev-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12px;
+}
+
+.dev-brand {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.dev-plugin {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dev-path {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+}
+
+.dev-spacer {
+  flex: 1;
+}
+
+.dev-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.dev-btn:hover {
+  border-color: var(--mdw-accent-line);
+  color: var(--ink);
+}
+
+.dev-content {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+}
+
+.dev-content.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.dev-empty {
+  padding: 24px;
+  color: var(--muted);
+}
+
+.dev-error {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #e7c7c7;
+  border-radius: 8px;
+  background: #fff6f6;
+  color: #8a2b2b;
+}
+
+.dev-error pre {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  font-size: 11.5px;
+}
+
+.dev-error button {
+  margin-top: 10px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #e7c7c7;
+  border-radius: 7px;
+  background: #fff;
+  color: #8a2b2b;
+  cursor: pointer;
+}
+
+.dev-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 10000;
+  max-width: 70vw;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(20, 22, 24, 0.88);
+  color: #fff;
+  font-size: 12px;
+}

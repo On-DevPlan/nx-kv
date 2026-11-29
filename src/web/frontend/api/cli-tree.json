@@ -1713,6 +1713,21 @@
           "children": []
         },
         {
+          "name": "dev",
+          "path": [
+            "plugin",
+            "dev"
+          ],
+          "action": {
+            "id": "plugin.dev",
+            "module": "plugin",
+            "summary": "独立启动一个插件开发宿主（只加载目标插件，隔离存储）：页面 + /api/plugins/rpc + client/style 静态资源；--check 只做契约检查",
+            "usage": "plugin dev",
+            "http": null
+          },
+          "children": []
+        },
+        {
           "name": "entries",
           "path": [
             "plugin",

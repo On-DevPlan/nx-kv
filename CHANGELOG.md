@@ -2,6 +2,23 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.76.0] - 2026-11-29 插件独立开发宿主 `plugin dev`
+
+### Added
+
+- **`nx-kv plugin dev <插件目录>`**：只加载目标插件、使用隔离的 dev SQLite（默认系统临时目录，
+  不写 `~/.nx-kv`），启动一个最小开发宿主：
+  - 通用壳注入 React 全局与 `NxkvPluginHost`，加载插件 client/style 并渲染注册的页面；
+  - `/api/plugins/rpc` 直连插件 server 的 rpc，`/api/plugins/context` 给最小上下文；
+  - `/plugins/<id>/client.js|style.css|assets/*` 从插件 dist 原样发；
+  - watch `dist/server` / `dist/client`，变化后 SSE 通知浏览器刷新，server 半侧动态重载；
+  - 参数：`--port` / `--host` / `--home` / `--no-build` / `--no-open`。
+- **`nx-kv plugin dev <dir> --check`**：只检查 nxkv 清单、server/client/style 产物、server 加载、
+  `migrateStorage`、`entries` / `gettask` / `candidates` 声明与 RPC 清单，失败退出码 1，可用于 CI。
+- **独立 dev 壳构建**：`src/web/public/plugin-dev/`（`pnpm build:plugin-dev`，`pnpm build` 一起产出），
+  与主面板构建解耦，插件开发者不必理解宿主前端。
+- 新增 `tests/unit/plugin-dev.test.mjs`：临时插件目录覆盖清单解析、`--check`、RPC、静态资源与 404。
+
 ## [0.75.3] - 2026-11-29 插件 SDK 只保留通用契约 + 边界门禁
 
 ### Changed

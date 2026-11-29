@@ -9,6 +9,7 @@ import type { Container } from '../../../runtime/container.js';
 import { PluginAddAction } from './plugin-add.js';
 import { PluginCandidatesAction } from './plugin-candidates.js';
 import { PluginContextAction } from './plugin-context.js';
+import { PluginDevAction } from './plugin-dev.js';
 import { PluginEntriesAction } from './plugin-entries.js';
 import { PluginFileAction } from './plugin-file.js';
 import { PluginGetTaskAction } from './plugin-gettask.js';
@@ -28,6 +29,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   PluginAddAction,
   PluginCandidatesAction,
   PluginContextAction,
+  PluginDevAction,
   PluginEntriesAction,
   PluginFileAction,
   PluginGetTaskAction,
@@ -47,6 +49,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
 export { PluginAddAction };
 export { PluginCandidatesAction };
 export { PluginContextAction };
+export { PluginDevAction };
 export { PluginEntriesAction };
 export { PluginFileAction };
 export { PluginGetTaskAction };

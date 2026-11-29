@@ -99,6 +99,13 @@ nx-kv plugin remove <id|包名> [--purge]      # 注销（--purge 删除安装�
 示例：`nx-kv-db`（独立仓库）是通用 SQLite 数据库管理插件——选择本机库文件、浏览表/视图与结构、
 行级增删改、自定义 SQL 多结果集、全屏查看。
 
+插件独立开发不必启动完整任务面板：
+
+```bash
+nx-kv plugin dev D:\path\to\plugin-repo              # 隔离存储 + 插件页 + RPC + 热刷新
+nx-kv plugin dev D:\path\to\plugin-repo --check      # 只做清单 / 产物 / 加载 / RPC 契约检查
+```
+
 ## 常用命令
 
 ```bash

@@ -22,6 +22,8 @@ import { startDefaultEntry } from '../../modules/pretask/open-entry.js';
 import { createTaskAndOpen } from '../../modules/task/create.js';
 import { statusTone, statusShort } from '../status-tag/model.js';
 import { sortTasksForDisplay, isGroupTask } from '../../modules/board/board-view.js';
+import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
+import { taskPreviewOf } from '../layout/vsc-crumbs-model.js';
 import type { LocalTask } from '../../types.js';
 
 // 任务行的单字状态徽标（侧栏太窄，只放一个字）：等=待领取 / 跑=进行中 / 完=已完成 / 档=收口。
@@ -62,6 +64,12 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
     : `#/dir/${encodeURIComponent(row.topicKey || row.key)}`;
   // #188：默认铺 8 条；「…还有 N 条」点一次多加载 10 条（分页式增量，不一次全铺）。
   const [limit, setLimit] = useState(SIDE_TASK_LIMIT);
+  // #298：任务子行也复用预览卡（原来只有浏览器原生 title，截 200 字且不能滚）。
+  // 卡片内容按「任务号」从当前 tasks 现取——仓库数据刷新重建数组后不会指到旧对象。
+  const hp = useTaskHoverPreview();
+  const hk = hp.hover;
+  const hoverTask = hk ? tasks.find((x) => 'task:' + String(x.id) === hk.key) || null : null;
+  const hoverPreview = hoverTask ? taskPreviewOf(hoverTask) : null;
   const shown = tasks.slice(0, limit);
   const rest = tasks.length - shown.length;
   // 侧栏「新建页」与目录页主按钮同口径：走本 topic 配置的默认入口（面板入口也会直接打开）；
@@ -109,7 +117,8 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
           key={`${row.topicKey || row.key}:t:${t.id}`}
           type="button"
           className="trow child task-child"
-          title={String(t.text || '').slice(0, 200)}
+          onMouseEnter={(e) => hp.open('task:' + String(t.id), e.currentTarget)}
+          onMouseLeave={hp.end}
           onClick={(e) => {
             e.stopPropagation();
             onNavigate?.(`${base}?task=${encodeURIComponent(String(t.id))}`);
@@ -182,6 +191,20 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
           <span className="nm">新建页</span>
         </button>
       )}
+      {hk && hoverPreview && hoverTask ? (
+        <TaskHoverCard
+          anchor={hk.rect}
+          preview={hoverPreview}
+          dirName={row.name}
+          cardRef={hp.cardRef}
+          onEnter={hp.keep}
+          onLeave={hp.close}
+          onOpen={() => {
+            hp.close();
+            onNavigate?.(`${base}?task=${encodeURIComponent(String(hoverTask.id))}`);
+          }}
+        />
+      ) : null}
     </>
   );
 }

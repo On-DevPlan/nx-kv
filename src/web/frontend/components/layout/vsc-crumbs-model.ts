@@ -49,7 +49,7 @@ export interface TaskPreview {
   id: string;
   /** 标题：首个 markdown 标题，没有就用首行 */
   title: string;
-  /** 正文摘要（已去 markdown 标记，换行保留；视觉截断由卡片行数钳制） */
+  /** 正文全文（已去 markdown 标记，换行保留；卡片内滚动阅读） */
   excerpt: string;
   status: string;
   /** 状态中文（待领取 / 草稿 / 进行中 / 已完成），未知态回落原始 status */
@@ -167,10 +167,11 @@ function splitTitle(raw: string): { title: string; rest: string } {
 /**
  * 任务 → 预览卡数据（#297）。纯函数：卡片只吃这份结果，不自己碰正文。
  *
- * `maxLen` 是硬上限（超了直接截断，防止单条任务把卡片撑爆）；卡片里的视觉截断
- * 由 CSS 行数钳制（浏览器补省略号），footer 恒定给「点开看全文」的出口。
+ * 默认给**整篇**正文（#298：卡片内可滚动看全文，不再按字数截断）——卡片有
+ * `max-height` + 正文区 `overflow-y:auto` 兜着，长任务只是让正文里多出滚动条。
+ * `maxLen` 仍保留给「只要开头几行」的调用方做硬上限。
  */
-export function taskPreviewOf(t: LocalTask | null | undefined, maxLen = 400): TaskPreview | null {
+export function taskPreviewOf(t: LocalTask | null | undefined, maxLen = Infinity): TaskPreview | null {
   if (!t || t.id == null) return null;
   const raw = String(t.text ?? '');
   const { title, rest } = splitTitle(raw);

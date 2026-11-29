@@ -255,18 +255,28 @@ test('#297 taskPreviewOf：拆首个标题当 title、正文去 markdown 标记�
   assert.equal(p.excerpt.includes('**'), false, '摘要不留强调标记');
 });
 
-test('#297 taskPreviewOf：没有标题行 → 首个非空行当 title；摘要超硬上限即截断', () => {
+test('#297 taskPreviewOf：没有标题行 → 首个非空行当 title；显式 maxLen 才截断', () => {
   const noHead = taskPreviewOf({ id: 5, status: 'pending', text: '普通首行\n第二行内容' });
   assert.equal(noHead.title, '普通首行');
   assert.match(noHead.excerpt, /第二行内容/);
 
   const long = taskPreviewOf({ id: 6, status: 'done', doneAt: '2026-11-25 09:00:00', text: '# t\n' + 'x'.repeat(400) }, 100);
-  assert.equal(long.excerpt.length, 100, 'maxLen 是硬上限');
+  assert.equal(long.excerpt.length, 100, '传了 maxLen 就按硬上限截');
   assert.equal(long.statusLabel, '已完成');
   assert.equal(long.doneAt, '2026-11-25 09:00:00');
 
   assert.equal(taskPreviewOf(null), null);
   assert.equal(taskPreviewOf({ id: 7, status: 'weird', text: '' }).statusLabel, 'weird', '未知状态回落原值');
+});
+
+test('#298 taskPreviewOf：默认给整篇正文（卡片内滚动看全文，不再按字数截）', () => {
+  const body = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行正文`).join('\n\n');
+  const p = taskPreviewOf({ id: 298, status: 'claimed', text: '# 长任务\n\n' + body });
+  assert.equal(p.title, '长任务');
+  assert.ok(p.excerpt.length > 500, '整篇正文都在，远超旧的 400 字上限');
+  assert.match(p.excerpt, /第 60 行正文/, '末尾也在（要能滚到最后一行）');
+  // 标题只进 title，正文里不该再出现那行标题
+  assert.equal(p.excerpt.includes('长任务'), false);
 });
 
 test('#297 taskPlainText：图片占位、链接留文字、列表/引用/代码围栏标记去掉', () => {

@@ -12,8 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useDismiss } from '../popup/dismiss.js';
-import TaskHoverCard from './task-hover-card.jsx';
-import type { HoverRect } from './task-hover-card.jsx';
+import TaskHoverCard, { useTaskHoverPreview } from './task-hover-card.jsx';
 import { taskCopyPayload } from './vsc-crumbs-model.js';
 import type { VscSibling } from './vsc-crumbs-model.js';
 
@@ -136,29 +135,14 @@ export default function VscCrumbMenu({
   const [open, setOpen] = useState<string[]>([]);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
-  // #297 预览卡：停在任务行上 320ms 出卡片；离开行后留 140ms 让鼠标挪进卡片
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const [hover, setHover] = useState<{ key: string; rect: HoverRect } | null>(null);
-  const hoverIn = useRef<number | null>(null);
-  const hoverOut = useRef<number | null>(null);
-
-  const clearHoverTimers = useCallback(() => {
-    if (hoverIn.current != null) {
-      window.clearTimeout(hoverIn.current);
-      hoverIn.current = null;
-    }
-    if (hoverOut.current != null) {
-      window.clearTimeout(hoverOut.current);
-      hoverOut.current = null;
-    }
-  }, []);
-  useEffect(() => clearHoverTimers, [clearHoverTimers]);
+  // #297/#298 预览卡：停在任务行上 320ms 出卡片（计时/滚动关闭都在共用 hook 里）
+  const hp = useTaskHoverPreview();
 
   const isInside = useCallback(
     (e: MouseEvent) =>
       (!!boxRef.current && boxRef.current.contains(e.target as Node)) ||
-      (!!cardRef.current && cardRef.current.contains(e.target as Node)),
-    []
+      (!!hp.cardRef.current && hp.cardRef.current.contains(e.target as Node)),
+    [hp.cardRef]
   );
   useDismiss({ onDismiss: onClose, capture: true, stopProp: true, isInside });
 
@@ -184,30 +168,7 @@ export default function VscCrumbMenu({
   const toggle = (key: string) =>
     setOpen((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : cur.concat(key)));
 
-  /** 停在任务行上 → 起表（没预览数据 / 不是任务行就不起）。 */
-  const startHover = (s: VscSibling, el: HTMLElement | null) => {
-    if (!el || !s.taskId || !s.preview) return;
-    clearHoverTimers();
-    const r = el.getBoundingClientRect();
-    const rect: HoverRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    const key = taskKeyOf(s);
-    hoverIn.current = window.setTimeout(() => setHover({ key, rect }), 320);
-  };
-
-  /** 离开任务行 → 延迟关（给鼠标挪进卡片的时间；卡片 onEnter 会取消这次关闭）。 */
-  const endHover = () => {
-    clearHoverTimers();
-    hoverOut.current = window.setTimeout(() => setHover(null), 140);
-  };
-
-  const keepHover = () => {
-    if (hoverOut.current != null) {
-      window.clearTimeout(hoverOut.current);
-      hoverOut.current = null;
-    }
-  };
-
-  const hoverHit = hover ? findTaskRow(items, hover.key) : null;
+  const hoverHit = hp.hover ? findTaskRow(items, hp.hover.key) : null;
 
   // ↑/↓ 在面板内换焦点（含展开出的子行）——VS Code 下拉的键盘手感；展开/收起用 ←/→ 或回车
   const moveFocus = (e: { key: string; preventDefault: () => void }) => {
@@ -229,7 +190,7 @@ export default function VscCrumbMenu({
       role="menu"
       aria-label={title}
       onKeyDown={moveFocus}
-      onScroll={() => setHover(null)}
+      onScroll={() => hp.close()}
     >
       <div className="pp-menu-heading vsc-menu-head">
         <span className="vsc-menu-title">{title}</span>
@@ -252,8 +213,8 @@ export default function VscCrumbMenu({
                 tabIndex={0}
                 title={s.label + (s.note || '') + (kids.length ? `（${kids.length} 条任务，点 › 展开）` : '')}
                 onClick={() => onPick(s)}
-                onMouseEnter={(e) => startHover(s, e.currentTarget)}
-                onMouseLeave={() => { if (s.taskId) endHover(); }}
+                onMouseEnter={(e) => hp.open(taskKeyOf(s), e.currentTarget, { enabled: !!s.taskId && !!s.preview, dirName: s.dirName })}
+                onMouseLeave={() => { if (s.taskId) hp.end(); }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -313,8 +274,8 @@ export default function VscCrumbMenu({
                       tabIndex={0}
                       title={c.label + (c.note || '')}
                       onClick={() => onPickChild(s, c)}
-                      onMouseEnter={(e) => startHover(c, e.currentTarget)}
-                      onMouseLeave={() => endHover()}
+                      onMouseEnter={(e) => hp.open(taskKeyOf(c), e.currentTarget, { enabled: !!c.preview, dirName: c.dirName })}
+                      onMouseLeave={() => hp.end()}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
@@ -341,18 +302,18 @@ export default function VscCrumbMenu({
         })
       )}
     </div>
-    {/* #297：任务行 hover 320ms 浮出的预览卡——内容按「队列+任务号」从当前 items 现取 */}
-    {hover && hoverHit && hoverHit.item.preview ? (
+    {/* #297/#298：任务行 hover 320ms 浮出的预览卡——内容按「队列+任务号」从当前 items 现取 */}
+    {hp.hover && hoverHit && hoverHit.item.preview ? (
       <TaskHoverCard
-        anchor={hover.rect}
+        anchor={hp.hover.rect}
         preview={hoverHit.item.preview}
         dirName={hoverHit.item.dirName}
-        cardRef={cardRef}
-        onEnter={keepHover}
-        onLeave={() => setHover(null)}
+        cardRef={hp.cardRef}
+        onEnter={hp.keep}
+        onLeave={hp.close}
         onOpen={() => {
           const { item, parent } = hoverHit;
-          setHover(null);
+          hp.close();
           if (parent) onPickChild(parent, item);
           else onPick(item);
         }}

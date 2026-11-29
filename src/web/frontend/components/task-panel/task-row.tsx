@@ -9,13 +9,11 @@
 // 整行可点开任务（div role=button，键盘可达）；行内多选框 / 操作按钮
 // stopPropagation，点它们不触发开任务。拖拽视觉类复用 rp-proj-row
 // 的 dragging / drop-before / drop-after（styles-v2/dag.css）。
-import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { Icon } from '../icons.jsx';
 import StatusTag from '../status-tag/index.jsx';
-import TaskHoverCard from '../layout/task-hover-card.jsx';
-import type { HoverRect } from '../layout/task-hover-card.jsx';
+import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
 import { taskPreviewOf } from '../layout/vsc-crumbs-model.js';
-import type { TaskPreview } from '../layout/vsc-crumbs-model.js';
 import { taskLabel } from '../sidebar/model.js';
 import { contextOf, type SearchContext } from '../../modules/board/task-search.js';
 import type { LocalTask } from '../../types.js';
@@ -126,51 +124,11 @@ export default function TaskRow({
   // #192：搜索上下文的「展开全文 / 收起」——纯 UI 态，每行自己持有
   const [ctxExpanded, setCtxExpanded] = useState(false);
 
-  // #297：停在行上 320ms 浮出预览卡（与面包屑面板里的一套：数据同一份 taskPreviewOf）
+  // #297/#298：停在行上 320ms 浮出预览卡——计时、离开延迟、滚动关闭（含卡片内滚豁免）
+  // 全在共用 hook 里，与面包屑面板、侧栏子行同一套；内容仍走同一份 taskPreviewOf。
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const [hover, setHover] = useState<{ rect: HoverRect; preview: TaskPreview } | null>(null);
-  const hoverIn = useRef<number | null>(null);
-  const hoverOut = useRef<number | null>(null);
-
-  const clearHoverTimers = () => {
-    if (hoverIn.current != null) {
-      window.clearTimeout(hoverIn.current);
-      hoverIn.current = null;
-    }
-    if (hoverOut.current != null) {
-      window.clearTimeout(hoverOut.current);
-      hoverOut.current = null;
-    }
-  };
-  useEffect(() => clearHoverTimers, []);
-
-  const startPreview = () => {
-    clearHoverTimers();
-    hoverIn.current = window.setTimeout(() => {
-      const el = rowRef.current;
-      const preview = el ? taskPreviewOf(t) : null;
-      if (!el || !preview) return;
-      const r = el.getBoundingClientRect();
-      setHover({ rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, preview });
-    }, 320);
-  };
-  const endPreview = () => {
-    clearHoverTimers();
-    hoverOut.current = window.setTimeout(() => setHover(null), 140);
-  };
-  const keepPreview = () => {
-    if (hoverOut.current != null) {
-      window.clearTimeout(hoverOut.current);
-      hoverOut.current = null;
-    }
-  };
-  // 列表一滚（含容器内滚，capture 兜住）卡片就贴错了行：直接关
-  useEffect(() => {
-    if (!hover) return undefined;
-    const onScroll = () => setHover(null);
-    window.addEventListener('scroll', onScroll, true);
-    return () => window.removeEventListener('scroll', onScroll, true);
-  }, [hover]);
+  const hp = useTaskHoverPreview();
+  const preview = hp.hover ? taskPreviewOf(t) : null;
 
   const rowCls =
     'rp-proj-row'
@@ -181,8 +139,8 @@ export default function TaskRow({
     <div
       className={rowCls}
       ref={rowRef}
-      onMouseEnter={startPreview}
-      onMouseLeave={endPreview}
+      onMouseEnter={() => hp.open('task:' + String(t.id), rowRef.current)}
+      onMouseLeave={hp.end}
       {...(dragHandlers
         ? {
             onDragOver: dragHandlers.onDragOver,
@@ -331,14 +289,15 @@ export default function TaskRow({
           </div>
         </div>
       ) : null}
-      {hover ? (
+      {hp.hover && preview ? (
         <TaskHoverCard
-          anchor={hover.rect}
-          preview={hover.preview}
-          onEnter={keepPreview}
-          onLeave={() => setHover(null)}
+          anchor={hp.hover.rect}
+          preview={preview}
+          cardRef={hp.cardRef}
+          onEnter={hp.keep}
+          onLeave={hp.close}
           onOpen={() => {
-            setHover(null);
+            hp.close();
             onOpen?.(t);
           }}
         />

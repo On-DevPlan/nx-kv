@@ -825,3 +825,75 @@ tests/unit/plugin-<id>.test.mjs
 - 把候选条目和任务选中混成一套数据。
 - 把插件表写进宿主迁移；插件表只归 `migrateStorage`。
 - 在根 `package.json` 给单个插件写 build 脚本或加进 `dependencies`。
+
+---
+
+## 17. 外部插件（独立仓库 / 独立 npm 包）
+
+内置插件之外，插件可以完全独立：自己的仓库、自己的 npm 包、自己的依赖与发布节奏。
+宿主只认 `package.json` 的 `nxkv` 清单与 SDK 契约。
+
+### 17.1 安装与登记
+
+```bash
+nx-kv plugin add <插件目录>        # 本机目录；缺 dist 且声明了 build 时按需构建
+nx-kv plugin add npm:<包名>        # npm install --prefix $NX_KV_HOME/plugins
+nx-kv plugin add github:owner/repo # git clone 到 $NX_KV_HOME/plugins/repos/<name>，按需构建
+nx-kv plugin remove <id|包名> [--purge]
+```
+
+- 安装根 `$NX_KV_HOME/plugins`（默认 `~/.nx-kv/plugins`）；登记表存 settings 的 `app.externalPlugins`。
+- `NX_KV_PLUGIN_DIRS` 可临时指向开发中的插件目录（`;` 分隔，目录或父目录均可）。
+- 内置插件优先：外部插件 id 与内置冲突时跳过并在 `plugin list` 里给出原因。
+- 新增 / 移除插件后需要重启 `nx-kv serve`（插件 server 与 client 在启动 / 首屏加载）。
+
+### 17.2 包要求
+
+```json
+{
+  "name": "nx-kv-<name>",
+  "type": "module",
+  "nxkv": {
+    "api": "^1",
+    "server": "dist/server/index.js",
+    "client": "dist/client/client.js",
+    "style": "dist/client/style.css"
+  },
+  "peerDependencies": { "react": "^19.3.0", "react-dom": "^19.3.0" },
+  "files": ["dist", "README.md", "LICENSE"]
+}
+```
+
+- 构建期依赖 `nx-kv`（npm 包）的 `nx-kv/plugin-sdk` 子路径拿 `definePlugin` / 插件类型；
+  server 打成单文件（仅 `node:` 外置），client 打成 IIFE（React 走宿主 `NxkvReact*` 全局）。
+- 插件页可以声明全屏：
+
+```ts
+registerPlugin('<id>', {
+  api: '^1',
+  icon: '<svghub 图标名>',
+  components: { home: HomePage },
+  pages: { home: { title: '页面名', fullscreen: true } },
+  sidebar: [{ id: 'home', label: '页面名', icon: '<图标>', order: 30, page: 'home' }],
+});
+```
+
+`fullscreen: true` 时宿主在页面右下角提供「全屏 / 退出全屏」（Esc 退出），组件不卸载、状态不丢。
+
+### 17.3 SDK 能力
+
+- `nx-kv/plugin-sdk`：`definePlugin` / `paramsOf` / 插件 context 类型 / 候选类型；
+  以及只读 SQLite 能力 `inspectSqlite` / `readSqliteTable` / `readSqliteStructure` /
+  `updateSqliteRow` / `insertSqliteRow` / `deleteSqliteRow` / `runSqliteQuery`。
+- `nx-kv/plugin-sdk/client`：`PluginClientApi` / `PluginUiDefinition` 等 client 类型。
+- 外部插件的 dist 不应残留 `from 'nx-kv'` / `@nx-kv/*` 运行时引用（构建时内联 SDK）。
+
+### 17.4 验证
+
+```bash
+nx-kv plugin add <dir>
+nx-kv plugin list --json        # 应出现 external:true 与 source
+# 重启 serve → 左下角出现插件侧栏入口 → 打开页面 / 全屏 / RPC 数据
+nx-kv plugin remove <id>
+```
+

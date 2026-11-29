@@ -6,10 +6,11 @@
 //
 // v1 同进程加载（内部可信插件）；包只依赖 @nx-kv/plugin-sdk 构建期类型与 React。
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { NxkvPlugin } from '@nx-kv/plugin-sdk';
 import { PLUGIN_PACKAGES, type PluginPackageRef } from './plugins.generated.js';
+import { discoverExternalRefs } from './external.js';
 
 /** 包根（src/modules/plugin/ 往上三层；dev 与发布包同一布局）。 */
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -21,6 +22,10 @@ export interface PluginPackageInfo {
   server: string;
   client: string;
   style: string;
+  /** 是否来自外部登记（plugin add / NX_KV_PLUGIN_DIRS / $NX_KV_HOME/plugins）。 */
+  external: boolean;
+  /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
+  source: string;
 }
 
 export interface LoadedPlugin {
@@ -29,8 +34,23 @@ export interface LoadedPlugin {
   error: string;
 }
 
-function readPackageInfo(ref: PluginPackageRef): PluginPackageInfo | null {
-  const dir = resolve(PKG_ROOT, ref.dir);
+/** 合并内置清单与外部发现结果（外部排在后面，id 冲突时内置优先）。 */
+function allRefs(): Array<PluginPackageRef & { external: boolean; source: string }> {
+  const builtin = PLUGIN_PACKAGES.map((ref) => ({ ...ref, external: false, source: 'builtin' }));
+  let external: Array<{ name: string; dir: string; source: string }> = [];
+  try {
+    external = discoverExternalRefs();
+  } catch {
+    external = [];
+  }
+  return [
+    ...builtin,
+    ...external.map((ref) => ({ name: ref.name, dir: ref.dir, external: true, source: ref.source })),
+  ];
+}
+
+function readPackageInfo(ref: PluginPackageRef & { external: boolean; source: string }): PluginPackageInfo | null {
+  const dir = isAbsolute(ref.dir) ? ref.dir : resolve(PKG_ROOT, ref.dir);
   const pkgPath = resolve(dir, 'package.json');
   if (!existsSync(pkgPath)) return null;
   try {
@@ -38,12 +58,14 @@ function readPackageInfo(ref: PluginPackageRef): PluginPackageInfo | null {
     const nxkv = pkg?.nxkv;
     if (!nxkv || !nxkv.api || !nxkv.server) return null;
     return {
-      packageName: ref.name,
+      packageName: ref.name || String(pkg.name || ''),
       dir,
       api: String(nxkv.api),
       server: resolve(dir, String(nxkv.server)),
       client: nxkv.client ? resolve(dir, String(nxkv.client)) : '',
       style: nxkv.style ? resolve(dir, String(nxkv.style)) : '',
+      external: !!ref.external,
+      source: ref.source || '',
     };
   } catch {
     return null;
@@ -59,25 +81,28 @@ export function resetPluginCache(): void {
 
 async function doLoad(): Promise<LoadedPlugin[]> {
   const out: LoadedPlugin[] = [];
-  for (const ref of PLUGIN_PACKAGES) {
+  const seenIds = new Set<string>();
+  for (const ref of allRefs()) {
     const info = readPackageInfo(ref);
     if (!info) {
       out.push({
         info: {
           packageName: ref.name,
-          dir: resolve(PKG_ROOT, ref.dir),
+          dir: isAbsolute(ref.dir) ? ref.dir : resolve(PKG_ROOT, ref.dir),
           api: '',
           server: '',
           client: '',
           style: '',
+          external: !!ref.external,
+          source: ref.source || '',
         },
         plugin: null,
-        error: `插件包 ${ref.name} 的 package.json 缺失或没有可用的 nxkv 清单（目录 ${ref.dir}）`,
+        error: `插件包 ${ref.name || ref.dir} 的 package.json 缺失或没有可用的 nxkv 清单（目录 ${ref.dir}）`,
       });
       continue;
     }
     if (!existsSync(info.server)) {
-      out.push({ info, plugin: null, error: `插件 server 产物不存在：${info.server}（先跑 pnpm build:packages）` });
+      out.push({ info, plugin: null, error: `插件 server 产物不存在：${info.server}（先构建插件，或检查 nxkv.server）` });
       continue;
     }
     try {
@@ -88,6 +113,15 @@ async function doLoad(): Promise<LoadedPlugin[]> {
       if (!plugin.id || /[:.]/.test(String(plugin.id))) throw new Error(`非法插件 id：${String(plugin.id)}`);
       if (typeof plugin.entries !== 'function') throw new Error('插件缺少 entries()');
       if (typeof plugin.buildDraft !== 'function') throw new Error('插件缺少 buildDraft()');
+      if (seenIds.has(plugin.id)) {
+        out.push({
+          info,
+          plugin: null,
+          error: `插件 id「${plugin.id}」已被内置或其他插件占用（外部插件按登记顺序跳过）`,
+        });
+        continue;
+      }
+      seenIds.add(plugin.id);
       out.push({ info, plugin, error: '' });
     } catch (e) {
       out.push({ info, plugin: null, error: String((e as Error).message || e) });

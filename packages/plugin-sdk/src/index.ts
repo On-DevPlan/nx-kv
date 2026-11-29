@@ -293,3 +293,6 @@ export function definePlugin(plugin: NxkvPlugin): NxkvPlugin {
 export function paramsOf(raw: unknown): Record<string, any> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, any>) : {};
 }
+
+// 只读 SQLite 能力（外部数据库插件等使用）；实现见 ./sqlite.ts。
+export * from './sqlite.js';

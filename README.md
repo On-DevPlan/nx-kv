@@ -81,6 +81,24 @@ nx-kv plugin gettask --json
 nx-kv plugin candidates --pluginId skill-ref --cwd <repoRoot> --json
 ```
 
+### 外部插件（独立 npm 包）
+
+内置插件之外，插件也可以做成**独立仓库 / 独立 npm 包**，通过 `plugin add` 登记后加载：
+
+```bash
+nx-kv plugin add D:\path\to\plugin-repo     # 本机目录（缺 dist 时按需构建）
+nx-kv plugin add npm:nx-kv-db               # npm 包
+nx-kv plugin add github:owner/repo           # GitHub 仓库（clone + 按需构建）
+nx-kv plugin remove <id|包名> [--purge]      # 注销（--purge 删除安装根内的目录）
+```
+
+安装根：`$NX_KV_HOME/plugins`（npm 包落在其 `node_modules`，git 仓库落在 `repos/`）。
+外部插件与内置插件共用同一套生命周期与 RPC；client 由 `/plugins/<id>/client.js` 提供。
+插件页可在 `registerPlugin` 的 `pages` 里声明 `fullscreen: true`，宿主会提供全屏切换。
+
+示例：`nx-kv-db`（独立仓库）是通用 SQLite 数据库管理插件——选择本机库文件、浏览表/视图与结构、
+行级增删改、自定义 SQL 多结果集、全屏查看。
+
 ## 常用命令
 
 ```bash

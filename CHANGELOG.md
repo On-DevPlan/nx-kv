@@ -2,6 +2,26 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.75.0] - 2026-11-29 外部插件（独立仓库 / npm）+ 插件页全屏 + 移除 debug 数据库
+
+### Added
+
+- **外部插件（独立仓库 / 独立 npm 包）**：`nx-kv plugin add <目录|npm 包|GitHub 地址>` 登记并加载；
+  安装根 `$NX_KV_HOME/plugins`，注册表存 settings；支持 `plugin remove [--purge]`。
+- **SDK 子路径导出**：`nx-kv/plugin-sdk` / `nx-kv/plugin-sdk/client` / `nx-kv/plugin-sdk/template`，
+  外部插件构建期直接复用宿主 SDK；新增只读 SQLite 能力（概览 / 分页 / 结构 / 行级 CRUD / 多语句 SQL）。
+- **插件页全屏**：client 注册 `pages[pageId].fullscreen = true` 后，宿主提供全屏浮钮（Esc 退出，
+  组件状态不丢）。
+- **nx-kv-db**（独立仓库 / npm）：通用数据库管理插件主页——选择本机 SQLite 文件、表/视图概览、
+  数据分页、行级增删改、结构（DDL/索引/外键）、自定义 SQL 多结果集与导出；后续接 MySQL/Redis 适配器。
+
+### Changed
+
+- **彻底移除 debug 数据库 Web 模块**：`#/data` 页面 / 路由 / 侧栏入口、`serve --debug` / `NX_KV_DEBUG`、
+  行级 CRUD action、`db data` action 与 AG Grid 依赖全部删除；`db migrate/backup/verify/status` 保留。
+  数据库管理改由外部插件 `nx-kv-db` 提供。
+- `plugin list` 标注外部插件及来源；设置页可看到外部插件的加载错误。
+
 ## [0.74.0] - 2026-11-28 删除全面免确认（撤回弹窗）+ 调试面板 AG Grid + 新建页入口口径
 
 ### Added

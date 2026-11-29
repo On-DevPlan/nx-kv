@@ -1668,6 +1668,21 @@
       "action": null,
       "children": [
         {
+          "name": "add",
+          "path": [
+            "plugin",
+            "add"
+          ],
+          "action": {
+            "id": "plugin.add",
+            "module": "plugin",
+            "summary": "安装并登记外部插件（本机目录 / npm 包 / GitHub 仓库）；只在本机 CLI 使用",
+            "usage": "plugin add",
+            "http": null
+          },
+          "children": []
+        },
+        {
           "name": "candidates",
           "path": [
             "plugin",
@@ -1751,9 +1766,24 @@
           "action": {
             "id": "plugin.list",
             "module": "plugin",
-            "summary": "列出内部插件（全局开关、入口数、client/style URL、加载错误）",
+            "summary": "列出插件（内置 + 外部登记；全局开关、入口数、client/style URL、加载错误）",
             "usage": "plugin list",
             "http": "GET /api/plugins"
+          },
+          "children": []
+        },
+        {
+          "name": "remove",
+          "path": [
+            "plugin",
+            "remove"
+          ],
+          "action": {
+            "id": "plugin.remove",
+            "module": "plugin",
+            "summary": "卸载外部插件登记（--purge 同时删除安装目录）；内置插件不受影响",
+            "usage": "plugin remove",
+            "http": null
           },
           "children": []
         },
@@ -2331,21 +2361,6 @@
           "children": []
         },
         {
-          "name": "data",
-          "path": [
-            "db",
-            "data"
-          ],
-          "action": {
-            "id": "db.data",
-            "module": "db",
-            "summary": "库数据只读导出：全表概览或单表行窗口（不触发导入、不升级）",
-            "usage": "db data",
-            "http": "GET /api/db/data"
-          },
-          "children": []
-        },
-        {
           "name": "migrate",
           "path": [
             "db",
@@ -2357,51 +2372,6 @@
             "summary": "迁移：无标志 = 从 legacy JSON 全量导入；版本落后 = 走升级链（含 --dry-run 演练）",
             "usage": "db migrate",
             "http": null
-          },
-          "children": []
-        },
-        {
-          "name": "row-delete",
-          "path": [
-            "db",
-            "row-delete"
-          ],
-          "action": {
-            "id": "db.rowDelete",
-            "module": "db",
-            "summary": "删除一行（仅调试模式：nx-kv serve --debug）",
-            "usage": "db row-delete",
-            "http": "POST /api/db/row-delete"
-          },
-          "children": []
-        },
-        {
-          "name": "row-insert",
-          "path": [
-            "db",
-            "row-insert"
-          ],
-          "action": {
-            "id": "db.rowInsert",
-            "module": "db",
-            "summary": "插入一行（仅调试模式：nx-kv serve --debug）",
-            "usage": "db row-insert",
-            "http": "POST /api/db/row-insert"
-          },
-          "children": []
-        },
-        {
-          "name": "row-update",
-          "path": [
-            "db",
-            "row-update"
-          ],
-          "action": {
-            "id": "db.rowUpdate",
-            "module": "db",
-            "summary": "更新一行（仅调试模式：nx-kv serve --debug）",
-            "usage": "db row-update",
-            "http": "POST /api/db/row-update"
           },
           "children": []
         },

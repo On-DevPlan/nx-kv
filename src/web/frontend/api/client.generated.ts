@@ -17,12 +17,6 @@ import type {
   LocaltaskPreviewAction,
 } from '../../../modules/claim/actions/_manifest.generated.js';
 import type {
-  DbDataAction,
-  DbRowDeleteAction,
-  DbRowInsertAction,
-  DbRowUpdateAction,
-} from '../../../modules/db/actions/_manifest.generated.js';
-import type {
   DocsAttachAction,
   DocsAttachmentsAction,
   DocsBindingsAction,
@@ -383,7 +377,7 @@ export interface ApiClient {
   file(input: z.input<InstanceType<typeof PluginFileAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginFileAction>['run']>>>;
 /** 列出插件注册的 gettask 区块（任务编辑页 dock tab + 领取交付时的插件区块） */
   gettask(input?: z.input<InstanceType<typeof PluginGetTaskAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginGetTaskAction>['run']>>>;
-/** 列出内部插件（全局开关、入口数、client/style URL、加载错误） */
+/** 列出插件（内置 + 外部登记；全局开关、入口数、client/style URL、加载错误） */
   pluginList(): Promise<Awaited<ReturnType<InstanceType<typeof PluginListAction>['run']>>>;
 /** 调用插件自有 RPC（插件管理页用；例如 task-template 的模板 CRUD） */
   rpc(input: z.input<InstanceType<typeof PluginRpcAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginRpcAction>['run']>>>;
@@ -443,14 +437,6 @@ export interface ApiClient {
   delete(input: z.input<InstanceType<typeof PromptTemplateDeleteAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PromptTemplateDeleteAction>['run']>>>;
 /** 保存提示词段模板（新建/编辑用户条目；保存前按该段变量白名单校验） */
   save(input: z.input<InstanceType<typeof PromptTemplateSaveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PromptTemplateSaveAction>['run']>>>;
-/** 库数据只读导出：全表概览或单表行窗口（不触发导入、不升级） */
-  data(input?: z.input<InstanceType<typeof DbDataAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DbDataAction>['run']>>>;
-/** 删除一行（仅调试模式：nx-kv serve --debug） */
-  rowDelete(input: z.input<InstanceType<typeof DbRowDeleteAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DbRowDeleteAction>['run']>>>;
-/** 插入一行（仅调试模式：nx-kv serve --debug） */
-  rowInsert(input: z.input<InstanceType<typeof DbRowInsertAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DbRowInsertAction>['run']>>>;
-/** 更新一行（仅调试模式：nx-kv serve --debug） */
-  rowUpdate(input: z.input<InstanceType<typeof DbRowUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DbRowUpdateAction>['run']>>>;
 }
 
 export function createApiClient(transport: Transport): ApiClient {
@@ -1496,39 +1482,6 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/prompt/template/save`;
       const body = { "segment": inp["segment"], "id": inp["id"], "name": inp["name"], "text": inp["text"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PromptTemplateSaveAction>['run']>>;
-    },
-    // action: db.data
-    async data(input?: z.input<InstanceType<typeof DbDataAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof DbDataAction>['_input']>);
-      let path = `/api/db/data`;
-      const q = new URLSearchParams();
-      if (inp["table"] !== undefined) q.set("table", String(inp["table"]));
-      if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
-      if (inp["offset"] !== undefined) q.set("offset", String(inp["offset"]));
-      const query = q.toString();
-      if (query) path += path.includes('?') ? '&' + query : '?' + query;
-      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof DbDataAction>['run']>>;
-    },
-    // action: db.rowDelete
-    async rowDelete(input: z.input<InstanceType<typeof DbRowDeleteAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof DbRowDeleteAction>['_input']>);
-      const path = `/api/db/row-delete`;
-      const body = { "table": inp["table"], "rowid": inp["rowid"] };
-      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof DbRowDeleteAction>['run']>>;
-    },
-    // action: db.rowInsert
-    async rowInsert(input: z.input<InstanceType<typeof DbRowInsertAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof DbRowInsertAction>['_input']>);
-      const path = `/api/db/row-insert`;
-      const body = { "table": inp["table"], "values": inp["values"] };
-      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof DbRowInsertAction>['run']>>;
-    },
-    // action: db.rowUpdate
-    async rowUpdate(input: z.input<InstanceType<typeof DbRowUpdateAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof DbRowUpdateAction>['_input']>);
-      const path = `/api/db/row-update`;
-      const body = { "table": inp["table"], "rowid": inp["rowid"], "changes": inp["changes"] };
-      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof DbRowUpdateAction>['run']>>;
     },
   };
 }

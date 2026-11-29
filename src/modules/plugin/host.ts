@@ -39,6 +39,10 @@ export interface PluginSummary {
   clientUrl: string;
   styleUrl: string;
   error: string;
+  /** 外部插件（plugin add / 环境变量登记）；设置页可标注来源。 */
+  external?: boolean;
+  /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
+  source?: string;
 }
 
 export interface HostEntry extends EntryView {
@@ -202,6 +206,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         clientUrl: '',
         styleUrl: '',
         error: l.error,
+        external: l.info.external,
+        source: l.info.source,
       });
       continue;
     }
@@ -232,6 +238,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       clientUrl: l.info.client ? `/plugins/${encodeURIComponent(plugin.id)}/client.js` : '',
       styleUrl: l.info.style ? `/plugins/${encodeURIComponent(plugin.id)}/style.css` : '',
       error,
+      external: l.info.external,
+      source: l.info.source,
     });
   }
   out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));

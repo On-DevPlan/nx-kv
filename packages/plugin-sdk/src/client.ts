@@ -56,7 +56,11 @@ export interface PluginUiDefinition {
   /** 插件图标资产名（宿主 svghub）；侧栏条目缺省继承它。 */
   icon?: string;
   components: Record<string, ComponentType<any>>;
-  pages?: Record<string, { title: string }>;
+  pages?: Record<string, {
+    title: string;
+    /** 该页允许宿主提供「全屏」切换（覆盖整个工作区视口）。 */
+    fullscreen?: boolean;
+  }>;
   sidebar?: PluginSidebarEntry[];
 }
 

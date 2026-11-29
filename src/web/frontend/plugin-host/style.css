@@ -39,5 +39,22 @@
 .plugin-vis-off{font-size:10.5px;color:var(--danger,#B42318)}
 
 .plugin-page-host{min-width:0}
+/* 全屏（插件在 pages[pageId].fullscreen 声明）：固定覆盖整个工作区视口，组件不卸载、状态不丢 */
+.plugin-page-host.is-fs-capable{position:relative;padding-bottom:42px}
+.plugin-page-host.is-fullscreen{
+  position:fixed;inset:0;z-index:70;overflow:auto;
+  background:var(--paper,#fff);padding-bottom:42px;
+}
+.plugin-fs-toggle{
+  position:absolute;right:14px;bottom:10px;z-index:12;
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:999px;
+  border:1px solid var(--line,#E4E2DC);
+  background:var(--paper,#fff);color:var(--mid,#838A93);
+  font-size:11.5px;line-height:1;cursor:pointer;
+  box-shadow:0 2px 10px rgba(0,0,0,0.08);
+}
+.plugin-fs-toggle:hover{color:var(--ink,#222);border-color:var(--mdw-accent,#2F6F5E)}
+.plugin-fs-toggle.is-on{color:var(--mdw-accent,#2F6F5E);border-color:var(--mdw-accent-line,#CFE0DA)}
 /* 插件页面标题里的插件图标（插件用 api.renderIcon 渲染，保持与侧栏 / dock 同一套图形） */
 .plugin-page-host .plug-h2-ico{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--mdw-accent,#2F6F5E)}

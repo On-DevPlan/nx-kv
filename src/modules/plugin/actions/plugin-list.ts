@@ -10,7 +10,7 @@ export class PluginListAction extends ActionBase<typeof input> {
     id: 'plugin.list',
     cli: ['plugin', 'list'],
     http: ['GET', '/api/plugins'],
-    summary: '列出内部插件（全局开关、入口数、client/style URL、加载错误）',
+    summary: '列出插件（内置 + 外部登记；全局开关、入口数、client/style URL、加载错误）',
     input,
     render: (d: any) => {
       const rows = Array.isArray(d) ? d : [];
@@ -18,6 +18,7 @@ export class PluginListAction extends ActionBase<typeof input> {
       for (const p of rows) {
         lines.push(
           `  ${p.enabled ? '●' : '○'} ${p.id}  v${p.version || '-'}  ${p.entryCount} 个入口` +
+            (p.external ? `  [外部 ${p.source || ''}]` : '') +
             (p.error ? `  ! ${p.error}` : ''),
         );
       }

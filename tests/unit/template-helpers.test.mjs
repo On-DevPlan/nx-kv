@@ -1,6 +1,6 @@
 // 模板 helper（#90）：比较 / 逻辑 / 数值 / 串 / 时间。
 //
-// 三个必须钉住的约定（docs/glossary.md 同口径）：
+// 三个必须钉住的约定（与 src/core/instruction-template.ts 头注释同口径）：
 //   1. helper 绝不抛错——坏输入只影响自己那一小段输出；
 //   2. 数值失败可见（`NaN`），比较失败一律 false（{{#if}} 安全走 else）；
 //   3. 除零照 JS（Infinity / -Infinity / NaN），不特殊处理。

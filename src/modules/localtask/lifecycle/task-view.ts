@@ -197,7 +197,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     // 状态词表：pending / claimed / done / cancelled（权威见 src/shared/task-status.js）。
     // **不认识的词原样透出**，不做「归一成 pending」的兜底 —— 兜底等于把没见过的状态
     // 变成可领取任务（agent 会把已完成的活儿再干一遍）。旧词（consumed/archived）在
-    // 过渡期会原样出现，跑一次 scripts/rewrite-json-status.mjs 即可消除。
+    // 过渡期的旧词会原样透出（导入路径统一走 import-json 的 mapLegacyStatus）。
     status: String(t.status ?? '') || 'pending',
     roundSummary: String(t.roundSummary ?? ''),
     createdAt: String(t.createdAt ?? ''),

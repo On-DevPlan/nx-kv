@@ -59,7 +59,7 @@ const cache = new Map<string, HandlebarsTemplateDelegate>();
 // 习惯（eq/ne/gt/gte/lt/lte/between、and/or/not、add/sub/mul/div/mod、round/
 // floor/ceil、clamp、includes/length/default），写模板的人不用记新方言。
 //
-// 三条边界约定（写进 docs/glossary.md）：
+// 三条边界约定（本文件头即口径）：
 //   1. **绝不抛错**——任何 helper 出问题都只影响它自己那一小段输出，不拖垮整份渲染；
 //   2. **数值失败可见**——数值类拿不到有限数时输出 `NaN`（模板里一眼能看见），
 //      比较类拿不到数一律 `false`（条件分支安全地走 else）；

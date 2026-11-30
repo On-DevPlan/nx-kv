@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **文档与脚本精简**：`docs/` 只保留 SQL 表设计相关——`docs/decisions/`（每张表的
+  `@decision` 决策记录 + 各版本 vN 说明，`check-schema-decisions` 依赖）与
+  `docs/research/entities.sql`（v1 表结构定稿，历史迁移注释引用）；删除过时的术语 /
+  插件架构 / 项目 CLI / 图标目录 / 早期研究稿与截图。
+- **脚本清理**：删除一次性过渡工具 `scripts/rewrite-json-status.mjs`（JSON 时代重写
+  旧状态词用；现已全部走 SQLite 导入的 `mapLegacyStatus`），两处指向它的注释同步改写。
+  `db-inspect` / `export-icons` 由开发 skill 引用，保留。
+- 引用同步：README、开发 skill（A12/A13/B09）里的旧文档路径改指代码内的唯一真相
+  （svghub catalog、plugin host/SDK、A13 本文件），不再有死链。
+
+
+
 ### Added
 
 - **删登记 / 删分组：一次确认，连带删队列与任务**（#215）：此前两处删除都被前置检查挡回

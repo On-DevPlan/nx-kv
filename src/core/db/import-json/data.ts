@@ -127,9 +127,8 @@ export function mapLegacyStatus(task: any): LegacyStatus {
   const summaryRaw = task ? task.roundSummary : undefined;
   const hasSummary = summaryRaw !== undefined && summaryRaw !== null && String(summaryRaw).trim() !== '';
 
-  // 第 0 步：**新词直通**。T02 之后 JSON 里可能已是 pending/claimed/done/cancelled
-  // （跑过 rewrite-json-status.mjs 的机器），它们不是 legacy 词，原样认领 ——
-  // 「两条都要认」：旧词按判据映射，新词原样保留。
+  // 第 0 步：**新词直通**。JSON 里可能已是 pending/claimed/done/cancelled，
+  // 它们不是 legacy 词，原样认领 ——「两条都要认」：旧词按判据映射，新词原样保留。
   if (raw === 'claimed' || raw === 'done' || raw === 'cancelled') {
     return { status: raw, unknown: false, archived: raw === 'cancelled', hasSummary };
   }

@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as repos from '../../src/modules/repos/service.js';
+import repo from '../../src/modules/repos/repo/index.js';
 import * as boards from '../../src/modules/repos/boards.js';
 import * as transfer from '../../src/modules/repos/transfer.js';
 import * as store from '../../src/modules/docs/store.js';
@@ -119,6 +120,59 @@ test('改删：重命名 / 改描述 / 删板释放成员（登记不动）', as
   assert.equal(d.boards.length, 1);
   // 旧板里的 alpha 回未分组，与从未入板的 beta/gamma 并列
   assert.deepEqual(d.unassigned.map((x) => x.name), ['alpha', 'beta', 'gamma']);
+});
+
+// #215：删组不能只把人挡在「先处理这些队列再删组」上——确认即连带删掉
+// 「按该组上下文运行」的组队列与组任务，且只删这些（仓库队列不动）。
+test('board.remove --force：组队列与组任务一起删，仓库队列不动', async () => {
+  const { a, ak } = await seed();
+  const board = await boards.createBoard({ name: '要删的组' });
+  await boards.assignRepo({ id: a, board: board.id });
+  const groupKey = board.key;
+  const at = Date.now();
+  let groupTopic = 0;
+  let repoTopic = 0;
+  repo.txw((conn) => {
+    // 组队列（#197）：key = group:<组key>，repo_key / group_key 都指组自己
+    conn.run(
+      `INSERT INTO topics (key, repo_key, cwd, group_key, name, next_seq, ext, state, version,
+                           deleted_at, created_at, updated_at)
+       VALUES (:key, :g, '', :g, :name, 1, '{}', '', 0, NULL, :at, :at)`,
+      { key: `group:${groupKey}`, g: groupKey, name: '要删的组', at }
+    );
+    groupTopic = Number(conn.get('SELECT id FROM topics WHERE key = :k', { k: `group:${groupKey}` }).id);
+    // 仓库队列（组任务的落点：repo_topic_id 指它，group_topic_id 标归属组）
+    conn.run(
+      `INSERT INTO topics (key, repo_key, cwd, group_key, name, next_seq, ext, state, version,
+                           deleted_at, created_at, updated_at)
+       VALUES (:key, :r, :cwd, NULL, :cwd, 1, '{}', '', 0, NULL, :at, :at)`,
+      { key: 'repo-queue-' + ak, r: ak, cwd: join(dir, 'alpha'), at }
+    );
+    repoTopic = Number(conn.get('SELECT id FROM topics WHERE key = :k', { k: 'repo-queue-' + ak }).id);
+    conn.run(
+      `INSERT INTO tasks (repo_topic_id, group_topic_id, seq, status, body, ext, feedback, from_src,
+                          blocks_following, round, deleted_at, created_at, updated_at)
+       VALUES (:t, :g, 1, 'pending', 'x', '{}', '', 'cli', 0, 1, NULL, :at, :at)`,
+      { t: repoTopic, g: groupTopic, at }
+    );
+  });
+
+  // 默认挡下：说人话 + 给出 force 出口
+  await assert.rejects(() => boards.removeBoard(board.id), /队列/);
+  // 计数进了列表投影（面板的确认框读它）
+  const listed = (await boards.listBoards()).boards.find((b) => b.id === board.id);
+  assert.equal(listed.queueCount, 1);
+  assert.equal(listed.taskCount, 1);
+
+  const r = await boards.removeBoard(board.id, { force: true });
+  assert.equal(r.queues, 1, '回执：连带删了 1 条组队列');
+  assert.equal(r.tasks, 1, '回执：连带删了 1 条组任务');
+  const left = repo.txw((conn) => ({
+    groupTopic: conn.get('SELECT count(*) AS c FROM topics WHERE id = :t', { t: groupTopic }).c,
+    groupTasks: conn.get('SELECT count(*) AS c FROM tasks WHERE group_topic_id = :t', { t: groupTopic }).c,
+    repoTopic: conn.get('SELECT count(*) AS c FROM topics WHERE id = :t', { t: repoTopic }).c,
+  }));
+  assert.deepEqual(left, { groupTopic: 0, groupTasks: 0, repoTopic: 1 }, '只删组队列与组任务，仓库队列保留');
 });
 
 test('删除仓库登记：看板（可能多个）里的引用同步摘除', async () => {

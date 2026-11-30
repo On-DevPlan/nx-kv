@@ -118,7 +118,10 @@ function summaryOf(plugin: NxkvPlugin, manifest: DevManifest): Record<string, un
     description: String(plugin.description || ''),
     version: plugin.version,
     api: plugin.api,
-    icon: String(plugin.icon || ''),
+    // 图标 = 插件包内 SVG（nxkv.icon 相对路径），与主宿主同一口径；没有就不给（前端落通用图标）
+    icon: manifest.pkg?.nxkv?.icon
+      ? `/plugins/${encodeURIComponent(plugin.id)}/${String(manifest.pkg.nxkv.icon).replace(/^\/+/, '')}`
+      : '',
     order: Number(plugin.order) || 100,
     enabled: true,
     entryCount: 0,

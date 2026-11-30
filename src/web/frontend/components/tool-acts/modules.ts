@@ -3,9 +3,13 @@
 //
 // 规则：数组次序 = 工具栏渲染次序；visible=false → 收入「更多」；
 // more 与主按钮 noHide；section='more' 默认进更多（visible 缺省 false）。
+//
+// #216：工具栏按「作用域」共享配置——dir 与 group 的 topic 主页共用一份（topic），
+// 开发仓库行与参考仓库行共用一份（repos-row）。作用域内是**并集**模块表：
+// 某项只在部分 kind 存在（only），编排时照样保存，只是别的 kind 不渲染。
 
 /** 工具区的种类（kind）。 */
-export type ToolActsKind = 'dir' | 'group' | 'task' | 'doc' | 'repos' | 'repos-row';
+export type ToolActsKind = 'dir' | 'group' | 'task' | 'doc' | 'repos' | 'repos-row' | 'repos-row-ref';
 
 /** 模块表的一项（静态声明）。 */
 export interface ToolModule {
@@ -21,6 +25,10 @@ export interface ToolModule {
   lockLast?: boolean;
   /** 显式默认进「更多」 */
   defaultInMore?: boolean;
+  /** 只在这些 kind 存在（缺省 = 本作用域所有 kind 都有）；#216 共享配置用 */
+  only?: string[];
+  /** 按 kind 覆盖文案（共享模块表时保留各页叫法）；#216 */
+  labelByKind?: Record<string, string>;
 }
 
 /** 编排后的一项（存 localStorage 的布局条目）。 */
@@ -29,35 +37,22 @@ export interface LayoutItem {
   visible?: boolean;
 }
 
-export const DIR_MODULES: ToolModule[] = [
-  { id: 'new', label: '新建页', icon: 'plus', section: 'primary', noHide: true },
+/** topic 主页（repo 主题页 = dir / 组主题页 = group）共用的模块表。 */
+export const TOPIC_MODULES: ToolModule[] = [
+  { id: 'new', label: '新建页', labelByKind: { group: '新增任务' }, icon: 'plus', section: 'primary', noHide: true },
   { id: 'import', label: '导入', icon: 'import', section: 'bar' },
   { id: 'progress', label: '进程', icon: 'progress', section: 'bar' },
+  // 组页独有：挑项目加进这个组
+  { id: 'addMember', label: '添加成员', icon: 'users', section: 'bar', only: ['group'] },
   { id: 'orch', label: '编排', icon: 'flow', section: 'bar' },
   // #126：草稿开关作用于选中的任务（没选中时给提示），默认在工具栏可见
   { id: 'plan', label: '草稿态', icon: 'pin', section: 'bar' },
   { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
   { id: 'refs', label: '查看列表', icon: 'list', section: 'more' },
   // #165：持续 get（waitgoal）配置收进 topic 主页「更多」——按主题粒度控制，不再放仓库管理页
+  // #250：组页与 repo 页对齐，组里先选成员项目再开同一颗配置弹窗
   { id: 'getloop', label: '持续 get', icon: 'refresh', section: 'more' },
   // #208：回收站——软删任务可恢复/彻底清除（编辑页删除已去二次确认，撤回走 5 秒弹窗）
-  { id: 'trash', label: '回收站', icon: 'trash', section: 'more' },
-];
-
-export const GROUP_MODULES: ToolModule[] = [
-  { id: 'new', label: '新增任务', icon: 'plus', section: 'primary', noHide: true },
-  // #251：与 dir 页对齐——导入 / 草稿态两条都补上（任务页模板统一接管 new/import/plan）
-  { id: 'import', label: '导入', icon: 'import', section: 'bar' },
-  { id: 'progress', label: '进程', icon: 'progress', section: 'bar' },
-  { id: 'addMember', label: '添加成员', icon: 'users', section: 'bar' },
-  { id: 'orch', label: '编排', icon: 'flow', section: 'bar' },
-  { id: 'plan', label: '草稿态', icon: 'pin', section: 'bar' },
-  { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
-  { id: 'refs', label: '查看列表', icon: 'list', section: 'more' },
-  // #250：与 dir 页对齐——持续 get 进组页「更多」。组横跨多个成员仓库，
-  // 落地形态是「先选成员项目、再开同一颗 GetLoopModal」（getLoop 是仓库级配置）。
-  { id: 'getloop', label: '持续 get', icon: 'refresh', section: 'more' },
-  // #208：回收站（与 dir 页对齐——组页删除的软删任务同样要能找回）
   { id: 'trash', label: '回收站', icon: 'trash', section: 'more' },
 ];
 
@@ -112,33 +107,66 @@ export const REPOS_MODULES: ToolModule[] = [
   { id: 'transfer', label: '导入导出', icon: 'transfer', section: 'more', menuGroup: 'manage' },
 ];
 
-// 仓库表**行内**动作（#148）：默认布局与旧版一致（编辑/打开/删除上栏 + 更多收纳对齐 remote）。
-// #165：getloop 条目删除——持续 get 配置收进 topic 主页「更多」，仓库行不再提供入口。
+// 仓库表**行内**动作（#148）：开发仓库（repos-row）与参考仓库（repos-row-ref）共用一份布局。
+// #216：参考仓库行不再手写一排按钮——同步/打开/编辑/删除上栏，绑定… 收进「更多」；
+// 「对齐 remote」是开发仓库专有（only），参考仓库侧不渲染。
 export const REPOS_ROW_MODULES: ToolModule[] = [
+  { id: 'sync', label: '同步', icon: 'refresh', section: 'bar', only: ['repos-row-ref'] },
   { id: 'edit', label: '编辑', icon: 'edit', section: 'bar' },
   { id: 'open', label: '打开', icon: 'open', section: 'bar' },
   { id: 'del', label: '删除', icon: 'trash', section: 'bar', danger: true },
   { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
-  { id: 'remote', label: '对齐 remote', icon: 'remote', section: 'more', menuGroup: 'repo' },
+  { id: 'remote', label: '对齐 remote', icon: 'remote', section: 'more', menuGroup: 'repo', only: ['repos-row'] },
+  { id: 'bind', label: '绑定…', icon: 'link', section: 'more', menuGroup: 'repo', only: ['repos-row-ref'] },
 ];
 
-// kind → id → 模块（缺 key 的 id 查不到，调用方用 `|| {}` 兜）
-const META: Record<string, Record<string, ToolModule>> = {
-  dir: Object.fromEntries(DIR_MODULES.map((m) => [m.id, m])),
-  group: Object.fromEntries(GROUP_MODULES.map((m) => [m.id, m])),
-  task: Object.fromEntries(TASK_MODULES.map((m) => [m.id, m])),
-  doc: Object.fromEntries(DOC_MODULES.map((m) => [m.id, m])),
-  repos: Object.fromEntries(REPOS_MODULES.map((m) => [m.id, m])),
-  'repos-row': Object.fromEntries(REPOS_ROW_MODULES.map((m) => [m.id, m])),
+/** 布局作用域：#216 同作用域 = 同一份 localStorage 配置。 */
+export function layoutScopeOf(kind: string): string {
+  if (kind === 'dir' || kind === 'group') return 'topic';
+  if (kind === 'repos-row-ref') return 'repos-row';
+  return kind;
+}
+
+/** 作用域内的并集模块表（编排/归一化的全集）。 */
+const SCOPE_MODULES: Record<string, ToolModule[]> = {
+  topic: TOPIC_MODULES,
+  task: TASK_MODULES,
+  doc: DOC_MODULES,
+  repos: REPOS_MODULES,
+  'repos-row': REPOS_ROW_MODULES,
 };
 
+/** 按 kind 过滤后的模块表（only 生效，文案按 kind 覆盖）。 */
+function modulesForKind(kind: string): ToolModule[] {
+  return (SCOPE_MODULES[layoutScopeOf(kind)] || []).filter((m) => !m.only || m.only.includes(kind));
+}
+
+function labelFor(kind: string, m: ToolModule): string {
+  return (m.labelByKind && m.labelByKind[kind]) || m.label;
+}
+
+function indexOfScope(scope: string): Record<string, ToolModule> | undefined {
+  const mods = SCOPE_MODULES[scope];
+  return mods ? Object.fromEntries(mods.map((m) => [m.id, m])) : undefined;
+}
+
+// kind → id → 模块（含本 kind 的文案；缺 key 的 id 查不到，调用方用 `|| {}` 兜）
+const META: Record<string, Record<string, ToolModule>> = {};
+for (const kind of ['dir', 'group', 'task', 'doc', 'repos', 'repos-row-ref', 'repos-row']) {
+  META[kind] = Object.fromEntries(modulesForKind(kind).map((m) => [m.id, { ...m, label: labelFor(kind, m) }]));
+}
+
+const SCOPE_META: Record<string, Record<string, ToolModule>> = {};
+for (const scope of Object.keys(SCOPE_MODULES)) SCOPE_META[scope] = indexOfScope(scope) || {};
+
+/** 某 kind 下是否存在这个模块（共享配置里别的 kind 的项不算）。 */
+export function availableIn(kind: string, id: string): boolean {
+  const m = (SCOPE_META[layoutScopeOf(kind)] || {})[id];
+  return !!m && (!m.only || m.only.includes(kind));
+}
+
 export function modulesOf(kind: string): ToolModule[] {
-  if (kind === 'group') return GROUP_MODULES;
-  if (kind === 'task') return TASK_MODULES;
-  if (kind === 'doc') return DOC_MODULES;
-  if (kind === 'repos') return REPOS_MODULES;
-  if (kind === 'repos-row') return REPOS_ROW_MODULES;
-  return DIR_MODULES;
+  return modulesForKind(kind);
 }
 
 export function metaOf(kind: string, id: string): Partial<ToolModule> {
@@ -151,8 +179,24 @@ export function defaultInMore(kind: string, id: string): boolean {
   return String(m.section || '').startsWith('more') || !!m.defaultInMore;
 }
 
+/** 作用域内的默认收纳判定：共享配置里补项/重置时按并集表算，避免各 kind 各写一份 */
+function scopeDefaultInMore(kind: string, id: string): boolean {
+  const m = (SCOPE_META[layoutScopeOf(kind)] || {})[id];
+  return !!m && (String(m.section || '').startsWith('more') || !!m.defaultInMore);
+}
+
+/** 作用域内的「在栏上」判定：共享配置的排序不能随 kind 变（否则两边存出来的数组不一样） */
+function scopeOnBarOf(kind: string, item: LayoutItem): boolean {
+  const m = (SCOPE_META[layoutScopeOf(kind)] || {})[item.id];
+  if (!m) return false;
+  if (m.noHide) return true;
+  if (item.visible !== undefined) return item.visible !== false;
+  return !scopeDefaultInMore(kind, item.id);
+}
+
 /** 是否出现在工具栏上 */
 export function onBarOf(kind: string, item: LayoutItem): boolean {
+  if (!availableIn(kind, item.id)) return false;
   const m = metaOf(kind, item.id);
   if (m.noHide) return true;
   if (item.visible !== undefined) return item.visible !== false;
@@ -162,12 +206,21 @@ export function onBarOf(kind: string, item: LayoutItem): boolean {
 /** 是否出现在「更多」菜单（工具栏已显示的不重复；noHide 项不进菜单） */
 export function inMoreOf(kind: string, item: LayoutItem): boolean {
   if (item.id === 'more') return false;
+  if (!availableIn(kind, item.id)) return false;
   if (metaOf(kind, item.id).noHide) return false;
   return !onBarOf(kind, item);
 }
 
+/** 编排面板脚注：说明这份配置被谁共用（#216）。 */
+export function sharedHintOf(kind: string): string {
+  const scope = layoutScopeOf(kind);
+  if (scope === 'topic') return '保存到本机 localStorage——repo 主题页与组主题页共用这一份';
+  if (scope === 'repos-row') return '保存到本机 localStorage——开发仓库行与参考仓库行共用这一份';
+  return '保存到本机 localStorage（这种工具区单独一份）';
+}
+
 export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefined): LayoutItem[] {
-  const mods = modulesOf(kind);
+  const mods = SCOPE_MODULES[layoutScopeOf(kind)] || [];
   const known = new Set(mods.map((m) => m.id));
   const seen = new Set<string>();
   const out: LayoutItem[] = [];
@@ -181,7 +234,7 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
     if (seen.has(m.id)) continue;
     out.push({
       id: m.id,
-      visible: m.noHide ? true : !defaultInMore(kind, m.id),
+      visible: m.noHide ? true : !scopeDefaultInMore(kind, m.id),
     });
   }
   // more 尽量靠后（主按钮等可在其前）
@@ -192,7 +245,7 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
     let insertAt = out.length;
     for (let i = 0; i < out.length; i++) {
       const x = out[i];
-      if (x && defaultInMore(kind, x.id) && !onBarOf(kind, x)) {
+      if (x && scopeDefaultInMore(kind, x.id) && !scopeOnBarOf(kind, x)) {
         insertAt = i;
         break;
       }
@@ -206,9 +259,9 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
 export function defaultLayout(kind: string): LayoutItem[] {
   return normalizeLayout(
     kind,
-    modulesOf(kind).map((m) => ({
+    (SCOPE_MODULES[layoutScopeOf(kind)] || []).map((m) => ({
       id: m.id,
-      visible: m.noHide ? true : !defaultInMore(kind, m.id),
+      visible: m.noHide ? true : !scopeDefaultInMore(kind, m.id),
     }))
   );
 }

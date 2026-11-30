@@ -22,7 +22,8 @@ export interface ToolActsBarProps {
 }
 
 /**
- * @param {'dir'|'group'} kind
+ * @param {'dir'|'group'|'task'|'doc'|'repos'|'repos-row'|'repos-row-ref'} kind
+ *   kind 决定模块表与「哪一份共享配置」（#216：dir/group 共用 topic，repos-row/-ref 共用一份）
  * @param {Record<string, (ctx:{open:boolean}) => import('react').ReactNode>} renderers
  * @param {Record<string, (e?) => void>} [actions] 无自定义 render 时的点击（e = 触发点击，可取坐标弹子菜单）
  * @param {Record<string, string>} [titles]

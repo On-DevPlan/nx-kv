@@ -72,7 +72,7 @@ pnpm test
 插件还可以通过 `gettask()` 在任务编辑页底部注册自己的 tab，并把任务绑定数据作为
 `nxkv.plugin.<插件>.<区块>` 追加到领取提示词（模板可在设置 → 提示词模板里改）。
 
-完整生命周期与扩展指南见 [docs/pretask-plugins.md](docs/pretask-plugins.md)。插件清单与状态：
+完整生命周期与扩展指南见仓库内开发 skill（.claude/skills/dev-nxkv，A13「开发或扩展插件」）。插件清单与状态：
 
 ```bash
 nx-kv plugin list --json

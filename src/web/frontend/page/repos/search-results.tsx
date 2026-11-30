@@ -12,7 +12,7 @@ import type { BoardRecord, RefBackLink, RefCheckMap, RepoActs, RepoChip, RepoRec
 export default function SearchResults({
   kw, q, repoRows, refRows, docShown, mode, branchBoard, boardList, repos, devRepos,
   refRepoChipsByRepo, refRepoBackLinks, checkOf, docTick, acts,
-  onClear, onDocShown, onDocCount, onSync, onOpenRepo, onOpenDocs, onBindRef, onUnbindGroup,
+  onClear, onDocShown, onDocCount, onSync, onOpenDocs, onBindRef, onUnbindGroup,
   onUnbindRepo, onGoBind, onManageRefs, onAddMember, onGoHost,
 }: {
   kw: string;
@@ -34,7 +34,6 @@ export default function SearchResults({
   onDocShown: (n: number) => void;
   onDocCount: (n: number) => void;
   onSync: (r: RepoRecord) => void;
-  onOpenRepo: (r: RepoRecord) => void;
   onOpenDocs: (r: RepoRecord) => void;
   onBindRef: (r: RepoRecord) => void;
   onUnbindGroup: (ref: RepoRecord, groupId: string) => void;
@@ -87,8 +86,8 @@ export default function SearchResults({
             boardList={boardList}
             refRepoBackLinks={refRepoBackLinks}
             checkOf={checkOf}
+            acts={acts}
             onSync={onSync}
-            onOpen={onOpenRepo}
             onDocs={onOpenDocs}
             onBind={onBindRef}
             onUnbindGroup={onUnbindGroup}

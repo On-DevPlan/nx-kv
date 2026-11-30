@@ -15,7 +15,8 @@
     "api": "^1",
     "server": "dist/server/index.js",
     "client": "dist/client/client.js",
-    "style": "dist/client/style.css"
+    "style": "dist/client/style.css",
+    "icon": "assets/icon.svg"
   },
   "dependencies": {
     "@nx-kv/plugin-sdk": "workspace:*"

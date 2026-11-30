@@ -284,6 +284,21 @@
             "http": "PATCH /api/boards/:id"
           },
           "children": []
+        },
+        {
+          "name": "workspace",
+          "path": [
+            "board",
+            "workspace"
+          ],
+          "action": {
+            "id": "board.workspace",
+            "module": "repos",
+            "summary": "把组导出成 VSCode 工作区文件（.code-workspace）；--include-refs 连参考仓库一起导出",
+            "usage": "board workspace",
+            "http": "GET /api/boards/:id/workspace"
+          },
+          "children": []
         }
       ]
     },

@@ -12,6 +12,8 @@ import { useGuard, useToast } from '../../components/toast/index.jsx';
 import { Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';
 import { DocsEntry } from './repo-table.jsx';
+import ToolActsBar from '../../components/tool-acts/bar.jsx';
+import { IconEdit, IconOpen, IconSync, IconTrash } from './icons.jsx';
 import type { BoardRecord, RefBackLink, RefCheckMap, RepoRecord, ReposReload } from './repo-table.js';
 
 /** /api/setting 里本面板用到的两项（存储根）。 */
@@ -180,7 +182,7 @@ export default function RefPanel({
               <th scope="col" style={{ width: '17%' }}>参考仓库</th>
               <th scope="col" style={{ width: '22%' }}>远程地址</th>
               <th scope="col">绑定对象（仓库组 / 单独仓库 · 点击跳转）</th>
-              <th scope="col" style={{ width: '220px' }}>操作</th>
+              <th scope="col" style={{ width: '400px' }}>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -283,11 +285,31 @@ export default function RefPanel({
                       );
                     })()}
                   </td>
-                  <td className="rp-acts">
-                    <Button small onClick={() => onSyncOne(r)}>同步</Button>
-                    <Button small onClick={() => onRowAct('open', r)}>打开</Button>
-                    <Button small onClick={() => onRowAct('edit', r)}>编辑</Button>
-                    <Button small danger onClick={() => onRowAct('del', r)}>删除</Button>
+                  <td className="rp-acts rp-acts-wrap">
+                    {/* #216：与开发仓库行 / 参考仓库区块同一套工具区（kind=repos-row-ref），
+                        配置共享：同步/编辑/打开/删除上栏，「绑定…」收进「更多」。 */}
+                    <ToolActsBar
+                      kind="repos-row-ref"
+                      renderers={{
+                        sync: () => <Button small title="拉取最新（git fetch / pull）" onClick={() => onSyncOne(r)}><span className="rp-btn-ico"><IconSync size={12} /></span>同步</Button>,
+                        edit: () => <Button small onClick={() => onRowAct('edit', r)}><span className="rp-btn-ico"><IconEdit size={12} /></span>编辑</Button>,
+                        open: () => <Button small title="在文件管理器中打开" onClick={() => onRowAct('open', r)}><span className="rp-btn-ico"><IconOpen size={12} /></span>打开</Button>,
+                        del: () => <Button small danger onClick={() => onRowAct('del', r)}><span className="rp-btn-ico"><IconTrash size={12} /></span>删除</Button>,
+                      }}
+                      actions={{
+                        sync: () => onSyncOne(r),
+                        edit: () => onRowAct('edit', r),
+                        open: () => onRowAct('open', r),
+                        del: () => onRowAct('del', r),
+                        bind: () => openBind(r),
+                      }}
+                      titles={{
+                        sync: '拉取最新（git fetch / pull）',
+                        open: '在文件管理器中打开',
+                        bind: '管理它绑在哪些组 / 仓库',
+                        del: '删除参考仓库登记（磁盘文件不受影响）',
+                      }}
+                    />
                   </td>
                 </tr>
               );

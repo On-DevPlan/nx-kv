@@ -28,7 +28,7 @@
 // `completedAt` 在本机 0 条有值（7 条是空串键），它是在老数据之后才加的字段，
 // 所以只能在真有值时用来填 done_at，**不能当完成判据**。
 //
-// ── 迁移口径（与 docs/research/SQLITE-REFACTOR.md §6 对齐，差异见行内注释）──
+// ── 迁移口径（与 src/core/db/migrations 的建表/拆行规则一致，差异见行内注释）──
 //
 // · 哨兵仓库 `__unbound__`：legacy 队列全都对不上真实仓库（key 是目录名 sha1），
 //   空 cwd 的历史行（#190 前的全局池）不迁移。不伪造 repo key、不放松 NOT NULL。

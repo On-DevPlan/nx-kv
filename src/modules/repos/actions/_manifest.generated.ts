@@ -18,6 +18,7 @@ import { BoardPruneAction } from './board-prune.js';
 import { BoardRekeyAction } from './board-rekey.js';
 import { BoardRemoveAction } from './board-remove.js';
 import { BoardUpdateAction } from './board-update.js';
+import { BoardWorkspaceAction } from './board-workspace.js';
 import { RepoAddAction } from './repo-add.js';
 import { RepoBindTopicsAction } from './repo-bind-topics.js';
 import { RepoBindAction } from './repo-bind.js';
@@ -61,6 +62,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   BoardRekeyAction,
   BoardRemoveAction,
   BoardUpdateAction,
+  BoardWorkspaceAction,
   RepoAddAction,
   RepoBindTopicsAction,
   RepoBindAction,
@@ -104,6 +106,7 @@ export { BoardPruneAction };
 export { BoardRekeyAction };
 export { BoardRemoveAction };
 export { BoardUpdateAction };
+export { BoardWorkspaceAction };
 export { RepoAddAction };
 export { RepoBindTopicsAction };
 export { RepoBindAction };

@@ -11,6 +11,8 @@ export interface HostPluginSummary {
   id: string;
   name: string;
   description: string;
+  /** 插件图标 URL（插件包自带 SVG，如 /plugins/task-template/assets/icon.svg；空 = 用通用图标兜底） */
+  icon: string;
   version: string;
   api: string;
   order: number;

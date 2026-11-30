@@ -6,7 +6,7 @@
 //                  发布后不依赖 node_modules 里的 @nx-kv/plugin-sdk）
 //   nxkv.client  → vite.config.ts（IIFE，React 走宿主注入的全局）
 // 然后 `pnpm build:packages` 会自动把它带上（清单由 gen-plugins 生成给宿主）。
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -106,6 +106,24 @@ for (const plugin of plugins) {
       process.exit(1);
     }
     run('vite', ['build', '--config', clientConfig], `${plugin.name} client`);
+  }
+  // 插件自己的图标：包根 assets/icon.svg → dist/client/assets/icon.svg（稳定文件名，不改哈希）。
+  // 宿主只按 /plugins/<id>/<nxkv.icon> 原样发，不认宿主 svghub 的名字——图标属于插件包。
+  if (plugin.nxkv.icon) {
+    const rel = String(plugin.nxkv.icon);
+    if (!/^assets\/[\w.-]+\.svg$/i.test(rel)) {
+      console.error(`${plugin.name}: nxkv.icon 只接受包内 SVG 相对路径（assets/xxx.svg），收到: ${rel}`);
+      process.exit(1);
+    }
+    const src = join(plugin.dir, rel);
+    const dst = join(plugin.dir, 'dist/client', rel);
+    if (!existsSync(src)) {
+      console.error(`${plugin.name}: 清单声明了 nxkv.icon=${rel}，但包内没有这个文件`);
+      process.exit(1);
+    }
+    mkdirSync(dirname(dst), { recursive: true });
+    copyFileSync(src, dst);
+    console.log(`已复制 ${plugin.name} 图标 → ${dst}`);
   }
 }
 

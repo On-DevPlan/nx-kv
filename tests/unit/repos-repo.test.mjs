@@ -284,7 +284,7 @@ test('repo.repos 窄方法：行读取 / 成员反查 / 删除前置检查', asy
       );
     });
     await repos.removeRepo(b.id);
-  }, /队列绑定/);
+  }, /队列/);
   // 解绑后可删（#197：手动造哨兵行承接「未绑定」）
   repo.txw((conn) => conn.run(
     `INSERT OR IGNORE INTO repos (key, type, name, description, path, remote, sort_order, ext, state, version,
@@ -296,4 +296,38 @@ test('repo.repos 窄方法：行读取 / 成员反查 / 删除前置检查', asy
   assert.equal(removed.key, b.key);
   const left = (await repos.loadStore()).repos.map((x) => x.key);
   assert.equal(left.includes(b.key), false);
+});
+
+// #215：删登记 / 删组要「一次确认就连带删」，而不是把用户挡在「先解绑」的 toast 上。
+// 计数必须回给调用方（面板靠它写确认框文案），删完队列与任务都不能再留。
+test('repo.remove --force：队列与任务一起删，计数回执', async () => {
+  const { b } = await seedRepos();
+  const cwd = join(dir, 'beta', 'force');
+  const at = Date.now();
+  let topicId = 0;
+  repo.txw((conn) => {
+    conn.run(
+      `INSERT INTO topics (key, repo_key, cwd, group_key, name, next_seq, ext, state, version,
+                           deleted_at, created_at, updated_at)
+       VALUES (:key, :rk, :cwd, NULL, :cwd, 1, '{}', '', 0, NULL, :at, :at)`,
+      { key: topicKeyOf(cwd, ''), rk: b.key, cwd, at }
+    );
+    const row = conn.get('SELECT id FROM topics WHERE key = :k', { k: topicKeyOf(cwd, '') });
+    topicId = Number(row.id);
+    conn.run(
+      `INSERT INTO tasks (repo_topic_id, group_topic_id, seq, status, body, ext, feedback, from_src,
+                          blocks_following, round, deleted_at, created_at, updated_at)
+       VALUES (:t, NULL, 1, 'pending', 'x', '{}', '', 'cli', 0, 1, NULL, :at, :at)`,
+      { t: topicId, at }
+    );
+  });
+
+  const stat = await repos.removeRepo(b.id, { force: true });
+  assert.equal(stat.queues, 1, '回执：连带删了 1 条队列');
+  assert.equal(stat.tasks, 1, '回执：连带删了 1 条任务');
+  const row = repo.txw((conn) => ({
+    topics: conn.get('SELECT count(*) AS c FROM topics WHERE id = :t', { t: topicId }).c,
+    tasks: conn.get('SELECT count(*) AS c FROM tasks WHERE repo_topic_id = :t', { t: topicId }).c,
+  }));
+  assert.deepEqual(row, { topics: 0, tasks: 0 }, '底层数据真删（不是留孤儿）');
 });

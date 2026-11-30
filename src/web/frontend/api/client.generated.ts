@@ -124,6 +124,7 @@ import type {
   BoardRekeyAction,
   BoardRemoveAction,
   BoardUpdateAction,
+  BoardWorkspaceAction,
   RepoAddAction,
   RepoBindAction,
   RepoBindTopicsAction,
@@ -203,6 +204,8 @@ export interface ApiClient {
   remove(input: z.input<InstanceType<typeof BoardRemoveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>>;
 /** 改看板名称 / 描述 */
   update(input: z.input<InstanceType<typeof BoardUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardUpdateAction>['run']>>>;
+/** 把组导出成 VSCode 工作区文件（.code-workspace）；--include-refs 连参考仓库一起导出 */
+  workspace(input: z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardWorkspaceAction>['run']>>>;
 /** 登记一个仓库 */
   repoAdd(input: z.input<InstanceType<typeof RepoAddAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof RepoAddAction>['run']>>>;
 /** 把「未绑定」队列按路径前缀绑到真实仓库（先建 refs 再绑；默认预览，--apply 落盘） */
@@ -537,7 +540,8 @@ export function createApiClient(transport: Transport): ApiClient {
     async remove(input: z.input<InstanceType<typeof BoardRemoveAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof BoardRemoveAction>['_input']>);
       const path = `/api/boards/${encodeURIComponent(String(inp["id"]))}`;
-      return (await transport.request("DELETE", path, undefined)) as Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>;
+      const body = { "force": inp["force"] };
+      return (await transport.request("DELETE", path, body)) as Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>;
     },
     // action: board.update
     async update(input: z.input<InstanceType<typeof BoardUpdateAction>['_input']>) {
@@ -545,6 +549,16 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/boards/${encodeURIComponent(String(inp["id"]))}`;
       const body = { "name": inp["name"], "desc": inp["desc"] };
       return (await transport.request("PATCH", path, body)) as Awaited<ReturnType<InstanceType<typeof BoardUpdateAction>['run']>>;
+    },
+    // action: board.workspace
+    async workspace(input: z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>);
+      let path = `/api/boards/${encodeURIComponent(String(inp["id"]))}/workspace`;
+      const q = new URLSearchParams();
+      if (inp["include-refs"] !== undefined) q.set("include-refs", String(inp["include-refs"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof BoardWorkspaceAction>['run']>>;
     },
     // action: repo.add
     async repoAdd(input: z.input<InstanceType<typeof RepoAddAction>['_input']>) {
@@ -745,7 +759,8 @@ export function createApiClient(transport: Transport): ApiClient {
     async repoRemove(input: z.input<InstanceType<typeof RepoRemoveAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof RepoRemoveAction>['_input']>);
       const path = `/api/repos/${encodeURIComponent(String(inp["id"]))}`;
-      return (await transport.request("DELETE", path, undefined)) as Awaited<ReturnType<InstanceType<typeof RepoRemoveAction>['run']>>;
+      const body = { "force": inp["force"] };
+      return (await transport.request("DELETE", path, body)) as Awaited<ReturnType<InstanceType<typeof RepoRemoveAction>['run']>>;
     },
     // action: repo.scan
     async scan(input?: z.input<InstanceType<typeof RepoScanAction>['_input']>) {
@@ -832,6 +847,9 @@ export function createApiClient(transport: Transport): ApiClient {
       let path = `/api/docs`;
       const q = new URLSearchParams();
       if (inp["external"] !== undefined) q.set("external", String(inp["external"]));
+      if (inp["offset"] !== undefined) q.set("offset", String(inp["offset"]));
+      if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
+      if (inp["q"] !== undefined) q.set("q", String(inp["q"]));
       const query = q.toString();
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof DocsListAction>['run']>>;

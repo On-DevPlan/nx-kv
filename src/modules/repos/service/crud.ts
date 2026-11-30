@@ -36,6 +36,10 @@ export interface RepoListRow extends RepoEntry {
   boards: RepoBoardBrief[];
   /** 描述 = 绑定的文档集（主篇标题 + 补充篇），不再是 desc 字符串 */
   descDocs?: any;
+  /** 名下队列数（删除确认框要说清「会连带删掉多少活」） */
+  queueCount: number;
+  /** 这些队列里的任务数 */
+  taskCount: number;
 }
 
 /** getRepo 单条查询的看板投影。 */
@@ -107,6 +111,22 @@ export async function listRepos(): Promise<RepoListRow[]> {
     }
   }
   const { docSetOf } = await import('../../docs/brief.js');
+  // 队列 / 任务计数：两条 group by 一次算完（几十个仓库，代价可忽略）。
+  // 与 removeRepo 的前置检查同一口径（live topics + live tasks），
+  // 这样「面板上看到 1 条队列」与「删的时候被挡住」不会说的是两件事。
+  const queueOf = new Map<string, { topics: number; tasks: number }>();
+  for (const row of repoLayer.db().all(
+    'SELECT repo_key AS k, count(*) AS c FROM topics WHERE deleted_at IS NULL GROUP BY repo_key'
+  )) {
+    queueOf.set(String(row.k), { topics: Number(row.c) || 0, tasks: 0 });
+  }
+  for (const row of repoLayer.db().all(
+    `SELECT t.repo_key AS k, count(*) AS c FROM tasks x JOIN topics t ON t.id = x.repo_topic_id
+      WHERE t.deleted_at IS NULL AND x.deleted_at IS NULL GROUP BY t.repo_key`
+  )) {
+    const hit = queueOf.get(String(row.k));
+    if (hit) hit.tasks = Number(row.c) || 0;
+  }
   const rows: RepoListRow[] = s.repos.map(({ tags: _dropped, ...r }) => {
       const rk = deriveKey(r);
       return {
@@ -117,6 +137,8 @@ export async function listRepos(): Promise<RepoListRow[]> {
         remotes: Array.isArray(r.remotes) ? r.remotes : [],
         linked: Array.isArray(r.linked) ? r.linked : [],
         boards: boardsOf.get(rk) || [],
+        queueCount: queueOf.get(rk)?.topics || 0,
+        taskCount: queueOf.get(rk)?.tasks || 0,
       };
     });
   // 描述 = 绑定的文档集（主篇标题 + 补充篇），不再是 desc 字符串
@@ -280,20 +302,44 @@ export async function updateRepo(id: unknown, patch: RepoPatch): Promise<RepoEnt
   });
 }
 
-export async function removeRepo(id: unknown): Promise<RepoEntry> {
+/** removeRepo 的选项。 */
+export interface RemoveRepoOptions {
+  /**
+   * true = 连同该仓库名下的队列（topic）与队列里的任务一起删。
+   *
+   * 删登记本身只软删 repos 行（磁盘文件不动），但队列挂在 repos.key 上：
+   * 留着队列而登记没了，队列会变成谁都看不见的孤儿，所以默认**挡住**。
+   * 用户确认过「这些活也不要了」才走 force —— 计数会回写进返回值。
+   */
+  force?: boolean;
+}
+
+/** removeRepo 的返回：登记本体 + 本次连带删掉的队列 / 任务数。 */
+export type RemoveRepoResult = RepoEntry & { queues: number; tasks: number };
+
+export async function removeRepo(id: unknown, { force = false }: RemoveRepoOptions = {}): Promise<RemoveRepoResult> {
   // 删仓库前置检查：队列绑定在 topics.repo_key（FK CASCADE）——真删会把
   // 该仓库下的队列连同任务一起级联掉，这是谁都不预期的副作用，必须先挡。
+  // force = 用户已确认连带删除（面板的确认框 / CLI 的 --force）。
   const raw = String(id || '').trim();
+  let purged: { topics: number; tasks: number } = { topics: 0, tasks: 0 };
   if (raw) {
     const k = await resolveRepoKey(raw).catch(() => null);
     if (k) {
-      const bound = repoLayer.txw((conn) => repoLayer.repos.countTopicsOfRepo(k, conn));
-      if (bound > 0) {
-        throw conflict(`仓库「${k}」下还有 ${bound} 条队列绑定 —— 先解绑（或删除队列）再删除登记`);
+      const stat = repoLayer.txw((conn) => repoLayer.repos.queueStatOfRepo(k, conn));
+      if (stat.topics > 0) {
+        if (!force) {
+          throw conflict(
+            `仓库「${k}」下还有 ${stat.topics} 条队列（${stat.tasks} 条任务）—— ` +
+            '先解绑（或删除队列）再删登记；确认连同队列与任务一起删请加 --force'
+          );
+        }
+        // 队列连同任务真删（topics 硬删，tasks / deps / presence 经 FK 级联）
+        purged = repoLayer.txw((conn) => repoLayer.repos.purgeTopicsOfRepo(k, conn));
       }
     }
   }
-  return mutateStore((s) => {
+  const removed = await mutateStore((s) => {
     // 定位：id → key → 绝对路径 → 名称（与 getRepo/updateRepo 同一口径）
     const raw = String(id || '').trim();
     const idx = s.repos.findIndex(
@@ -320,6 +366,7 @@ export async function removeRepo(id: unknown): Promise<RepoEntry> {
     }
     return s.repos.splice(idx, 1)[0]!;
   });
+  return { ...removed, queues: purged.topics, tasks: purged.tasks };
 }
 
 // id / key / 绝对路径 / 名称 均可定位（agent 场景常直接给路径或 key）

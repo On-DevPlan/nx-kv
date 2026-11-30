@@ -12,6 +12,10 @@ const renderList: any = _renderList;
 /** docs.list 的入参契约（CLI 与 HTTP 共用同一份）。 */
 const input = z.object({
   external: z.boolean().optional().describe("附带外部绑定闭包内的文档与绑定清单"),
+  // #218：分页（HTTP 上是 query，数字按字符串来 → coerce）
+  offset: z.coerce.number().int().min(0).optional().describe('从第几条开始（0 起；默认 0）'),
+  limit: z.coerce.number().int().min(1).max(500).optional().describe('本页最多几篇（缺省 = 全部；上限 500）'),
+  q: z.string().optional().describe('关键词（名称/标题/描述/摘要），与前端检索同一口径'),
 });
 
 export class DocsListAction extends ActionBase<typeof input> {

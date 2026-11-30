@@ -1,4 +1,4 @@
-// 提示词插件契约（唯一基准方案：docs/research/prompt-plugin-single-route.md §1/§7）。
+// 提示词插件契约（唯一基准：本文件；宿主只按这份声明派生 UI 与校验）。
 //
 // 纯类型 + 纯函数，Node 与浏览器同一份（shared 零依赖红线——zod 进不了这里；
 // 插件侧的 zod schema 在 modules/promptplug/base.ts，经 schema-bridge 折算成

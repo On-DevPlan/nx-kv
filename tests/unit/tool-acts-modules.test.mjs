@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   defaultLayout,
   inMoreOf,
+  layoutScopeOf,
   modulesOf,
   normalizeLayout,
   onBarOf,
@@ -136,6 +137,51 @@ test('repos: hide transfer → it lands in more menu; restore puts it back on ba
   assert.equal(inMoreOf('repos', layout.find((x) => x.id === 'transfer')), true);
   layout = setVisible(layout, 'transfer', true, 'repos');
   assert.equal(onBarOf('repos', layout.find((x) => x.id === 'transfer')), true);
+});
+
+// ---- #216：工具栏统一管理 ----
+
+test('dir / group 主题页共用一份布局（topic 作用域）', () => {
+  assert.equal(layoutScopeOf('dir'), 'topic');
+  assert.equal(layoutScopeOf('group'), 'topic');
+  // 并集表：同一份默认布局，两边逐项一致（含组页独有的 addMember 也存着）
+  assert.deepEqual(defaultLayout('dir'), defaultLayout('group'));
+  assert.equal(defaultLayout('dir').some((x) => x.id === 'addMember'), true);
+});
+
+test('topic 共享配置：组页独有的 addMember 只在组页渲染，不污染 repo 页', () => {
+  const shared = defaultLayout('dir');
+  assert.equal(shared.some((x) => x.id === 'addMember' && onBarOf('dir', x)), false);
+  assert.equal(shared.some((x) => x.id === 'addMember' && inMoreOf('dir', x)), false);
+  assert.equal(shared.some((x) => x.id === 'addMember' && onBarOf('group', x)), true);
+  // 组页用 repo 页存下来的布局 → 进程仍在栏上（#216 的原始投诉就是组页少了它）
+  const fromDir = normalizeLayout('group', shared);
+  assert.ok(fromDir.filter((x) => onBarOf('group', x)).some((x) => x.id === 'progress'));
+});
+
+test('repo 页隐藏某项后，组页的「更多」与栏同步变化', () => {
+  const hidden = setVisible(defaultLayout('dir'), 'orch', false, 'dir');
+  const asGroup = normalizeLayout('group', hidden);
+  assert.equal(inMoreOf('group', asGroup.find((x) => x.id === 'orch')), true);
+  assert.equal(inMoreOf('dir', hidden.find((x) => x.id === 'orch')), true);
+});
+
+test('开发仓库行 / 参考仓库行共用一份布局（repos-row 作用域）', () => {
+  assert.equal(layoutScopeOf('repos-row-ref'), 'repos-row');
+  assert.deepEqual(defaultLayout('repos-row'), defaultLayout('repos-row-ref'));
+  // 开发仓库行：编辑/打开/删除上栏，对齐 remote 进更多；同步/绑定是参考仓库侧专有
+  const devBar = defaultLayout('repos-row').filter((x) => onBarOf('repos-row', x)).map((x) => x.id);
+  const devMore = defaultLayout('repos-row').filter((x) => inMoreOf('repos-row', x)).map((x) => x.id);
+  assert.deepEqual(devBar, ['edit', 'open', 'del', 'more']);
+  assert.deepEqual(devMore, ['remote']);
+  // 参考仓库行：同样的聚合规则——同步/编辑/打开/删除上栏，「绑定…」收进「更多」
+  const refBar = defaultLayout('repos-row-ref').filter((x) => onBarOf('repos-row-ref', x)).map((x) => x.id);
+  const refMore = defaultLayout('repos-row-ref').filter((x) => inMoreOf('repos-row-ref', x)).map((x) => x.id);
+  assert.deepEqual(refBar, ['sync', 'edit', 'open', 'del', 'more']);
+  assert.deepEqual(refMore, ['bind']);
+  // 同一份配置：在参考仓库行把「删除」收进更多，开发仓库行同步生效
+  const hidden = setVisible(defaultLayout('repos-row-ref'), 'del', false, 'repos-row-ref');
+  assert.equal(inMoreOf('repos-row', normalizeLayout('repos-row', hidden).find((x) => x.id === 'del')), true);
 });
 
 // #131：任务页「更多」里必须能切 plan 态——用户在任务详情页就该有入口，

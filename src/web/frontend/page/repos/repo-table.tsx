@@ -7,13 +7,18 @@
 // 「参考仓库」列只在全局（本地命名空间）视图出现，且**只显示这一行仓库自己直接
 // 绑定的参考仓库**（仓库级 ext_linked）；组共享的参考仓库不算这一行的东西。
 // 组筛选视图里这一列整列隐藏——组内参考仓库共享，统一在上方「组参考」区块看。
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copyable } from '../../components/ui.jsx';
 import { Button } from '../../components/button/index.jsx';
 import { BindTags, type BindTagItem } from '../../components/bindings/bind-tags.js';
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
+import Pager, { usePager } from '../../components/pager.jsx';
 import type { RepoRow, BoardRow } from '../../types.js';
 import { IconEdit, IconOpen, IconTrash, IconUnlink } from './icons.jsx';
+import { scrollPageTo } from './scroll-row.js';
+
+/** #219：仓库表一页多少个（行里有文档 chips / 参考 chips，整页只挂这么多行） */
+const REPO_PAGE = 12;
 
 // ─── repos 域的共享形状 ───────────────────────────────────────────────
 //
@@ -72,6 +77,10 @@ export interface RepoRecord extends RepoRow {
   boards?: RepoBoardRef[];
   linked?: RepoLink[];
   getLoop?: RepoGetLoop;
+  /** 名下队列数（删除确认框的计数来源） */
+  queueCount?: number;
+  /** 这些队列里的任务数 */
+  taskCount?: number;
 }
 
 /** 看板成员（board.repos[]）：key = 仓库 key；present=false 是待初始化占位。 */
@@ -101,6 +110,10 @@ export interface BoardRecord extends BoardRow {
   docCount?: number;
   repos?: BoardMember[];
   refs?: BoardRefLink[];
+  /** 按该组上下文运行的队列数（删除确认框的计数来源） */
+  queueCount?: number;
+  /** 这些队列里的任务数 */
+  taskCount?: number;
 }
 
 /** /api/boards 的出站形状。 */
@@ -358,7 +371,7 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
   );
 }
 
-export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoChipsByRepo, acts, onAddMember }: {
+export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoChipsByRepo, acts, onAddMember, focusKey }: {
   shown: RepoRecord[];
   devRepos: RepoRecord[];
   mode: 'main' | 'group' | 'default';
@@ -366,8 +379,31 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
   refRepoChipsByRepo: Map<string, RepoChip[]>;
   acts: RepoActs;
   onAddMember: (boardId: string) => void;
+  /** 从文档徽标 / 参考仓库跳过来时要定位的行（可能不在当前页） */
+  focusKey?: string;
 }) {
   const isGroup = mode === 'group';
+  const pager = usePager(shown, REPO_PAGE);
+
+  // 目标行在别的页 → 先把表格翻过去；只在 focusKey 变化时做一次，用户手动翻页不再拽回。
+  useEffect(() => {
+    if (!focusKey) return;
+    const i = shown.findIndex((r) => r.key === focusKey || r.id === focusKey);
+    if (i < 0) return;
+    pager.setPage(Math.floor(i / REPO_PAGE));
+  }, [focusKey, shown, pager.setPage]);
+
+  // 页码落定后再滚动 + 高亮：此时目标行一定已经挂上，跨页跳转不靠猜时间。
+  useEffect(() => {
+    if (!focusKey) return;
+    const el = document.getElementById('rp-row-' + focusKey);
+    if (!el) return;
+    scrollPageTo(el, 'center');
+    el.classList.add('rp-row-flash');
+    const t = window.setTimeout(() => el.classList.remove('rp-row-flash'), 1400);
+    return () => { window.clearTimeout(t); el.classList.remove('rp-row-flash'); };
+  }, [focusKey, pager.page]);
+
   return (
     <div className="rp-table-wrap" id="rp-repos">
       <table className={'rp-table' + (isGroup ? ' rp-table-group' : '')}>
@@ -384,7 +420,7 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
+          {pager.items.map((r) => (
             <RepoRow
               key={r.key || r.id}
               r={r}
@@ -414,6 +450,12 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
           ) : null}
         </tbody>
       </table>
+      {shown.length ? (
+        <div className="rp-table-foot">
+          <Pager page={pager.page} pageCount={pager.pageCount} total={pager.total}
+            unit="个仓库" onPage={pager.setPage} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -105,7 +105,7 @@ test('清单名片：server 产物缺失时 listPlugins 显示 nxkv 身份 + 错
   try {
     writePlugin(root, 'bad-gt', {
       missingServer: true,
-      identity: { name: '坏产物名片', description: '清单兜底的身份描述', icon: 'star', order: 77 },
+      identity: { name: '坏产物名片', description: '清单兜底的身份描述', icon: 'assets/icon.svg', order: 77 },
     });
     const oldDirs = process.env.NX_KV_PLUGIN_DIRS;
     process.env.NX_KV_PLUGIN_DIRS = root;
@@ -118,7 +118,7 @@ test('清单名片：server 产物缺失时 listPlugins 显示 nxkv 身份 + 错
       const hit = list.find((p) => p.name === '坏产物名片');
       assert.ok(hit, '设置页按清单名片显示插件名');
       assert.equal(hit.description, '清单兜底的身份描述');
-      assert.equal(hit.icon, 'star');
+      assert.equal(hit.icon, '', '加载失败插件没有 plugin.id，静态路由解析不到——不给图标死链');
       assert.equal(hit.order, 77);
       assert.notEqual(hit.error, '', '加载错误仍然可见');
     } finally {

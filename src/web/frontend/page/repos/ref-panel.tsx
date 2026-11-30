@@ -194,7 +194,7 @@ export default function RefPanel({
                 })
                 .filter((l): l is { board: BoardRecord } => l !== null);
               return (
-                <tr key={r.id} id={'rp-refrepo-row-' + r.key}>
+                <tr key={r.key || r.id} id={'rp-refrepo-row-' + r.key}>
                   <td><span className={'rp-ref-dot' + (c ? (c.ok ? ' ok' : ' bad') : '')}
                     title={c ? (c.ok ? '检查通过' : (c.issues || []).join('\n')) : '尚未检查'} /></td>
                   <td className="rp-ref-cell-name">

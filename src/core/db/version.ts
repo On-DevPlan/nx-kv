@@ -55,7 +55,10 @@
 //   v20-data 先补拷最后一刻用户行再 DROP。
 // v21（2026-11-27）：plugin_entry_visibility 增加 is_default——每个 scope 可指定
 //   「＋ 新建页」默认触发哪个插件列表项（缺省仍跟随插件声明）。
-export const CURRENT_SCHEMA_VERSION = 21;
+// v22（2026-11-30）：纯数据修复——回填 repos 行缺失的 ext.ext_legacy_id（本机主键）。
+//   空主键来自队列目录的自动登记（ext 写成 '{}'），面板拿到 id='' 时「删除登记」
+//   的请求路径退化成 /api/repos/，路由匹配不上 → 报「接口不存在」。
+export const CURRENT_SCHEMA_VERSION = 22;
 
 /**
  * 运行时最低 Node 版本。

@@ -72,7 +72,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
             const open = !!expand[r.id];
             const LIMIT = 3;
             return (
-              <tr key={r.id} id={'rp-refrepo-row-' + r.key}>
+              <tr key={r.key || r.id} id={'rp-refrepo-row-' + r.key}>
                 <td className="rp-ref-cell-name">
                   <strong>
                     <span className={'rp-ref-dot' + (c ? (c.ok ? ' ok' : ' bad') : '')}

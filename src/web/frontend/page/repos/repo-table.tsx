@@ -148,6 +148,17 @@ export interface ReposReload {
   all: () => Promise<void>;
 }
 
+/**
+ * 一行的**请求身份**：id 优先、key 兜底（key 是仓库身份，必定非空）。
+ *
+ * 历史自动登记行可能没有本机主键（r_xxx）：那时若仍拼 `r.id`，请求路径会退化成
+ * `/api/repos/`（空段）→ 路由匹配不上，用户看到「接口不存在」，行永远删不掉（#299）。
+ * 编码只由 api 层做（page/repos/api.ts 各自 encodeURIComponent 一次）。
+ */
+export function repoIdOf(r: { id?: string; key?: string }): string {
+  return r.id || r.key || '';
+}
+
 /** 主表行的动作集（index 组装）。 */
 export interface RepoActs {
   open: (r: RepoRecord) => void;
@@ -375,7 +386,7 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
         <tbody>
           {shown.map((r) => (
             <RepoRow
-              key={r.id}
+              key={r.key || r.id}
               r={r}
               mode={mode}
               filterBoard={filterBoard}

@@ -3,6 +3,7 @@
 import { db, txw } from './open.js';
 import { normRepoPath, autoRepoKey } from '../../../../core/db/repo-match.js';
 import { nowMs, msToStamp } from '../../../../core/db/time.js';
+import { newId } from '../../../../core/ids.js';
 import { TOPIC_EXT, parseExt, jsonText } from './rows.js';
 import { listTaskRowsByTopic, listAllTaskRows } from './tasks.js';
 import type { DbApi } from '../../../../core/db/driver.js';
@@ -67,11 +68,21 @@ function resolveRepoKey(conn: DbApi, cwd: string, explicit: string, key: string,
   if (matched) return matched.key;
   const taken = new Set<string>(conn.all('SELECT key FROM repos').map((r: any) => String(r.key)));
   const rk = autoRepoKey(cwd || key, taken);
+  // 自动登记也要写全 ext：**ext_legacy_id 是本机行主键**（r_xxx）。少了它，
+  // 面板拿到的 id 是空串 → 「编辑 / 删除登记」请求变成 /api/repos/（无主键段）
+  // → 路由匹配不上、回「接口不存在」，行看上去就永远删不掉。
+  // ext_legacy_type 同理：列 type 只二分 repo/group，dev/ref 语义在 ext 里。
   conn.run(
     `INSERT INTO repos (key, type, name, description, path, remote, sort_order, ext, state, version,
                         deleted_at, created_at, updated_at)
-     VALUES (:key, 'repo', :name, '', :path, '', 0, '{}', '', 0, NULL, :at, :at)`,
-    { key: rk, name: rk.slice('local/'.length), path: String(cwd || ''), at },
+     VALUES (:key, 'repo', :name, '', :path, '', 0, :ext, '', 0, NULL, :at, :at)`,
+    {
+      key: rk,
+      name: rk.slice('local/'.length),
+      path: String(cwd || ''),
+      ext: jsonText({ ext_legacy_id: newId('r'), ext_legacy_type: 'dev' }),
+      at,
+    },
   );
   return rk;
 }

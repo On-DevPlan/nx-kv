@@ -28,7 +28,7 @@ import TransferPanel from '../../components/repos/transfer-panel.jsx';
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import { openPanel } from '../../workspace.js';
 import { useApp } from '../../app-context.jsx';
-import RepoTable from './repo-table.jsx';
+import RepoTable, { repoIdOf } from './repo-table.jsx';
 import { useReposDerive } from './use-repos-derive.js';
 import type {
   BoardRecord,
@@ -191,7 +191,7 @@ export default function ReposView() {
   });
 
   const syncOne = (r: RepoRecord) => guard(async () => {
-    const d = await refSync({ id: r.id });
+    const d = await refSync({ id: repoIdOf(r) });
     toast(d.status === 'updated' ? `已更新: ${d.name}` : d.status === 'upToDate' ? `${d.name} 已是最新` : `${d.name}: ${d.status} ${d.output || ''}`);
   });
 
@@ -246,14 +246,14 @@ export default function ReposView() {
 
   const rowAct = (act: string, r: RepoRecord) => guard(async () => {
     if (act === 'open') {
-      await openRepo({ id: r.id });
+      await openRepo({ id: repoIdOf(r) });
     } else if (act === 'del') {
       const ok = await dialog({
         message: `删除仓库登记「${r.name}」？（仅移除登记，磁盘文件不受影响；各分组里的归属同步摘除）`,
         danger: true,
       });
       if (!ok) return;
-      await removeRepo(encodeURIComponent(r.id));
+      await removeRepo(repoIdOf(r));
       await reload.all();
       setDocTick((n) => n + 1);
     }
@@ -321,7 +321,7 @@ export default function ReposView() {
 
   const rowActs: RepoActs = {
     open: (r) => rowAct('open', r),
-    edit: (r) => setFormFor(r.id),
+    edit: (r) => setFormFor(repoIdOf(r)),
     del: (r) => rowAct('del', r),
     remote: (r) => {
       if (!r.key) {

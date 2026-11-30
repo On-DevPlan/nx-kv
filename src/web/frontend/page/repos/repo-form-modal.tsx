@@ -55,8 +55,10 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
   const toast = useToast();
   const { dialog, node: dialogNode } = useDialog();
   const { openByDocId } = useWikiNav();
+  // editing 可能是 id（r_xxx），也可能是 key —— 历史自动登记行没有主键时
+  // 调用方传的是 key（key 是仓库身份，必定非空）。两种都认，否则弹窗一片空白。
   const editingRepo = useMemo(
-    () => (editing ? repos.find((x) => x.id === editing) || null : null),
+    () => (editing ? repos.find((x) => x.id === editing || x.key === editing) || null : null),
     [editing, repos],
   );
   const [form, setForm] = useState<RepoForm>(() => (editingRepo ? {
@@ -161,7 +163,9 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
       body.key = nextKey;
       if (keyManual) body.keyCustom = true;
     }
-    if (editing) await updateRepo(encodeURIComponent(editing), body);
+    // updateRepo 自己 encodeURIComponent 一次；这里再编一次会让 key 里的 `/`
+    // 变成 %252F，后端解一次仍带百分号 → 定位不到行（#299 同类）。直接传身份串。
+    if (editing) await updateRepo(editing, body);
     else await addRepo(body);
     onClose();
     await onSaved();

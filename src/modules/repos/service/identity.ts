@@ -2,11 +2,11 @@
 // 纯函数层——不碰存储（store.js），也不认识传输层。
 import { basename, resolve } from 'node:path';
 import { badInput } from '../../../core/errors.js';
+import { newId } from '../../../core/ids.js';
 import type { RepoEntry, RepoLink, BoardEntry, Store } from '../repo/rows.js';
 
-export function newId(prefix: string): string {
-  return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-}
+// 生成规则在 core/ids（localtask 侧自动登记同样要写主键，不能只认这一层）。
+export { newId };
 
 // 标签已废除（2026-10-24）：分组只走看板一条路，两套平行的分组机制只会互相打架。
 // 旧数据里残留的 tags 字段留在盘上不动，但不再写入、不再外发。

@@ -1,32 +1,47 @@
 // 任务模板插件自己的表结构（宿主只记版本号，不认识这些列）。
+//
+// 结构只声明一次：改列就改 spec，ensureTable 会把老库对账重建过去。
+// 别再写 `CREATE TABLE IF NOT EXISTS`——它对已存在的表是空操作，改 DDL 等于没改。
+import { ensureTables, type TableSpec } from '@nx-kv/plugin-sdk';
 import type { PluginDb } from '@nx-kv/plugin-sdk';
 
 export const STORAGE_VERSION = 1;
 
-export function migrateStorage(db: PluginDb, fromVersion: number): number {
-  if (fromVersion < 1) {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS plugin_task_templates (
-        id           TEXT PRIMARY KEY,
-        name         TEXT NOT NULL,
-        body         TEXT NOT NULL,
-        vars_schema  TEXT NOT NULL DEFAULT '[]',
-        vars         TEXT NOT NULL DEFAULT '{}',
-        sort_order   INTEGER NOT NULL DEFAULT 0,
-        scope        TEXT NOT NULL DEFAULT '[]',
-        origin_topic TEXT NOT NULL DEFAULT '',
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        deleted_at   INTEGER
-      );
-      CREATE INDEX IF NOT EXISTS ix_plugin_task_templates_order
-        ON plugin_task_templates (sort_order, id) WHERE deleted_at IS NULL;
-      CREATE TABLE IF NOT EXISTS plugin_task_template_settings (
-        key        TEXT PRIMARY KEY,
-        value_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-    `);
-  }
+const TABLES: TableSpec[] = [
+  {
+    name: 'plugin_task_templates',
+    columns: [
+      { name: 'id', type: 'TEXT', pk: true },
+      { name: 'name', type: 'TEXT', notNull: true },
+      { name: 'body', type: 'TEXT', notNull: true },
+      { name: 'vars_schema', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'vars', type: 'TEXT', notNull: true, default: "'{}'" },
+      { name: 'sort_order', type: 'INTEGER', notNull: true, default: '0' },
+      { name: 'scope', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'origin_topic', type: 'TEXT', notNull: true, default: "''" },
+      { name: 'created_at', type: 'INTEGER', notNull: true },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+      { name: 'deleted_at', type: 'INTEGER' },
+    ],
+    indexes: [
+      {
+        name: 'ix_plugin_task_templates_order',
+        columns: ['sort_order', 'id'],
+        where: 'deleted_at IS NULL',
+      },
+    ],
+  },
+  {
+    name: 'plugin_task_template_settings',
+    columns: [
+      { name: 'key', type: 'TEXT', pk: true },
+      { name: 'value_json', type: 'TEXT', notNull: true },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+  },
+];
+
+export function migrateStorage(db: PluginDb, _fromVersion: number): number {
+  ensureTables(db, TABLES);
   return STORAGE_VERSION;
 }

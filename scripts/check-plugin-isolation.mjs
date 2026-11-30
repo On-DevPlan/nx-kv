@@ -11,6 +11,10 @@
 //   4. 清单路径必须留在包内；nxkv.server / nxkv.client 声明了就要有对应构建配置。
 //   5. 发布面：内置插件必须 private；根 dependencies 不含 @nx-kv/*（SDK 只在
 //      devDependencies）；files 必须带 packages/（插件产物随宿主包分发）。
+//   6. SDK 只放通用契约（index.ts / client.ts / schema.ts）。
+//   7. 插件表结构只能声明，不能手写 DDL：`CREATE TABLE IF NOT EXISTS` 对已存在的表是
+//      空操作，改了 DDL 却没写迁移，老库永远旧结构且零报错（宿主 v14 的同类坑）。
+//      结构必须交给 SDK 的 ensureTable 对账。
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,11 +183,11 @@ if (!files.includes('packages/')) {
 
 // ── 6：SDK 只放通用插件契约（插件业务实现 / 存储不得进 SDK） ────────────
 // 插件 SDK 是「生命周期 + UI 类型」的公共契约，不是插件业务的回收站：
-//   · 源码只允许 index.ts（server 契约）/ client.ts（UI 契约）；
+//   · 源码只允许 index.ts（server 契约）/ client.ts（UI 契约）/ schema.ts（表结构对账原语）；
 //   · exports 只允许 . / ./client；根的 ./plugin-sdk 子路径同样只允许这两个；
 //   · 不得 import node: 内置模块（数据库 / 模板等实现应放各自插件包）。
 const sdkSrc = join(ROOT, 'packages', 'plugin-sdk', 'src');
-const SDK_FILES = new Set(['index.ts', 'client.ts']);
+const SDK_FILES = new Set(['index.ts', 'client.ts', 'schema.ts']);
 const sdkSourceFiles = walk(sdkSrc, ['.ts']);
 for (const file of sdkSourceFiles) {
   const rel = relative(sdkSrc, file).replace(/\\/g, '/');
@@ -205,6 +209,23 @@ for (const key of Object.keys(sdkPkg.exports || {})) {
 for (const key of Object.keys(rootPkg.exports || {})) {
   if (key.startsWith('./plugin-sdk') && key !== './plugin-sdk' && key !== './plugin-sdk/client') {
     errors.push(`package.json exports: 根的插件 SDK 子路径只允许 ./plugin-sdk 与 ./plugin-sdk/client（多出 ${key}）`);
+  }
+}
+
+// ── 7：插件表结构只能声明（ensureTable），不能手写 DDL ──────────────────
+// 反例：`CREATE TABLE IF NOT EXISTS plugin_x (...)` 对已存在的表什么都不做 →
+// 老库永远旧结构，且一条错误都不报。插件只写「当前结构」的声明，改动由 SDK 对账落地。
+const DDL_RE = /\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX|VIEW|TRIGGER)\b/i;
+const stripComments = (text) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+for (const plugin of plugins) {
+  for (const file of walk(join(plugin.dir, 'src'), ['.ts', '.tsx', '.mts', '.cts'])) {
+    const hit = DDL_RE.exec(stripComments(readFileSync(file, 'utf8')));
+    if (hit) {
+      errors.push(
+        `${relOf(file)}: 插件不得手写 ${hit[0].toUpperCase()}——表结构用 @nx-kv/plugin-sdk 的 ensureTable/ensureTables 声明`,
+      );
+    }
   }
 }
 

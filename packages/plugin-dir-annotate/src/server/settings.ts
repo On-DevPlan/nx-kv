@@ -1,6 +1,8 @@
 // 目录批注插件的自有设置表（插件包自己的结构，宿主只记版本号）。
+// 结构在 TABLES 里声明一次，改列由 ensureTable 对账重建（见 SDK schema.ts 的说明）。
+import { ensureTables, type TableSpec } from '@nx-kv/plugin-sdk';
 import type { PluginDb } from '@nx-kv/plugin-sdk';
-import { DEFAULT_PROMPT_HEAD, DEFAULT_PROMPT_TAIL, migrateRequirements } from './requirements.js';
+import { DEFAULT_PROMPT_HEAD, DEFAULT_PROMPT_TAIL, REQUIREMENT_TABLES } from './requirements.js';
 
 export interface DirAnnotateSettings {
   /** 文件树是否显示以 . 开头的隐藏项 */
@@ -17,6 +19,19 @@ export interface DirAnnotateSettings {
 
 export const STORAGE_VERSION = 3;
 
+const SETTINGS_TABLE: TableSpec = {
+  name: 'dir_annotate_settings',
+  columns: [
+    { name: 'id', type: 'INTEGER', pk: true, check: 'id = 1' },
+    { name: 'show_hidden', type: 'INTEGER', notNull: true, default: '0', check: 'show_hidden IN (0, 1)' },
+    { name: 'include_dir', type: 'INTEGER', notNull: true, default: '1', check: 'include_dir IN (0, 1)' },
+    { name: 'title_prefix', type: 'TEXT', notNull: true, default: "''" },
+    { name: 'prompt_head', type: 'TEXT', notNull: true, default: "''" },
+    { name: 'prompt_tail', type: 'TEXT', notNull: true, default: "''" },
+    { name: 'updated_at', type: 'INTEGER', notNull: true },
+  ],
+};
+
 const DEFAULTS: DirAnnotateSettings = {
   showHidden: false,
   includeDir: true,
@@ -25,25 +40,8 @@ const DEFAULTS: DirAnnotateSettings = {
   promptTail: DEFAULT_PROMPT_TAIL,
 };
 
-export function migrateStorage(db: PluginDb, fromVersion: number): number {
-  if (fromVersion < 1) {
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS dir_annotate_settings (
-         id           INTEGER PRIMARY KEY CHECK (id = 1),
-         show_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (show_hidden IN (0, 1)),
-         include_dir  INTEGER NOT NULL DEFAULT 1 CHECK (include_dir IN (0, 1)),
-         title_prefix TEXT    NOT NULL DEFAULT '',
-         updated_at   INTEGER NOT NULL
-       )`,
-    );
-  }
-  // v2：目录要求条目（按仓库）+ 主题启用列表（按主题）。
-  if (fromVersion < 2) migrateRequirements(db);
-  // v3：目录要求的提示词开头 / 结尾可配置（空 = 出厂默认）。
-  if (fromVersion < 3) {
-    db.exec("ALTER TABLE dir_annotate_settings ADD COLUMN prompt_head TEXT NOT NULL DEFAULT ''");
-    db.exec("ALTER TABLE dir_annotate_settings ADD COLUMN prompt_tail TEXT NOT NULL DEFAULT ''");
-  }
+export function migrateStorage(db: PluginDb, _fromVersion: number): number {
+  ensureTables(db, [SETTINGS_TABLE, ...REQUIREMENT_TABLES]);
   return STORAGE_VERSION;
 }
 

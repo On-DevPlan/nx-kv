@@ -7,6 +7,7 @@
 //
 // 表名前缀沿用插件现有风格（dir_annotate_*），宿主只记 storageVersion，不认识列。
 import type { PluginDb } from '@nx-kv/plugin-sdk';
+import type { TableSpec } from '@nx-kv/plugin-sdk';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 
@@ -44,32 +45,33 @@ export interface DirRequirementInput {
   detail?: unknown;
 }
 
-/** v2：目录要求条目 + 主题启用列表。 */
-export function migrateRequirements(db: PluginDb): void {
-  db.exec(
-    `CREATE TABLE IF NOT EXISTS dir_annotate_requirements (
-       id         TEXT PRIMARY KEY,
-       repo_key   TEXT    NOT NULL,
-       dir        TEXT    NOT NULL,
-       title      TEXT    NOT NULL,
-       detail     TEXT    NOT NULL,
-       position   INTEGER NOT NULL DEFAULT 0,
-       created_at INTEGER NOT NULL,
-       updated_at INTEGER NOT NULL
-     )`,
-  );
-  db.exec(
-    `CREATE INDEX IF NOT EXISTS ix_dir_annotate_requirements_repo
-       ON dir_annotate_requirements (repo_key, position, id)`,
-  );
-  db.exec(
-    `CREATE TABLE IF NOT EXISTS dir_annotate_topic_requirements (
-       topic_key  TEXT PRIMARY KEY,
-       req_ids    TEXT NOT NULL DEFAULT '[]',
-       updated_at INTEGER NOT NULL
-     )`,
-  );
-}
+/** v2：目录要求条目 + 主题启用列表。结构声明在本文件，由 settings 的 migrateStorage 统一对账。 */
+export const REQUIREMENT_TABLES: TableSpec[] = [
+  {
+    name: 'dir_annotate_requirements',
+    columns: [
+      { name: 'id', type: 'TEXT', pk: true },
+      { name: 'repo_key', type: 'TEXT', notNull: true },
+      { name: 'dir', type: 'TEXT', notNull: true },
+      { name: 'title', type: 'TEXT', notNull: true },
+      { name: 'detail', type: 'TEXT', notNull: true },
+      { name: 'position', type: 'INTEGER', notNull: true, default: '0' },
+      { name: 'created_at', type: 'INTEGER', notNull: true },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+    indexes: [
+      { name: 'ix_dir_annotate_requirements_repo', columns: ['repo_key', 'position', 'id'] },
+    ],
+  },
+  {
+    name: 'dir_annotate_topic_requirements',
+    columns: [
+      { name: 'topic_key', type: 'TEXT', pk: true },
+      { name: 'req_ids', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+  },
+];
 
 function textField(raw: unknown, label: string, max: number, required: boolean): string {
   const value = String(raw ?? '').trim();

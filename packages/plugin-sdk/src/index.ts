@@ -302,3 +302,6 @@ export function paramsOf(raw: unknown): Record<string, any> {
 
 // 数据库（SQLite / MySQL / Redis…）的浏览与行管理属于各插件自己的实现，
 // SDK 只提供插件生命周期、UI 与 pretask / gettask 切口，不内置数据库适配器。
+// 唯一例外是 schema.ts：它不连库、不引驱动，只把「声明式建表」变成可对账的原语——
+// 因为 CREATE TABLE IF NOT EXISTS 对已存在的表是空操作，「改 DDL 忘写迁移」会静默失效。
+export * from './schema.js';

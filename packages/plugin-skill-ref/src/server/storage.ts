@@ -1,6 +1,8 @@
 // skill-ref 插件自有存储：额外技能目录 + 任务级选中技能。
 //
 // 表名前缀 plugin_skill_ref_；宿主只记 storageVersion，不认识列。
+// 结构在 TABLES 里声明一次，改动由 ensureTable 对账重建（见 SDK schema.ts 的说明）。
+import { ensureTables, type TableSpec } from '@nx-kv/plugin-sdk';
 import type { PluginDb } from '@nx-kv/plugin-sdk';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -10,6 +12,33 @@ export const STORAGE_VERSION = 2;
 export const MAX_EXTRA_DIRS = 20;
 export const MAX_TASK_SKILLS = 100;
 
+const TABLES: TableSpec[] = [
+  {
+    name: 'plugin_skill_ref_settings',
+    columns: [
+      { name: 'id', type: 'INTEGER', pk: true, check: 'id = 1' },
+      { name: 'extra_dirs', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+  },
+  {
+    name: 'plugin_skill_ref_task_skills',
+    columns: [
+      { name: 'task_id', type: 'INTEGER', pk: true },
+      { name: 'skills', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+  },
+  {
+    name: 'plugin_skill_ref_task_drafts',
+    columns: [
+      { name: 'task_key', type: 'TEXT', pk: true },
+      { name: 'skills', type: 'TEXT', notNull: true, default: "'[]'" },
+      { name: 'updated_at', type: 'INTEGER', notNull: true },
+    ],
+  },
+];
+
 export interface SkillRefSettings {
   /** 额外技能目录（绝对路径；可以是 skill 根目录 / .claude 目录 / 单个 skill 目录） */
   extraDirs: string[];
@@ -17,32 +46,8 @@ export interface SkillRefSettings {
 
 const DEFAULTS: SkillRefSettings = { extraDirs: [] };
 
-export function migrateStorage(db: PluginDb, fromVersion: number): number {
-  if (fromVersion < 1) {
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS plugin_skill_ref_settings (
-         id         INTEGER PRIMARY KEY CHECK (id = 1),
-         extra_dirs TEXT    NOT NULL DEFAULT '[]',
-         updated_at INTEGER NOT NULL
-       )`,
-    );
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS plugin_skill_ref_task_skills (
-         task_id    INTEGER PRIMARY KEY,
-         skills     TEXT    NOT NULL DEFAULT '[]',
-         updated_at INTEGER NOT NULL
-       )`,
-    );
-  }
-  if (fromVersion < 2) {
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS plugin_skill_ref_task_drafts (
-         task_key   TEXT PRIMARY KEY,
-         skills     TEXT NOT NULL DEFAULT '[]',
-         updated_at INTEGER NOT NULL
-       )`,
-    );
-  }
+export function migrateStorage(db: PluginDb, _fromVersion: number): number {
+  ensureTables(db, TABLES);
   return STORAGE_VERSION;
 }
 

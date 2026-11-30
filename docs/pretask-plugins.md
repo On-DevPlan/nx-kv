@@ -271,15 +271,53 @@ scope 可以是 `topic:<key>` / `repo:<key>` / `group:<key>`；优先级 topic >
 - 只在 `migrateStorage(db, fromVersion)` 里建/升；返回目标版本；
 - 宿主在 `plugin_storage_migrations` 记 `(plugin_id, version)`，**不认识插件列**。
 
+**结构用声明，不写 DDL**。`CREATE TABLE IF NOT EXISTS` 对**已存在**的表是空操作：改了 DDL
+却没写迁移，老库永远旧结构，而且一条错都不报（宿主 v14「给 CHECK 加一个值要 12-step 重建」
+是同一类坑，插件侧更隐蔽——没有版本号驱动就没人发现）。所以用 SDK 的 `ensureTable`：
+
 ```ts
+import { ensureTables, type TableSpec } from '@nx-kv/plugin-sdk';
+
 export const STORAGE_VERSION = 1;
-export function migrateStorage(db: PluginDb, fromVersion: number): number {
-  if (fromVersion < 1) {
-    db.exec(`CREATE TABLE IF NOT EXISTS plugin_demo_items (...)`);
-  }
+const TABLES: TableSpec[] = [
+  {
+    name: 'plugin_demo_items',
+    columns: [
+      { name: 'id', type: 'INTEGER', pk: true, autoIncrement: true },
+      { name: 'kind', type: 'TEXT', notNull: true, check: "kind IN ('a','b')" },
+      { name: 'label', type: 'TEXT', notNull: true, default: "''" },
+      { name: 'created_at', type: 'INTEGER', notNull: true },
+    ],
+    indexes: [
+      { name: 'ux_demo_child', columns: ['kind', 'label'], unique: true, where: 'kind IS NOT NULL' },
+    ],
+  },
+];
+
+export function migrateStorage(db: PluginDb, _fromVersion: number): number {
+  ensureTables(db, TABLES);
   return STORAGE_VERSION;
 }
 ```
+
+`ensureTable` 的行为（`packages/plugin-sdk/src/schema.ts`）：
+
+| 实际 vs 声明 | 动作 |
+|---|---|
+| 表不存在 | 按声明建表 + 建索引 |
+| 完全一致 | 零操作（只补缺失的索引） |
+| 结构不同（列 / 类型 / 默认值 / CHECK / 索引定义） | 重建：`SAVEPOINT` → 建临时表 → 按列名交集搬数据 → `DROP` → `RENAME` → 重建索引；失败整体回滚 |
+| 重建时声明里没有的列 | 丢弃，`result.dropped` 报出来（自己打 warn） |
+| 重建时旧行进不了新约束 | 用 `keepWhere` 过滤，`result.droppedRows` 报条数 |
+
+要点：
+
+- **判据是实际结构，不是 `fromVersion`**。所以「改声明忘写迁移」不可能静默——下次激活就对齐了。
+- `storageVersion` 从此只表达**语义搬迁**（例如把旧数据换个位置），不再守结构。
+- 纯格式差异（引号、缩进、空白）不算结构差异，不会白搬一次数据；重建后 SQL 文本稳定，
+  不会每次启动都重建（有回归测试钉住）。
+- 需要保留业务 data 的迁移（例如把某列拆成两列）仍写在 `migrateStorage` 里，位置在
+  `ensureTable` **之后**——先对齐结构，再做数据变换。
 
 ### 7.2 旧数据交接
 
@@ -396,7 +434,8 @@ pnpm run build:packages   # SDK + 所有插件（自动发现）
 | CLI | `plugin list` / `entries` / `context` / `tree` / `file` / `visibility` / `set-default` / `rpc` |
 | 浏览器 | 真机点入口、面板页、设置页、新建页三条触发点；注意旧 chunk 缓存（带 `?cb=1` 或硬刷新） |
 | 打包 | `npm pack --dry-run` 确认 `packages/*/dist` 在包内；安装 tarball 后跑 `plugin list` |
-| 边界门禁 | `pnpm lint` 里的 `check-plugin-isolation`（清单一致 / 双向 import 闭合 / 发布面） |
+| 边界门禁 | `pnpm lint` 里的 `check-plugin-isolation`（清单一致 / 双向 import 闭合 / 发布面 / **插件内不得出现裸 DDL**） |
+| 表结构升级 | `tests/unit/plugin-sdk-schema.test.mjs` 钉 `ensureTable` 的对账行为；插件自己的用例里造一份**旧形状**表再跑 `migrateStorage`（见 `plugin-feedback-store.test.mjs`） |
 
 ---
 
@@ -424,6 +463,8 @@ pnpm run build:packages   # SDK + 所有插件（自动发现）
 - 插件直接读写宿主表（`tasks/topics/repos/docs/settings`）。
 - 插件 import 宿主 `src` 或除 SDK 外的第三方包。
 - 把插件表塞进宿主迁移；插件表只归 `migrateStorage`。
+- 在插件里手写 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE`——对已存在的表是空操作，
+  改结构等于没改。结构写在 `TableSpec` 里交给 `ensureTable`（`check-plugin-isolation` 会拦）。
 - 在根 `package.json` 为每个插件写 build 脚本或把插件加进 `dependencies`。
 - 让宿主运行时 import `@nx-kv/plugin-sdk`（SDK 只在构建期与插件 server 打包时使用）。
 - 在下拉行里标「默认」——默认是主题级配置，插件声明只是回落。

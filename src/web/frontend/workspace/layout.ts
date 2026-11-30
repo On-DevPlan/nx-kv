@@ -106,7 +106,8 @@ export function initialLayoutJson(): IJsonModel {
           type: 'tabset',
           id: 'ts_right',
           weight: 16,
-          enableTabStrip: false,
+          // 页签并存（槽位 rail.panel）：进程与插件面板共存互切
+          enableTabStrip: true,
           children: [],
         },
       ],
@@ -321,7 +322,7 @@ export function healNoTabs(json: LayoutJson | null): boolean {
   const row = json.layout;
   if (row && row.type === 'row' && Array.isArray(row.children)
       && !row.children.some((c) => c && c.id === 'ts_right')) {
-    row.children.push({ type: 'tabset', id: 'ts_right', weight: 16, enableTabStrip: false, children: [] });
+    row.children.push({ type: 'tabset', id: 'ts_right', weight: 16, enableTabStrip: true, children: [] });
     changed = true;
   }
   return changed;
@@ -393,7 +394,7 @@ export function healRightPanelsInMain(json: any): boolean {
     }
     let right = root.children.find((c: any) => c && c.id === 'ts_right');
     if (!right) {
-      right = { type: 'tabset', id: 'ts_right', weight: 16, enableTabStrip: false, children: [] };
+      right = { type: 'tabset', id: 'ts_right', weight: 16, enableTabStrip: true, children: [] };
       root.children.push(right);
     }
     right.children = [...(right.children || []), ...rightTabs];

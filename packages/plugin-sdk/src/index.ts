@@ -246,8 +246,10 @@ export interface NxkvPlugin {
   icon?: string;
   order: number;
   defaultEnabled: boolean;
-  entries(ctx: PluginContext): Promise<EntryView[]> | EntryView[];
-  buildDraft(ctx: PluginContext, entryId: string, values: Record<string, string>): Promise<PretaskDraft>;
+  /** pretask 入口列表。占 pretask 槽位（与 buildDraft 成对）才必填；纯 gettask/candidates 插件可省略。 */
+  entries?(ctx: PluginContext): Promise<EntryView[]> | EntryView[];
+  /** pretask 草稿生成。占 pretask 槽位（与 entries 成对）才必填；缺省 = 不提供草稿生成。 */
+  buildDraft?(ctx: PluginContext, entryId: string, values: Record<string, string>): Promise<PretaskDraft>;
   /**
    * 第二生命周期点 gettask：声明「任务编辑页 dock tab + 交付提示词区块」。
    * 声明与具体任务无关（ctx 可能为空）；按任务取数走条目的 `data(taskCtx)`。
@@ -278,8 +280,13 @@ export function definePlugin(plugin: NxkvPlugin): NxkvPlugin {
   if (!plugin.api || !/^\^1(\.|$)/.test(plugin.api)) throw new Error(`definePlugin: 不支持的 api「${String(plugin.api)}」（当前 '^1'）`);
   if (!plugin.version) throw new Error('definePlugin: 需要 version');
   if (!plugin.name) throw new Error('definePlugin: 需要 name');
-  if (typeof plugin.entries !== 'function') throw new Error('definePlugin: 需要 entries()');
-  if (typeof plugin.buildDraft !== 'function') throw new Error('definePlugin: 需要 buildDraft()');
+  // 必填跟占用走：entries/buildDraft 只在插件声明占 pretask 入口时才成对必填——
+  // 纯 gettask/candidates 插件（如 skill-ref）不需要再写假实现。
+  const hasPretask = plugin.entries !== undefined || plugin.buildDraft !== undefined;
+  if (hasPretask) {
+    if (typeof plugin.entries !== 'function') throw new Error('definePlugin: 占 pretask 入口的插件需要 entries()');
+    if (typeof plugin.buildDraft !== 'function') throw new Error('definePlugin: 占 pretask 入口的插件需要 buildDraft()');
+  }
   return plugin;
 }
 

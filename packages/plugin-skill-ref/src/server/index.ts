@@ -73,12 +73,8 @@ export default definePlugin({
   defaultEnabled: true,
   storageVersion: STORAGE_VERSION,
   migrateStorage,
-  entries() {
-    return [];
-  },
-  async buildDraft() {
-    throw new Error('技能引用只提供 gettask 区块，不生成 pretask 草稿');
-  },
+  // 纯 gettask/candidates 插件：不占 pretask 槽位，entries/buildDraft 可整体省略
+  // （2026-11-30 起 definePlugin 必填跟占用走）。
   gettask() {
     return [
       {

@@ -47,7 +47,7 @@ test('ts_right 缺失时首开右栏面板：现建 tabset 并归一（无页签
 
   const ts = rightTabsetOf(model);
   assert.ok(ts, '右栏 tabset 按内容认回');
-  assert.equal(ts.getAttr('enableTabStrip'), false, '页签条必须压掉');
+  assert.equal(ts.getAttr('enableTabStrip'), true, '页签并存：右栏有页签条');
   assert.equal(ts.getAttr('weight'), 16, '宽度归一');
 });
 
@@ -63,15 +63,15 @@ test('首开右栏面板落点不在主区（ts_main）里', () => {
   );
 });
 
-test('再开另一块右栏面板：单面板位清理，页签条状态不回归', () => {
+test('再开另一块右栏面板：页签并存（槽位 rail.panel），不再清场', () => {
   const model = loadedModelWithoutRight();
   openPanel(model, { component: 'progress', name: '进程', config: { dirKey: 'k1' }, location: 'right' });
   openPanel(model, { component: 'refs', name: '文档列表', config: {}, location: 'right' });
 
   const ts = rightTabsetOf(model);
-  assert.equal(ts.getAttr('enableTabStrip'), false);
+  assert.equal(ts.getAttr('enableTabStrip'), true, '页签并存：右栏有页签条');
   const comps = ts.getTabNodes().map((t) => t.getComponent());
-  assert.deepEqual(comps, ['refs'], '旧的进程面板被清掉，只留新面板');
+  assert.deepEqual(comps, ['progress', 'refs'], '进程与文档列表共存互切，谁也不清谁');
 });
 
 test('applyGlobalAttrs 关闭 popout（浮窗头部原生「弹出到浏览器窗口」按钮的开关）', () => {

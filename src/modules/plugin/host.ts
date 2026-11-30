@@ -194,12 +194,12 @@ export async function listPlugins(): Promise<PluginSummary[]> {
     if (!plugin) {
       out.push({
         id: l.info.packageName,
-        name: l.info.packageName,
-        description: '',
+        name: l.info.manifest?.name || l.info.packageName,
+        description: l.info.manifest?.description || '',
         version: '',
         api: l.info.api,
-        icon: '',
-        order: 1000,
+        icon: l.info.manifest?.icon || '',
+        order: l.info.manifest?.order ?? 1000,
         enabled: false,
         entryCount: 0,
         clientUrl: '',
@@ -217,7 +217,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       error = await ensureActivated(l);
       if (!error) {
         try {
-          const list = await plugin.entries(contextOf(plugin, {}));
+          // 纯 gettask/candidates 插件可以没有 entries()（必填跟占用走）。
+          const list = typeof plugin.entries === 'function' ? await plugin.entries(contextOf(plugin, {})) : [];
           entryCount = Array.isArray(list) ? list.length : 0;
         } catch (e) {
           error = msgOf(e);
@@ -289,6 +290,8 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
       warnings.push(`${plugin.id}: ${error}`);
       continue;
     }
+    // 纯 gettask/candidates 插件没有 entries()——它在 pretask 槽位上没有入口，跳过。
+    if (typeof plugin.entries !== 'function') continue;
     let list: EntryView[] = [];
     try {
       list = await plugin.entries(contextOf(plugin, ctx));
@@ -391,7 +394,11 @@ export async function buildDraft(query: DraftQuery): Promise<PretaskDraft> {
   if (error) throw new Error(`插件 ${pluginId} 激活失败：${error}`);
 
   const { entryId: _e, values, ...ctx } = query;
-  const list = await hit.plugin.entries(contextOf(hit.plugin, ctx));
+  // 纯 gettask/candidates 插件可能没有 entries()——这种插件也不提供草稿生成。
+  if (typeof hit.plugin.buildDraft !== 'function') {
+    throw badInput(`插件 ${pluginId} 不提供草稿生成（buildDraft），不能生成 pretask 草稿`);
+  }
+  const list = typeof hit.plugin.entries === 'function' ? await hit.plugin.entries(contextOf(hit.plugin, ctx)) : [];
   const entry = (Array.isArray(list) ? list : []).find((e) => e.id === entryId);
   if (!entry) throw notFound(`入口不存在或当前主题不可见：${entryId}`);
   if (entry.kind === 'panel') throw badInput(`入口 ${entryId} 是面板入口，不能生成草稿`);

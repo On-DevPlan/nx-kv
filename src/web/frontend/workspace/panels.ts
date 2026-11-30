@@ -173,13 +173,15 @@ export function rightTabsetId(model: Model | null | undefined): string | null {
 const RIGHT_WEIGHT_OPEN = 16;
 const RIGHT_WEIGHT_CLOSED = 0;
 
-/** 展开 / 收起右侧栏（关掉进程面板后重量归零，再开进程时拉回来） */
+/** 展开 / 收起右侧栏（最后一个页签关掉后重量归零，再开时拉回来） */
 export function setRightSidebarVisible(model: Model | null | undefined, visible: boolean): boolean {
   const id = rightTabsetId(model);
   if (!id) return false;
+  // 页签并存（槽位 rail.panel，2026-11-30）：ts_right 开页签条——
+  // 进程与插件面板共存互切；老布局存盘里的 enableTabStrip:false 在这里被翻正。
   return setTabsetAttrs(model, id, {
     weight: visible ? RIGHT_WEIGHT_OPEN : RIGHT_WEIGHT_CLOSED,
-    enableTabStrip: false,
+    enableTabStrip: true,
   });
 }
 
@@ -199,26 +201,10 @@ export function closeRightSidebar(model: Model | null | undefined) {
 }
 
 /**
- * 右侧栏是**单面板位**：ts_right 的 enableTabStrip 恒为 false——两块面板共存时
- * 没有页签条可切换，后开的那块会把先开的挡死（看得见却回不去）。
- * 开新右栏前把**别的**右栏面板清掉（keepComponent 保留自己）。
- * 与主区的单面板位（clearMainPanels）同一模型。
+ * 右侧栏（槽位 rail.panel，2026-11-30 起页签并存）：
+ * ts_right 开页签条，进程与插件面板共存互切——旧「单面板位开新清旧」语义退役，
+ * clearRightPanels 一并删除（open.ts 两个调用点与 syncProgressPanel 同批改造）。
  */
-export function clearRightPanels(model: Model | null | undefined, keepComponent?: string): number {
-  if (!model) return 0;
-  const rightTs = rightTabsetId(model);
-  const victims: string[] = [];
-  model.visitNodes((node) => {
-    if (node.getType() !== 'tab') return;
-    const tab = node as TabNode;
-    if (keepComponent && tab.getComponent() === keepComponent) return;
-    const parent = tab.getParent();
-    if (!parent || parent.getId() !== rightTs) return;
-    victims.push(tab.getId());
-  });
-  for (const id of victims) model.doAction(Actions.deleteTab(id));
-  return victims.length;
-}
 
 /**
  * 关掉右侧栏里的某块面板（refs 等非进程面板用）：
@@ -253,8 +239,8 @@ export function syncProgressPanel(
   if (!model) return;
   const tab = findComponentPanel(model, 'progress');
   if (!tab) return;
-  // 右侧栏单面板位：进程被同步（主区切了目录/任务）时，refs 这类别的右栏面板让位
-  clearRightPanels(model, 'progress');
+  // 页签并存（槽位 rail.panel）：进程被同步（主区切了目录/任务）时不再要求
+  // refs/插件页签让位——各自占各自的页签，互不清场。
   const prev = tab.getConfig() || {};
   const next: PanelConfig = groupId ? { groupKey: groupId } : { dirKey: dirKey || '' };
   if (task != null && String(task) !== '') next.task = String(task);

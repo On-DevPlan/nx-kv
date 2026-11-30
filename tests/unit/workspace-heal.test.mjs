@@ -151,7 +151,7 @@ test('#115 healRightPanelsInMain：refs 从主区搬出，补 ts_right，主区�
   const right = json.layout.children.find((c) => c.id === 'ts_right');
   assert.deepEqual(right.children.map((c) => c.component), ['refs']);
   assert.equal(right.weight, 16);
-  assert.equal(right.enableTabStrip, false, '右栏不显示页签条');
+  assert.equal(right.enableTabStrip, true, '右栏页签并存（heal 现建的 ts_right 带页签条）');
 });
 
 test('#115 主区只剩 refs 时：补回「开始」页，主区不留空', () => {

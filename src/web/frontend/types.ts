@@ -45,6 +45,8 @@ export interface PanelSpec {
   name: string;
   config?: PanelConfig;
   location?: PanelLocation;
+  /** 显式落点区域覆盖（areas.ts 策略表之前生效）：如 'rightSidebar'。 */
+  area?: string;
 }
 
 /** 面板渲染上下文：FlexLayout factory 额外递给面板的句柄（改自己 config 时要）。 */

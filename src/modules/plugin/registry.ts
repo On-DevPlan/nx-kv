@@ -26,6 +26,17 @@ export interface PluginPackageInfo {
   external: boolean;
   /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
   source: string;
+  /** 清单名片（可选）：插件身份冗余存 nxkv 字段，产物加载失败时设置页仍能显示「它是谁」。 */
+  manifest?: PluginManifestIdentity;
+}
+
+/** nxkv 清单里的可选身份字段（与 server 入口 definePlugin 重复声明时，以载入成功者为准）。 */
+export interface PluginManifestIdentity {
+  name?: string;
+  description?: string;
+  icon?: string;
+  order?: number;
+  defaultEnabled?: boolean;
 }
 
 export interface LoadedPlugin {
@@ -66,6 +77,13 @@ function readPackageInfo(ref: PluginPackageRef & { external: boolean; source: st
       style: nxkv.style ? resolve(dir, String(nxkv.style)) : '',
       external: !!ref.external,
       source: ref.source || '',
+      manifest: {
+        ...(nxkv.name ? { name: String(nxkv.name) } : {}),
+        ...(nxkv.description ? { description: String(nxkv.description) } : {}),
+        ...(nxkv.icon ? { icon: String(nxkv.icon) } : {}),
+        ...(Number.isFinite(Number(nxkv.order)) && nxkv.order !== undefined && nxkv.order !== null ? { order: Number(nxkv.order) } : {}),
+        ...(typeof nxkv.defaultEnabled === 'boolean' ? { defaultEnabled: nxkv.defaultEnabled } : {}),
+      },
     };
   } catch {
     return null;
@@ -109,8 +127,12 @@ async function loadOne(ref: PluginPackageRef & { external: boolean; source: stri
     if (!plugin || typeof plugin !== 'object') throw new Error('server 入口没有默认导出插件对象');
     if (!plugin.api || !/^\^1(\.|$)/.test(String(plugin.api))) throw new Error(`不支持的插件 API：${String(plugin.api)}`);
     if (!plugin.id || /[:.]/.test(String(plugin.id))) throw new Error(`非法插件 id：${String(plugin.id)}`);
-    if (typeof plugin.entries !== 'function') throw new Error('插件缺少 entries()');
-    if (typeof plugin.buildDraft !== 'function') throw new Error('插件缺少 buildDraft()');
+    // 必填跟占用走（与 SDK definePlugin 同口径）：占 pretask 入口才要求 entries/buildDraft。
+    const hasPretask = typeof plugin.entries === 'function' || typeof plugin.buildDraft === 'function';
+    if (hasPretask) {
+      if (typeof plugin.entries !== 'function') throw new Error('占 pretask 入口的插件缺少 entries()');
+      if (typeof plugin.buildDraft !== 'function') throw new Error('占 pretask 入口的插件缺少 buildDraft()');
+    }
     return { info, plugin, error: '' };
   } catch (e) {
     return { info, plugin: null, error: String((e as Error).message || e) };

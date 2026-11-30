@@ -14,6 +14,8 @@ import type { AppRoute, PanelConfig, SpecCtx } from '../types.js';
 export interface RoutePanel {
   component: string;
   config: PanelConfig;
+  /** 显式落点区域覆盖（OpenPanelSpec.area）：如插件页 area:'right' → 'rightSidebar'。 */
+  area?: string;
 }
 
 /** 反向映射的返回：undefined = 这块面板不归本视图；null = 归本视图但**有意**不改地址。 */

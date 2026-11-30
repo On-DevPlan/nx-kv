@@ -10,7 +10,6 @@ import { AREA, areaOf, isSingleton } from './areas.js';
 import {
   activeTabsetId,
   clearMainPanels,
-  clearRightPanels,
   closeBesidePanels,
   ensureInRightArea,
   findComponentPanel,
@@ -129,8 +128,8 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
   // 右侧单例（进程 / 文档列表）：config 变了（换目录）也要复用同一块，并改 config——
   // 否则会堆多份，或一直钉着上一个目录的进程（#33）。
   if (area === AREA.RIGHT && isSingleton(component)) {
-    // 单面板位：同款复用聚焦前，先把别的右栏面板清掉（没有页签条，共存=互相挡死）
-    clearRightPanels(model, component);
+    // 页签并存（槽位 rail.panel）：同款复用聚焦 + config 跟新，**不再清掉**别的右栏页签——
+    // ts_right 有页签条了，进程/插件面板共存互切，清场语义随单面板位一起退役。
     const any = findComponentPanel(model, component);
     if (any) {
       model.doAction(Actions.updateNodeAttributes(any.getId(), { config }));
@@ -169,11 +168,12 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
     return { tabId: created ? created.getId() : null, reused: false };
   }
 
-  // 右侧栏：并发进程面板（单面板位——先清别的右栏面板再落新页签）
+  // 右侧栏：插件页签等非单例面板（槽位 rail.panel）——**页签并存**：
+  // 不再 clearRightPanels 清场，新页签 addTab 进 ts_right（选中），与进程面板共存互切；
+  // 同款已在最前面的 findOpenPanel 分支复用聚焦。
   if (area === AREA.RIGHT) {
     const rightTs = rightTabsetId(model);
     if (rightTs) {
-      clearRightPanels(model, component);
       setRightSidebarVisible(model, true);
       model.doAction(Actions.addTab(
         { type: 'tab', name, component, config },

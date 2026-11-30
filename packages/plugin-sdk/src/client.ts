@@ -60,6 +60,11 @@ export interface PluginUiDefinition {
     title: string;
     /** 该页允许宿主提供「全屏」切换（覆盖整个工作区视口）。 */
     fullscreen?: boolean;
+    /**
+     * 落点区域：'right' = 右侧栏页签（与并发进程等面板并存互切，槽位 rail.panel）；
+     * 缺省 = 主内容区（plugin.page）。宿主载入期校验：非法值按 main 处理并报错。
+     */
+    area?: 'main' | 'right';
   }>;
   sidebar?: PluginSidebarEntry[];
 }

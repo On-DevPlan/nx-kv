@@ -42,5 +42,10 @@ export function panelSpecOfRoute(route: AppRoute | null | undefined, ctx: SpecCt
   if (!page) return null;
   const hit = page.panelOf(route, ctx);
   if (!hit) return null;
-  return { component: hit.panel.component, name: hit.name, config: hit.panel.config };
+  return {
+    component: hit.panel.component,
+    name: hit.name,
+    config: hit.panel.config,
+    ...(hit.panel.area ? { area: hit.panel.area } : {}),
+  };
 }

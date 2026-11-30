@@ -42,7 +42,7 @@ import { sortTasksForDisplay } from '../../modules/board/board-view.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
 import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import { entryMenuItems } from '../../modules/pretask/menu.js';
-import { draftBodyOf, openDraftEntry, openPanelEntry, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
+import { draftBodyOf, openEntryPage, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
 import type { PretaskEntry } from '../../modules/pretask/types.js';
 import type { LocalTask, LocalTopic, RepoData, RepoRow } from '../../types.js';
 import type { Model } from 'flexlayout-react';
@@ -287,7 +287,7 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
     );
   };
 
-  // 组里建任务：优先走默认插件入口；有 form 进插件页面，panel 进插件页面，否则生成草稿。
+  // 组里建任务：优先走默认插件入口；声明了入口页就开页，否则按插件正文落库。
   const createTask = (entry?: PretaskEntry) => {
     if (!board) return;
     if (!sel) return toast('这个组还没有成员——先「添加成员」，再建任务');
@@ -297,11 +297,8 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
       return;
     }
     const go = (hash: string) => app.onNavigate?.(hash);
-    if (chosen.kind === 'panel') {
-      openPanelEntry(chosen, entryCtx, go);
-      return;
-    }
-    if (openDraftEntry(chosen, entryCtx, go)) return;
+    if (openEntryPage(chosen, entryCtx, go)) return;
+    if (chosen.kind === 'panel') return;
     void (async () => {
       try {
         await createPlanTask(await draftBodyOf(chosen, entryCtx));

@@ -1,4 +1,5 @@
-// pretask 入口的统一动作：draft 入口生成草稿 / 带 form 入口进插件页面 / panel 入口进插件页面。
+// pretask 入口的统一动作：入口声明了入口页就开插件页（draft/panel 同一条路），
+// 否则由宿主按入口的 values 直接生成草稿正文。
 import type { PretaskContext } from '@nx-kv/plugin-sdk';
 import type { Model } from 'flexlayout-react';
 import { api } from '../../api/client.js';
@@ -13,13 +14,20 @@ export function pluginPageHash(pluginId: string, pageId: string, sessionId?: str
   return sessionId ? `${base}/${encodeURIComponent(sessionId)}` : base;
 }
 
-/** panel 入口：进插件页面，并把完整上下文装进 session（插件页可自行请求更多）。 */
-export function openPanelEntry(
+/**
+ * 入口页（槽位 pretask.panel）：把 `ui.panel` 指向的插件页开在主区，session 里带完整入口上下文。
+ *
+ * draft 与 panel 两种 kind 走同一条路——它们本来就是同一个挂载点：同一张页、
+ * 同一份 session、同一个路由。差别只在谁落任务：draft 的页填完槽调 `draft()`
+ * 交给宿主 buildDraft，panel 的页自己调 `createDraft`。
+ * 返回 false 表示这个入口没有声明入口页（由调用方决定是宿主直出草稿、还是不动作）。
+ */
+export function openEntryPage(
   entry: PretaskEntry,
   ctx: PretaskContext,
   navigate: (hash: string) => void,
 ): boolean {
-  const pageId = String(entry.ui?.panel || entry.ui?.form || '');
+  const pageId = String(entry.ui?.panel || '');
   if (!pageId) return false;
   const sessionId = putPluginPageSession({
     pluginId: entry.pluginId,
@@ -29,25 +37,6 @@ export function openPanelEntry(
     entry,
   });
   navigate(pluginPageHash(entry.pluginId, pageId, sessionId));
-  return true;
-}
-
-/** draft 入口：有 form 时进插件页面填槽位，否则直接生成草稿正文。 */
-export function openDraftEntry(
-  entry: PretaskEntry,
-  ctx: PretaskContext,
-  navigate: (hash: string) => void,
-): boolean {
-  const formId = String(entry.ui?.form || '');
-  if (!formId) return false;
-  const sessionId = putPluginPageSession({
-    pluginId: entry.pluginId,
-    pageId: formId,
-    entryId: entry.id,
-    ctx,
-    entry,
-  });
-  navigate(pluginPageHash(entry.pluginId, formId, sessionId));
   return true;
 }
 
@@ -93,8 +82,9 @@ export async function startDefaultEntry(input: {
     },
     location: { dirKey: input.topicKey },
   };
-  if (entry.kind === 'panel') return openPanelEntry(entry, ctx, input.navigate);
-  if (openDraftEntry(entry, ctx, input.navigate)) return true;
+  if (openEntryPage(entry, ctx, input.navigate)) return true;
+  // panel 入口没有入口页 = 声明残缺（面板无处可开），不回落草稿生成。
+  if (entry.kind === 'panel') return false;
   const draft = await pretaskDraft(entry.id, entry.values || {}, {
     topic: input.topicKey,
     repo: input.repoKey || '',

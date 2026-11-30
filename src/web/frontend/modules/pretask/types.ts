@@ -13,7 +13,8 @@ export interface PretaskEntry {
   default?: boolean;
   builtin?: boolean;
   values?: Record<string, string>;
-  ui?: { row?: string; form?: string; panel?: string };
+  /** 入口页组件（`ui.panel`）：draft 填槽页与 panel 自治页共用，没有就是「宿主直接生成草稿」。 */
+  ui?: { row?: string; panel?: string };
   panel?: { title?: string };
   visible?: boolean;
   sortOrder?: number;

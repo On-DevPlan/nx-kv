@@ -33,7 +33,7 @@ import {
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import type { PretaskContext } from '@nx-kv/plugin-sdk';
-import { openDraftEntry, openPanelEntry } from '../../modules/pretask/open-entry.js';
+import { openEntryPage } from '../../modules/pretask/open-entry.js';
 import { pretaskDraft } from '../../modules/pretask/use-pretask.js';
 import type { PretaskEntry } from '../../modules/pretask/types.js';
 import type {
@@ -366,16 +366,13 @@ export function useTaskActions({
 
   /**
    * 「新任务」：与目录页「＋ 新建页」同一口径——先执行本主题的默认 pretask 入口。
-   * 面板入口直接进插件页；带 form 的草稿入口进参数页；普通草稿按插件正文落库。
+   * 声明了入口页就直接开页（draft 填槽 / panel 自治同一挂载点）；普通草稿按插件正文落库。
    */
   const newTask = useCallback(() => {
     const navigate = (hash: string) => app.onNavigate?.(hash);
     const ctx: PretaskContext = entryCtx || { topicKey };
-    if (defaultEntry?.kind === 'panel') {
-      openPanelEntry(defaultEntry, ctx, navigate);
-      return;
-    }
-    if (defaultEntry && openDraftEntry(defaultEntry, ctx, navigate)) return;
+    if (defaultEntry && openEntryPage(defaultEntry, ctx, navigate)) return;
+    if (defaultEntry?.kind === 'panel') return;
     guard(async () => {
       const draft = defaultEntry
         ? await pretaskDraft(defaultEntry.id, defaultEntry.values || {}, {

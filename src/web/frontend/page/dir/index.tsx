@@ -18,7 +18,7 @@ import { createTaskAndOpen } from '../../modules/task/create.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
 import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import { entryMenuItems } from '../../modules/pretask/menu.js';
-import { draftBodyOf, openDraftEntry, openPanelEntry, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
+import { draftBodyOf, openEntryPage, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
 import type { PretaskEntry } from '../../modules/pretask/types.js';
 import TaskPage from '../../components/task-panel/task-page.jsx';
 import type { TaskPageRow } from '../../components/task-panel/task-page.jsx';
@@ -193,11 +193,9 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
 
   const pickEntry = (entry: PretaskEntry) => {
     const go = (hash: string) => app.onNavigate?.(hash);
-    if (entry.kind === 'panel') {
-      openPanelEntry(entry, entryCtx, go);
-      return;
-    }
-    if (openDraftEntry(entry, entryCtx, go)) return;
+    if (openEntryPage(entry, entryCtx, go)) return;
+    // 入口声明了入口页就开页；没声明的 panel 入口无处可开，只能不动作。
+    if (entry.kind === 'panel') return;
     void (async () => {
       await createPlanTask(await draftBodyOf(entry, entryCtx));
     })();

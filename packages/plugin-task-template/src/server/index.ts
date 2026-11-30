@@ -54,7 +54,8 @@ function draftEntry(input: {
     builtin: input.builtin,
     slots,
     values: input.values,
-    ui: { row: 'entry-row', ...(slots.length ? { form: 'entry-form' } : {}) },
+    // 入口页 = 槽位 pretask.panel（draft 的填槽页与 panel 的自治页同一个挂载点）。
+    ui: { row: 'entry-row', ...(slots.length ? { panel: 'entry-form' } : {}) },
   };
 }
 

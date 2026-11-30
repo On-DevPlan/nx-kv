@@ -194,3 +194,37 @@ test('workspace：插件页 area:right 与进程面板页签并存，互不清�
   const progressTab = model.getNodeById(tsId).getTabNodes().find((t) => t.getComponent() === 'progress');
   assert.equal(progressTab.getConfig().dirKey, 'k2', '进程 config 已跟新');
 });
+
+// ── ⑥ 入口页只有一处槽位：pretask.form 已并入 pretask.panel ──────
+test('槽位目录：pretask 家族只有 row + panel（form 与 panel 是同一个挂载点，不再拆两个 key）', async () => {
+  const { SLOT_CATALOG } = await import('../../src/web/frontend/plugin-host/slots.ts');
+  const keys = SLOT_CATALOG.map((s) => s.key);
+  assert.deepEqual(
+    keys.filter((k) => k.startsWith('pretask.')),
+    ['pretask.row', 'pretask.panel'],
+    '下拉行（list）+ 入口页（single）两处；曾经的 pretask.form 只是入口页的别名',
+  );
+});
+
+test('task-template：需要填槽的入口用 ui.panel 指向入口页，不再声明 ui.form', async () => {
+  await createTestStore();
+  const host = await import('../../src/modules/plugin/host.ts');
+  try {
+    // 内置 ref 正文没有 {{槽位}}：不声明入口页（宿主直接生成草稿）
+    const builtin = (await host.listEntries({})).entries.find((e) => e.id === 'task-template:ref');
+    assert.ok(builtin, '内置入口在列');
+    assert.equal(builtin.ui?.panel, undefined, '无槽位 = 不需要入口页');
+
+    // 带槽位的模板：入口页走同一个 ui.panel 字段
+    await host.callRpc('task-template', 'addTemplate', {
+      name: '带槽模板', body: '# 标题\n\n问题：{{问题}}',
+    });
+    const entries = (await host.listEntries({})).entries;
+    const slotEntry = entries.find((e) => e.id !== 'task-template:ref');
+    assert.ok(slotEntry, '模板入口在列');
+    assert.equal(slotEntry.ui?.panel, 'entry-form', '填槽页 = 入口页（pretask.panel）');
+    assert.equal('form' in (slotEntry.ui || {}), false, 'ui.form 已删除，不允许残留第二写法');
+  } finally {
+    host.resetActivation();
+  }
+});

@@ -14,8 +14,11 @@ export interface SlotDecl {
 
 export const SLOT_CATALOG: readonly SlotDecl[] = [
   { key: 'pretask.row', kind: 'list', where: '新建页下拉行（ui.row）' },
-  { key: 'pretask.form', kind: 'single', where: '入口参数页（ui.form → 主区）' },
-  { key: 'pretask.panel', kind: 'single', where: '入口面板页（ui.panel → 主区）' },
+  // 入口页只有一处：draft 的「填槽参数页」与 panel 的「自治面板」是同一个挂载点——
+  // 都走 `#/plugin/<id>/<page>/<session>`、都吃同一份入口上下文，差别只在谁生成草稿。
+  // 曾拆成 pretask.form / pretask.panel 两个 key（原型图里的 E2/E3），机制完全重合，
+  // 2026-12-01 合并为一处，`ui.form` 随之删除。
+  { key: 'pretask.panel', kind: 'single', where: '入口页（ui.panel → 主区；draft 填槽 / panel 自治共用）' },
   { key: 'task.dock', kind: 'list', where: '任务编辑页底部 dock tab（gettask ui.panel）' },
   { key: 'sidebar.foot', kind: 'list', where: '左下角插件条目（sidebar[]）' },
   { key: 'plugin.page', kind: 'keyed', where: '插件独立页（pages，路由 #/plugin/<id>/<page>）' },

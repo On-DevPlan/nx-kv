@@ -147,8 +147,14 @@ export interface EntryView {
    * 槽位声明本身的形状由各插件自定义（如 task-template 的 `slots`），宿主只透传。
    */
   values?: Record<string, string>;
-  /** 插件 client bundle 注册的 UI 组件 key。 */
-  ui?: { row?: string; form?: string; panel?: string };
+  /**
+   * 插件 client bundle 注册的 UI 组件 key。
+   *
+   * `panel` = 入口页（主区插件页）：draft 与 panel 两种 kind 共用同一个挂载点——
+   * draft 的这张页负责填槽再调 `draft()`，panel 的这张页自己落任务。
+   * 旧的 `ui.form` 已删除（与 `ui.panel` 完全同义，只是多出一个槽位 key）。
+   */
+  ui?: { row?: string; panel?: string };
   /** kind=panel 的兜底元信息。 */
   panel?: { title?: string };
 }

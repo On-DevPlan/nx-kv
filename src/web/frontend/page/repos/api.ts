@@ -195,3 +195,15 @@ export function listDocBindings(): Promise<any> {
 export function removeDocItem(body: { ref?: string }) {
   return api('/api/docs/item', { method: 'DELETE', body });
 }
+
+/** 组 → VSCode 工作区文件（GET /api/boards/:id/workspace?include-refs=1）。 */
+export function boardWorkspace(id: string, includeRefs: boolean): Promise<{
+  fileName: string;
+  content: string;
+  folders: Array<{ name: string; path: string }>;
+  refFolders: Array<{ name: string; path: string }>;
+  missing: Array<{ key: string; name: string; reason: string }>;
+}> {
+  const q = includeRefs ? '?include-refs=1' : '';
+  return api(`/api/boards/${encodeURIComponent(id)}/workspace${q}`);
+}

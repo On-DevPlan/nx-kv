@@ -2,6 +2,16 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Added
+
+- **组 → 导出 VSCode 工作区**（#212）：仓库管理页分支头的「更多 ▾」新增
+  「导出 VSCode 工作区…」——把组成员的本地路径写成 `.code-workspace`（多根工作区），
+  浏览器直接下载；弹窗里勾选**是否把参考仓库一并导出**（组级绑定 + 成员各自绑定的参考仓库，
+  按路径去重）。占位成员（本机没有登记）不进文件，导出后 toast 报跳过数量。
+  CLI 对等：`nx-kv board workspace <组> [--include-refs]`（输出即文件全文，可 `> x.code-workspace`）。
+
 ## [0.77.0] - 2026-11-30 面包屑树形展开 / 统一任务预览卡 / 备份与 verify 修复
 
 ### Added

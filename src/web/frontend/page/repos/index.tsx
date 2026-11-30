@@ -40,6 +40,7 @@ import type {
   ReposReload,
 } from './repo-table.js';
 import BranchPicker, { BRANCH_DEFAULT, BRANCH_MAIN } from './branch-picker.jsx';
+import WorkspaceExportModal from '../../components/repos/workspace-export-modal.js';
 import { loadBranchPref, saveBranchPref } from './branch-persist.js';
 import BlockTabs, { RpSearch, type BlockTab } from './block-tabs.jsx';
 import RefBlock from './ref-block.jsx';
@@ -51,8 +52,7 @@ import BoardAdminModal from './board-admin.jsx';
 import RepoFormModal from './repo-form-modal.jsx';
 import BindRepoModal from './bind-modals.jsx';
 import RemoteModal from './remote-modal.jsx';
-import { IconBranch, IconDoc, IconDocs, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
-
+import { IconBranch, IconDoc, IconDocs, IconOpen, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
 
 /** 一块的内容：仓库 / 参考仓库 / 文档（组分支里没有 docs）。 */
 type BlockId = 'repos' | 'refs' | 'docs';
@@ -111,6 +111,7 @@ export default function ReposView() {
   // ---- 弹窗开关（打开即挂载对应自包含组件，关掉即卸载） ----
   const [formFor, setFormFor] = useState<string | null | undefined>(undefined); // undefined=关 | null=新建 | 仓库 id=编辑
   const [boardAdminOpen, setBoardAdminOpen] = useState(false);
+  const [wsExportFor, setWsExportFor] = useState<BoardRecord | null>(null); // #212 组→VSCode 工作区
   const [refOpen, setRefOpen] = useState(false);
   const [refRepoFocus, setRefRepoFocus] = useState('');
   const [refBindOpen, setRefBindOpen] = useState<Record<string, boolean>>({});
@@ -414,9 +415,9 @@ export default function ReposView() {
                 onClick={() => openBoardDoc(branchBoard)}>
                 <IconDoc size={13} /> 文档 {Number(branchBoard.docCount) || 0} →
               </button>
-              {/* #150：只留分组专属动作；「分组管理」已由头部「更多 ▾」承担 */}
-              <RowMenu items={[
+              <RowMenu items={[ // #150：只留分组专属动作；分组管理由头部「更多 ▾」承担
                 { label: '添加成员', icon: <IconUsers size={13} />, hint: '往这个分组里加仓库', onPick: () => setImpBoardId(branchBoard.id) },
+                { label: '导出 VSCode 工作区…', icon: <IconOpen size={13} />, hint: '把本组成员（可选含参考仓库）导出成 .code-workspace 下载', onPick: () => setWsExportFor(branchBoard) },
                 { label: '刷新状态', icon: <IconSync size={13} />, hint: '重新检查参考仓库', onPick: () => { loadRefCheck(); toast('已刷新检查结果'); } },
               ]} />
             </>
@@ -533,6 +534,7 @@ export default function ReposView() {
         />
       ) : null}
 
+      {wsExportFor ? <WorkspaceExportModal board={wsExportFor} onClose={() => setWsExportFor(null)} /> : null}
       {boardAdminOpen ? (
         <BoardAdminModal
           boardList={boardList}

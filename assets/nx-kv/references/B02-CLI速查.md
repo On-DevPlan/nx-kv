@@ -103,6 +103,7 @@
 | `board note` | `--id <仓库 id\|路径>` `--board <组 id>` `--note "…"` | 仓库在组内的角色（留空 = 清除） |
 | `board assign` | `--id <仓库>` `--board` `--before` `--remove` | 成员增删 / 排序 |
 | `board prefix` / `board rekey` / `board prune` | `--prefix` / `--from --to` / `--apply` | key 前缀、重命名、清理 |
+| `board workspace <组>` | `--include-refs` | 导出 VSCode 多根工作区（.code-workspace，输出即文件全文；`> x.code-workspace` 落盘） |
 
 ## 系统
 

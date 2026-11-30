@@ -39,3 +39,4 @@ export {
   exportBoards,
   applyPrefixGroup,
 } from './boards/transfer.js';
+export { exportBoardWorkspace } from './boards/workspace.js';

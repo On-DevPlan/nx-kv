@@ -124,6 +124,7 @@ import type {
   BoardRekeyAction,
   BoardRemoveAction,
   BoardUpdateAction,
+  BoardWorkspaceAction,
   RepoAddAction,
   RepoBindAction,
   RepoBindTopicsAction,
@@ -203,6 +204,8 @@ export interface ApiClient {
   remove(input: z.input<InstanceType<typeof BoardRemoveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>>;
 /** 改看板名称 / 描述 */
   update(input: z.input<InstanceType<typeof BoardUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardUpdateAction>['run']>>>;
+/** 把组导出成 VSCode 工作区文件（.code-workspace）；--include-refs 连参考仓库一起导出 */
+  workspace(input: z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof BoardWorkspaceAction>['run']>>>;
 /** 登记一个仓库 */
   repoAdd(input: z.input<InstanceType<typeof RepoAddAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof RepoAddAction>['run']>>>;
 /** 把「未绑定」队列按路径前缀绑到真实仓库（先建 refs 再绑；默认预览，--apply 落盘） */
@@ -545,6 +548,16 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/boards/${encodeURIComponent(String(inp["id"]))}`;
       const body = { "name": inp["name"], "desc": inp["desc"] };
       return (await transport.request("PATCH", path, body)) as Awaited<ReturnType<InstanceType<typeof BoardUpdateAction>['run']>>;
+    },
+    // action: board.workspace
+    async workspace(input: z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof BoardWorkspaceAction>['_input']>);
+      let path = `/api/boards/${encodeURIComponent(String(inp["id"]))}/workspace`;
+      const q = new URLSearchParams();
+      if (inp["include-refs"] !== undefined) q.set("include-refs", String(inp["include-refs"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof BoardWorkspaceAction>['run']>>;
     },
     // action: repo.add
     async repoAdd(input: z.input<InstanceType<typeof RepoAddAction>['_input']>) {

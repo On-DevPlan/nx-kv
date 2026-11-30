@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **设置 → 插件：卡片显示插件自己的图标**（#214）：此前四张卡片左侧都是同一颗通用
+  「编排」图标；插件清单本来就带 `icon`（宿主 svghub 资产名，如 task-template=template、
+  dir-annotate=folder、skill-ref=star、db=database），现在按插件声明渲染；
+  未声明/未登记的名字落回通用图标（与 svghub「未登记的名字不画」同一口径）。
+  新增单测：内置插件声明的 icon 必须都在 svghub 登记过。
+
+
+
 ### Added
 
 - **组 → 导出 VSCode 工作区**（#212）：仓库管理页分支头的「更多 ▾」新增

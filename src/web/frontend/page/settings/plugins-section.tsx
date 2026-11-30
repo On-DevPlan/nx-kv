@@ -3,6 +3,7 @@
 import { useApp } from '../../app-context.jsx';
 import { Button } from '../../components/button/index.jsx';
 import { Icon } from '../../components/icons.jsx';
+import { assetOf } from '../../svghub/index.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { usePlugins } from '../../modules/pretask/use-plugins.js';
 import { pluginUiOf, usePluginUiVersion } from '../../plugin-host/registry.js';
@@ -37,7 +38,9 @@ export default function PluginsSection() {
             <div className="plugin-set-row" key={plugin.id}>
               <div className="plugin-set-main">
                 <div className="plugin-set-name">
-                  <Icon name="flow" size={14} />
+                  {/* 图标由插件自己声明（宿主 svghub 资产名）；没声明/没登记的名字落回通用图标，
+                      与 svghub「未登记的名字不画」同一口径（不让卡片左侧变空） */}
+                  <Icon name={assetOf(plugin.icon) ? plugin.icon : 'flow'} size={14} />
                   <span>{plugin.name}</span>
                   <span className="plugin-set-id">{plugin.id}</span>
                   <span className="plugin-set-ver">v{plugin.version || '?'}</span>

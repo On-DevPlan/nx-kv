@@ -11,6 +11,8 @@ export interface HostPluginSummary {
   id: string;
   name: string;
   description: string;
+  /** 插件声明的图标（宿主 svghub 资产名；空 = 用通用图标兜底） */
+  icon: string;
   version: string;
   api: string;
   order: number;

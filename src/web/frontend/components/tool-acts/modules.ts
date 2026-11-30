@@ -72,7 +72,6 @@ export const TASK_MODULES: ToolModule[] = [
   { id: 'att', label: '添加附件', icon: 'clip', section: 'more', menuGroup: 'edit' },
   { id: 'import', label: '导入', icon: 'import', section: 'more', menuGroup: 'edit' },
   { id: 'draft', label: '存草稿', icon: 'save', section: 'more', menuGroup: 'edit' },
-  { id: 'chain', label: '任务链', icon: 'chain', section: 'more', menuGroup: 'task' },
   { id: 'clone', label: '克隆任务', icon: 'copy', section: 'more', menuGroup: 'task' },
   { id: 'fork', label: 'Fork 任务', icon: 'fork', section: 'more', menuGroup: 'task' },
   // #131：plan 态开关放在任务页「更多」里（与「标为完成」同组）——

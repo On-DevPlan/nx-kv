@@ -1,4 +1,8 @@
-// 底部抽屉面板（#79）：附件 / check / 反馈收在这里，编辑区不再被内容块挤占。
+// 底部抽屉面板（#79）：附件 / check / 总结收在这里，编辑区不再被内容块挤占。
+//
+// 2026-11-30：**反馈从这里搬走**——它是入口不是数据，已做成插件（packages/plugin-feedback，
+// 占 task.dock 槽位，可在设置→插件里关掉）。本文件只剩 ack（agent 的完成总结）这一类
+// 「任务自己的数据」的展示。
 import type { ComponentProps, Dispatch, MouseEvent as ReactMouseEvent, ReactNode, Ref, RefObject, SetStateAction } from 'react';
 import type { Model } from 'flexlayout-react';
 import { Icon } from '../../components/icons.jsx';
@@ -9,7 +13,7 @@ import { openPanel } from '../../workspace.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import { fmtSec } from './task-utils.js';
 import { TaskPluginDockView, useGetTaskPlugins } from './task-plugin-dock.jsx';
-import type { AppSlice, ChainApiItem, GoalLogState } from './task-utils.js';
+import type { AppSlice, GoalLogState } from './task-utils.js';
 
 /**
  * AttachArea 的 props 里还没声明 `ref`（组件自己的句柄走 openRef，兄弟文件尚未
@@ -42,10 +46,6 @@ interface DockPanelProps {
   reviewBarRef: RefObject<HTMLDivElement | null>;
   taskRow: LocalTask | null;
   ackHtml: string;
-  isChainTip: boolean;
-  latestChild: ChainApiItem | null;
-  openFeedback: () => void;
-  openLatestRound: () => void;
 }
 
 export function DockPanel({
@@ -56,7 +56,6 @@ export function DockPanel({
   refreshLocal,
   attachAreaRef, reviewBarRef,
   taskRow, ackHtml,
-  isChainTip, latestChild, openFeedback, openLatestRound,
 }: DockPanelProps) {
   // gettask 插件区块（第二生命周期点）：声明 → tab；内容由插件组件自己渲染。
   // 任务页落到这里时已有真实实体，插件拿到的一直是稳定的任务号。此处不再有草稿分支。
@@ -107,11 +106,11 @@ export function DockPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={dockTab === 'feedback'}
-            className={`mdw-dock-tab${dockTab === 'feedback' ? ' is-on' : ''}`}
-            onClick={() => showDockTab('feedback')}
+            aria-selected={dockTab === 'ack'}
+            className={`mdw-dock-tab${dockTab === 'ack' ? ' is-on' : ''}`}
+            onClick={() => showDockTab('ack')}
           >
-            反馈
+            总结
           </button>
           {pluginTabs.entries.map((e) => (
             <button
@@ -240,7 +239,7 @@ export function DockPanel({
           )
         ) : null}
 
-        {dockTab === 'feedback' ? (
+        {dockTab === 'ack' ? (
           taskRow?.completedAt ? (
             <div className="mdw-review" ref={reviewBarRef}>
               <div className="mdw-review-main">
@@ -255,23 +254,6 @@ export function DockPanel({
                       dangerouslySetInnerHTML={{ __html: ackHtml }}
                     />
                   </>
-                ) : null}
-              </div>
-              <div className="mdw-review-acts">
-                {/* #245：每个任务节点都支持反馈——在旧轮次上反馈不再是「分叉错误」，
-                    而是任务链树的正常分叉（链的真相是树，taskChain.tree）。 */}
-                <button type="button" className="ghost" onClick={openFeedback} title="新开一条任务携带反馈（原任务不动；链在此分叉成树）">
-                  反馈
-                </button>
-                {(!isChainTip && latestChild) ? (
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={openLatestRound}
-                    title={`这条任务已有后续轮次——去最新一轮 #${latestChild.id}（反馈也可以留在这里，会从本节点分叉）`}
-                  >
-                    去最新一轮 #{latestChild.id}
-                  </button>
                 ) : null}
               </div>
             </div>

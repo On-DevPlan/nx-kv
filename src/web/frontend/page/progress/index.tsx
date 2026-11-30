@@ -7,15 +7,11 @@
 // **组**聚合——成员项目队列里的任务全收（非成员队列里「组发布」的旧任务兜底收录），
 // 卡片带项目 tag，顶部一组筛选 chips 按**项目**过滤，统计随筛选范围走。
 //
-// #245 任务链合并进进程列表：
-//   · 显示**全部任务**（#172 的「旧轮次折叠」下线——反馈链是树，不是要藏的直线）
-//   · 卡片 hover 浮出「更多」icon → 下拉两项：只展示当前任务的任务链 / 删除
-//   · 链视图按 taskChain.tree 渲染**树状节点**（祖先路径 + 分叉子树），点节点开任务页
+// 卡片 hover 浮出「更多」icon → 下拉删除单条。
+// 任务树（原 #245 的「任务链视图」）2026-11-30 起归反馈插件所有，宿主不再渲染任何树。
 import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { removeTasks, restoreTask } from './api.js';
-import { ChainView } from './chain-view.js';
-import type { ChainViewTarget } from './chain-view.js';
 import { Icon } from '../../components/icons.jsx';
 import { MenuPortal, openMenuAt, useMenu } from '../../components/md/shell/tool-bar.js';
 import { isGroupTask } from '../../modules/board/board-view.js';
@@ -91,7 +87,6 @@ function elapsedOf(card: ProgressCard, now: number) {
 // 搜索匹配在 modules/md/progress-search.js（纯函数、可单测）：#127 编号等值 +
 // 标题模糊；#129 验收反馈补成——纯数字还吃编号前缀（12 → #120-#129）与标题
 // 逐位通配（12 ≡ 1*2），带 * 的按段匹配。
-// 链视图（树渲染 + 取数）在 ./chain-view.tsx（#245 拆出，见该文件头注释）。
 
 
 export default function ProgressPanel({
@@ -322,20 +317,9 @@ export default function ProgressPanel({
     else onOpenTask(c.id);
   };
 
-  // ─── #245 任务链合并进进程面板 ─────────────────────────────────────────
-  // 卡片 hover 浮出「更多」→ 下拉两项：只展示当前任务的任务链 / 删除。
-  // 链视图（取数 + 树渲染）在 ./chain-view.tsx 的 ChainView。
+  // 卡片 hover 浮出「更多」→ 下拉（删除单条）。
   const menu = useMenu();
   const [menuCard, setMenuCard] = useState<ProgressCard | null>(null);
-  const [chainView, setChainView] = useState<ChainViewTarget | null>(null);
-
-  const openChainView = (c: ProgressCard) => {
-    setChainView({
-      id: Number(c.taskId ?? c.id),
-      key: (group ? c.topicKey : topic?.key) || undefined,
-      cwd: (group ? c.topicCwd : topic?.cwd) || undefined,
-    });
-  };
 
   // 单条删除（下拉「删除」项）：#208 不确认——直接软删 + 撤回弹窗；
   // 关掉开着的那页签 + 链视图正在看它就退回列表
@@ -351,7 +335,6 @@ export default function ProgressPanel({
         ? (findOpenPanel(model, 'page', { dirKey: dk, task: String(id) }) as { getId: () => string } | null)
         : null;
       if (page && onClosePage) onClosePage(page.getId());
-      if (chainView && Number(chainView.id) === Number(id)) setChainView(null);
       refreshLocal?.();
       toast(`已删除任务 #${id}${res?.missing?.length ? '（任务已不存在）' : ''}`);
       if (!res?.missing?.length && id != null) {
@@ -379,18 +362,6 @@ export default function ProgressPanel({
       <MenuPortal menu={menu} className="mdw-prog-menu">
         {menuCard && (
           <>
-            <button
-              type="button"
-              role="menuitem"
-              className="mdw-fmt-menu-item"
-              onClick={() => {
-                menu.setOpen(false);
-                openChainView(menuCard);
-              }}
-            >
-              <Icon name="chain" size={13} title={undefined} />
-              只展示当前任务的任务链
-            </button>
             <button
               type="button"
               role="menuitem"
@@ -498,103 +469,93 @@ export default function ProgressPanel({
           </button>
         </div>
       )}
-      {chainView ? (
-        <ChainView
-          target={chainView}
-          onBack={() => setChainView(null)}
-          onOpen={(id, dk) => onOpenTask?.(id, dk)}
-        />
-      ) : (
-        <>
-          <div className="mdw-prog-list">
-            {!cards.length && (
-              <div className="mdw-prog-empty">
-                {q.trim() ? (
-                  <>
-                    没有匹配的卡片<br />试试编号（如 127）或标题关键词
-                  </>
-                ) : group ? (
-                  <>
-                    本组成员项目还没有任务<br />任务会随成员队列自动聚到这里
-                  </>
-                ) : (
-                  <>
-                    此目录还没有 MD 任务<br />写 MD 提交或导入
-                  </>
-                )}
-              </div>
-            )}
-            {cards.map((c) => {
-              const cid = cidOf(c);
-              const on = picked.has(cid);
-              const isFocus = focusId !== '' && String(c.taskId ?? c.id) === focusId;
-              return (
-                <div className={`mdw-tcard-row${on ? ' on' : ''}`} key={cid}>
-                  <input
-                    type="checkbox"
-                    className="mdw-tcard-pick"
-                    checked={on}
-                    onChange={() => togglePick(cid)}
-                    aria-label={`选择任务 #${c.taskId ?? c.id} ${c.title}`}
-                    title="选择此任务（可多选后批量删除）"
-                  />
-                  <button
-                    type="button"
-                    className={`mdw-tcard ${c.status}${isFocus ? ' focus' : ''}`}
-                    onClick={() => openCard(c)}
-                  >
-                    <div className="mdw-tcard-h">
-                      <span className={`st ${c.status}`} />
-                      <div className="titles">
-                        <div className="n">
-                          {c.title}
-                          {group && c.projectName && (
-                            <span className="rp-ptag mdw-tcard-proj" title={`归属项目：${c.projectName}`}>
-                              {c.projectName}
-                            </span>
-                          )}
-                        </div>
-                        <div className="sub">{c.detail}</div>
+        <div className="mdw-prog-list">
+          {!cards.length && (
+            <div className="mdw-prog-empty">
+              {q.trim() ? (
+                <>
+                  没有匹配的卡片<br />试试编号（如 127）或标题关键词
+                </>
+              ) : group ? (
+                <>
+                  本组成员项目还没有任务<br />任务会随成员队列自动聚到这里
+                </>
+              ) : (
+                <>
+                  此目录还没有 MD 任务<br />写 MD 提交或导入
+                </>
+              )}
+            </div>
+          )}
+          {cards.map((c) => {
+            const cid = cidOf(c);
+            const on = picked.has(cid);
+            const isFocus = focusId !== '' && String(c.taskId ?? c.id) === focusId;
+            return (
+              <div className={`mdw-tcard-row${on ? ' on' : ''}`} key={cid}>
+                <input
+                  type="checkbox"
+                  className="mdw-tcard-pick"
+                  checked={on}
+                  onChange={() => togglePick(cid)}
+                  aria-label={`选择任务 #${c.taskId ?? c.id} ${c.title}`}
+                  title="选择此任务（可多选后批量删除）"
+                />
+                <button
+                  type="button"
+                  className={`mdw-tcard ${c.status}${isFocus ? ' focus' : ''}`}
+                  onClick={() => openCard(c)}
+                >
+                  <div className="mdw-tcard-h">
+                    <span className={`st ${c.status}`} />
+                    <div className="titles">
+                      <div className="n">
+                        {c.title}
+                        {group && c.projectName && (
+                          <span className="rp-ptag mdw-tcard-proj" title={`归属项目：${c.projectName}`}>
+                            {c.projectName}
+                          </span>
+                        )}
                       </div>
-                      {/* 任务编号（#127）：卡片右侧 #id——用户口径「楼数」= #xxx 这个
-                          编号（#122 曾按重开轮次渲染「N楼」，反馈不对已改） */}
-                      <span
-                        className="mdw-tcard-num"
-                        title={`任务编号 #${c.taskId ?? c.id}`}
-                      >
-                        #{c.taskId ?? c.id}
-                      </span>
-                      <span
-                        className={`el ${c.status}`}
-                        title="从领取时刻起计；待领取与已完成回填不计时间"
-                      >
-                        {elapsedOf(c, now)}
-                      </span>
+                      <div className="sub">{c.detail}</div>
                     </div>
-                  </button>
-                  {/* #245：hover 浮出「更多」→ 下拉（任务链 / 删除） */}
-                  <button
-                    type="button"
-                    className="mdw-tcard-more"
-                    aria-label={`任务 #${c.taskId ?? c.id} 更多操作`}
-                    title="更多操作"
-                    onClick={(e: ReactMouseEvent<HTMLButtonElement>) => {
-                      setMenuCard(c);
-                      openMenuAt(menu, e, 'right');
-                    }}
-                  >
-                    <Icon name="dots" size={13} title={undefined} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mdw-prog-note">
-            {group ? '组内各项目的任务聚在这里；可按项目筛选，勾选后批量删除。' : '本目录的任务；点卡打开，勾选后批量删除。'}
-            {' '}卡片悬停「更多」可看任务链（树状）或删除单条。
-          </div>
-        </>
-      )}
+                    {/* 任务编号（#127）：卡片右侧 #id——用户口径「楼数」= #xxx 这个
+                        编号（#122 曾按重开轮次渲染「N楼」，反馈不对已改） */}
+                    <span
+                      className="mdw-tcard-num"
+                      title={`任务编号 #${c.taskId ?? c.id}`}
+                    >
+                      #{c.taskId ?? c.id}
+                    </span>
+                    <span
+                      className={`el ${c.status}`}
+                      title="从领取时刻起计；待领取与已完成回填不计时间"
+                    >
+                      {elapsedOf(c, now)}
+                    </span>
+                  </div>
+                </button>
+                {/* #245：hover 浮出「更多」→ 下拉（任务链 / 删除） */}
+                <button
+                  type="button"
+                  className="mdw-tcard-more"
+                  aria-label={`任务 #${c.taskId ?? c.id} 更多操作`}
+                  title="更多操作"
+                  onClick={(e: ReactMouseEvent<HTMLButtonElement>) => {
+                    setMenuCard(c);
+                    openMenuAt(menu, e, 'right');
+                  }}
+                >
+                  <Icon name="dots" size={13} title={undefined} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mdw-prog-note">
+          {group ? '组内各项目的任务聚在这里；可按项目筛选，勾选后批量删除。' : '本目录的任务；点卡打开，勾选后批量删除。'}
+          {' '}卡片悬停「更多」可删除单条。
+        </div>
     </div>
   );
 }

@@ -8,7 +8,7 @@
 // 两者分工明确：布局归布局，内容归内容。
 import VscCrumbs from '../../components/layout/vsc-crumbs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Model } from 'flexlayout-react';
 import { getTaskAttachments, previewTask } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
@@ -20,7 +20,6 @@ import AckRail from '../../components/md/rails/ack-rail.jsx';
 import SelMenu from '../../components/md/menus/sel-menu.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import ShortcutSheet from '../../components/md/shell/shortcut-sheet.jsx';
-import { TaskChainModal as TaskChainModalRaw } from '../../components/md/standalone/task-chain.jsx';
 import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
@@ -42,7 +41,6 @@ import {
 import type { LocalTask, LocalTopic } from '../../types.js';
 import { useDock } from './task-dock.js';
 import { useGoal } from './task-goal.js';
-import { useChain } from './task-chain.js';
 import { useSelMenu } from './task-sel-menu.js';
 import { useTaskActions } from './task-actions.js';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
@@ -53,12 +51,11 @@ import { PreviewModal } from './task-preview-modal.jsx';
 import { DockPanel } from './task-dock-panel.jsx';
 import { StatusBar } from './task-status-bar.jsx';
 import { goalSection } from './task-goal-section.jsx';
-import { HistoryView } from './task-history-view.jsx';
 import { BoardSection } from './task-board-section.jsx';
 import { NotFoundView } from './task-not-found.jsx';
 import { BesideHeader } from './task-beside-header.jsx';
 import { findGroupTask, renderMarkdownHtml } from './task-utils.js';
-import type { ChainNode, ChainTreeNode, DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState } from './task-utils.js';
+import type { DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState } from './task-utils.js';
 
 interface PagePanelProps {
   dirKey?: string;
@@ -69,23 +66,9 @@ interface PagePanelProps {
   beside?: boolean;
   tabId?: string;
   model?: Model | null;
-  historyId?: number | null;
 }
 
-/**
- * 链弹窗的节点类型（components/md/standalone/task-chain.tsx）与本页展示态同形但字段全可选：
- * 入参方向不兼容，按实际契约桥接一次，运行期仍是同一批节点对象。
- */
-const TaskChainModal = TaskChainModalRaw as unknown as (props: {
-  open: boolean;
-  nodes: ChainNode[];
-  /** #172：单向树（后端 taskChain.tree）——给出即按树渲染 */
-  tree?: ChainTreeNode | null;
-  onOpenNode?: (n: ChainNode) => void;
-  onClose?: () => void;
-}) => ReactNode;
-
-export default function PagePanel({ dirKey, groupId, task, beside = false, tabId, model, historyId = null }: PagePanelProps) {
+export default function PagePanel({ dirKey, groupId, task, beside = false, tabId, model }: PagePanelProps) {
   const app = useApp();
   const toast = useToast();
   const { dialog, node: dialogNode } = useDialog();
@@ -154,19 +137,12 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const goalState = useGoal({ id, topicKey, task, taskRow });
   const { goalDraft, setGoalDraft, goal, goalEditable, goalPromptEditable, declaredGoal, goalLog, loadGoalLog, canShowGoalLog } = goalState;
 
-  const chainState = useChain({
-    task, taskRow, topicKey, topic, groupAnchored, groupId,
-    app, model: model || null, historyId, toast,
-  });
-  const { chainNodes, chainTree, historyNode, isChainTip, latestChild, openLatestRound, openHistoryBeside } = chainState;
-
   const selMenuState = useSelMenu({ id });
   const { selMenu, setSelMenu, lastSel, placeSelMenu, onEditorTextSel, closeSelMenu } = selMenuState;
 
   // ─── 本地状态 ───
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [chainOpen, setChainOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [fixedDraft, setFixedDraft] = useState(false);
   const fileMdRef = useRef<HTMLInputElement | null>(null);
@@ -254,11 +230,10 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const { submit, importMd, delTask, canComplete, canCancel, closeTask, canFixedDraft, toggleFixedDraft, addFiles, newTask, cloneCur, forkCur, openProgress, openAttachPanel } = actions;
 
   const feedback = useFeedback({
-    doc, task, taskRow, topicKey, topic, dirKey,
-    groupAnchored, groupId, app, model: model || null, tabId, refreshLocal,
-    closeSelMenu, lastSel, selMenu, dirty, setDirty, guard,
+    doc, task, topicKey, topic, dirKey, app, refreshLocal,
+    closeSelMenu, lastSel, selMenu, guard,
   });
-  const { openFeedback, submitCommentInPlace, openCommentFromToolbar } = feedback;
+  const { submitCommentInPlace, openCommentFromToolbar } = feedback;
 
   // ─── 时间目标 UI（#78）───
   const openGoalLog = useCallback(() => {
@@ -383,11 +358,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     return () => window.removeEventListener('keydown', onKey);
   }, [parentRef, beside, openParentBeside]);
 
-  // 链节点旁路：只读展示 history 快照（不占编辑文档）
-  if (historyId != null) {
-    return <HistoryView historyId={historyId} historyNode={historyNode} closeBesideSelf={closeBesideSelf} />;
-  }
-
   // 读不到文档分两种：**还在读**（队列首轮没回来）与**确实没有这一条**（被删 / 深链写错）。
   if (!doc) {
     if (app.localReady === false) {
@@ -400,13 +370,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode={editorMode} onMouseUp={onPreviewMouseUp}>
       {dialogNode}
       {preview && <PreviewModal state={preview} onClose={() => setPreview(null)} />}
-      <TaskChainModal
-        open={chainOpen}
-        nodes={chainNodes}
-        tree={chainTree}
-        onOpenNode={openHistoryBeside}
-        onClose={() => setChainOpen(false)}
-      />
       {beside && <BesideHeader onClose={closeBesideSelf} />}
       <div className="mdw-main">
         <div className="mdw-top">
@@ -450,7 +413,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           }
           onNew={newTask}
           onSubmit={submit}
-          onChain={() => setChainOpen(true)}
           onPreview={openPreview}
           onImg={() => pickAtt('image/*')}
           onAtt={openAttachPanel}
@@ -506,7 +468,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           refreshLocal={refreshLocal}
           attachAreaRef={attachAreaRef} reviewBarRef={reviewBarRef}
           taskRow={taskRow} ackHtml={ackHtml}
-          isChainTip={isChainTip} latestChild={latestChild} openFeedback={openFeedback} openLatestRound={openLatestRound}
         />
 
         <StatusBar
@@ -529,10 +490,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           if (!m) return;
           const quote = String(selMenu?.text || lastSel.current || '');
           openComposer(m, {
-            mode: 'comment',
             quote,
-            taskLabel: task != null ? '#' + task : '',
-            taskTitle: String(doc?.title || '').replace(/^#+\s*/, ''),
             src: { dirKey: topicKey || dirKey || '', task: String(task), name: `原文 #${task}` },
             onSubmit: (payload: { text?: string; attachments?: Attachment[]; inserts?: string }) => submitCommentInPlace({ ...payload, quote }),
           });

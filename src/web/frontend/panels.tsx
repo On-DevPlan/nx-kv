@@ -48,7 +48,7 @@ function DirPanelView({ dirKey }: { dirKey?: string }) {
   return wrap(<DirPanel dirKey={dirKey} />);
 }
 
-/** 一个 MD 页（编辑器）：页签在工作区里，内容在会话内存里；beside=旁路原文（可关）；historyId=链节点只读
+/** 一个 MD 页（编辑器）：页签在工作区里，内容在会话内存里；beside=旁路原文（可关）
  *  groupId（任务 #86）= 组锚定页：组任务详情路由 #/group/<boardId>?task=N，成员队列在面板内部解析 */
 interface PagePanelViewProps {
   dirKey?: string;
@@ -58,10 +58,9 @@ interface PagePanelViewProps {
   beside?: boolean;
   tabId?: string;
   model?: Model | null;
-  historyId?: string | number | null;
 }
 
-function PagePanelView({ dirKey, groupId, task, beside, tabId, model, historyId }: PagePanelViewProps) {
+function PagePanelView({ dirKey, groupId, task, beside, tabId, model }: PagePanelViewProps) {
   return wrap(
     <PagePanel
       dirKey={dirKey}
@@ -70,7 +69,6 @@ function PagePanelView({ dirKey, groupId, task, beside, tabId, model, historyId 
       beside={!!beside}
       tabId={tabId}
       model={model}
-      historyId={historyId != null ? Number(historyId) : null}
     />,
   );
 }
@@ -134,7 +132,6 @@ export const PANELS: Record<string, PanelEntry> = {
       groupId={cfg && cfg.groupId}
       task={cfg && cfg.task}
       beside={cfg && cfg.beside}
-      historyId={cfg && cfg.historyId}
       tabId={ctx && ctx.tabId}
       model={ctx && ctx.model}
     />
@@ -179,15 +176,11 @@ export const PANELS: Record<string, PanelEntry> = {
   },
   // 设置：浮动面板（临时开一块、看完就关）——齿轮按钮走 openFloatingPanel
   settings: { title: '设置', render: () => wrap(<SettingsPanel />) },
-  // 评论 / 反馈编辑面板（#104）：工作区里新开一块 md 编辑页（顶部带引用信息）
+  // 评论编辑面板（#104）：工作区里新开一块 md 编辑页（顶部带被引用的那段话）
   compose: { title: '评论', render: (cfg) => wrap(
     <ComposePanel
       token={cfg && cfg.token}
-      mode={cfg && cfg.mode}
       quote={cfg && cfg.quote}
-      prevQuote={cfg && cfg.prevQuote}
-      taskLabel={cfg && cfg.taskLabel}
-      taskTitle={cfg && cfg.taskTitle}
       src={cfg && cfg.src}
     />
   ) },

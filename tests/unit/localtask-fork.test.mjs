@@ -176,7 +176,7 @@ test('comment kind 也派生新任务（type=comment），反馈段跟正文走'
   assert.equal(kids[0].type, 'comment');
 });
 
-test('搬队列：带链任务（R1→R2）搬后链完整，全局 id 不变', async () => {
+test('搬队列：不写派生边（否则冒充反馈 / 虚增轮次），搬迁由 ext_move_from 双向承载', async () => {
   const localtask = await import('../../src/modules/localtask/service.js');
   const { waitForTask } = await import('../../src/modules/claim/wait.js');
   const cwdA = join(dir, 'mv-a');
@@ -192,30 +192,42 @@ test('搬队列：带链任务（R1→R2）搬后链完整，全局 id 不变', 
   const upd = await localtask.updateTask({ cwd: cwdA, id: r2.id, moveTo: { cwd: cwdB } });
   assert.equal(upd.moved, true);
 
-  // 链完整性：全局 id 不变（单条 UPDATE 保留 id，task_links/task_deps 自动跟随）
   const { db: dbFn } = await import('../../src/modules/localtask/infra/repo/index.js');
+  const aid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdA).key, { cwd: cwdA }).id;
   const bid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdB).key, { cwd: cwdB }).id;
-  // 搬队列的链：type='reopen'，src = B 里的新任务
-  const moveLink = dbFn().get(
-    "SELECT src_id, dst_id FROM task_links WHERE note LIKE 'moved to%' ORDER BY created_at DESC LIMIT 1"
-  );
-  assert.ok(moveLink, '搬队列链存在');
-  const srcInB = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: moveLink.src_id });
-  assert.equal(srcInB.repo_topic_id, bid, 'src 已搬到 B');
 
-  // 原始 reopen 链（R1→R2）也没被 CASCADE 删掉：全局 id 保留了
+  // ① 搬迁不产生 task_links 边：搬队列是「新建 + 取消旧任务」，不是派生。
+  //    历史上这里写 type='reopen' 的边，后果是它出现在任务树里（UI 翻成「反馈」），
+  //    且 childRoundCount 的 sum(type='reopen') 把它算成「下一轮」→ 旧任务误判为非链尖。
+  const edgesInB = dbFn().all(
+    `SELECT l.src_id, l.type FROM task_links l JOIN tasks t ON t.id = l.src_id
+      WHERE t.repo_topic_id = :bid`,
+    { bid },
+  );
+  assert.deepEqual(edgesInB, [], '搬队列不写派生边');
+
+  // ② 搬迁事实走任务行的 ext_move_from（双向可反查）
+  const newRow = localtask.repo.tasks.getTaskRow(bid, upd.task.id);
+  assert.equal(newRow.task.moveFrom?.key, localtask.normalizeCwd(cwdA).key, '新任务记住从哪来');
+  assert.equal(newRow.task.moveFrom?.seq, r2.id, '新任务记住旧 seq');
+
+  const oldRow = localtask.repo.tasks.getTaskRow(aid, r2.id);
+  assert.equal(oldRow.task.moveFrom?.key, localtask.normalizeCwd(cwdB).key, '旧任务记住去哪了');
+  assert.equal(oldRow.task.moveFrom?.seq, upd.task.id, '旧任务记住新 seq');
+
+  // ③ 原来的业务派生链（R1→R2）没被动过：全局 id 保留，边还在 A
+  const r1RowId = localtask.repo.tasks.getTaskRow(aid, r1.task.id).row.id;
   const reopenLink = dbFn().get(
-    "SELECT src_id, dst_id FROM task_links WHERE note = '' ORDER BY created_at LIMIT 1"
+    'SELECT src_id, dst_id, type FROM task_links WHERE dst_id = :dst',
+    { dst: r1RowId },
   );
-  assert.ok(reopenLink, 'R1→R2 链仍存在');
-  const dstOfReopen = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: reopenLink.dst_id });
-  assert.notEqual(dstOfReopen.repo_topic_id, bid, 'dst 仍在 A');
+  assert.ok(reopenLink, 'R1→R2 派生边仍在');
+  assert.equal(reopenLink.type, 'reopen');
 
-  // taskChain 从搬入任务查：整条链可达（R1 在祖先里）
+  // ④ 代价（有意为之）：搬迁后新任务在链上是一个新身份，祖先链为空。
+  //    「从 B 的新任务追溯 R1」只能靠 ext_move_from，不再靠 task_links。
   const chain = await localtask.taskChain({ cwd: cwdB, id: upd.task.id });
-  assert.ok(chain.ancestors.length >= 1, 'R1 仍在祖先链里');
-  const ancestorIds = chain.ancestors.map((a) => a.id);
-  assert.ok(ancestorIds.includes(r1.task.id), '祖先链里有 R1');
+  assert.equal(chain.ancestors.length, 0, '搬队列不续接派生链');
 });
 
 test('搬队列：源 order 摘除、目标 order 追加', async () => {

@@ -6,14 +6,9 @@
 // 这里 re-export 保持既有 import 面不变。
 import { api } from '../../api/client.js';
 import type { TaskMutationResult } from '../../api/tasks.js';
-import type { ChainApi, GoalLogData } from './task-utils.js';
+import type { GoalLogData } from './task-utils.js';
 
 export * from '../../api/tasks.js';
-
-/** 任务链（GET /api/localtasks/chain?<q>）。 */
-export function getTaskChain(query: string): Promise<ChainApi> {
-  return api(`/api/localtasks/chain?${query}`);
-}
 
 /** 时间目标日志（GET /api/localtasks/timegoal-log?<q>）。 */
 export function getGoalLog(query: string): Promise<GoalLogData> {

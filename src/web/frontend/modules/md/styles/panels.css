@@ -189,7 +189,6 @@
   color:var(--mdw-accent,#2F6F5E);background:var(--mdw-accent-soft,#E8F2EE);
   border-radius:6px;padding:2px 7px;
 }
-.cmp-tag.is-fb{color:#9E4C00;background:#FBF3E4}
 .cmp-ctx{flex:1;min-width:0;display:flex;align-items:center}
 .cmp-ctx-line{font-size:11.5px;color:var(--ink-2,#4B515A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 引用段（#105）：引用是**页面里的一段引用**，不是头部一行小字 */
@@ -226,53 +225,6 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
 .cmp-attach{flex:none;padding:8px 12px 10px;border-top:1px solid var(--line,#E4E2DC)}
 .cmp-attach-empty{font-size:11.5px;color:var(--mid,#838A93)}
 .cmp-body .mdw-split{height:100%}
-/* 任务链弹窗（#77）：「更多 → 任务链」竖排时间线 */
-.mdw-chain-hint{margin:0 0 12px;font-size:12px;color:var(--faint,#A9AEB4);line-height:1.45}
-.mdw-chain-empty{padding:18px 8px;text-align:center;font-size:13px}
-.mdw-chain-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
-/* #172 单向树视图：子级缩进 + 分支并排（rail 线保持纵贯） */
-.mdw-chain-tree,.mdw-chain-tree .mdw-chain-tree-kids{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
-.mdw-chain-tree .mdw-chain-tree-kids{margin-left:18px;border-left:1px dashed var(--line,#E4E2DC);padding-left:10px}
-.mdw-chain-li.is-missing .mdw-chain-card{opacity:.5;font-style:italic}
-/* #177 任务链树图：纵向树（根在上），整图可滚动；节点卡片由 SVG 绘制 */
-.mdw-chain-graph-wrap{overflow:auto;max-height:min(62vh,560px);border:1px solid var(--line,#E4E2DC);border-radius:10px;background:var(--paper,#fff);padding:10px}
-.mdw-chain-graph{display:block;margin:0 auto}
-.mdw-chain-node:hover rect{filter:brightness(.98)}
-.mdw-chain-node.is-missing{opacity:.45}
-.mdw-chain-node.is-current rect{filter:drop-shadow(0 1px 3px rgba(47,111,94,.18))}
-.mdw-chain-li{display:flex;gap:10px;align-items:stretch;min-height:0}
-.mdw-chain-rail{
-  flex:none;width:14px;display:flex;flex-direction:column;align-items:center;
-}
-.mdw-chain-dot{
-  width:10px;height:10px;border-radius:50%;flex:none;margin-top:14px;
-  background:var(--mdw-accent,#2F6F5E);border:2px solid var(--paper,#fff);
-  box-shadow:0 0 0 1px var(--mdw-accent-line,#9CB8AE);
-}
-.mdw-chain-li.is-current .mdw-chain-dot{background:var(--ink,#16181C);box-shadow:0 0 0 1px var(--ink,#16181C)}
-.mdw-chain-line{flex:1;width:2px;background:var(--line,#E4E2DC);margin:4px 0 0}
-.mdw-chain-card{
-  flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
-  margin:0 0 8px;padding:10px 12px;border-radius:8px;text-align:left;
-  border:1px solid var(--line,#E4E2DC);background:var(--paper,#fff);
-  cursor:pointer;font:inherit;color:var(--ink,#16181C);
-}
-.mdw-chain-card:hover:not(:disabled){
-  border-color:var(--mdw-accent-line,#9CB8AE);background:var(--mdw-accent-soft,#E8F2EE);
-}
-.mdw-chain-card:disabled{cursor:default;opacity:1;background:var(--soft,#F7F6F3)}
-.mdw-chain-card.is-comment .mdw-chain-kind{color:var(--info,#1558BC)}
-.mdw-chain-kind{font-size:10.5px;font-weight:700;color:var(--mdw-accent,#2F6F5E);letter-spacing:.02em}
-.mdw-chain-ex{font-size:13px;line-height:1.4;color:var(--ink,#16181C);overflow-wrap:anywhere}
-.mdw-chain-meta{font-size:11px;color:var(--faint,#A9AEB4)}
-.mdw-hist-ro{
-  flex:1;min-height:0;overflow:auto;padding:16px 18px;
-  font-size:13px;line-height:1.55;
-}
-.mdw-hist-meta{
-  font-size:11px;color:var(--faint,#A9AEB4);margin-bottom:10px;
-  display:flex;gap:8px;flex-wrap:wrap;
-}
 /* 验收条：已完成任务的 ack 卡——放在正文末尾的页脚条：完成总结等用户回复
    （通行 / 重做；划线评论提详细问题） */
 .mdw-review{
@@ -286,8 +238,6 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
   letter-spacing:.02em;white-space:nowrap;
 }
 .mdw-review-at{font-size:10.5px;color:var(--faint,#A9AEB4)}
-/* 已进入后续轮次的提示（#144）：非链尖任务收起反馈入口，指到最新一轮 */
-.mdw-review-later{font-size:11.5px;color:var(--ink-2,#4B515A);white-space:nowrap}
 /* #283 验收：全文常驻（无展开/收起按钮）；超高时块内滚动兜底 */
 .mdw-review-sum{
   font-size:12px;line-height:1.55;color:var(--ink-2,#4B515A);
@@ -407,78 +357,3 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
 /* 下拉菜单：复用 mdw-fmt-menu 骨架，只收窄宽度 */
 .mdw-prog-menu{min-width:176px}
 .mdw-prog-menu .mdw-fmt-menu-item svg{margin-right:6px;flex:none}
-
-/* 链视图（替代列表的整版视图） */
-.mdw-prog-chain{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.mdw-prog-chain-h{
-  flex:none;display:flex;align-items:center;gap:8px;
-  padding:6px 10px;border-bottom:1px solid var(--line,#E4E2DC);
-}
-.mdw-prog-chain-h .t{font-size:11.5px;font-weight:700;color:var(--ink-2,#4B515A)}
-.mdw-prog-chain-back{
-  display:inline-flex;align-items:center;gap:4px;border:0;background:none;cursor:pointer;
-  font:inherit;font-size:11px;color:var(--mid,#838A93);padding:3px 6px;border-radius:6px;
-}
-.mdw-prog-chain-back:hover{background:var(--soft,#F1F0EC);color:var(--ink,#16181C)}
-/* 树状节点（#247）：每节点一张小卡片（对齐 mdw-tcard 视觉），嵌套 ul/li 缩进；
-   连线三段精确拼接——进入竖线（父卡底→本支肘线）、肘线（└ 接卡片左缘）、
-   下行竖线（非末支：本支肘线→li 底续给下一支），锚点 = 卡片首行中线 14px。
-   坐标约定：kids padding-left 20px（层步进）、父列 gutter 在子 li 的 x=-16。 */
-.mdw-prog-tree{flex:1;min-height:0;overflow:auto;padding:8px 6px}
-.mdw-prog-tree ul{list-style:none;margin:0;padding:0;min-width:0}
-.mdw-prog-tbranch{position:relative;min-width:0}
-.mdw-prog-tree ul.mdw-prog-tkids{padding-left:20px}
-.mdw-prog-tbranch>.mdw-prog-tnode{margin-bottom:8px}
-.mdw-prog-tbranch:last-child>.mdw-prog-tnode{margin-bottom:0}
-.mdw-prog-tkids>.mdw-prog-tbranch::before{
-  content:'';position:absolute;left:-16px;top:-8px;height:22px;width:1px;
-  background:var(--line,#E4E2DC);
-}
-.mdw-prog-tkids>.mdw-prog-tbranch::after{
-  content:'';position:absolute;left:-16px;top:14px;width:16px;height:1px;
-  background:var(--line,#E4E2DC);
-}
-.mdw-prog-tbranch>.mdw-prog-tnode::before{
-  content:'';position:absolute;left:-16px;top:14px;bottom:-8px;width:1px;
-  background:var(--line,#E4E2DC);
-}
-.mdw-prog-tbranch:last-child>.mdw-prog-tnode::before{content:none}
-/* 节点小卡片：首行 状态点+#id+tag，次行节选 */
-.mdw-prog-tnode{
-  position:relative;display:block;text-align:left;width:100%;min-width:0;
-  border:1px solid var(--line,#E4E2DC);border-radius:8px;
-  background:var(--canvas,#F5F4F1);cursor:pointer;font:inherit;color:var(--ink,#16181C);
-  padding:6px 8px;
-  transition:background .12s ease,border-color .12s ease;
-}
-.mdw-prog-tnode:hover{background:var(--paper,#fff);border-color:var(--mdw-accent-line)}
-.mdw-prog-tnode.current{
-  background:var(--mdw-accent-soft);color:var(--mdw-accent);
-  border-color:var(--mdw-accent-line);
-}
-.mdw-prog-tnode .hd{display:flex;align-items:center;gap:6px;min-width:0}
-.mdw-prog-tnode .st{width:8px;height:8px;border-radius:50%;flex:none}
-.mdw-prog-tnode .st.wait{background:var(--soft-2,#DDD9D2)}
-.mdw-prog-tnode .st.run{background:var(--doing,#2f5fb5);box-shadow:0 0 0 2px rgba(47,95,181,.14)}
-.mdw-prog-tnode .st.done{background:var(--live,#1f7a4d);box-shadow:0 0 0 2px rgba(31,122,77,.14)}
-.mdw-prog-tnode .st.cancel{background:none;border:1.5px solid var(--faint,#A9AEB4)}
-.mdw-prog-tnode .n{
-  font:650 10px ui-monospace,Consolas,monospace;flex:none;
-  color:var(--ink-2,#4B515A);background:var(--soft,#F1F0EC);
-  border-radius:4px;padding:1px 5px;
-}
-.mdw-prog-tnode.current .n{color:inherit;background:rgba(255,255,255,.55)}
-.mdw-prog-tnode .tx{
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  font-size:11px;color:var(--mid,#838A93);line-height:1.4;margin-top:3px;
-}
-.mdw-prog-tnode.current .tx{color:inherit}
-.mdw-prog-tkind{
-  flex:none;font-size:9.5px;color:var(--mdw-accent);
-  border:1px solid var(--mdw-accent-line);border-radius:3px;padding:0 4px;
-}
-.mdw-prog-tkind.cmt{color:var(--mid,#838A93);border-color:var(--line,#E4E2DC)}
-.mdw-prog-tmiss{
-  flex:none;font-size:9.5px;color:var(--danger,#b3261e);
-  border:1px dashed rgba(179,38,30,.4);border-radius:3px;padding:0 4px;
-}

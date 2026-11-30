@@ -154,53 +154,6 @@ export interface BoardCtx {
   members: BoardMember[];
 }
 
-/** 任务链节点（渲染用；history 快照与 fork 祖先/子任务同一形状）。 */
-export interface ChainNode {
-  historyId: number | string | null;
-  kind?: string;
-  at?: string;
-  excerpt: string;
-  feedback?: string;
-  quote?: string;
-  attachmentCount: number;
-  current: boolean;
-  taskId?: number | string;
-  dirKey?: string;
-}
-
-/** /api/localtasks/chain 的一个祖先/子任务（外部数据边界）。 */
-export interface ChainApiItem {
-  id: number | string;
-  key?: string;
-  missing?: boolean;
-  forkKind?: string;
-  createdAt?: string;
-  excerpt?: string;
-  [k: string]: any;
-}
-
-/** /api/localtasks/chain 的出站形状。 */
-export interface ChainApi {
-  ancestors?: ChainApiItem[];
-  children?: ChainApiItem[];
-  /** #245：树状链（祖先路径 + 后代子树，children 递归）。链的真相是树不是链。 */
-  tree?: ChainTreeNode;
-}
-
-/** 链树节点（tree 字段的形状；missing = 来源任务已被软删/迁出）。 */
-export interface ChainTreeNode {
-  id: number | string;
-  key?: string;
-  name?: string;
-  status?: string;
-  forkKind?: string;
-  createdAt?: string;
-  excerpt?: string;
-  current?: boolean;
-  missing?: boolean;
-  children?: ChainTreeNode[];
-}
-
 /** 一条 history 快照（taskRow.history[] 的元素）。 */
 export interface HistorySnapshot {
   id: number | string;

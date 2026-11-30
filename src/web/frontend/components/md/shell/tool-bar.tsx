@@ -111,7 +111,6 @@ interface ToolBarProps {
   submitLabel?: string;
   onNew?: (() => void) | null;
   onSubmit?: (() => void) | null;
-  onChain?: (() => void) | null;
   onPreview?: (() => void) | null;
   onImg?: (() => void) | null;
   onAtt?: (() => void) | null;
@@ -142,7 +141,6 @@ export default function ToolBar({
   submitLabel,
   onNew,
   onSubmit,
-  onChain,
   onPreview,
   onImg,
   onAtt,
@@ -183,7 +181,6 @@ export default function ToolBar({
     att: onAtt && { label: '添加附件', run: onAtt },
     import: onImport && mode !== 'split' ? { label: '导入', run: onImport } : null,
     draft: onDraft && mode !== 'split' ? { label: '存草稿', run: onDraft } : null,
-    chain: onChain && { label: '任务链', run: onChain },
     clone: onClone && { label: '克隆任务', run: onClone },
     fork: onFork && { label: 'Fork 任务', run: onFork },
     complete: onComplete && { label: '标为完成', run: onComplete },

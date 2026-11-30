@@ -114,7 +114,6 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
       : ((src.task as any).groupTopicId ?? null),
   });
   const newId = inserted.id;
-  const newRowId = inserted.rowId;
 
   // 2. 源任务定格：status 走 tombstone 语义函数（原子守卫，done 保持 done）；
   //    软删与"搬去哪了"审计字段照旧走通用 patch——它们不是状态。
@@ -124,14 +123,11 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     moveFrom: { key: toKey, seq: newId, at: stampNow() },
   });
 
-  // 3. 链：新 → 旧，type='reopen'（搬队列是派生的特例）
-  linksRepo.addLink({
-    srcId: newRowId, // 行主键由 insertTask 直接带出（#200 对抗审查：不再重查）
-    dstId: src.row.id,
-    type: 'reopen',
-    note: 'moved to ' + toKey,
-    atMs: Date.now(),
-  });
+  // 3. 不写派生边：搬队列是「新建任务 + 取消旧任务」，不是「由旧任务派生新任务」。
+  //    写一条 type='reopen' 会让它在任务树里冒充一轮反馈（UI 的 KIND_TAG 把 reopen
+  //    翻成「反馈」），并让 tasks.childRoundCount 的 `sum(type='reopen')` 把搬队列
+  //    算成「下一轮」→ 旧任务被误判为非链尖。搬迁事实由 ext_move_from 双向承载
+  //    （上面第 2 步写「去哪了」，新任务的 ext_move_from 由 insertTask 带入「从哪来」）。
 
   // 4. 跨队列引用改写：指向旧地址的 "fromKey:oldSeq" → 新地址
   // #200 对抗审查：只取两列（不再把全部正文拖进内存）；子串命中后再按 blockBy 精确过滤

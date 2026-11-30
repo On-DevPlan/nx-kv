@@ -102,20 +102,9 @@
   cursor: text;
   user-select: text;
 }
-/* 细滚动条：卡片里的滚动是「读书」的辅助，不该抢视觉 */
-.vsc-hc-body::-webkit-scrollbar {
-  width: 8px;
-}
-.vsc-hc-body::-webkit-scrollbar-thumb {
-  background: var(--soft-2, #e6e3da);
-  border-radius: 999px;
-}
-.vsc-hc-body::-webkit-scrollbar-thumb:hover {
-  background: var(--mid, #838a93);
-}
-.vsc-hc-body::-webkit-scrollbar-track {
-  background: transparent;
-}
+/* 滚动条样式不再就地写：全站统一走 components/scroll/scrollbar.css（默认透明、
+   滚动时才渐显，停手淡出）。这里早先那版「8px 实心条 + hover 变色」已下线——
+   保留它会让卡片成为唯一一个「一直挂着深色条」的容器。 */
 .vsc-hc-foot {
   display: flex;
   align-items: center;

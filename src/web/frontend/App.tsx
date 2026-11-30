@@ -41,6 +41,9 @@ import {
 import { usePluginUiLoader } from './plugin-host/loader.js';
 import { findGroupTask } from './modules/board/board-view.js';
 import { installAttachmentPreview } from './modules/md/lightbox.js';
+// 统一滚动条（components/scroll/）：应用级装一次 → 全站滚动容器「滚动时才渐显」，
+// 不需要给每个容器补样式、也不需要在业务面板里各写一份监听。
+import { installScrollbarFade } from './components/scroll/index.js';
 import { loadPrefs } from './prefs.js';
 // #180：侧栏命名空间配置持久化到 settings 表（hook 内聚，App 只留一行接线）
 import { useNsPersist } from './use-ns-persist.js';
@@ -179,6 +182,11 @@ export default function App() {
 
   // 附件预览（任务 #71）：文档级委托——图片点击放大、PDF 内置预览。装一次即覆盖全部渲染面。
   useEffect(() => installAttachmentPreview(), []);
+
+  // 统一滚动条：文档级委托收 scroll（捕获阶段），滚动那一刻给容器挂 data-sb="active"，
+  // 停手 0.7s 后摘掉 → scrollbar.css 里由 background-color 过渡做渐显/淡出。
+  // 只装一次就覆盖侧栏树、任务列表、正文、弹层与 FlexLayout 内部容器。
+  useEffect(() => installScrollbarFade(), []);
 
   const onNavigate = useCallback((hash: string) => {
     if (location.hash !== hash) location.hash = hash;

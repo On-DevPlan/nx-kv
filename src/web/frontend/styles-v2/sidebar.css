@@ -272,7 +272,7 @@
 .tabbar {
   flex: none; display: flex; align-items: stretch;
   background: var(--paper); border-bottom: 1px solid var(--line);
-  padding: 5px 8px; overflow-x: auto; scrollbar-width: thin;
+  padding: 5px 8px; overflow-x: auto;
 }
 .tabbar-strip { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .tab {

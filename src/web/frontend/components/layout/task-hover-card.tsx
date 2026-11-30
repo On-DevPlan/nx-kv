@@ -12,6 +12,7 @@
 // `useTaskHoverPreview()` + `<TaskHoverCard>`，别各自再写一遍计时器与版面。
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { TaskPreview } from './vsc-crumbs-model.js';
+import { ScrollArea } from '../scroll/index.js';
 import './task-hover-card.css';
 
 export interface HoverRect {
@@ -196,9 +197,10 @@ export default function TaskHoverCard({
         {dirName ? <span className="vsc-hc-dir">{dirName}</span> : null}
       </div>
       {preview.title ? <div className="vsc-hc-title">{preview.title}</div> : null}
-      {/* 正文区可滚：整篇正文都在这里，滚到底不会带动页面（CSS overscroll-behavior），
-          也不触发「滚动关卡片」（hook 里按 target 排除了卡片内部） */}
-      <div className="vsc-hc-body">{preview.excerpt || '（这条任务没有正文）'}</div>
+      {/* 正文区可滚：整篇正文都在这里，滚到底不会带动页面（overscroll-behavior），
+          也不触发「滚动关卡片」（hook 里按 target 排除了卡片内部）。
+          滚动容器走统一的 <ScrollArea>：滚动条平时透明、滚的时候才渐显。 */}
+      <ScrollArea className="vsc-hc-body">{preview.excerpt || '（这条任务没有正文）'}</ScrollArea>
       <div className="vsc-hc-foot">
         {created ? <span>创建 {created}</span> : null}
         {done ? <span>完成 {done}</span> : null}

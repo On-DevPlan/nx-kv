@@ -91,19 +91,27 @@
 }
 .da-setting-area:focus{outline:none;border-color:var(--mdw-accent-line,#B7D4C8)}
 
-/* 任务 dock 的「目录要求」面板（按主题勾选，条目按仓库管理） */
-.daq-panel{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;padding:2px 0}
+/* 任务 dock 的「目录要求」面板（按主题勾选，条目按仓库管理）。
+   dock 视觉约束：只做浅绿边框强调（实线=启用 / 虚线=未启用），控件内外同色，不铺色块。 */
+.daq-panel{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;padding:2px 0;overflow-y:auto;
+  --daq-edge:var(--mdw-accent,#2F6F5E);
+  --daq-edge:color-mix(in srgb,var(--mdw-accent,#2F6F5E) 70%,#fff);
+}
+/* dock 默认高度很浅：整块面板滚动，列表不再抢 flex 高度（否则会被压成 0，行和操作栏叠在一起） */
+.daq-list{flex:none;min-height:0;overflow:visible;display:flex;flex-direction:column;gap:4px;padding-right:2px}
 .daq-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .daq-head b{font-size:12.5px;color:var(--ink,#222)}
 .daq-count{font-size:11px;color:var(--mid,#8A8578)}
 .daq-spacer{flex:1}
 .daq-hint{font-size:11px;line-height:1.6;color:var(--mid,#8A8578)}
-.daq-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding-right:2px}
-.daq-list.is-empty{flex:none}
+/* 强调按钮：透明底，只靠主题浅绿描边 */
+.btn.ghost.daq-cta{border:1px solid var(--daq-edge,var(--mdw-accent-line,#B7D4C8));color:var(--mdw-accent,#2F6F5E)}
+.btn.ghost.daq-cta:hover{background:transparent;border-color:var(--mdw-accent,#2F6F5E);color:var(--mdw-accent,#2F6F5E)}
 .daq-row{
-  display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border:1px solid var(--line,#E4E2DC);
-  border-radius:8px;background:var(--paper,#fff);
+  display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border:1px dashed var(--line,#E4E2DC);
+  border-radius:8px;background:transparent;
 }
+.daq-row.on{border-style:solid;border-width:1.5px;border-color:var(--daq-edge,var(--mdw-accent-line,#B7D4C8))}
 .daq-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .daq-title{font-size:12.5px;font-weight:600;color:var(--ink,#222)}
 .daq-dir{font:400 10.5px/1.5 ui-monospace,Consolas,monospace;color:var(--mdw-accent,#2F6F5E);word-break:break-all}
@@ -118,12 +126,12 @@
 .daq-manage{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .daq-form{
   display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--line,#E4E2DC);
-  border-radius:8px;background:var(--paper,#fff);
+  border-radius:8px;background:transparent;
 }
 .daq-form-row{display:flex;gap:6px;flex-wrap:wrap}
 .daq-input,.daq-textarea{
   box-sizing:border-box;padding:6px 9px;font:400 12.5px/1.6 inherit;color:var(--ink,#222);
-  background:var(--paper,#fff);border:1px solid var(--line,#E4E2DC);border-radius:8px;
+  background:transparent;border:1px solid var(--line,#E4E2DC);border-radius:8px;
 }
 .daq-input{flex:1;min-width:150px}
 .daq-textarea{width:100%;resize:vertical}
@@ -131,7 +139,7 @@
 .daq-form-acts{display:flex;justify-content:flex-end;gap:6px}
 .daq-pick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2,#4B515A)}
 .daq-pick select{
-  padding:5px 8px;font:inherit;color:var(--ink,#222);background:var(--paper,#fff);
+  padding:5px 8px;font:inherit;color:var(--ink,#222);background:transparent;
   border:1px solid var(--line,#E4E2DC);border-radius:8px;
 }
 .daq-empty{display:flex;align-items:center;gap:8px;padding:12px 0;font-size:12px;color:var(--mid,#8A8578)}
@@ -141,7 +149,7 @@
 .daq-suggest{
   position:absolute;left:0;right:0;bottom:calc(100% + 4px);z-index:30;
   max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:4px;
-  border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff);
+  border:1px solid var(--daq-edge,var(--mdw-accent-line,#B7D4C8));border-radius:8px;background:var(--paper,#fff);
   box-shadow:0 8px 24px rgba(0,0,0,.12);
 }
 .daq-suggest-head{
@@ -154,35 +162,45 @@
   display:flex;align-items:center;gap:6px;width:100%;padding:4px 6px;border:0;border-radius:5px;
   background:transparent;text-align:left;cursor:pointer;font:inherit;color:var(--ink,#222);
 }
-.daq-suggest-row:hover{background:var(--soft,#F7F6F2)}
+.daq-suggest-row:hover{background:transparent;text-decoration:underline}
 .daq-suggest-name{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .daq-suggest-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--faint,#B6B1A6)}
 .daq-suggest-empty{padding:8px 6px;font-size:11.5px;color:var(--mid,#8A8578)}
 .daq-picker{
-  display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line,#E4E2DC);
-  border-radius:8px;background:var(--soft,#F7F6F2);
+  display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--line,#E4E2DC);
+  border-radius:8px;background:transparent;
 }
 .daq-picker-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .daq-picker-head b{font-size:12px;color:var(--ink,#222);flex:none}
 .daq-tree-filter{flex:1;min-width:120px}
 .daq-check{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mid,#8A8578);cursor:pointer}
+/* 挑树勾选框也不铺色：透明底 + 描边，选中只换浅绿边并画勾 */
+.daq-check input[type="checkbox"]{
+  appearance:none;-webkit-appearance:none;box-sizing:border-box;width:14px;height:14px;margin:1px 0 0;flex:none;
+  border:1px solid var(--line,#E4E2DC);border-radius:3px;background:transparent;cursor:pointer;position:relative;
+}
+.daq-check input[type="checkbox"]:checked{border-color:var(--daq-edge,var(--mdw-accent-line,#B7D4C8))}
+.daq-check input[type="checkbox"]:checked::after{
+  content:"";position:absolute;left:4px;top:0.5px;width:3.5px;height:7.5px;
+  border:solid var(--mdw-accent,#2F6F5E);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
 .daq-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:1px;font-size:11px}
 .daq-crumb-item{
   border:0;background:transparent;padding:1px 3px;color:var(--mid,#8A8578);cursor:pointer;border-radius:4px;
   max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;
 }
-.daq-crumb-item:hover{color:var(--ink,#222);background:var(--paper,#fff)}
+.daq-crumb-item:hover{color:var(--ink,#222);background:transparent;text-decoration:underline}
 .daq-crumb-sep{color:var(--faint,#B6B1A6);padding:0 1px}
 .daq-tree-list{
   max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:3px;
-  border:1px solid var(--line,#E4E2DC);border-radius:6px;background:var(--paper,#fff);
+  border:1px solid var(--line,#E4E2DC);border-radius:6px;background:transparent;
 }
 .daq-tree-row{display:flex;align-items:center;gap:4px}
 .daq-tree-name{
   flex:1;display:flex;align-items:center;gap:6px;min-width:0;padding:4px 6px;border:0;border-radius:5px;
   background:transparent;text-align:left;cursor:pointer;font:inherit;color:var(--ink,#222);
 }
-.daq-tree-name:hover{background:var(--soft,#F7F6F2)}
+.daq-tree-name:hover{background:transparent;text-decoration:underline}
 .daq-tree-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .daq-picker-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 

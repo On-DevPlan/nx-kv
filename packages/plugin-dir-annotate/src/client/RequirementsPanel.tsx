@@ -197,7 +197,6 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   };
 
   const startAdd = () => {
-    setManaging(true);
     setForm(EMPTY_FORM);
     setFormOpen(true);
     resetPicker();
@@ -251,7 +250,10 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     setBusy(true);
     try {
       const r = (await api.rpc('requirementsRemove', { repoKey, id })) as { entries?: Requirement[] };
-      setEntries(Array.isArray(r?.entries) ? r.entries : []);
+      const nextEntries = Array.isArray(r?.entries) ? r.entries : [];
+      setEntries(nextEntries);
+      // 删空了就退出管理模式：空态不显示管理栏，留着 true 会让下一条新增直接带出编辑/删除。
+      if (!nextEntries.length) setManaging(false);
       setSelected((cur) => {
         const next = new Set(cur);
         next.delete(id);
@@ -277,12 +279,77 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     );
   }
 
+  // 表单放列表上方：面板高度有限时，放在列表后面会被挤出可视区，点了「新增」像没反应。
+  const formView = formOpen ? (
+    <form
+      className="daq-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void saveEntry();
+      }}
+    >
+      <div className="daq-form-row">
+        <PathSuggest
+          api={api}
+          repoKey={repoKey}
+          showHidden={showHidden}
+          value={form.dir}
+          disabled={busy}
+          hidden={pickerOpen}
+          onChange={(next) => setForm((cur) => ({ ...cur, dir: next }))}
+          onPick={pickPath}
+          onBrowse={togglePicker}
+        />
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={togglePicker}>
+          {pickerOpen ? '收起浏览' : '完整浏览…'}
+        </button>
+      </div>
+      <input
+        className="daq-input"
+        value={form.title}
+        maxLength={80}
+        placeholder="标题（如：docs 文档必须随代码更新）"
+        onChange={(e) => setForm((cur) => ({ ...cur, title: e.target.value }))}
+      />
+      <textarea
+        className="daq-textarea"
+        rows={3}
+        value={form.detail}
+        maxLength={4000}
+        placeholder="要求正文：完成本任务后要检查 / 更新什么，交付前达到什么状态…"
+        onChange={(e) => setForm((cur) => ({ ...cur, detail: e.target.value }))}
+      />
+
+      {pickerOpen ? (
+        <PathPicker
+          api={api}
+          repoKey={repoKey}
+          repoName={repoName}
+          showHidden={showHidden}
+          onToggleHidden={setShowHidden}
+          onPick={pickPath}
+          onClose={resetPicker}
+        />
+      ) : null}
+
+      <div className="daq-form-acts">
+        <button type="button" className="btn ghost sm" onClick={closeForm} disabled={busy}>
+          取消
+        </button>
+        <button type="submit" className="btn ghost sm daq-cta" disabled={busy}>
+          {form.id ? '保存修改' : '添加条目'}
+        </button>
+      </div>
+    </form>
+  ) : null;
+
   return (
     <div className="daq-panel">
       <div className="daq-head">
         <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
         <span className="daq-count">
-          本主题已启用 {selected.size} / {entries.length}
+          本主题启用 {selected.size} 条
+          {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
         </span>
         <span className="daq-spacer" />
         <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void init()}>
@@ -291,7 +358,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
       </div>
 
       <div className="daq-hint">
-        启用列表按主题保存（同一主题下的任务共享）；条目本身按仓库保存。默认不启用，点每行右侧「启用」即时保存到本主题。
+        条目按仓库保存；「启用」只记在当前主题下，同一主题的任务共享。
       </div>
 
       {!repoKey ? (
@@ -312,6 +379,8 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
         )
       ) : (
         <>
+          {formView}
+
           {entries.length > 0 ? (
             <div className="daq-filter">
               <input
@@ -331,10 +400,12 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
           <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
             {entries.length === 0 ? (
               <div className="daq-empty">
-                这个仓库还没有目录要求条目。点「管理条目」新增，例如「docs 目录的文档必须随代码更新」。
-                <button type="button" className="btn ghost sm" onClick={startAdd}>
-                  新增第一条
-                </button>
+                这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。
+                {formOpen ? null : (
+                  <button type="button" className="btn ghost sm daq-cta" onClick={startAdd}>
+                    新增第一条
+                  </button>
+                )}
               </div>
             ) : shownEntries.length === 0 ? (
               <div className="daq-empty">没有匹配「{query}」的条目。</div>
@@ -342,7 +413,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
               shownEntries.map((entry) => {
                 const enabled = selected.has(entry.id);
                 return (
-                  <div className="daq-row" key={entry.id}>
+                  <div className={'daq-row' + (enabled ? ' on' : '')} key={entry.id}>
                     <div className="daq-main">
                       <span className="daq-title">{entry.title}</span>
                       <span className="daq-dir">{entry.dir}</span>
@@ -353,14 +424,6 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
                         {enabled ? '已启用' : '未启用'}
                       </span>
                       <span className="daq-row-acts">
-                        <button
-                          type="button"
-                          className={`btn ${enabled ? 'ghost' : 'primary'} xs`}
-                          disabled={busy || !topicKey}
-                          onClick={() => void toggleEnable(entry.id)}
-                        >
-                          {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
-                        </button>
                         {managing ? (
                           <>
                             <button type="button" className="btn ghost xs" onClick={() => startEdit(entry)}>
@@ -370,7 +433,16 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
                               删除
                             </button>
                           </>
-                        ) : null}
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
+                            disabled={busy || !topicKey}
+                            onClick={() => void toggleEnable(entry.id)}
+                          >
+                            {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
+                          </button>
+                        )}
                       </span>
                     </span>
                   </div>
@@ -379,88 +451,26 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
             )}
           </div>
 
-          <div className="daq-manage">
-            <button
-              type="button"
-              className="btn ghost sm"
-              onClick={() => {
-                setManaging((cur) => !cur);
-                closeForm();
-              }}
-            >
-              {managing ? '收起管理' : '管理条目'}
-            </button>
-            {managing ? (
-              <>
-                <button type="button" className="btn ghost sm" onClick={startAdd}>
-                  新增条目
-                </button>
-                <span className="daq-hint">条目属于仓库，同一仓库的所有主题共用。</span>
-              </>
-            ) : null}
-          </div>
-
-          {formOpen ? (
-            <form
-              className="daq-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveEntry();
-              }}
-            >
-              <div className="daq-form-row">
-                <PathSuggest
-                  api={api}
-                  repoKey={repoKey}
-                  showHidden={showHidden}
-                  value={form.dir}
-                  disabled={busy}
-                  hidden={pickerOpen}
-                  onChange={(next) => setForm((cur) => ({ ...cur, dir: next }))}
-                  onPick={pickPath}
-                  onBrowse={togglePicker}
-                />
-                <button type="button" className="btn ghost sm" disabled={busy} onClick={togglePicker}>
-                  {pickerOpen ? '收起浏览' : '完整浏览…'}
-                </button>
-              </div>
-              <input
-                className="daq-input"
-                value={form.title}
-                maxLength={80}
-                placeholder="标题（如：docs 文档必须随代码更新）"
-                onChange={(e) => setForm((cur) => ({ ...cur, title: e.target.value }))}
-              />
-              <textarea
-                className="daq-textarea"
-                rows={3}
-                value={form.detail}
-                maxLength={4000}
-                placeholder="要求正文：完成本任务后要检查 / 更新什么，交付前达到什么状态…"
-                onChange={(e) => setForm((cur) => ({ ...cur, detail: e.target.value }))}
-              />
-
-              {pickerOpen ? (
-                <PathPicker
-                  api={api}
-                  repoKey={repoKey}
-                  repoName={repoName}
-                  showHidden={showHidden}
-                  onToggleHidden={setShowHidden}
-                  onPick={pickPath}
-                  onClose={resetPicker}
-                />
+          {entries.length > 0 ? (
+            <div className="daq-manage">
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => {
+                  setManaging((cur) => !cur);
+                  closeForm();
+                }}
+              >
+                {managing ? '完成管理' : '管理条目'}
+              </button>
+              {managing ? (
+                <span className="daq-hint">仓库级：新增 / 编辑 / 删除会影响该仓库的所有主题</span>
               ) : null}
-
-              <div className="daq-form-acts">
-                <button type="button" className="btn ghost sm" onClick={closeForm} disabled={busy}>
-                  取消
-                </button>
-                <button type="submit" className="btn primary sm" disabled={busy}>
-                  {form.id ? '保存修改' : '添加条目'}
-                </button>
-              </div>
-            </form>
+              <span className="daq-spacer" />
+              <button type="button" className="btn ghost sm daq-cta" disabled={busy} onClick={startAdd}>
+                新增条目
+              </button>
+            </div>
           ) : null}
         </>
       )}

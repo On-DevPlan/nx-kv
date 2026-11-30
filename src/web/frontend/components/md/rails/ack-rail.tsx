@@ -22,7 +22,6 @@ import { useRailDrag } from '../../use-rail-drag.js';
 export interface AckRailNode {
   round: number;
   blockIndex: number;
-  feedbackBlockIndex?: number;
   ackText: string;
   title?: string;
   [k: string]: any;
@@ -73,7 +72,7 @@ interface AckRailProps {
 }
 
 /**
- * @param {{nodes: {round:number, blockIndex:number, feedbackBlockIndex:number, ackText:string}[],
+ * @param {{nodes: {round:number, blockIndex:number, ackText:string}[],
  *            scrollRoot: Element|null,
  *            onJump?: (node:object)=>void}} props
  */

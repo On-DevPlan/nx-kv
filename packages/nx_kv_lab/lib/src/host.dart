@@ -1,0 +1,130 @@
+import 'package:flutter/widgets.dart';
+
+/// 发一次请求，返回**完整信封**（`{ok,data}` / `{ok,error}`）的 JSON。
+///
+/// 与生成客户端的 `NxKvTransport` 同形，但这里是包的公开入口：宿主实现它，
+/// 把方法/路径/查询/正文交给自己的链路（应用前缀、设备令牌、桥、HTTP 都由宿主负责）。
+typedef NxKvTransport = Future<Object?> Function(
+  String method,
+  String path,
+  Map<String, String> query,
+  Object? body,
+);
+
+/// 面板的间距 / 圆角刻度。
+///
+/// 宿主可以整组替换（fr 有自己的 design_tokens），只实现 [NxKvTokens] 的构造即可；
+/// 默认值与 nx-kv Web 面板同一套 4pt 栅格。
+@immutable
+class NxKvTokens {
+  const NxKvTokens({
+    this.xxs = 4,
+    this.xs = 8,
+    this.sm = 12,
+    this.md = 16,
+    this.lg = 24,
+    this.xl = 32,
+    this.radiusSm = 8,
+    this.radiusMd = 12,
+    this.radiusLg = 18,
+  });
+
+  final double xxs;
+  final double xs;
+  final double sm;
+  final double md;
+  final double lg;
+  final double xl;
+  final double radiusSm;
+  final double radiusMd;
+  final double radiusLg;
+
+  static const NxKvTokens fallback = NxKvTokens();
+}
+
+/// 宿主接管 markdown 编辑时收到的一次请求。
+@immutable
+class NxKvMarkdownRequest {
+  const NxKvMarkdownRequest({
+    required this.title,
+    required this.initialText,
+    required this.submitLabel,
+    this.hint,
+    this.quote,
+  });
+
+  final String title;
+  final String initialText;
+  final String submitLabel;
+  final String? hint;
+
+  /// 段落级评价的锚点原文（有值时编辑器应把它展示在输入框上方）。
+  final String? quote;
+}
+
+/// 宿主编辑器的返回值。
+///
+/// [handled] 为 false = 宿主不接管，包用内置对话框；为 true 时 [text] 即结果，
+/// null 表示用户取消。
+@immutable
+class NxKvComposeResult {
+  const NxKvComposeResult({required this.handled, this.text});
+
+  const NxKvComposeResult.cancelled() : handled = true, text = null;
+
+  final bool handled;
+  final String? text;
+}
+
+/// 附件在 UI 里的最小描述（真实字节由宿主按 [id] 自己取）。
+@immutable
+class NxKvAttachmentRef {
+  const NxKvAttachmentRef({
+    required this.id,
+    required this.name,
+    required this.kindLabel,
+    required this.isImage,
+    this.sizeText,
+  });
+
+  final String id;
+  final String name;
+  final String kindLabel;
+  final bool isImage;
+  final String? sizeText;
+}
+
+/// 宿主必须提供的一切。
+///
+/// 这是整个包**唯一的对外依赖面**：包不知道 nx-kv 挂在哪、令牌怎么带、主题长什么样。
+/// 想换 UI、换主题、换 markdown 渲染，都在这一层接管，不用改包。
+///
+/// 实现方通常只有二三十行（fr 的适配器见 README 示例）。
+abstract class NxKvHost {
+  /// 必填：怎么发一次请求。
+  NxKvTransport get transport;
+
+  /// 必填：界面上怎么称呼这台服务（"我的笔记本" / "127.0.0.1:7877"）。
+  String get label;
+
+  /// 间距与圆角。默认 4pt 栅格。
+  NxKvTokens get tokens => NxKvTokens.fallback;
+
+  /// 可选：选图并上传，返回可直接插进正文的 markdown；null = 宿主不支持。
+  Future<String?> pickImageMarkdown() async => null;
+
+  /// 可选：接管 markdown 编辑（默认用包内置对话框）。
+  Future<NxKvComposeResult> editMarkdown(NxKvMarkdownRequest request) async =>
+      const NxKvComposeResult(handled: false);
+
+  /// 可选：接管 markdown 渲染（默认用包内置的轻量渲染器）。
+  Widget? buildMarkdown(
+    BuildContext context,
+    String markdown, {
+    ValueChanged<String>? onQuote,
+  }) =>
+      null;
+
+  /// 可选：打开/下载附件（默认什么也不做）。
+  Future<void> openAttachment(NxKvAttachmentRef attachment) async {}
+}

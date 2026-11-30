@@ -1,0 +1,100 @@
+# Dart 包发布（pub.dev / OIDC）
+
+面向前提：`contract/dart`（`nx_kv_client`，零依赖）与 `packages/nx_kv_lab`（`nx_kv_lab`，Flutter）
+两个包，契约与面板的变化**只通过包版本**到达消费端（fr）。消费端写一条 `^1.0.0`，此后不再开分支、
+不再改 lock。
+
+## 一句话流程
+
+```bash
+node scripts/dart-release.mjs tag --push   # 打并推 dart-v<版本>
+# ↓ CI（.github/workflows/dart-publish.yml）
+# 门禁 → 发 nx_kv_client → 等 pub.dev 收录 → 发 nx_kv_lab
+```
+
+配了 `NXKV_RELEASE_TOKEN`（PAT）时，上面这一步由 `dart-auto-tag.yml` 在 main 上自动完成 ——
+合进 main 就等于发布，全程不产生分支。
+
+## 版本口径：`<兼容纪元>.<发布计数>.0`
+
+| 段 | 取值 | 谁改 |
+|---|---|---|
+| 兼容纪元 | 契约不兼容（删字段 / 改类型 / 改必填）才 +1 | 人工改 `scripts/dart-release.mjs` 的 `EPOCH` |
+| 发布计数 | 触及 `contract/`、`packages/nx_kv_lab`、生成器、发布脚本的**提交数** | 自动（HEAD 的纯函数） |
+| patch | 恒 0 | — |
+
+为什么不用 nx-kv 自己的版本号：内容是随契约走的，版本却由前端改动推动，同一个号会对应两份内容，
+而 pub 的版本号不可变 —— 撞号是必然。发布计数是 git 历史的纯函数：单调递增、可离线复算、
+不需要状态文件，也不需要 CI 回写仓库。
+
+消费端写 `^1.0.0`（Dart 的 caret = `>=1.0.0 <2.0.0`），1.x 的日常演进全部自动吃掉。
+
+## 一次性开通（每个包各做一次）
+
+OIDC 有一处硬约束：**自动化发布只适用于已存在的包**，首次发布必须人工。顺序不能颠倒 ——
+`nx_kv_lab` 依赖 `nx_kv_client ^<同版本>`，客户端没上 pub.dev 之前面板包解析不了。
+
+```bash
+# 1) 首次发布客户端（人工，会要求登录 pub.dev 的 token）
+node scripts/dart-release.mjs stage nx_kv_client   # 打印打包目录
+cd <打印出的目录> && dart pub publish --force
+
+# 2) 在 pub.dev 打开该包 → Admin → Automated publishing →
+#    Enable publishing from GitHub Actions
+#      Repository:      On-DevPlan/nx-kv
+#      Tag pattern:     dart-v{{version}}
+#      Workflow 文件:   dart-publish.yml（pub.dev 会读取工作流路径做校验）
+#    环境（environment）留空，除非自己配了受保护环境。
+
+# 3) 首次发布面板包（同上，步骤 1 换成 nx_kv_lab，注意先算版本）
+node scripts/dart-release.mjs stage nx_kv_lab
+cd <打印出的目录> && flutter pub publish --force
+```
+
+两个包都要各自做一次「首次人工发布 + 开可信发布」。
+
+## 发布前自检
+
+```bash
+node scripts/dart-release.mjs            # 版本 + 是否该发（与上个标签比 diff）
+node scripts/dart-release.mjs stage nx_kv_client
+cd <目录> && dart pub publish --dry-run  # 0 warnings 才算干净
+```
+
+`nx_kv_lab` 的 `--dry-run` 需要 `nx_kv_client ^<同版本>` 已在 pub.dev；本地验证打包是否可编译
+的替代做法是临时加 `dependency_overrides` 指回 `contract/dart`，验完删掉。
+
+## 为什么标签要人工推
+
+`GITHUB_TOKEN` 推的标签**不会**触发其它工作流（GitHub 防递归）——自动打标签再指望标签触发发布，
+那条链路天生断。两条路：
+
+- **手动**：本地 `node scripts/dart-release.mjs tag --push`（10 秒，且发布本来该有人看一眼）。
+- **自动**（`.github/workflows/dart-auto-tag.yml`）：配一个 fine-grained PAT（仅 `contents: write`）
+  存成 secret `NXKV_RELEASE_TOKEN`，main 上一旦动了契约/Dart 包就自动算版本、打标签、推送。
+  没配这个 secret 时该 workflow 只打一行 notice 就退出，不会红。
+
+### 「派发在 main」这件事的边界
+
+发布链路从不读分支：`checkout` 拿到的是**标签指向的那个提交**，也就是 main 上的某个 commit。
+全程只有两类 ref：`refs/heads/main`（不动）与 `refs/tags/dart-v*`（新增，不是分支，
+`git branch` 列表不会变）。
+
+做不到的是「只监听 main push、不带标签就发」：pub.dev 可信发布强制要求 tag 触发。
+真要零标签，只能退回长期凭据（pub.dev 的 `PUB_TOKEN` 存 secret，main push 直接发），
+代价是账号级 token 泄露即可发任意版本、且失去「版本 = 某个 tag」的审计线索。本仓库不走这条。
+
+## 幂等与重跑
+
+- 版本已存在于 pub.dev → 该包的发布步骤自动跳过（`published` 判定），重跑同一标签安全。
+- 客户端刚发完到可被解析有传播延迟 → 面板包发布前会轮询 `/api/packages/nx_kv_client`（≤180s）。
+
+## 已知坑
+
+- **打包目录必须在仓库之外**：pub 用 git 判定「哪些文件属于包」，被 `.gitignore` 忽略的目录会让它
+  报「The pubspec is hidden」，LICENSE/README 也一起"消失"。脚本落在系统临时目录。
+- **pubspec 的 description 里带冒号必须加引号**：`description: a: b` 会被 YAML 解析成嵌套映射，
+  报错却指向冒号，看着像缩进问题。
+- **发布路径不能设 `PUB_HOSTED_URL` 镜像**：镜像只代理读取，发布必须打 pub.dev。
+- description 用 ASCII 英文短句（60–180 字符）：git 源依赖那条路径上 pub 会按系统码页解码，
+  中文在 Windows 上有踩过的记录。

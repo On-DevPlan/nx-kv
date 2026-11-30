@@ -1,0 +1,7 @@
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # 这个包的 UI 大量按条件拼 widget，const 化收益低、噪音大。
+    prefer_const_constructors: false
+    prefer_const_literals_to_create_immutables: false

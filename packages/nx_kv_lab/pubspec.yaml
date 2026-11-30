@@ -1,0 +1,23 @@
+name: nx_kv_lab
+description: nx-kv 的连接入口与原生面板：宿主只注入 transport 与主题，serve 与 UI 随包更新；契约新增 action 或面板改版都随包升级，宿主代码不用跟。
+version: 0.1.0
+publish_to: none
+repository: https://github.com/On-DevPlan/nx-kv
+homepage: https://github.com/On-DevPlan/nx-kv/tree/main/packages/nx_kv_lab
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 生成出来的契约客户端（零依赖，由 nx-kv 的 `pnpm gen:dart` 产出）。
+  # 发布到 pub 时这一条要改成 hosted 约束，见 README「发布」一节。
+  nx_kv_client:
+    path: ../../contract/dart
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

@@ -1,5 +1,11 @@
 # 依赖与产物
 node_modules/
+# Dart / Flutter 包（packages/nx_kv_lab）：pub 的两样本地产物不入库
+.dart_tool/
+packages/nx_kv_lab/pubspec.lock
+packages/nx_kv_lab/build/
+packages/nx_kv_lab/.flutter-plugins*
+packages/nx_kv_lab/.packages
 # vite 的 outDir：构建产物，emptyOutDir 会清空，不入库。
 # 静态源资产（favicon/logo）的家是 src/web/frontend/public/（vite publicDir，
 # 构建时自动整目录拷进 outDir），那里**入库**。

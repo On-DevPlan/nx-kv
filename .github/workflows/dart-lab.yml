@@ -1,0 +1,39 @@
+name: Dart lab
+
+# 只跑 Dart 面板包：它依赖 Flutter SDK，装一次 runner 约 40s，不该拖慢主 CI。
+# 触发面刻意收窄到「包本身 / 生成客户端 / 契约快照」——别的 TS 改动与它无关。
+# main 上不再重复同一套门禁：发布流水线（dart-publish.yml）在打标签时跑的正是
+# 这里的 analyze + test，多跑一次只多花两分钟装 SDK。
+on:
+  pull_request:
+    paths:
+      - 'packages/nx_kv_lab/**'
+      - 'contract/dart/**'
+      - 'contract/contract.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/nx_kv_lab
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: pub get
+        run: flutter pub get
+
+      - name: analyze（--fatal-infos：面板包不留 lint 债）
+        run: flutter analyze --fatal-infos
+
+      - name: 组件测试
+        run: flutter test

@@ -1,2 +1,5 @@
 packages:
   - 'packages/*'
+  # Dart/Flutter 包不是 npm 包：留在 packages/ 下统一叫「包」，但不能进 pnpm 工作区
+  # （没有 package.json，pnpm install 会直接报 "No package.json found"）。
+  - '!packages/nx_kv_lab'

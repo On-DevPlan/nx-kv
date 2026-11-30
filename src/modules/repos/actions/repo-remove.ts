@@ -10,6 +10,7 @@ const service: any = serviceNs;
 /** repo.remove 的入参契约（CLI 与 HTTP 共用同一份）。 */
 const input = z.object({
   id: z.string(),
+  force: z.boolean().optional().describe('连同该仓库名下的队列（topic）与其中的任务一起删（不可恢复）'),
 });
 
 export class RepoRemoveAction extends ActionBase<typeof input> {
@@ -20,11 +21,12 @@ export class RepoRemoveAction extends ActionBase<typeof input> {
     summary: '移除登记（不动磁盘文件）',
     args: ['id'],
     input,
-    render: (r: any) => `已移除登记: ${r.name}（磁盘文件未动）`,
+    render: (r: any) => `已移除登记: ${r.name}（磁盘文件未动）`
+      + (r.queues ? `；连带删掉 ${r.queues} 条队列、${r.tasks} 条任务` : ''),
   })
   override async run(ctx: ActionInput<this['_input']>) {
 
-      return service.removeRepo(ctx.id);
+      return service.removeRepo(ctx.id, { force: !!ctx.force });
   
   }
 }

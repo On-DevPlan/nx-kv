@@ -70,7 +70,15 @@ export interface DocSummary {
 /** docs list 的出参。 */
 export interface ListDocsResult {
   docs: DocSummary[];
+  /** 本次返回的篇数（不传 limit 时 = 全量；分页时 = 当前页篇数） */
   count: number;
+  /** 分页口径（#218）：匹配到的总篇数（含关键词过滤，未分页前的数量） */
+  matched?: number;
+  /** 分页口径（#218）：库里的全部文档篇数（不受关键词影响） */
+  total?: number;
+  offset?: number;
+  /** null = 不分页 */
+  limit?: number | null;
   external?: Array<{ docId: string; path: string; name: string }>;
   bound?: Array<{ path: string; owner?: string; exists: boolean; isDir: boolean }>;
 }
@@ -132,7 +140,19 @@ export interface DocWriteResult {
 // ─── 查 ────────────────────────────────────────────────────────────────
 
 // 树索引（零副作用——agent/前端拿它当双链解析的数据源）
-export async function listDocs({ external }: { external?: boolean } = {}): Promise<ListDocsResult> {
+//
+// #218：main 的文档列表必须能分页——此前一次把全库文档（还要逐篇读正文算标题/摘要）
+// 塞给前端，「全部显示」既没有上限也吃内存。分页参数：
+//   · offset / limit：limit 缺省 = 不分页（CLI、双链索引等老调用保持原语义）；
+//   · q：关键词（名称/标题/描述/摘要），与前端原来的过滤口径一致。
+// 注意：扫描仍然是 O(全库)——先把 summaries 建出来才知道每篇叫什么、命中不命中；
+// 这里首先解决的是**传输与渲染无上限**。真正的 SQL 下推等 refs 列上补了 name 再说。
+export async function listDocs({
+  external,
+  q,
+  offset,
+  limit,
+}: { external?: boolean; q?: string; offset?: number; limit?: number } = {}): Promise<ListDocsResult> {
   const docs: DocSummary[] = [];
   for (const f of await store.listOwnDocs({ includeEmpty: true })) {
     // #168：标题口径 = 正文**首行**的 `# 标题`（与文档页/附件清单同一口径）
@@ -158,7 +178,24 @@ export async function listDocs({ external }: { external?: boolean } = {}): Promi
       ...(f.hasBody ? {} : { missing: true, reason: noBodyReason(f.kind) }),
     });
   }
-  const out: ListDocsResult = { docs, count: docs.length };
+  const kw = String(q ?? '').trim().toLowerCase();
+  const matchedDocs = kw
+    ? docs.filter((d) =>
+        [d.name, d.title, d.desc, d.summary].some((s) => s && String(s).toLowerCase().includes(kw))
+      )
+    : docs;
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  const size = limit === undefined || limit === null
+    ? matchedDocs.length
+    : Math.max(0, Math.floor(Number(limit) || 0));
+  const out: ListDocsResult = {
+    docs: matchedDocs.slice(start, start + size),
+    count: matchedDocs.length,
+    matched: matchedDocs.length,
+    total: docs.length,
+    offset: start,
+    limit: limit === undefined || limit === null ? null : size,
+  };
   if (external) {
     const closure = await store.externalClosure();
     const files = await store.listExternalDocs(closure);

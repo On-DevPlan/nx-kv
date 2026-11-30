@@ -106,6 +106,16 @@
   overflow-x: auto;
   max-width: 100%;
 }
+/* #218/#219：列表分页脚（和表同宽、右对齐；只有一页时只报「共 N 条/篇」） */
+.rp-doc-foot,
+.rp-table-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
 .rp-page > .card,
 .rp-page > .rp-context,
 .rp-page > .rp-ref-mounted {

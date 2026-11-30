@@ -540,7 +540,8 @@ export function createApiClient(transport: Transport): ApiClient {
     async remove(input: z.input<InstanceType<typeof BoardRemoveAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof BoardRemoveAction>['_input']>);
       const path = `/api/boards/${encodeURIComponent(String(inp["id"]))}`;
-      return (await transport.request("DELETE", path, undefined)) as Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>;
+      const body = { "force": inp["force"] };
+      return (await transport.request("DELETE", path, body)) as Awaited<ReturnType<InstanceType<typeof BoardRemoveAction>['run']>>;
     },
     // action: board.update
     async update(input: z.input<InstanceType<typeof BoardUpdateAction>['_input']>) {
@@ -758,7 +759,8 @@ export function createApiClient(transport: Transport): ApiClient {
     async repoRemove(input: z.input<InstanceType<typeof RepoRemoveAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof RepoRemoveAction>['_input']>);
       const path = `/api/repos/${encodeURIComponent(String(inp["id"]))}`;
-      return (await transport.request("DELETE", path, undefined)) as Awaited<ReturnType<InstanceType<typeof RepoRemoveAction>['run']>>;
+      const body = { "force": inp["force"] };
+      return (await transport.request("DELETE", path, body)) as Awaited<ReturnType<InstanceType<typeof RepoRemoveAction>['run']>>;
     },
     // action: repo.scan
     async scan(input?: z.input<InstanceType<typeof RepoScanAction>['_input']>) {
@@ -845,6 +847,9 @@ export function createApiClient(transport: Transport): ApiClient {
       let path = `/api/docs`;
       const q = new URLSearchParams();
       if (inp["external"] !== undefined) q.set("external", String(inp["external"]));
+      if (inp["offset"] !== undefined) q.set("offset", String(inp["offset"]));
+      if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
+      if (inp["q"] !== undefined) q.set("q", String(inp["q"]));
       const query = q.toString();
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof DocsListAction>['run']>>;

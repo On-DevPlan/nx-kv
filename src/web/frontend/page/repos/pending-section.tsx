@@ -84,7 +84,7 @@ export default function PendingSection({ boards, devRepos, refRepos, reload }: {
   const removePending = (m: PendingItem) =>
     guard(async () => {
       if (!confirm(`把「${m.name || m.key}」从组「${m.board}」里移除？\n\n只摘这个组里的位置：本机仓库与看板本身都不动。`)) return;
-      await assignBoard({ key: m.key, board: m.boardId, remove: true });
+      await assignBoard({ id: m.key, board: m.boardId, remove: true });
       toast(`已从组「${m.board}」移除`);
       reload.boards();
     });

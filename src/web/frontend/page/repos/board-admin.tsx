@@ -5,10 +5,11 @@
 // 分组里；取消某份副本只摘那个分组的引用，仓库本体纹丝不动。
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { createBoard, deleteBoard, exportBoards, importBoards, updateBoard } from './api.js';
+import { createBoard, exportBoards, importBoards, updateBoard } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
 import { useDialog, Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';
+import DeleteQueuesModal, { type DeleteQueuesTarget } from './delete-queues-modal.jsx';
 import type { BoardMember, BoardRecord, ReposReload } from './repo-table.js';
 
 /** 新建 / 编辑看板的表单（id=null 表示新建）。 */
@@ -29,11 +30,13 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
 }) {
   const guard = useGuard();
   const toast = useToast();
-  const { dialog, node: dialogNode } = useDialog();
+  const { node: dialogNode } = useDialog();
   const [boardForm, setBoardForm] = useState<BoardForm | null>(null); // null | { id?, name, desc }
   const [impOpen, setImpOpen] = useState(false);
   const [impText, setImpText] = useState('');
   const [expText, setExpText] = useState<string | null>(null);
+  /** 删除确认框（分组）：带队列计数，确认即连带删 */
+  const [delTarget, setDelTarget] = useState<DeleteQueuesTarget | null>(null);
 
   const saveBoard = () => guard(async () => {
     // 表单只在 boardForm 非空时渲染（见下方弹窗），这里只是收窄
@@ -49,15 +52,19 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
     await reload.boards();
   });
 
-  const removeBoard = (b: BoardRecord) => guard(async () => {
-    const ok = await dialog({
-      message: `删看板「${b.name}」？它里面的 ${(b.repos || []).length} 个仓库**仍留在中心清单里**（只是少了一份归属）。`,
-      danger: true,
+  // 删组：一张卡说清「这个组产生了多少条队列 / 多少条任务」，确认即连带删。
+  // 旧实现先弹一句 dialog、再直调 deleteBoard：组下只要有一条队列就被服务端挡回来
+  // （「先处理这些队列再删组」），而处理队列的入口根本不在这张弹窗里。
+  const removeBoard = (b: BoardRecord) => {
+    setDelTarget({
+      kind: 'board',
+      id: b.id,
+      name: b.name,
+      queueCount: Number(b.queueCount) || 0,
+      taskCount: Number(b.taskCount) || 0,
+      detail: `组里的 ${(b.repos || []).length} 个仓库仍留在中心清单里，只是少了一份归属。`,
     });
-    if (!ok) return;
-    await deleteBoard(encodeURIComponent(b.id));
-    await Promise.all([reload.repos(), reload.boards()]);
-  });
+  };
 
   const doImport = () => guard(async () => {
     if (!impText.trim()) return;
@@ -235,6 +242,20 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
         <Modal title="看板 JSON（可回灌给导入）" size="lg" onClose={() => setExpText(null)}>
           <textarea className="bd-exp" rows={14} readOnly value={expText} spellCheck="false" />
         </Modal>
+      ) : null}
+
+      {delTarget ? (
+        <DeleteQueuesModal
+          target={delTarget}
+          onClose={() => setDelTarget(null)}
+          onDone={async (r) => {
+            const nm = delTarget.name;
+            setDelTarget(null);
+            const extra = r && r.queues ? `，连带删掉 ${r.queues} 条队列与 ${r.tasks || 0} 条任务` : '';
+            toast(`已删除分组「${nm}」${extra}`);
+            await Promise.all([reload.repos(), reload.boards()]);
+          }}
+        />
       ) : null}
 
       {dialogNode}

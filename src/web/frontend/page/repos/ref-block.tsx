@@ -8,14 +8,20 @@
 // 两个视角：
 //   · main / default：全部参考仓库，绑定对象一列并列显示「组级」与「仓库级」（互不折算）
 //   · 分组视图：只有这一组绑的参考仓库，第三列换成这一支的组内描述
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copyable } from '../../components/ui.jsx';
 import { Button } from '../../components/button/index.jsx';
+import ToolActsBar from '../../components/tool-acts/bar.jsx';
+import Pager, { usePager } from '../../components/pager.jsx';
 import { DocsEntry } from './repo-table.js';
-import type { BoardRecord, RefBackLink, RefCheckMap, RepoRecord } from './repo-table.js';
-import { IconLink, IconOpen, IconSync, IconUnlink } from './icons.jsx';
+import type { BoardRecord, RefBackLink, RefCheckMap, RepoActs, RepoRecord } from './repo-table.js';
+import { IconEdit, IconOpen, IconSync, IconTrash, IconUnlink } from './icons.jsx';
+import { scrollPageTo } from './scroll-row.js';
 
-export default function RefBlock({ rows, mode, group, boardList, refRepoBackLinks, checkOf, onSync, onOpen, onDocs, onBind, onUnbindGroup, onUnbindRepo, onGoBind, onManage }: {
+/** #219：参考仓库表一页多少个（每行都带工具区与绑定 chips，别一次全挂上） */
+const REF_PAGE = 20;
+
+export default function RefBlock({ rows, mode, group, boardList, refRepoBackLinks, checkOf, acts, onSync, onDocs, onBind, onUnbindGroup, onUnbindRepo, onGoBind, onManage, focusKey }: {
   rows: RepoRecord[];
   mode: 'main' | 'group' | 'default';
   /** 分组视图：当前分组（组）本身 */
@@ -23,8 +29,9 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
   boardList: BoardRecord[];
   refRepoBackLinks: Map<string, RefBackLink[]>;
   checkOf: RefCheckMap;
+  /** 行内动作（编辑/打开/删除与开发仓库行同一套，#216） */
+  acts: RepoActs;
   onSync: (r: RepoRecord) => void;
-  onOpen: (r: RepoRecord) => void;
   onDocs: (r: RepoRecord) => void;
   onBind: (r: RepoRecord) => void;
   onUnbindGroup: (r: RepoRecord, groupId: string) => void;
@@ -32,9 +39,31 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
   onGoBind: (kind: string, target: string) => void;
   /** 打开参考仓库管理面板（克隆 / 存储根 / 批量检查） */
   onManage: () => void;
+  /** 从文档徽标 / 仓库行跳过来时要定位的行（可能不在当前页） */
+  focusKey?: string;
 }) {
   const isGroup = mode === 'group';
   const [expand, setExpand] = useState<Record<string, boolean>>({});
+  const pager = usePager(rows, REF_PAGE);
+
+  // 目标行在别的页 → 先翻页；只在 focusKey 变化时做一次，用户手动翻页不再拽回。
+  useEffect(() => {
+    if (!focusKey) return;
+    const i = rows.findIndex((r) => r.key === focusKey || r.id === focusKey);
+    if (i < 0) return;
+    pager.setPage(Math.floor(i / REF_PAGE));
+  }, [focusKey, rows, pager.setPage]);
+
+  // 页码落定后再滚动 + 高亮（目标行可能刚被翻到这一页）。
+  useEffect(() => {
+    if (!focusKey) return;
+    const el = document.getElementById('rp-refrepo-row-' + focusKey);
+    if (!el) return;
+    scrollPageTo(el, 'center');
+    el.classList.add('rp-row-flash');
+    const t = window.setTimeout(() => el.classList.remove('rp-row-flash'), 1400);
+    return () => { window.clearTimeout(t); el.classList.remove('rp-row-flash'); };
+  }, [focusKey, pager.page]);
 
   if (!rows.length) {
     return (
@@ -56,11 +85,11 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
             <th scope="col" style={{ width: '26%' }}>参考仓库</th>
             <th scope="col" style={{ width: '24%' }}>远程地址</th>
             <th scope="col">绑定对象</th>
-            <th scope="col" style={{ width: '322px' }}>操作</th>
+            <th scope="col" style={{ width: '400px' }}>操作</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {pager.items.map((r) => {
             const c = checkOf.get(r.id);
             const groups = boardList
               .map((b) => {
@@ -136,13 +165,30 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                   )}
                 </td>
                 <td className="rp-acts rp-acts-wrap">
-                  <Button small title="拉取最新（git fetch / pull）" onClick={() => onSync(r)}>
-                    <span className="rp-btn-ico"><IconSync size={12} /></span>同步
-                  </Button>
-                  <Button small title="在文件管理器中打开" onClick={() => onOpen(r)}>
-                    <span className="rp-btn-ico"><IconOpen size={12} /></span>打开
-                  </Button>
-                  <Button small title="管理它绑在哪些组 / 仓库" onClick={() => onBind(r)}><span className="rp-btn-ico"><IconLink size={12} /></span>绑定…</Button>
+                  {/* #216：参考仓库行与开发仓库行同一套工具区（kind=repos-row-ref）——
+                      高频动作上栏、「绑定…」收进「更多」，配置与开发仓库行共享一份。 */}
+                  <ToolActsBar
+                    kind="repos-row-ref"
+                    renderers={{
+                      sync: () => <Button small title="拉取最新（git fetch / pull）" onClick={() => onSync(r)}><span className="rp-btn-ico"><IconSync size={12} /></span>同步</Button>,
+                      edit: () => <Button small onClick={() => acts.edit(r)}><span className="rp-btn-ico"><IconEdit size={12} /></span>编辑</Button>,
+                      open: () => <Button small title="在文件管理器中打开" onClick={() => acts.open(r)}><span className="rp-btn-ico"><IconOpen size={12} /></span>打开</Button>,
+                      del: () => <Button small danger onClick={() => acts.del(r)}><span className="rp-btn-ico"><IconTrash size={12} /></span>删除</Button>,
+                    }}
+                    actions={{
+                      sync: () => onSync(r),
+                      edit: () => acts.edit(r),
+                      open: () => acts.open(r),
+                      del: () => acts.del(r),
+                      bind: () => onBind(r),
+                    }}
+                    titles={{
+                      sync: '拉取最新（git fetch / pull）',
+                      open: '在文件管理器中打开',
+                      bind: '管理它绑在哪些组 / 仓库',
+                      del: '删除参考仓库登记（磁盘文件不受影响）',
+                    }}
+                  />
                   {isGroup && group ? (
                     <Button small danger title="只从这个分组摘除（不影响其它分组）" onClick={() => onUnbindGroup(r, group.id)}>
                       <span className="rp-btn-ico"><IconUnlink size={12} /></span>移出本组
@@ -154,6 +200,10 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
           })}
         </tbody>
       </table>
+      <div className="rp-table-foot">
+        <Pager page={pager.page} pageCount={pager.pageCount} total={pager.total}
+          unit="个参考仓库" onPage={pager.setPage} />
+      </div>
     </div>
   );
 }

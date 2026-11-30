@@ -165,6 +165,11 @@
 }
 .rp-ref-table tbody tr:last-child td { border-bottom: 0; }
 .rp-ref-table tbody tr:hover td { background: #faf9f6; }
+/* #216：行内动作改成编排工具区后按钮变宽（同步/编辑/打开/删除 + 更多）——
+   和仓库主表同口径：允许换行，不横向滚动。 */
+.rp-ref-table .rp-acts { white-space: normal; overflow: visible; }
+.rp-ref-table .rp-acts .ta-bar { flex-wrap: wrap; gap: 6px; }
+.rp-ref-table .rp-acts .btn { margin: 0; }
 /* 名字里常是带点的长标识（chrisacroz.wpf.windows.snappingwindow），默认只在空格处断行，
  * 于是整串冲出单元格、盖住右边的远程地址 —— 允许任意位置折断。 */
 .rp-ref-cell-name { overflow-wrap: anywhere; }

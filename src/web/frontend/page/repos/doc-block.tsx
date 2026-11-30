@@ -11,11 +11,14 @@ import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
 import { useWikiNav } from '../doc/index.jsx';
 import { listDocBindings, listDocs, removeDocItem } from './api.js';
+import Pager from '../../components/pager.jsx';
 import type { BoardRecord, RepoRecord } from './repo-table.js';
 import { IconDoc, IconDocs } from './icons.jsx';
 
-/** 一篇自有文档（GET /api/docs 的 docs[]）。 */
-interface DocRow {
+/** #218：文档列表一页多少篇（服务端分页；页面只持有一页） */
+const DOC_PAGE = 50;
+
+/** 一篇自有文档（GET /api/docs 的 docs[]）。 */interface DocRow {
   docId?: string;
   refId?: string;
   name?: string;
@@ -65,19 +68,41 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
   const { openByDocId } = useWikiNav();
   const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [bindings, setBindings] = useState<BindingRow[]>([]);
+  /** #218：分页——一页 50 篇，页面只拿这一页，不再把全库塞进内存 */
+  const [page, setPage] = useState(0);
+  /** 全部文档数（分支下拉 / 区块按钮上的数） */
+  const [total, setTotal] = useState(0);
+  /** 当前关键词命中的篇数（服务端 scoped） */
+  const [matched, setMatched] = useState(0);
 
-  const load = useCallback(async () => {
-    const d = await listDocs().catch(() => null);
-    const b = await listDocBindings().catch(() => null);
-    setDocs((d && d.docs) || []);
-    setBindings((b && b.bindings) || []);
+  const load = useCallback(async (pageNo: number, kw: string) => {
+    const d = await listDocs({ offset: pageNo * DOC_PAGE, limit: DOC_PAGE, q: kw || undefined }).catch(() => null);
+    if (!d) return;
+    const list: DocRow[] = d.docs || [];
+    setDocs(list);
+    setTotal(Number(d.total ?? list.length));
+    setMatched(Number(d.count ?? list.length));
   }, []);
 
-  useEffect(() => { load(); }, [load, tick]);
+  // 关键词 / 外部写入（新建、删除）→ 回到第一页重拉；输入框做个短防抖，别每敲一个字打一次
+  useEffect(() => {
+    const kw = q.trim();
+    const t = setTimeout(() => { setPage(0); load(0, kw); }, 200);
+    return () => clearTimeout(t);
+  }, [load, tick, q]);
+
+  // 归属（徽标）是轻量行，整份取回来按当前页过滤即可；不跟着分页走
+  useEffect(() => {
+    listDocBindings()
+      .then((b) => setBindings((b && b.bindings) || []))
+      .catch(() => setBindings([]));
+  }, [tick]);
 
   useEffect(() => {
-    if (docs && onCount) onCount(docs.length);
-  }, [docs, onCount]);
+    if (!docs) return;
+    if (onCount) onCount(total);
+    if (onShown) onShown(matched);
+  }, [docs, total, matched, onCount, onShown]);
 
   const repoNameOf = useMemo(() => {
     const m = new Map<string, { name: string; isRef: boolean }>();
@@ -130,20 +155,14 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
     return out;
   }, [bindings, repoNameOf, boardNameOf]);
 
-  const shown = useMemo(() => {
-    const list = docs || [];
-    const k = q.trim().toLowerCase();
-    if (!k) return list;
-    return list.filter((d) => [d.name, d.title, d.desc, d.summary].some((x) => x && String(x).toLowerCase().includes(k)));
-  }, [docs, q]);
-
-  useEffect(() => {
-    if (docs && onShown) onShown(shown.length);
-  }, [shown, docs, onShown]);
+  const goPage = (p: number) => {
+    setPage(p);
+    load(p, q.trim());
+  };
 
   if (!docs) return <div className="rp-block-empty"><div className="rp-block-empty-t">读取中…</div></div>;
 
-  if (!docs.length) {
+  if (!total) {
     return (
       <div className="rp-block-empty">
         <div className="rp-block-empty-t">还没有文档</div>
@@ -163,7 +182,9 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
     const r = await removeDocItem({ ref: refId }).catch((e) => ({ error: String((e as Error).message || e) }));
     if (r && (r as { error?: string }).error) { toast(String((r as { error?: string }).error)); return; }
     toast('已删除');
-    await load();
+    // 删完回到第一页重拉：少一篇会让后面的页码整体前移，停在原页会看到错觉的空页
+    setPage(0);
+    await load(0, q.trim());
   };
 
   const open = (d: DocRow) => {
@@ -186,7 +207,7 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
           </tr>
         </thead>
         <tbody>
-          {shown.map((d) => {
+          {docs.map((d) => {
             const refId = String(d.refId || '');
             const badges = refId ? badgesOf(refId) : [];
             const title = d.title || d.name || '未命名文档';
@@ -239,11 +260,15 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
               </tr>
             );
           })}
-          {!shown.length ? (
-            <tr><td colSpan={5} className="muted rp-empty">没有匹配的文档：换个关键字。</td></tr>
+          {!docs.length ? (
+            <tr><td colSpan={5} className="muted rp-empty">{q.trim() ? '没有匹配的文档：换个关键字。' : '这一页没有文档。'}</td></tr>
           ) : null}
         </tbody>
       </table>
+      <div className="rp-doc-foot">
+        {/* #218：分页出口——只有一页时给「共 N 篇」，多页时给翻页 */}
+        <Pager page={page} pageCount={Math.max(1, Math.ceil(matched / DOC_PAGE))} total={matched} unit="篇" onPage={goPage} />
+      </div>
     </div>
     {dialogNode}
     </>

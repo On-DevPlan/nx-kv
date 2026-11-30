@@ -11,6 +11,7 @@ const boards: any = boardsNs;
 /** board.remove 的入参契约（CLI 与 HTTP 共用同一份）。 */
 const input = z.object({
   id: z.string(),
+  force: z.boolean().optional().describe('连同该组上下文下的队列（topic）与其中的任务一起删（不可恢复）'),
 });
 
 export class BoardRemoveAction extends ActionBase<typeof input> {
@@ -21,11 +22,12 @@ export class BoardRemoveAction extends ActionBase<typeof input> {
     summary: '删看板（里面的仓库回到未分组，登记不动）',
     args: ['id'],
     input,
-    render: (d: any) => `已删除看板: ${d.removed}（${d.released} 个仓库回到未分组）`,
+    render: (d: any) => `已删除看板: ${d.removed}（${d.released} 个仓库回到未分组）`
+      + (d.queues ? `；连带删掉 ${d.queues} 条队列、${d.tasks} 条任务` : ''),
   })
   override async run(ctx: ActionInput<this['_input']>) {
 
-      const r: any = await boards.removeBoard(ctx.id);
+      const r: any = await boards.removeBoard(ctx.id, { force: !!ctx.force });
       // #199：删组后自动刷新队列（幂等只补不删；失败不拦编排）。
       await orchestrateQuiet();
       return r;

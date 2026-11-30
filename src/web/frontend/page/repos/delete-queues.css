@@ -1,0 +1,20 @@
+/* 删除确认框（delete-queues-modal）：计数块要和普通说明区分开——
+   这是「点下去会丢东西」的那一句，读一眼就该看清数量。配色沿用 base.css 的 --danger。 */
+.rp-del-confirm { display: flex; flex-direction: column; gap: 10px; }
+.rp-del-confirm p { margin: 0; line-height: 1.65; }
+.rp-del-lead { font-size: 13px; }
+.rp-del-queues {
+  border: 1px solid var(--danger);
+  border-left-width: 3px;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: rgba(179, 38, 30, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-del-queues-head { font-size: 13px; }
+.rp-del-queues-hint { font-size: 12px; opacity: 0.78; }
+.rp-del-none { font-size: 12px; opacity: 0.72; }
+.rp-del-detail { font-size: 12px; opacity: 0.72; }
+.rp-del-err { font-size: 12px; color: var(--danger); }

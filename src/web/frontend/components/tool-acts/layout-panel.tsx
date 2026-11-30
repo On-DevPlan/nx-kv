@@ -8,7 +8,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   SetStateAction,
 } from 'react';
-import { defaultLayout, inMoreOf, metaOf, onBarOf } from './modules.js';
+import { defaultLayout, inMoreOf, metaOf, onBarOf, sharedHintOf } from './modules.js';
 import type { LayoutItem } from './modules.js';
 import { isLocked, moveModule, nudgeModule, setFlag } from './dnd.js';
 import { Icon } from '../icons.jsx';
@@ -308,7 +308,7 @@ export default function ToolActsLayoutPanel({ kind, layout, setLayout, onClose }
       </div>
 
       <div className="tlp-foot">
-        <span className="tlp-equiv">保存到本机 localStorage（每种工具区各存一份）</span>
+        <span className="tlp-equiv">{sharedHintOf(kind)}</span>
         <button type="button" className="btn ghost sm" onClick={reset}>恢复默认</button>
         <button type="button" className="btn ghost sm" onClick={onClose}>取消</button>
         <button type="button" className="btn sm primary" onClick={save}>保存</button>

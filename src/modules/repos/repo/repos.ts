@@ -229,6 +229,67 @@ export function countTopicsOfGroup(groupKey: unknown, conn: DbApi = db()): numbe
   return Number((row && row.c) || 0);
 }
 
+/** 一个主体（仓库 / 组）名下队列与任务的计数（删除确认与完成回执共用）。 */
+export interface QueueStat {
+  /** 队列数（topics 行，已软删的不算） */
+  topics: number;
+  /** 这些队列里的任务数（已软删的不算） */
+  tasks: number;
+}
+
+/** 仓库名下队列里的任务数（与 countTopicsOfRepo 同一口径：live 队列 + live 任务）。 */
+export function countTasksOfRepo(repoKey: unknown, conn: DbApi = db()): number {
+  // v17：任务挂 repo_topic_id（必填）+ group_topic_id（可空），不再有 topic_id
+  const row = conn.get(
+    `SELECT count(*) AS c FROM tasks x
+      WHERE x.deleted_at IS NULL
+        AND x.repo_topic_id IN (SELECT id FROM topics WHERE repo_key = :r AND deleted_at IS NULL)`,
+    { r: String(repoKey || '') }
+  );
+  return Number((row && row.c) || 0);
+}
+
+/** 组队列里的任务数（与 countTopicsOfGroup 同一口径）。 */
+export function countTasksOfGroup(groupKey: unknown, conn: DbApi = db()): number {
+  const row = conn.get(
+    `SELECT count(*) AS c FROM tasks x
+      WHERE x.deleted_at IS NULL
+        AND x.group_topic_id IN (SELECT id FROM topics WHERE group_key = :g AND deleted_at IS NULL)`,
+    { g: String(groupKey || '') }
+  );
+  return Number((row && row.c) || 0);
+}
+
+/** 仓库 / 组名下队列的一次性计数（删前预览与删后回执用同一个函数）。 */
+export function queueStatOfRepo(repoKey: unknown, conn: DbApi = db()): QueueStat {
+  return { topics: countTopicsOfRepo(repoKey, conn), tasks: countTasksOfRepo(repoKey, conn) };
+}
+
+export function queueStatOfGroup(groupKey: unknown, conn: DbApi = db()): QueueStat {
+  return { topics: countTopicsOfGroup(groupKey, conn), tasks: countTasksOfGroup(groupKey, conn) };
+}
+
+/**
+ * 硬删仓库名下的全部队列（任务 / 依赖 / presence 经 FK 级联清）。
+ *
+ * 只在用户**明确确认**（removeRepo 的 force）时调用：删登记默认被队列挡住的理由
+ * 就是这一步会连带把活一起删掉，所以计数必须回给调用方写进回执。
+ */
+export function purgeTopicsOfRepo(repoKey: unknown, conn: DbApi = db()): QueueStat {
+  const r = String(repoKey || '');
+  const stat = queueStatOfRepo(r, conn);
+  conn.run('DELETE FROM topics WHERE repo_key = :r', { r });
+  return stat;
+}
+
+/** 硬删组名下（group_key = 该组）的全部队列；语义同 purgeTopicsOfRepo。 */
+export function purgeTopicsOfGroup(groupKey: unknown, conn: DbApi = db()): QueueStat {
+  const g = String(groupKey || '');
+  const stat = queueStatOfGroup(g, conn);
+  conn.run('DELETE FROM topics WHERE group_key = :g', { g });
+  return stat;
+}
+
 /**
  * 哨兵入组 / 哨兵绑队列的统一拒绝（D3 裁决：「未绑定」与「属于某组」互斥）。
  * @returns {boolean} true = 是哨兵

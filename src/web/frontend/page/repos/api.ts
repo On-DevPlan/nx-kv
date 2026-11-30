@@ -112,9 +112,10 @@ export function createBoard(body: any): Promise<any> {
   return api('/api/boards', { method: 'POST', body });
 }
 
-/** 删看板（DELETE /api/boards/:id；body 空对象与收口前一致）。 */
-export function deleteBoard(id: string) {
-  return api(`/api/boards/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} });
+/** 删看板（DELETE /api/boards/:id；force=1 连同该组队列与任务一起删）。 */
+export function deleteBoard(id: string, purge = false) {
+  // 非 GET 路由只读 body（query 不参与入参归一化），force 必须放 body
+  return api(`/api/boards/${encodeURIComponent(id)}`, { method: 'DELETE', body: purge ? { force: true } : {} });
 }
 
 /** 导入看板布局（POST /api/boards/import）。 */
@@ -132,8 +133,8 @@ export function rekeyBoard(body: { from?: any; to?: any }): Promise<any> {
   return api('/api/boards/rekey', { method: 'POST', body });
 }
 
-/** 把未绑定队列绑到看板（POST /api/boards/assign）。 */
-export function assignBoard(body: { key?: string; board?: string; remove?: boolean }): Promise<any> {
+/** 把未绑定队列 / 仓库绑到看板（POST /api/boards/assign；id 可以传仓库 id 或 key）。 */
+export function assignBoard(body: { id?: string; board?: string; remove?: boolean }): Promise<any> {
   return api('/api/boards/assign', { method: 'POST', body });
 }
 
@@ -154,9 +155,10 @@ export function updateRepo(id: string, body: any): Promise<any> {
   return api(`/api/repos/${encodeURIComponent(id)}`, { method: 'PATCH', body });
 }
 
-/** 删仓库（DELETE /api/repos/:id）。 */
-export function removeRepo(id: string): Promise<any> {
-  return api(`/api/repos/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** 删仓库（DELETE /api/repos/:id；force=1 连同名下队列与任务一起删）。 */
+export function removeRepo(id: string, purge = false): Promise<any> {
+  // 非 GET 路由只读 body（query 不参与入参归一化），force 必须放 body
+  return api(`/api/repos/${encodeURIComponent(id)}`, { method: 'DELETE', body: purge ? { force: true } : {} });
 }
 
 /** 登记前探测 remote（POST /api/repos/detect）。 */
@@ -181,9 +183,14 @@ export function pickRemote(body: { id?: string; url?: string }): Promise<any> {
 
 // —— 文档 ——
 
-/** 全仓文档搜索（GET /api/docs）。 */
-export function listDocs(): Promise<any> {
-  return api('/api/docs');
+/** 文档列表（GET /api/docs）。#218：offset/limit 分页、q 服务端检索；不传 limit = 全量（双链等老调用）。 */
+export function listDocs(opts?: { offset?: number; limit?: number; q?: string }): Promise<any> {
+  const p = new URLSearchParams();
+  if (opts && opts.offset) p.set('offset', String(opts.offset));
+  if (opts && opts.limit) p.set('limit', String(opts.limit));
+  if (opts && opts.q) p.set('q', opts.q);
+  const qs = p.toString();
+  return api('/api/docs' + (qs ? '?' + qs : ''));
 }
 
 /** 全部文档归属（GET /api/docs/bindings，不带筛选参数）。 */

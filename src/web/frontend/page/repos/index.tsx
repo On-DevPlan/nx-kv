@@ -1,16 +1,9 @@
 // 仓库管理页（#143 重构）：**组 = 分支**，页面按「分支 × 区块」组织。
 //
-// 用户口径（验收原文）：
-//   · 「完全把 group 作为分支概念，然后原生本地开发 repo 作为主分支，然后其他 group
-//      都作为分支概念」——组不再是一个筛选条件，而是与 main 并列的一条分支；
-//   · 「本地原生开发 repo 不需要显示绑定分组了 完全把分组作为命名空间使用」——
-//      所以表里**没有分组列**，仓库属于哪些组由「切到那个分支能看见它」表达；
-//   · 「把参考仓库和文档全部融合进，就是在主分支当中就是全部的意思」——
-//      main 有三块：仓库 / 参考仓库 / 文档（全部文档，含没归属的孤儿 ref）；
-//   · 「在具体的组当中，文档这个勋章……直接切换到文档列表即可」——组里没有文档区块，
-//      右侧一个「文档 N」按钮直接打开右侧栏的组文档列表；
-//   · 「没有组概念的 就默认是一个 default 组里面」——default 是**前端虚拟分支**，
-//      不落库（点它就是「未分组」这个视图）。
+// 用户口径：组 = 分支（与 main 并列），开发仓库是主分支；表里不显示分组列，
+// 属于哪些组由「切到那个分支能看见它」表达；main 三块 = 仓库 / 参考仓库 /
+// 文档（含孤儿 ref）；组里没有文档区块，右侧「文档 N」按钮开组文档列表；
+// 没有组的落进前端虚拟分支 default（不落库）。
 //
 // 版面：头部（标题 + 分支下拉 + 工具动作条）→ 分支信息条 → 区块切换条（含搜索）→ 当前区块。
 // 视图区块按职责拆在同目录兄弟文件里，本文件只留数据面、共享动作与拼装：
@@ -20,7 +13,7 @@
 //   bind-modals（绑定）/ remote-modal（对齐 remote）。
 import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { bindRef, createBoard, fetchRefCheck, listBoards, listDocs, listRepos, openRepo, refSync, removeRepo, syncQueues, type RefCheckPayload } from './api.js';
+import { assignBoard, bindRef, createBoard, fetchRefCheck, listBoards, listDocs, listRepos, openRepo, refSync, syncQueues, type RefCheckPayload } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
 import { RowMenu, useDialog } from '../../components/popup/index.jsx';
 import MemberPicker from '../../components/board/member-picker.jsx';
@@ -49,6 +42,7 @@ import SearchResults from './search-results.jsx';
 import PendingSection from './pending-section.jsx';
 import RefPanel from './ref-panel.jsx';
 import BoardAdminModal from './board-admin.jsx';
+import { useRepoDelete } from './use-repo-delete.jsx';
 import RepoFormModal from './repo-form-modal.jsx';
 import BindRepoModal from './bind-modals.jsx';
 import RemoteModal from './remote-modal.jsx';
@@ -68,6 +62,8 @@ export default function ReposView() {
   const [docCount, setDocCount] = useState<number | null>(null);
   /** 当前关键词命中的文档数（检索结果头与检索框上的数字） */
   const [docShown, setDocShown] = useState(0);
+  /** 分页表格要定位的行：从文档徽标 / 参考仓库跳过来时，先翻到它所在那页 */
+  const [focusRepo, setFocusRepo] = useState('');
   const [docTick, setDocTick] = useState(0);
 
   // ---- 数据面：仓库中心清单（扁平；每条带 boards）+ 看板 + 参考检查 ----
@@ -84,10 +80,10 @@ export default function ReposView() {
     setRefCheck(await fetchRefCheck().catch(() => null));
   }, []);
   // 文档总数：分支下拉与「文档」区块按钮都要它，且在仓库区块里也看得见——
-  // 所以单独取一次（不等文档区块挂载；它挂载后还会再回填同一份数）。
+  // 所以单独取一次（不等文档区块挂载）。#218：只要数字，别为一个 count 拉全库。
   const loadDocCount = useCallback(async () => {
-    const d = await listDocs().catch(() => null);
-    setDocCount(d && Array.isArray(d.docs) ? d.docs.length : null);
+    const d = await listDocs({ limit: 1 }).catch(() => null);
+    setDocCount(d && Number.isFinite(Number(d.total)) ? Number(d.total) : null);
   }, []);
   useEffect(() => { loadRepos(); loadBoards(); loadRefCheck(); }, [loadRepos, loadBoards, loadRefCheck]);
   useEffect(() => { loadDocCount(); }, [loadDocCount, docTick]);
@@ -119,6 +115,8 @@ export default function ReposView() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [remoteFor, setRemoteFor] = useState<RepoRecord | null>(null);
   const [bindRepoFor, setBindRepoFor] = useState<RepoRecord | null>(null);
+  /** 删除确认（仓库登记）：一次确认连带删掉名下队列与任务 */
+  const repoDelete = useRepoDelete(async () => { await reload.all(); setDocTick((n) => n + 1); });
 
   // 从别处跳进来的定位：#/repos?board=<组id>&add=1
   useEffect(() => {
@@ -208,9 +206,10 @@ export default function ReposView() {
     await Promise.all([loadRepos(), loadBoards(), loadRefCheck()]);
   });
 
-  // 开发仓库从当前分支摘除（只摘这一支的归属，仓库本体与其它分支不动）
+  // 开发仓库从当前分支摘除（只摘这一支的归属，仓库本体与其它分支不动）。
+  // 走 board.assign 的 remove —— bindRef 只对参考仓库有意义，dev 仓库会被服务端挡回。
   const unbindBoardOfRepo = (r: RepoRecord, groupId: string) => guard(async () => {
-    await bindRef({ id: r.key, board: [groupId], remove: true });
+    await assignBoard({ id: r.id, board: groupId, remove: true });
     await Promise.all([loadRepos(), loadBoards()]);
   });
 
@@ -246,17 +245,12 @@ export default function ReposView() {
   };
 
   const rowAct = (act: string, r: RepoRecord) => guard(async () => {
-    if (act === 'open') {
-      await openRepo({ id: r.id });
-    } else if (act === 'del') {
-      const ok = await dialog({
-        message: `删除仓库登记「${r.name}」？（仅移除登记，磁盘文件不受影响；各分组里的归属同步摘除）`,
-        danger: true,
-      });
-      if (!ok) return;
-      await removeRepo(encodeURIComponent(r.id));
-      await reload.all();
-      setDocTick((n) => n + 1);
+    if (act === 'open') await openRepo({ id: r.id });
+    // 参考仓库的「编辑」也走同一张表单（表单支持 type=ref）
+    else if (act === 'edit') setFormFor(r.id);
+    else if (act === 'del') {
+      // 一次确认连带删（旧实现：dialog + 直调 removeRepo，有队列就被服务端挡回「先解绑」）
+      repoDelete.openRepo(r);
     }
   });
 
@@ -275,24 +269,7 @@ export default function ReposView() {
     toast(`已建分组「${nm}」——把仓库加进来就是这一组的成员`);
   });
 
-  // 区块跳转：面板内容挂在 FlexLayout 的 tab 里（.flexlayout__tab_moveable 才是
-  // 真正的滚动容器），scrollIntoView 在这条链上实测无效，必须手动算 scrollTop。
-  const scrollPageTo = (el: HTMLElement | null, where = 'start') => {
-    if (!el) return;
-    let box: Element | null = el.parentElement;
-    while (box) {
-      const st = getComputedStyle(box);
-      if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && box.scrollHeight > box.clientHeight) break;
-      box = box.parentElement;
-    }
-    if (!box) box = document.scrollingElement || document.documentElement;
-    const base = box.getBoundingClientRect ? box.getBoundingClientRect().top : 0;
-    const offset = el.getBoundingClientRect().top - base;
-    const pad = where === 'center' ? (box.clientHeight - el.offsetHeight) / 2 : 12;
-    box.scrollTop = Math.max(0, box.scrollTop + offset - pad);
-  };
-
-  /** 文档归属徽章点击 = 跳到宿主：组 → 切到那个分支；仓库 → 切到它所在的分支并闪一下那行 */
+  /** 文档归属徽章点击 = 跳到宿主：组 → 切到那个分支；仓库 → 切到它所在的分支并定位那行 */
   const goHost = (kind: 'repo' | 'group', target: string) => {
     if (kind === 'group') {
       const b = boardList.find((x) => x.key === target || x.id === target);
@@ -311,13 +288,8 @@ export default function ReposView() {
     }
     setBlock(row.type === 'ref' ? 'refs' : 'repos');
     setQ('');
-    window.setTimeout(() => {
-      const el = document.getElementById('rp-row-' + target) || document.getElementById('rp-refrepo-row-' + target);
-      if (!el) return;
-      scrollPageTo(el, 'center');
-      el.classList.add('rp-row-flash');
-      window.setTimeout(() => el.classList.remove('rp-row-flash'), 1400);
-    }, 60);
+    // 表格看到 focusRepo 会先翻到它所在页，再滚动 + 闪一下（分页后行可能不在第 1 页）
+    setFocusRepo(target);
   };
 
   const rowActs: RepoActs = {
@@ -466,7 +438,6 @@ export default function ReposView() {
           onDocShown={setDocShown}
           onDocCount={setDocCount}
           onSync={syncOne}
-          onOpenRepo={(r) => rowAct('open', r)}
           onOpenDocs={openRepoDocs}
           onBindRef={(r) => { setRefRepoFocus(r.key); setRefOpen(true); }}
           onUnbindGroup={unbindOne}
@@ -493,14 +464,15 @@ export default function ReposView() {
           boardList={boardList}
           refRepoBackLinks={refRepoBackLinks}
           checkOf={checkOf}
+          acts={rowActs}
           onSync={syncOne}
-          onOpen={(r) => rowAct('open', r)}
           onDocs={(r) => openRepoDocs(r)}
           onBind={(r) => { setRefRepoFocus(r.key); setRefOpen(true); }}
           onUnbindGroup={unbindOne}
           onUnbindRepo={unbindRepo}
           onGoBind={(kind, target) => goHost(kind === 'board' ? 'group' : 'repo', target)}
           onManage={() => setRefOpen(true)}
+          focusKey={focusRepo}
         />
       ) : (
         <RepoTable
@@ -511,6 +483,7 @@ export default function ReposView() {
           refRepoChipsByRepo={refRepoChipsByRepo}
           acts={rowActs}
           onAddMember={setImpBoardId}
+          focusKey={focusRepo}
         />
       )}
 
@@ -585,6 +558,8 @@ export default function ReposView() {
           boards={boardList}
         />
       ) : null}
+
+      {repoDelete.node}
 
       {remoteFor ? (
         <RemoteModal

@@ -90,6 +90,10 @@ export interface BoardListEntry {
   /** 组级参考仓库（v4）：组内所有仓库共享 */
   refs: BoardRefEntry[];
   repos: BoardMemberView[];
+  /** 按该组上下文运行的队列数（删除确认框要说清「会连带删掉多少活」） */
+  queueCount: number;
+  /** 这些队列里的任务数 */
+  taskCount: number;
 }
 
 /** 未分组的仓库（有登记但不在任何看板里）。 */
@@ -112,9 +116,24 @@ export async function listBoards(): Promise<ListBoardsResult> {
   const inBoard = new Set(s.boards.flatMap((b) => boardRepoKeys(b, s)));
   const reposOf = (b: BoardEntry) => membersOf(s, b);
   const { docSetOf } = await import('../../docs/brief.js');
+  // 组队列 / 任务计数（与 removeBoard 的检查同一口径：live topics + live tasks）
+  const queueOf = new Map<string, { topics: number; tasks: number }>();
+  for (const row of repo.db().all(
+    'SELECT group_key AS k, count(*) AS c FROM topics WHERE group_key IS NOT NULL AND deleted_at IS NULL GROUP BY group_key'
+  )) {
+    queueOf.set(String(row.k), { topics: Number(row.c) || 0, tasks: 0 });
+  }
+  for (const row of repo.db().all(
+    `SELECT t.group_key AS k, count(*) AS c FROM tasks x JOIN topics t ON t.id = x.group_topic_id
+      WHERE t.group_key IS NOT NULL AND t.deleted_at IS NULL AND x.deleted_at IS NULL GROUP BY t.group_key`
+  )) {
+    const hit = queueOf.get(String(row.k));
+    if (hit) hit.tasks = Number(row.c) || 0;
+  }
   const boards: BoardListEntry[] = [];
   for (const b of s.boards) {
     const docs = await docSetOf(b, 'board');
+    const bkey = storedBoardKey(b);
     boards.push({
       id: b.id,
       name: b.name,
@@ -125,6 +144,8 @@ export async function listBoards(): Promise<ListBoardsResult> {
       // 组级参考仓库（v4）：组内所有仓库共享
       refs: Array.isArray(b.refs) ? b.refs : [],
       repos: reposOf(b),
+      queueCount: queueOf.get(bkey)?.topics || 0,
+      taskCount: queueOf.get(bkey)?.tasks || 0,
     });
   }
   return {
@@ -300,26 +321,47 @@ export interface RemoveBoardResult {
   removed: string;
   released: number;
   key: string;
+  /** 随组一起删掉的队列数（force 才有；默认挡下时恒为 0） */
+  queues: number;
+  /** 这些队列里的任务数 */
+  tasks: number;
+}
+
+/** removeBoard 的选项。 */
+export interface RemoveBoardOptions {
+  /**
+   * true = 连同「按该组上下文运行」的队列（topics.group_key）与其中的任务一起删。
+   *
+   * 组是队列的上下文：组没了，这些队列再不按任何上下文跑，留着就是孤儿，
+   * 所以默认挡住；用户在确认框里看过计数、明确要连活一起删时才走 force。
+   */
+  force?: boolean;
 }
 
 // 删看板 = 摘容器：repoKeys 随之消失，里面的仓库自动回未分组（登记不动）。
 // 组级参考绑定（group_refs）由 persistStore 随组行删除一并清掉；这里同时摘掉
 // 旧数据里 ref 侧 kind:'board' 的残留（迁移后的库应为空）。
-export async function removeBoard(idOrKey: unknown): Promise<RemoveBoardResult> {
+export async function removeBoard(idOrKey: unknown, { force = false }: RemoveBoardOptions = {}): Promise<RemoveBoardResult> {
   // 删组前置检查：topics.group_key 是 RESTRICT —— 挂着队列上下文的组删不掉，
   // 先把那些队列处理掉（改上下文或删除）再删。与其等 FK 报「外键违规」，
-  // 不如提前说人话。
+  // 不如提前说人话；force = 用户已确认「这些队列和任务一起删」。
   const s0 = await loadStore();
   const target = findBoardIn(s0, idOrKey);
+  let purged: { topics: number; tasks: number } = { topics: 0, tasks: 0 };
   if (target) {
-    const bound = repo.txw((conn) => repo.repos.countTopicsOfGroup(storedBoardKey(target), conn));
-    if (bound > 0) {
-      throw conflict(
-        `看板「${target.name}」下还有 ${bound} 条队列按该组上下文运行 —— 先处理这些队列再删组`
-      );
+    const bkey = storedBoardKey(target);
+    const stat = repo.txw((conn) => repo.repos.queueStatOfGroup(bkey, conn));
+    if (stat.topics > 0) {
+      if (!force) {
+        throw conflict(
+          `看板「${target.name}」下还有 ${stat.topics} 条队列（${stat.tasks} 条任务）按该组上下文运行 —— ` +
+          '先处理这些队列再删组；确认连同队列与任务一起删请加 --force'
+        );
+      }
+      purged = repo.txw((conn) => repo.repos.purgeTopicsOfGroup(bkey, conn));
     }
   }
-  return mutateStore((s) => {
+  const out = await mutateStore((s) => {
     const b = findBoardIn(s, idOrKey);
     if (!b) throw notFound('看板不存在: ' + idOrKey);
     const bkey = storedBoardKey(b);
@@ -331,6 +373,7 @@ export async function removeBoard(idOrKey: unknown): Promise<RemoveBoardResult> 
     }
     return { removed: b.name, released, key: bkey };
   });
+  return { ...out, queues: purged.topics, tasks: purged.tasks };
 }
 
 /**

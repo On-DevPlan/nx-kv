@@ -16,6 +16,7 @@ import DagEditor from '../../components/task-panel/dag-editor.jsx';
 import { findOpenPanel, openPanel } from '../../workspace.js';
 import { createTaskAndOpen } from '../../modules/task/create.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
+import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import { entryMenuItems } from '../../modules/pretask/menu.js';
 import { draftBodyOf, openDraftEntry, openPanelEntry, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
 import type { PretaskEntry } from '../../modules/pretask/types.js';
@@ -186,11 +187,9 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
     },
     location: { dirKey },
   };
-  // 默认入口（#286 改口径）：只有本主题显式配置才生效；未配置 = 「＋ 新建页」直接
-  // 创建空白任务页进编辑（不再回落插件声明/首个可见入口）。
-  const defaultEntry = entryState.defaultExplicit
-    ? entryState.entries.find((e) => e.id === entryState.defaultEntryId)
-    : undefined;
+  // 默认入口（#286 口径，规则抽到 modules/pretask/default-entry）：只有本主题显式
+  // 配置才生效；未配置 = 「＋ 新建页」直接创建空白任务页进编辑（不回落插件声明/首个入口）。
+  const defaultEntry = defaultEntryOf(entryState);
 
   const pickEntry = (entry: PretaskEntry) => {
     const go = (hash: string) => app.onNavigate?.(hash);

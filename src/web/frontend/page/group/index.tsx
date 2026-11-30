@@ -40,6 +40,7 @@ import GetLoopModal from '../../components/repos/get-loop-modal.js';
 import { createTaskAndOpen } from '../../modules/task/create.js';
 import { sortTasksForDisplay } from '../../modules/board/board-view.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
+import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import { entryMenuItems } from '../../modules/pretask/menu.js';
 import { draftBodyOf, openDraftEntry, openPanelEntry, openVisibilityPanel } from '../../modules/pretask/open-entry.js';
 import type { PretaskEntry } from '../../modules/pretask/types.js';
@@ -238,9 +239,7 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
     },
   };
   // 默认入口（#286 改口径）：只有显式配置才生效；未配置 = 「＋ 新建页」落空白任务页。
-  const defaultEntry = entryState.defaultExplicit
-    ? entryState.entries.find((e) => e.id === entryState.defaultEntryId)
-    : undefined;
+  const defaultEntry = defaultEntryOf(entryState);
 
   // #208：撤销删除弹窗 + 回收站
   const undo = useUndoDelete();

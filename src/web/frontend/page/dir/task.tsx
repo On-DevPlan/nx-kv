@@ -31,6 +31,7 @@ import {
   stripTitleHeading,
 } from '../../modules/md/md-parse.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
+import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import {
   docIdOf,
   getDoc,
@@ -125,16 +126,15 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     [topicKey, dirKey, groupAnchored, groupId, topic, app.repoData],
   );
   const entryCtx = pretaskScope.ctx;
-  // 默认 pretask 入口的正文：深链直接打开草稿页时用它补种（正常路径由目录/组页先写正文）。
   const entryState = usePretaskEntries({
     topic: topicKey,
     repo: pretaskScope.repoKey,
     group: pretaskScope.groupKey,
   });
-  const defaultEntry =
-    entryState.entries.find((e) => e.id === entryState.defaultEntryId) ||
-    entryState.entries.find((e) => e.kind === 'draft') ||
-    entryState.entries[0];
+  // 「＋ 新建页」的默认入口：#286 口径 + #300 —— 只有本主题**显式配置**才启动入口，
+  // 未配置 = 空白任务页。回落链（首个草稿 / 第一个入口）早该在 #286 删掉，编辑页漏了，
+  // 表现就是「首页新建页对、编辑页新建页却跑起插件第一个 action」。
+  const defaultEntry = defaultEntryOf(entryState);
 
   const taskRow = useMemo<LocalTask | null>(
     () => (topic?.tasks || []).find((x) => String(x.id) === String(task)) || null,

@@ -37,6 +37,7 @@ import {
   openPanel,
   pruneBlankTabsets,
   saveModel,
+  scheduleFloatReflow,
 } from './workspace.js';
 import { usePluginUiLoader } from './plugin-host/loader.js';
 import { findGroupTask } from './modules/board/board-view.js';
@@ -169,6 +170,14 @@ export default function App() {
       (window as unknown as { __nxkv?: unknown }).__nxkv = { model, Actions, DockLocation };
     }
   }, [model]);
+
+  // 读盘恢复的浮窗也要在挂载后回流一次（挂载时跑一次就够，之后每次打开由
+  // openFloatingPanel 自己排期）。入场动画已改成纯淡入（不改尺寸、不污染量测），
+  // 这一拍正常是空转；留着兜「矩形被量歪」与「内部页签按旧 bounds 排布」两种老毛病
+  // （见 workspace/float-rect.ts 的模块注释）。
+  useEffect(() => {
+    scheduleFloatReflow(model);
+  }, []);
 
   // #180：ns 配置落 settings 表（分组 + 聚焦）；localStorage 旧值启动迁移一次
   const patchPrefs = useNsPersist(prefs, setPrefs, toast);

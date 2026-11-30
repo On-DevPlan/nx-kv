@@ -19,6 +19,12 @@ import {
   setRightSidebarVisible,
   syncProgressPanel,
 } from './panels.js';
+import {
+  floatRectOf,
+  isScaledCopy,
+  pruneFloatRects,
+  rememberFloatRect,
+} from './float-rect.js';
 
 /** 开面板的返回：新页签 id（失败/无落点时为 null）与是否复用了已有页签。 */
 export interface OpenPanelResult {
@@ -298,15 +304,15 @@ export function openFloatingPanel(model: Model | null | undefined, spec: OpenPan
     } else {
       model.doAction(Actions.moveFloat(layout.getLayoutId(), rect));
     }
+    // 目标矩形登记为权威值：若矩形在挂载早期被量歪（历史上是入场 scale 动画干的，
+    // 见 float-rect.ts），动画落定后按这份值回写，别让打开这一拍就存下缩小版。
+    rememberFloatRect(layout.getLayoutId(), rect);
   }
-  // #282 第 3 轮：入场弹性动画（flx-float-pop：transform:scale 0.6→1 过冲，0.34s）期间
-  // flexlayout 给浮窗量内部布局用的是被 transform 扭曲的矩形——首测烘在 scale<1 就是
-  // 「内容只占弹窗六七成、右下大片空白」的塌陷（用户实测截图），烘在过冲帧则内部比
-  // 窗口还大。动画落定（scale=1）后补发一次**同矩形** moveFloat，引擎按真实矩形权威
-  // 重排（探针实测：910×558 塌陷 → 修回 1285×788 满幅）。动画中段的 rAF 重测反而会
-  // 二次烘焙（#275 第 1/2 轮的 rAF 回流就是败在这），所以时机必须「动画结束后」：
-  // animationend / animationcancel 任一 + 600ms 兜底（动画被 CSS 关掉时没有事件）。
-  // 多触发无害：同矩形 moveFloat 幂等，最多多一次重排。
+  // 入场动画落定后补一次回流。现在入场只淡入（styles-v2/shell.css：scale 会污染
+  // getBoundingClientRect 量测，内部容器只占窗口六成），所以这一步**通常什么都不改**，
+  // 留着兜两种情况：① 矩形仍被量歪（将来又加回尺寸类变换）；② 浮窗还没挂载完就被量、
+  // 引擎按旧 bounds 排了内部页签（#275 的「内容只占弹窗上半截」）。
+  // 时机必须「动画结束后」：动画中段的 rAF 重测会二次烘焙（#275 第 1/2 轮就败在这）。
   scheduleFloatReflow(model);
   return { tabId, reused: false };
 }
@@ -346,7 +352,7 @@ export function scheduleFloatReflow(model: Model | null | undefined): void {
 }
 
 /**
- * 回流浮窗内部布局：把每个浮窗**按当前矩形**重发一次 moveFloat，让引擎按已量好的
+ * 回流浮窗内部布局：把每个浮窗**按权威矩形**重发一次 moveFloat，让引擎按已量好的
  * 尺寸重排内部页签的定位。
  *
  * 为什么需要（#275「设置面板高度塌陷，没有占满整个弹窗区域」）：浮窗刚 popout 出来时
@@ -354,14 +360,32 @@ export function scheduleFloatReflow(model: Model | null | undefined): void {
  * 内容区只占上半截（实测内容区 697 高、页签只占 459）。**在面板内容挂载之后**补发
  * 一次同矩形，引擎即按已量好的尺寸重排 → 填满（实测 670/697）。
  *
- * 用当前矩形而不是目标矩形：用户已经拖过窗口时，回流不会把窗口拽回原位。
+ * 为什么还要写回矩形（本函数第 2 件事）：只要浮窗身上带着改尺寸的 transform，库的
+ * updateRect 就会把 getBoundingClientRect 量到的缩小版写回 layout.rect（历史上就是入场
+ * scale 动画干的，现在动画已改成淡入）。写回是为了万一矩形仍被量歪时能自愈：
+ *   1. 当前矩形 ≈ 权威矩形被等比缩小（isScaledCopy）→ 写回权威矩形，尺寸与落盘恢复正确；
+ *   2. 按权威矩形（或用户已拖成的矩形）moveFloat 一次，让内部页签重排到满幅。
+ * 权威矩形登记在 float-rect.ts，打开 / 读盘两个入口写入；用过即失效（避免二次覆盖用户拖拽）。
+ *
+ * 除「被等比缩小」这一种情况外都用**当前矩形**：用户已经拖过窗口时，回流不会把窗口拽回原位。
  * 副作用：多出的 moveFloat 不进用户可见的撤销栈（布局撤销/重做已下线，#96）。
  */
 export function reflowFloatLayouts(model: Model | null | undefined): void {
   if (!model) return;
   const rt = model as ModelRuntime;
-  for (const [, layout] of rt.getLayouts()) {
+  const alive: string[] = [];
+  for (const [id, layout] of rt.getLayouts()) {
     if (layout.getType() !== 'float') continue;
-    model.doAction(Actions.moveFloat(layout.getLayoutId(), layout.getRect().clone()));
+    alive.push(id);
+    const cur = layout.getRect();
+    const want = floatRectOf(id);
+    const scaled = !!want && isScaledCopy(want, cur);
+    const target = scaled && want ? new Rect(want.x, want.y, want.width, want.height) : cur.clone();
+    if (scaled) {
+      const mutable = layout as unknown as { setRect?: (r: Rect) => void };
+      if (typeof mutable.setRect === 'function') mutable.setRect(target);
+    }
+    model.doAction(Actions.moveFloat(id, target));
   }
+  pruneFloatRects(alive);
 }

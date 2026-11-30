@@ -226,13 +226,19 @@ body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host) .flexlayout
     0 0 0 1px rgba(20, 22, 26, 0.08),
     0 2px 6px rgba(20, 22, 26, 0.08),
     0 24px 64px -20px rgba(20, 22, 26, 0.3);
-  /* #260 验收（弹性缩放）：scale 0.6 起步，cubic-bezier y2>1 提供过冲（超过 1 再回弹落定）。
-     元素按 layoutId 复用、只在创建时播一次；拖动/改矩形不重放。 */
-  animation: flx-float-pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  /* 入场只淡入，**不做 scale**（#282 第 4 轮）。
+     #260 的弹性缩放（scale 0.6→1）会污染 flexlayout 的量测：库用 getBoundingClientRect
+     把浮窗矩形写回 layout.rect，而 ResizeObserver 首回调落在动画期间 → 量到 0.6 倍，
+     内部页签按 0.6 排版、模型与落盘也存 0.6 倍。逐帧实测：t=0 起 tab/窗口高 ≈0.63，
+     到动画结束（0.34s）+ 回流（≈0.38s）才撑满——用户看到的是「打开瞬间内容只有窗口
+     六成，过半秒才恢复」。
+     淡入不改尺寸与位置，量测在第一帧就是真实矩形，内部布局一次到位；
+     动画期间被写歪的存量矩形由 workspace/float-rect.ts 兜底修回。 */
+  animation: flx-float-fade 0.18s ease-out both;
 }
-@keyframes flx-float-pop {
-  from { opacity: 0; transform: scale(0.6); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes flx-float-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 /* 浮窗头部：只保留自注入的「关闭浮窗」×（icons.dragToDock 注入，见 App.jsx）。
    「迁回主布局」按钮与原生「弹出到浏览器窗口」均已移除（2026-11-07 #91：

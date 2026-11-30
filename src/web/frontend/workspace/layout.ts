@@ -10,6 +10,7 @@
 import { Actions, Model } from 'flexlayout-react';
 import type { IJsonModel } from 'flexlayout-react';
 import { normalizeSidebarWeight, sideStateAttrs } from '../components/sidebar/side-state.js';
+import { rememberFloatRects } from './float-rect.js';
 
 /**
  * 布局 JSON（FlexLayout 的外部边界形状）：row → tabset → tab 的树。
@@ -412,20 +413,31 @@ export function healRightPanelsInMain(json: any): boolean {
 export function loadModel(): Model {
   try {
     const raw = localStorage.getItem(WORKSPACE_KEY);
-    if (!raw) return applyGlobalAttrs(Model.fromJson(initialLayoutJson()));
+    if (!raw) return loaded(applyGlobalAttrs(Model.fromJson(initialLayoutJson())));
     const json = JSON.parse(raw);
-    if (!json || !json.layout) return applyGlobalAttrs(Model.fromJson(initialLayoutJson()));
+    if (!json || !json.layout) return loaded(applyGlobalAttrs(Model.fromJson(initialLayoutJson())));
     // 剪空壳：老布局里已经存进去的空 tabset / 空 border / 空浮窗在这一步愈合
-    if (!pruneEmptyTabsets(json.layout)) return applyGlobalAttrs(Model.fromJson(initialLayoutJson()));
+    if (!pruneEmptyTabsets(json.layout)) return loaded(applyGlobalAttrs(Model.fromJson(initialLayoutJson())));
     pruneBlankChrome(json);
     healSidebarLayout(json);
     healNoTabs(json); // 新面板模型：没有页签条、补右侧栏
     healMainTabset(json); // 主区 tabset 被存丢的布局：补回带「开始」页的 ts_main（否则主区永远白板）
     healRightPanelsInMain(json); // #115：refs/progress 被存进主区的老布局 → 搬回右栏
-    return applyGlobalAttrs(Model.fromJson(json));
+    return loaded(applyGlobalAttrs(Model.fromJson(json)));
   } catch {
-    return applyGlobalAttrs(Model.fromJson(initialLayoutJson()));
+    return loaded(applyGlobalAttrs(Model.fromJson(initialLayoutJson())));
   }
+}
+
+/**
+ * 读盘收尾：登记浮窗的权威矩形（必须在渲染前，见 float-rect.ts 的模块注释）。
+ *
+ * 只在被量歪时才起作用：若矩形在挂载早期被 ResizeObserver 量小写回模型（历史上是入场
+ * scale 动画干的，#282 第 4 轮已改成淡入），这里登记的存盘值就是回流时的回写基准。
+ */
+function loaded(model: Model): Model {
+  rememberFloatRects(model);
+  return model;
 }
 
 /** 落盘：布局 JSON */

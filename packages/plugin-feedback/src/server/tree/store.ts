@@ -6,13 +6,10 @@ import type { PluginDb } from '@nx-kv/plugin-sdk';
 import type { DerivationKind, EdgeRow, TaskRef } from './refs.js';
 
 /** 表结构目标版本（宿主记在 plugin_storage_migrations）。 */
-export const FEEDBACK_SCHEMA_VERSION = 1;
+export const FEEDBACK_SCHEMA_VERSION = 2;
 
-/** 建表 / 升级。幂等：所有 DDL 带 IF NOT EXISTS。 */
-export function migrate(db: PluginDb, fromVersion: number): number {
-  if (fromVersion < 1) {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS plugin_feedback_edge (
+/** 目标列定义：建表与「删旧列重建」共用一份，避免两处漂移。 */
+const EDGE_COLUMNS = `
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         kind        TEXT    NOT NULL CHECK (kind IN ('reopen','comment','fork')),
         parent_key  TEXT    NOT NULL,
@@ -22,20 +19,65 @@ export function migrate(db: PluginDb, fromVersion: number): number {
         round       INTEGER NOT NULL DEFAULT 1,
         state       TEXT    NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','done','failed')),
         created_at  INTEGER NOT NULL
-      )
-    `);
-    // 一父约束：只对已回填 child 的行生效（pending 意图行的 child 为空）。
-    db.exec(`
+`;
+
+/** 一父约束：只对已回填 child 的行生效（pending 意图行的 child 为空）。 */
+const EDGE_INDEXES = `
       CREATE UNIQUE INDEX IF NOT EXISTS ux_feedback_edge_child
         ON plugin_feedback_edge (child_key, child_seq)
-        WHERE child_key IS NOT NULL
-    `);
-    db.exec(`
+        WHERE child_key IS NOT NULL;
       CREATE INDEX IF NOT EXISTS ix_feedback_edge_parent
-        ON plugin_feedback_edge (parent_key, parent_seq)
-    `);
-  }
+        ON plugin_feedback_edge (parent_key, parent_seq);
+`;
+
+/** 建表 / 升级。幂等：建表与索引都带 IF NOT EXISTS，重复调用无副作用。 */
+export function migrate(db: PluginDb, fromVersion: number): number {
+  db.exec(`CREATE TABLE IF NOT EXISTS plugin_feedback_edge (${EDGE_COLUMNS})`);
+  db.exec(EDGE_INDEXES);
+  if (fromVersion < 2) dropContentColumns(db);
   return FEEDBACK_SCHEMA_VERSION;
+}
+
+/**
+ * v2：删掉 v1 建表时留下的 note / quote 两列。
+ *
+ * 两列从来没有写入方——反馈正文与划选原文都由 compose() 落进子任务正文，
+ * 边上再存一份就是第二真相（宿主 task_links.note 同款问题，已按同一口径删掉）。
+ * SQLite 改不了列集合，只能重建；SAVEPOINT 在「宿主已开事务 / 未开事务」两种
+ * 情况下都合法，建表 + 搬行 + 换表失败可整体回滚。
+ */
+function dropContentColumns(db: PluginDb): void {
+  const cols = (db.all(`PRAGMA table_info(plugin_feedback_edge)`) || []).map((r) => String(r?.name));
+  if (!cols.includes('note') && !cols.includes('quote')) return;
+
+  db.exec('SAVEPOINT feedback_edge_v2');
+  try {
+    db.exec('DROP TABLE IF EXISTS plugin_feedback_edge_v2');
+    db.exec(`CREATE TABLE plugin_feedback_edge_v2 (${EDGE_COLUMNS})`);
+    // kind='move' 属于已整体删除的 Relocation（插件现在只认三类派生），无法表达。
+    db.exec(`
+      INSERT INTO plugin_feedback_edge_v2
+        (id, kind, parent_key, parent_seq, child_key, child_seq, round, state, created_at)
+      SELECT id, kind, parent_key, parent_seq, child_key, child_seq, round, state, created_at
+        FROM plugin_feedback_edge
+       WHERE kind IN ('reopen', 'comment', 'fork')
+    `);
+    const total = Number(db.get(`SELECT count(*) AS n FROM plugin_feedback_edge`)?.n ?? 0);
+    const kept = Number(db.get(`SELECT count(*) AS n FROM plugin_feedback_edge_v2`)?.n ?? 0);
+    if (kept < total) {
+      console.warn(
+        `[plugin:feedback] v2 迁移丢弃 ${total - kept} 条 kind 不属于 reopen/comment/fork 的旧边（move 已无承载）`,
+      );
+    }
+    db.exec('DROP TABLE plugin_feedback_edge');
+    db.exec('ALTER TABLE plugin_feedback_edge_v2 RENAME TO plugin_feedback_edge');
+    db.exec(EDGE_INDEXES);
+    db.exec('RELEASE feedback_edge_v2');
+  } catch (e) {
+    db.exec('ROLLBACK TO feedback_edge_v2');
+    db.exec('RELEASE feedback_edge_v2');
+    throw e;
+  }
 }
 
 /** 派生过程需要的写能力（基类只用这三个）。 */

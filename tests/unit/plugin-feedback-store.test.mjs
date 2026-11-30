@@ -101,3 +101,62 @@ test('findEdge：同 parent+child+kind 可查重（幂等写入的前置判断�
     assert.ok(edges.findEdge(parent, child, 'reopen'));
   });
 });
+
+// v1 建表时带了 note / quote 两列，但从没有写入方（反馈正文与划选原文都由 compose()
+// 落进子任务正文）。旧库因为 CREATE TABLE IF NOT EXISTS 不会重建，列一直留着 → v2 重建删掉。
+test('v1 旧表升级到 v2：删 note / quote，数据与 id 保留，move 行丢弃', async () => {
+  const s = await createTestStore();
+  try {
+    const { db } = await import('../../src/modules/localtask/infra/repo/open.ts');
+    const model = await import(TREE);
+    const conn = db();
+
+    conn.exec(`
+      CREATE TABLE plugin_feedback_edge (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind        TEXT    NOT NULL CHECK (kind IN ('reopen','comment','fork','move')),
+        parent_key  TEXT    NOT NULL,
+        parent_seq  INTEGER NOT NULL,
+        child_key   TEXT,
+        child_seq   INTEGER,
+        round       INTEGER NOT NULL DEFAULT 1,
+        quote       TEXT,
+        note        TEXT,
+        state       TEXT    NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','done','failed')),
+        created_at  INTEGER NOT NULL
+      );
+      INSERT INTO plugin_feedback_edge
+        (kind, parent_key, parent_seq, child_key, child_seq, round, quote, note, state, created_at)
+        VALUES ('reopen','repo:a',1,'repo:a',2,2,'划选原文','旧说明','done',100),
+               ('comment','repo:a',2,'repo:a',3,3,'','','done',200),
+               ('move','repo:a',3,'repo:a',4,1,'','','done',300);
+      CREATE UNIQUE INDEX ux_feedback_edge_child
+        ON plugin_feedback_edge (child_key, child_seq) WHERE child_key IS NOT NULL;
+    `);
+
+    assert.equal(model.migrate(conn, 1), 2);
+
+    const cols = conn.all('PRAGMA table_info(plugin_feedback_edge)').map((r) => String(r.name)).sort();
+    assert.deepEqual(cols, [
+      'child_key', 'child_seq', 'created_at', 'id', 'kind',
+      'parent_key', 'parent_seq', 'round', 'state',
+    ]);
+    assert.deepEqual(
+      conn.all('SELECT kind, round, state FROM plugin_feedback_edge ORDER BY id').map((r) => `${r.kind}:${r.round}:${r.state}`),
+      ['reopen:2:done', 'comment:3:done'],
+      'move 行无承载被丢弃，其余字段原样',
+    );
+    assert.equal(conn.get('SELECT max(id) AS m FROM plugin_feedback_edge').m, 2, 'id 保留');
+
+    // 一父约束随重建恢复；后续插入 id 继续增长
+    assert.ok(conn.get("SELECT name FROM sqlite_master WHERE type='index' AND name='ux_feedback_edge_child'"));
+    const edges = model.feedbackEdges(conn);
+    const id = edges.insertIntent({ kind: 'reopen', parent: { topicKey: 'repo:b', seq: 1 }, round: 1, createdAt: 400 });
+    assert.ok(id > 2, 'AUTOINCREMENT 接着旧 max(id) 走');
+    assert.throws(() => edges.bindChild(id, { topicKey: 'repo:a', seq: 2 }), /唯一约束|UNIQUE|constraint/i);
+
+    assert.equal(model.migrate(conn, 1), 2, '重复升级幂等');
+  } finally {
+    s.reset?.();
+  }
+});

@@ -73,6 +73,20 @@
 /* 分隔线 */
 .md-divider{border:0;border-top:1px solid var(--line,#E4E2DC);margin:12px 0}
 
+/* 反馈引用块（信封重构）：正文里 `<nxkv.plugin.feedback task="12"/>` 渲染成
+   「历史 · 承接自 #12 · 第 1 轮」的窄条，历史正文不在本页，点它按任务号跳过去。 */
+.mdw-feedback-ref{
+  display:flex;align-items:center;gap:8px;margin:10px 0;padding:6px 10px;
+  border-left:2px solid var(--line,#E4E2DC);background:var(--soft,#F1F0EC);
+  border-radius:0 6px 6px 0;
+  font:400 12px/1.5 var(--font-sans,system-ui,sans-serif);color:var(--ink-2,#4B515A);
+}
+.mdw-feedback-ref .tag{
+  flex:none;padding:0 6px;border-radius:4px;background:var(--line,#E4E2DC);
+  font:400 11px/18px var(--font-sans,system-ui,sans-serif);color:var(--ink,#16181C);
+}
+.mdw-feedback-ref .label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* ─── 扩展 md 语法（任务 #243）：标题 4–6 / 高亮 / 脚注 / 代码语言 / 嵌套块 ── */
 
 /* h4–h6：正文里再出现标题时靠字号与色阶区分，不再依赖更大的上下留白 */

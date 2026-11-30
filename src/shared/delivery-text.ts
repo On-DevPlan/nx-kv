@@ -10,8 +10,8 @@
 //
 // 排版口径：instruction 自包含正文（模板含 {{task.text}}，服务端给出 coversBody）
 // 时直接替掉正文块（否则正文会出现两遍）；否则「正文 + ── 收尾指令 ──」两段。
-// 正文交给阅读方前统一做「倒序聚焦 + 历史精简」重排（#157，shared/feedback-text.js）。
-import { reorderRoundsForDelivery } from './feedback-text.js';
+// 正文**不再重排**：反馈信封把「本轮在前、历史靠引用」固化进正文本身（存储形态 =
+// 交付形态），交付期只做缩进。#157 的 reorderRoundsForDelivery 已随重构删除。
 
 /** 交付载荷（取任务/等待返回值里与人读排版相关的部分） */
 export interface DeliveryPayload {
@@ -25,9 +25,7 @@ export function deliveryBodyText(r: DeliveryPayload | null | undefined): string 
   const indent = (s: unknown): string => String(s).replace(/\n/g, '\n  ');
   const taskText = (r && r.task && r.task.text) || '';
   if (r && r.instruction && r.coversBody) return `  ${indent(r.instruction)}`;
-  // 正文交给阅读方前做「倒序聚焦 + 历史精简」重排（#157）：最新轮反馈/总结置顶，
-  // 历史轮次一行摘要——无轮次段的正文原样返回，零影响。
-  const body = `  ${indent(reorderRoundsForDelivery(taskText))}`;
+  const body = `  ${indent(taskText)}`;
   return r && r.instruction ? `${body}\n  ── 收尾指令 ──\n  ${indent(r.instruction)}` : body;
 }
 

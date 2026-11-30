@@ -6,11 +6,11 @@ import { formatDuration, renderInstruction } from '../../../core/instruction-tem
 import { activeTemplateOf } from '../../promptplug/index.js';
 import { taskGoalTemplateCtx } from '../../promptplug/plugins/goal-prompt.js';
 import {
-  FEEDBACK_HEADING,
-  PLAIN_FEEDBACK_HEADING,
-  appendFeedback,
-  appendAckFeedback,
-} from '../../../shared/feedback-text.js';
+  composeFeedbackText,
+  feedbackRefLine,
+  feedbackRefsIn,
+  firstLineOf,
+} from '../../../shared/feedback/envelope.js';
 import { findFirstReadyPending } from '../dag.js';
 import { basename } from 'node:path';
 import { resolveTaskKey, topicKeyFor } from '../paths.js';
@@ -20,7 +20,7 @@ import {
   openLocaltaskStore as openStore,
   topics as topicsRepo,
   tasks as tasksRepo,
-  links as linksRepo,
+  lineage as lineageRepo,
   txw as tx,
 } from '../infra/repo/index.js';
 
@@ -81,11 +81,11 @@ function supersederRef(raw: unknown, sameKey: string): SupersederRef | null {
 //     （旧的执行历史不该被抹掉——它记录的是"那一轮实际发生了什么"）
 //   · 新任务：round = 旧.round + 1；正文 = 旧正文 + 上轮总结 + 本轮反馈（buildReopenText
 //     的 #74 口径：原正文、总结、反馈顺序固定）；状态 pending，立即可领
-//   · task_links(src=新, dst=旧, type=reopen|comment) 是链的唯一来源（history[] 下线）
+//   · task_lineage(child=新, parent=旧) 是结构的唯一来源（history[] 下线）
 //   · 落点：默认同主题；带 moveTo 就直接落在目标主题（派生不需要先建后搬）
 //
 // 对比旧就地重开：同号继续的口径改为"新号接着做"——对外编号不漂移（每个 round
-// 一个编号），验收/评论闭环挂在 task_links 上。
+// 一个编号），验收/评论闭环挂在 task_lineage 上。
 export async function reopenTask({
   cwd: rawCwd,
   key: rawKey,
@@ -95,8 +95,9 @@ export async function reopenTask({
   kind: rawKind,
   quote,
   feedback,
-  feedbackHeading,
-  feedbackBold,
+  // 信封口径下段名/加粗已无意义（正文不再写 `## 反馈修改` 这类段），保留入参只为契约兼容
+  feedbackHeading: _feedbackHeading,
+  feedbackBold: _feedbackBold,
   attachments: _attachments,
 } = {} as any): Promise<Record<string, any>> {
   const key = resolveTaskKey({ key: rawKey, cwd: rawCwd });
@@ -148,39 +149,7 @@ export async function reopenTask({
   const body = String(text ?? '').trim();
   const fb = String(feedback ?? '').trim();
 
-  // ── 新任务正文（#74 口径）：显式 text 整篇替换；否则旧正文 + 本轮反馈段。
-  // 反馈不带 text 时，反馈段追加在**旧任务的当前正文**上（base 永远是服务端正文，
-  // 防「评论一次丢一次」#79）。验收反馈（#144）走轮次 callout：完成总结还没进正文的
-  // （CLI 直接 reopen done 任务），这里与面板 buildReopenText 同一份口径顺带补上；
-  // 评论 / 「反馈修改」无轮次语义，维持旧段名。
-  let newText = task.text;
-  if (body) {
-    // #197：正文无 frontmatter——直接换 markdown，归属在关联里
-    newText = normalizeText(body);
-  } else if (fb) {
-    const heading = String(feedbackHeading ?? '').trim()
-      || (kind === 'comment' ? PLAIN_FEEDBACK_HEADING : FEEDBACK_HEADING);
-    const useBold = typeof feedbackBold === 'boolean' ? feedbackBold : kind !== 'comment';
-    if (heading === FEEDBACK_HEADING) {
-      newText = appendAckFeedback({
-        base: task.text,
-        ack: task.roundSummary || '',
-        quote,
-        feedback: fb,
-        bold: useBold,
-      });
-    } else {
-      newText = appendFeedback({
-        base: task.text,
-        heading,
-        quote,
-        feedback: fb,
-        bold: useBold,
-      });
-    }
-  }
-
-  // ── 落点：默认同主题（链尖所在主题）；带 moveTo 就直接派生到目标主题
+  // ── 落点先定：正文里的父任务引用要按「是否同队列」决定写裸数字还是绝对地址
   let hostKey = srcKey;
   let moved = false;
   let movedFrom: Record<string, any> | null = null;
@@ -193,6 +162,33 @@ export async function reopenTask({
     }
   }
 
+  const parentRef = hostKey === srcKey ? String(want) : `${srcKey}:${want}`;
+  const nextRound = (Number(task.reopenCount) || 0) + 2; // 与下方 insertTask 的 round 同源
+
+  // ── 新任务正文（信封口径，唯一写入口径）：
+  //    标题=本轮反馈首句 → 锚定引用 → 本轮反馈 → 父任务引用行。
+  //    历史**不再拷进正文**：父任务只以任务号出现在引用行里，交付层按需展开。
+  //    三条路径（已完成反馈 / 未完成重开 / 划选评论）都走这一份 composeFeedbackText。
+  let newText = task.text;
+  if (body) {
+    // 调用方显式给整篇正文：原样收下，只补引用行（链不能断）
+    const given = normalizeText(body);
+    newText = feedbackRefsIn(given).length
+      ? given
+      : `${given.replace(/\s+$/, '')}\n\n${feedbackRefLine({ task: parentRef, round: nextRound, kind })}\n`;
+  } else {
+    const composed = composeFeedbackText({
+      feedback: fb,
+      quote,
+      parentTask: parentRef,
+      round: nextRound,
+      kind,
+      fallbackTitle: firstLineOf(task.text),
+    });
+    // 连反馈带引用都没有（理论上不会）→ 退回原正文，绝不写空
+    newText = composed || task.text;
+  }
+
   const parentRowId = tasksRepo.getTaskRow(curTopic.id, want)!.row.id;
   const created = tx((conn) => {
     // 1. 派生新任务：round = 旧.round + 1，状态 pending 立即可领
@@ -203,7 +199,7 @@ export async function reopenTask({
     const inserted = tasksRepo.insertTask(hostTopic.id, {
       text: newText,
       status: 'pending',
-      round: (Number(task.reopenCount) || 0) + 1 + 1, // splitTaskFields: round = reopenCount + 1
+      round: nextRound, // = 父.round + 1（父 reopenCount + 2，与拼装引用里的 round 同源）
       fromSrc: task.from || '',
       timegoal: task.timegoal || null, // 时间目标声明跟着活走（再次领取重新计时）
       // 依赖/闸门跟着活走：同队列时本地 seq 仍然有效；跨队列只带 "key:seq" 绝对引用
@@ -214,19 +210,19 @@ export async function reopenTask({
       blocksFollowing: !!task.blocksFollowing,
       createdAt: stampNow(),
     });
-    // 2. 链：src=新, dst=旧（task_links 是链的唯一来源）
-    linksRepo.addLink({
-      srcId: Number(
+    // 2. 谱系：child=新, parent=旧（task_lineage 是结构的唯一来源）
+    //    v24：边上只记结构。派生类型与轮次归反馈插件（plugin_feedback_edge），
+    //    宿主这里连 kind 都不传 —— 它不该知道这轮是 reopen 还是 comment。
+    lineageRepo.appendLineage(
+      Number(
         (conn.get('SELECT id FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
           t: hostTopic.id,
           s: inserted.id,
         }) || {}).id
       ),
-      dstId: parentRowId,
-      type: kind,
-      note: fb,
-      atMs: Date.now(),
-    });
+      parentRowId,
+      Date.now()
+    );
     // 3. 旧任务定格（#172/#177 原则收口）：
     //    - done 保持 done（终态，上一轮的交付事实不因重开而消失）；
     //    - **评论（comment）一律不取消**：评论是**并行旁支**——在同一个任务上评论两次

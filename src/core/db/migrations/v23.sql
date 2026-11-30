@@ -1,0 +1,15 @@
+-- schema v23：删除 task_links.note（派生边上的「一句话说明」）
+--
+-- 背景（2026-11-30 用户判定「note 没有任何作用，应该删除」）：v13 删 4 张关系表的 note 时，
+-- task_links.note 以「主体不是关系，是派生事件」为由被留下——当时链视图还没有从边上取语义，
+-- 留一句话当注解是合理的。此后两件事让它彻底失效：
+--   1. 链视图改用**边的 type**（→ forkKind：起点/反馈/评论/分支）+ 子任务正文摘要，
+--      边的语义已经由 type 完整表达，不需要 second source；
+--   2. 写入方存的是整段反馈原文（reopen）与 'moved to <key>'（搬队列）——反馈正文侧
+--      composeFeedbackText 已写同一段（两处副本必然漂移），搬迁语义已由 ext_move_from 记录。
+-- 全仓已无读取方（parentLink 的唯一调用方是迁移脚本且不读它；chainOf/childLinks 取回来就丢），
+-- 按 v13 同一口径「无效概念从根上删」，而不是留一列假装有用。
+--
+-- 历史 DDL 快照（v1/v9/v14/v17）保持不可变，里面的 note 列靠本迁移 drop。
+-- 无数据搬运：note 不参与任何判据，链结构（src_id / dst_id / type / created_at）原样保留。
+ALTER TABLE task_links DROP COLUMN note;

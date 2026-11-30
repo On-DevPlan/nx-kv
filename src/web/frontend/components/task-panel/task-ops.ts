@@ -7,10 +7,8 @@
 //
 // 目录页（page/dir）与组页（page/group）都只做接线，不再各写一遍这些流程。
 import {
-  addTask,
   cancelManyTasks,
   closeManyTasks,
-  findTaskItem,
   patchTaskItem,
   postReopen,
   removeManyTasks,
@@ -19,7 +17,6 @@ import {
   setPlanStatus,
 } from '../../api/tasks.js';
 import type { TaskScope } from '../../api/tasks.js';
-import { FEEDBACK_HEADING, PLAIN_FEEDBACK_HEADING, buildReopenText } from '../../modules/board/reopen-text.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import type { DialogFn } from '../../components/popup/index.js';
 import type { LocalTask } from '../../types.js';
@@ -57,18 +54,6 @@ export function taskTitle(t: LocalTask): string {
   return line.replace(/^#\s*/, '');
 }
 
-/** scope → 查询串（单条读取用：全局池按 key，目录按 cwd）。 */
-function scopeQuery(scope: TaskScope, id: number | string): string {
-  return scope.key && !scope.cwd
-    ? `key=${encodeURIComponent(scope.key)}&id=${Number(id)}`
-    : `cwd=${encodeURIComponent(scope.cwd || '')}&id=${Number(id)}`;
-}
-
-/** scope → 新建任务的落点（#190：只有目录队列，按 cwd 投递）。 */
-function addScope(scope: TaskScope): { cwd?: string } {
-  return { cwd: scope.cwd };
-}
-
 /** 把一条任务的正文写回 doc-store（打开任务页时读的是这里，不是 rows 快照）。 */
 function saveTaskDoc(deps: TaskOpsDeps, landedKey: string | undefined, id: number | string, text: string): void {
   if (!text) return;
@@ -85,8 +70,9 @@ async function guard(deps: TaskOpsDeps, fn: () => Promise<unknown>): Promise<unk
 }
 
 /**
- * 反馈 / 重开（#74 / #75 / #79）：已完成 → 派生新任务（原任务留档）；
- * 未完成 → 就地回写正文并重开。base 取**服务端当前正文**，取不到才退 rows 快照。
+ * 反馈 / 重开（#74 / #75）—— 信封口径下**只有一条提交路径**。
+ * 已完成 → 原任务保持 done、派生新任务；未完成 → 父任务 tombstone、新任务接续。
+ * 正文由服务端拼装（不再取 base、不再拼段名），前端只送用户写的东西。
  */
 export async function runFeedbackTask(deps: TaskOpsDeps, scope: TaskScope, t: LocalTask): Promise<void> {
   const { dialog, toast } = deps;
@@ -103,53 +89,16 @@ export async function runFeedbackTask(deps: TaskOpsDeps, scope: TaskScope, t: Lo
   const fb = String(body).trim();
 
   await guard(deps, async () => {
-    // #79：列表行的 text 是 rows 快照，可能落后于盘上；先取服务端当前正文
-    const fresh = await findTaskItem(scopeQuery(scope, t.id));
-    const baseText = String(fresh?.text ?? '').trim() || String(t.text || '').trim();
-    const ackSummary = acked ? (fresh?.roundSummary || t.roundSummary || '') : '';
-    if (!fb && !acked && !baseText) {
-      toast('拿不到任务当前正文，已取消（防止丢内容）');
-      return;
-    }
-
-    if (acked) {
-      // #75：反馈 = 新开任务，正文 = 旧正文 + 上轮总结 + 本轮反馈
-      const reopenArgs = {
-        base: baseText,
-        feedback: fb,
-        ackSummary,
-        feedbackHeading: FEEDBACK_HEADING,
-        bold: true,
-      };
-      const text = fb ? buildReopenText(reopenArgs) : '';
-      if (!text) {
-        toast('写一下反馈');
-        return;
-      }
-      const res = await addTask({
-        ...addScope(scope),
-        text,
-        forkOf: String(t.id),
-        forkKind: 'reopen',
-      });
-      const newId = String(res?.task?.id ?? res?.id ?? '');
-      saveTaskDoc(deps, res?.key, newId, text);
-      toast(`已反馈「${title}」→ 新任务 #${newId || '?'}`);
-      deps.refresh?.();
-      return;
-    }
-
-    // #74 就地回写：#79 纯反馈不传 text——服务端把反馈段原子追加到盘上当前正文
     const res = await postReopen({
       ...scope,
       id: t.id,
       kind: 'reopen',
-      ...(fb ? { feedback: fb, feedbackHeading: PLAIN_FEEDBACK_HEADING, feedbackBold: false } : {}),
+      ...(fb ? { feedback: fb } : {}),
     });
-    const sameId = String(res?.task?.id ?? t.id);
-    saveTaskDoc(deps, res?.key, sameId, String(res?.task?.text ?? ''));
+    const newId = String(res?.task?.id ?? t.id);
+    saveTaskDoc(deps, res?.key, newId, String(res?.task?.text ?? ''));
     toast(
-      `已回写「${title}」#${sameId}` + (res?.moved && res.name ? `；归属迁到「${res.name}」` : ''),
+      `已反馈「${title}」→ 新任务 #${newId}` + (res?.moved && res.name ? `；归属迁到「${res.name}」` : ''),
     );
     deps.refresh?.();
   });

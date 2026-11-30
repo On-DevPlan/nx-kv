@@ -119,6 +119,8 @@ interface NormalizedEntry {
   fields: FieldDecl[];
   ui: { panel: string; title: string } | null;
   order: number;
+  /** 是否产出交付区块：模板为空 = 纯面板条目（只占 dock tab，不参与领取交付）。 */
+  delivery: boolean;
 }
 
 /** 单条声明归一化；非法声明返回原因（由调用方记 warning）。 */
@@ -132,13 +134,17 @@ function normalizeEntry(
     return { hit: null, error: `条目 id 非法「${localId}」（只允许字母/数字/下划线/短横线）` };
   }
   const template = String(raw.template ?? '');
-  if (!template.trim()) return { hit: null, error: `条目 ${localId} 的模板为空` };
+  const panel = raw.ui?.panel ? String(raw.ui.panel) : '';
+  // 模板空 + 有面板 = 纯面板条目（反馈这类「只有入口、不给 agent 加话」的插件）。
+  // 两者都空是纯噪声声明：既不出块也没有 UI，直接判非法。
+  if (!template.trim() && !panel) {
+    return { hit: null, error: `条目 ${localId} 既没有模板也没有 ui.panel（纯面板条目请声明 ui.panel）` };
+  }
   const suffix = String(raw.tag || localId).trim();
   const tag = `nxkv.plugin.${plugin.id}.${suffix}`;
   if (!/^[A-Za-z][\w.-]*$/.test(tag)) {
     return { hit: null, error: `条目 ${localId} 的 tag 非法：${tag}` };
   }
-  const panel = raw.ui?.panel ? String(raw.ui.panel) : '';
   return {
     hit: {
       entry: raw,
@@ -148,6 +154,7 @@ function normalizeEntry(
       fields: fieldDeclsOf(raw.fields),
       ui: panel ? { panel, title: String(raw.ui?.title || raw.label || localId) } : null,
       order: Number(raw.order) || 0,
+      delivery: !!template.trim(),
     },
     error: '',
   };
@@ -258,6 +265,8 @@ export async function collectGetTaskBlocks(
         continue;
       }
       seen.add(`${plugin.id}:${hit.localId}`);
+      // 纯面板条目（无模板）不产出交付区块：它的职责在 UI，不在提示词。
+      if (!hit.delivery) continue;
       if (typeof hit.entry.data !== 'function') {
         warnings.push(`${plugin.id}: 条目 ${hit.localId} 缺少 data()，跳过`);
         continue;
@@ -291,14 +300,17 @@ export async function collectGetTaskBlocks(
 // 注册动作在模块加载时发生；插件宿主被任何入口 import 一次即生效。
 registerExternalSegments(async (): Promise<ExternalSegmentDecl[]> => {
   const { entries } = await listGetTaskEntries({});
-  return entries.map((e) => ({
-    id: e.segment,
-    group: 'gettask',
-    order: e.order,
-    tag: e.tag,
-    label: e.label,
-    description: e.description,
-    template: e.template,
-    fields: e.fields,
-  }));
+  // 纯面板条目没有模板，不是提示词段：不进注册表，也就不会出现在设置页的段列表里。
+  return entries
+    .filter((e) => String(e.template || '').trim())
+    .map((e) => ({
+      id: e.segment,
+      group: 'gettask',
+      order: e.order,
+      tag: e.tag,
+      label: e.label,
+      description: e.description,
+      template: e.template,
+      fields: e.fields,
+    }));
 });

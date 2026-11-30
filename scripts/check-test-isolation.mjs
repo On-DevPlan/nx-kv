@@ -57,6 +57,9 @@ const ALLOW = new Map([
   ['tests/unit/localtask-board.test.mjs', '只测看板视图纯函数（不落库）'],
   // #200：progress-search（纯函数）与 progress-tasknum（纯函数）合并入 progress.test.mjs
   ['tests/unit/progress.test.mjs', '只测任务号格式化与搜索匹配（纯函数，合并自 progress-tasknum / progress-search）'],
+  // 插件 server 目录按路径一律算「会拿库句柄」，但这条只测派生模型的模板方法：
+  // 边表与任务网关都是本地假对象（fakeEdges / fakeGateway），全程不 openStore。
+  ['tests/unit/plugin-feedback-model.test.mjs', '只测派生模板方法（假边表 + 假宿主，不拿库句柄）'],
 ]);
 
 const errors = [];

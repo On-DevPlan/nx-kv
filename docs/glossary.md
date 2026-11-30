@@ -22,7 +22,7 @@ flowchart TD
     R --> T[主题 topic]
     T --> TK[本地任务 task]
     TK --> DEP[任务依赖 task_deps]
-    TK --> LNK[任务链 task_links]
+    TK --> LNK[任务谱系 task_lineage]
     TK --> GOAL[时间目标 goals]
     TK --> TA[任务附件关系 task_attach]
     TA --> A[附件 attachment]
@@ -65,11 +65,11 @@ flowchart TD
 | N02 | **主题 key**（topicKey） | `topics.key`（UNIQUE）；`topicKeyOf(cwd, groupKey)` | 主题的稳定标识：有 group 时 `sha1(groupKey + '|' + cwd.toLowerCase()).slice(0,16)`，否则 `sha1(cwd.toLowerCase()).slice(0,16)`。 | `src/core/topic-key.js` | 用主题显示名当 key；手工改 `topics.key`；把 `topics.id` 当主题 key。 |
 | N03 | **全局任务池** | `GLOBAL_TOPIC_KEY = '__GLOBAL__'`；`topics.cwd = ''` | 不属于任何目录的本地任务池；领取后自动按任务实际归属重新归位。 | `src/core/topic-key.js`；`src/modules/localtask/service.js` | 把全局池当普通主题；尝试用 `--cwd ''` 手工造池。 |
 | N04 | **本地任务**（task） | `tasks`；`tasks.body`；`localtask` 模块 | 写入 SQLite 的一条任务，正文存 `tasks.body`，有 `pending/claimed/done/cancelled` 生命周期。 | `v1.sql` `tasks` 表；`src/modules/localtask/service.js` | 把云端「清单」里的待办叫本地任务；把任务正文当文档（正文不是 `refs`）。 |
-| N05 | **任务全局 id** | `tasks.id`（自增主键）；`task_deps.dep_id`；`task_links.src_id/dst_id`；`goals.task_id` | 数据库内唯一身份，只用于外键与依赖、派生链、时间目标。 | `v1.sql` `tasks.id` 与各外键；`docs/decisions/2026-11-07-initial-schema.md` | 把 CLI `--id` 当全局 id（`localtask` 的 `--id` 是主题内 `seq`）；跨主题用 `seq` 指代任务。 |
+| N05 | **任务全局 id** | `tasks.id`（自增主键）；`task_deps.dep_id`；`task_lineage.child_id/parent_id`；`goals.task_id` | 数据库内唯一身份，只用于外键与依赖、派生结构、时间目标。 | `v1.sql` `tasks.id` 与各外键；`v24.sql` `task_lineage`；`docs/decisions/2026-11-07-initial-schema.md` | 把 CLI `--id` 当全局 id（`localtask` 的 `--id` 是主题内 `seq`）；跨主题用 `seq` 指代任务。 |
 | N06 | **任务序号**（seq） | `tasks.seq`；`UNIQUE(topic_id, seq)`；`topics.next_seq` | 主题内的人读编号，CLI `--id` 寻址的就是它。 | `v1.sql` `tasks.seq`；`src/modules/localtask/service.js` `getTaskRow(topicId, seq)` | 用 `seq` 写依赖（应使用全局 `tasks.id`）；认为 `seq` 全局唯一。 |
 | N07 | **任务状态** | `tasks.status`；`STATUS_LABEL` | `pending` 等待中、`claimed` 进行中、`done` 已完成、`cancelled` 已取消。 | `v1.sql` `tasks.status CHECK`；`src/shared/task-status.js` | 把 `claimed` 说成「已认领」（UI 文案是「进行中」）；用 `feedback` 字段代替状态判断。 |
-| N08 | **任务依赖** | `task_deps(task_id, dep_id)` | 「`task_id` 要等 `dep_id` 完成才能领」的当下约束，可加可撤。 | `v1.sql` `task_deps`；`CHECK (task_id <> dep_id)` | 把方向弄反（`dep_id` 才是被等待的一方）；用 `task_links` 表达依赖。 |
-| N09 | **任务链**（派生链） | `task_links(src_id, dst_id, type)`；`type IN ('comment','reopen','feedback')` | 不可变历史：`src_id` 是派生出的新任务，`dst_id` 是来源任务。 | `v1.sql` `task_links`；`UNIQUE INDEX ux_task_links_parent (src_id)` | 把 `src` 当来源（实际 `src` 是新任务）；用链代替依赖。 |
+| N08 | **任务依赖** | `task_deps(task_id, dep_id)` | 「`task_id` 要等 `dep_id` 完成才能领」的当下约束，可加可撤。 | `v1.sql` `task_deps`；`CHECK (task_id <> dep_id)` | 把方向弄反（`dep_id` 才是被等待的一方）；用 `task_lineage` 表达依赖。 |
+| N09 | **任务谱系**（派生结构） | `task_lineage(child_id 主键, parent_id, created_at)`；`parent_id` 可空 | 不可变结构：`child_id` 是派生出的新任务，`parent_id` 是来源任务；一父约束由主键保证（每个任务至多一个来源），普通任务没有行。`parent_id IS NULL` 表示**父任务已被 purge**，不是「没有父」——判有无来源一律 `EXISTS`。宿主管结构，不管语义：`reopen` / `comment` / `fork` 与轮次都在反馈插件的 `plugin_feedback_edge`。 | `v24.sql` `task_lineage`（`ON DELETE SET NULL`）；`v23.sql`（删 `note`） | 把 `child` 当来源（实际 `child` 是新任务）；用谱系表达依赖；以为宿主还知道「为什么派生」。 |
 | N10 | **时间目标**（timegoal） | `goals`；`goal_checks`；`task_id` 必填 | 挂在任务上的交付时限；`goal_checks` 记录每次 check 的剩余时间与 summary。 | `v1.sql` `goals` / `goal_checks`；`src/modules/tasktool/timegoal.js` | 把目标挂在主题上（表结构只支持任务级）；把 `goal_checks` 当任务历史。 |
 
 ### 2.2 仓库与项目组

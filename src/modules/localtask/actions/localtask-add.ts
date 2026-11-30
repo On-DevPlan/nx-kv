@@ -52,8 +52,11 @@ const input = z.object({
   gate: z.boolean().optional().describe("闸门任务：自身未完成（无 completedAt）时，队列里排在它后面的 pending 都不可领"),
   'fork-of': z.string().optional().describe("任务链（#69）：这条任务从哪条派生——裸数字=同主题父任务编号，或 \"key:id\"=跨主题；父任务必须存在"),
   forkOf: z.string().optional().describe("同 --fork-of（驼峰 / HTTP body）"),
-  'fork-kind': z.string().optional().describe("派生种类：comment（评论/随手派生，默认）或 reopen（验收反馈重开）"),
-  forkKind: z.string().optional().describe("同 --fork-kind（驼峰写法）"),
+  'fork-kind': z
+    .string()
+    .optional()
+    .describe('已废弃（v24）：宿主不再记录派生类型，派生语义归反馈插件。传了只落任务行的历史字段，不影响谱系'),
+  forkKind: z.string().optional().describe('同 --fork-kind（驼峰写法，已废弃）'),
   status: z.enum(['pending', 'plan']).optional().describe("创建状态：pending=正常入队（默认）；plan=草稿态，不进队列"),
   draft: z.boolean().optional().describe("等价于 --status plan（草稿态；允许空正文）"),
 });

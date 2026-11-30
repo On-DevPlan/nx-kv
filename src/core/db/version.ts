@@ -58,7 +58,15 @@
 // v22（2026-11-30）：纯数据修复——回填 repos 行缺失的 ext.ext_legacy_id（本机主键）。
 //   空主键来自队列目录的自动登记（ext 写成 '{}'），面板拿到 id='' 时「删除登记」
 //   的请求路径退化成 /api/repos/，路由匹配不上 → 报「接口不存在」。
-export const CURRENT_SCHEMA_VERSION = 22;
+// v23（2026-11-30）：删除 task_links.note（派生边上一句话说明）。边的语义由 type 表达
+//   （comment/reopen/feedback/fork），反馈原文在子任务正文里（信封形态），搬迁有 ext_move_from；
+//   note 已无读取方，与 v13 删关系表 note 同一口径从根上删。
+// v24（2026-11-30）：任务来源从「带业务类型的边」降为「纯结构谱系」。task_links 同时装了
+//   结构与语义（reopen/comment/feedback/fork），而语义是反馈插件的词汇 —— v14 为给 CHECK
+//   加一个 fork 值就 12-step 重建整表，是枚举长在错误宿主上的证据。换 task_lineage
+//   （child_id 主键 = 一父约束，parent_id ON DELETE SET NULL 保留「父已删」的事实），
+//   旧边语义由 v24-data 快照进 plugin_legacy_data，插件激活时消费进 plugin_feedback_edge。
+export const CURRENT_SCHEMA_VERSION = 24;
 
 /**
  * 运行时最低 Node 版本。

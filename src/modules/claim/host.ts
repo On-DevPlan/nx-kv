@@ -18,7 +18,7 @@
 //   trace=[]     → 按顺序记下每一段的来源（谁贡献的、开关是否开着），供面板展示
 //     「这段是哪来的」。真实领取不传 trace，行为与改造前逐字节一致。
 import { formatDuration, formatGoalTiming } from '../../core/instruction-template.js';
-import { pendingQueueInfo } from '../localtask/service.js';
+import { pendingQueueInfo, expandFeedbackChain } from '../localtask/service.js';
 import { collectGetTaskBlocks, taskInfoOf, type GetTaskBlock } from '../plugin/gettask.js';
 import { assembleDelivery, type AssembledDelivery } from './assemble.js';
 import { annotateTaskDelivery, attachTemplateCtx } from '../localtask/ops/attach.js';
@@ -136,6 +136,16 @@ export async function buildTaskDelivery(
     }
   } catch {
     /* 标注失败照常交付（agent 还能从正文里的嵌入自行处理） */
+  }
+  // 反馈链展开：正文里的父任务引用行 → `<nxkv.plugin.feedback>` 块。
+  // 放在取数层（而不是 assemble）：展开要读库，而 assemble 的边界是不碰业务模块。
+  // 失败照常交付——引用行本身仍写着任务号，agent 可以 show 回来。
+  if (task && topicKey) {
+    try {
+      task = { ...task, text: expandFeedbackChain(task.text, String(topicKey)) };
+    } catch {
+      /* 展开失败不阻断交付 */
+    }
   }
   try {
     // 任务级 timegoal（发布带 --duration）：**领取即计时**——这里起表（幂等），

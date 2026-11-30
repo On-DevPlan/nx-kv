@@ -46,7 +46,7 @@ export const COUNTED_TABLES = [
   'topics',
   'tasks',
   'topic_presence',
-  'task_links',
+  'task_lineage',
   'task_deps',
   'goals',
   'goal_checks',

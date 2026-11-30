@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestStore } from '../support/test-store.mjs';
 
-const MODEL = '../../packages/plugin-feedback/src/server/model/index.ts';
+const TREE = '../../packages/plugin-feedback/src/server/tree/index.ts';
 
 async function withDb(fn) {
   const s = await createTestStore();
   try {
     const { db } = await import('../../src/modules/localtask/infra/repo/open.ts');
-    const model = await import(MODEL);
+    const model = await import(TREE);
     model.migrate(db(), 0);
     await fn({ db: db(), model });
   } finally {

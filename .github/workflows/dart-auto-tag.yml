@@ -1,0 +1,57 @@
+name: Dart auto tag
+
+# 把「合并到 main → 已发布」接成一条直线，全程不产生任何分支。
+#
+# 为什么还要一个标签：pub.dev 的可信发布（OIDC）只接受**由 tag push 触发**的工作流，
+# 分支触发、workflow_dispatch 一律被拒。标签是 refs/tags，不是分支 —— `git branch`
+# 列表不会多任何东西，它只是 main 上某个提交的别名。
+#
+# 为什么需要 PAT：`GITHUB_TOKEN` 推的标签不会触发其它工作流（GitHub 防递归），
+# 于是「自己打标签再指望标签触发发布」用默认令牌必然断链。配一个 fine-grained PAT
+# （仅 contents: write）存成 NXKV_RELEASE_TOKEN 即可；没配时本 workflow 只提示不改状态。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'contract/**'
+      - 'packages/nx_kv_lab/**'
+      - 'scripts/gen-dart-client.mjs'
+      - 'scripts/dart-release.mjs'
+      - 'src/runtime/dartgen.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dart-auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: 打标签（有改动才打）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 版本 = 提交数的纯函数，浅克隆会把版本算小（=撞号）；lastTag 也要靠全量历史。
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 打并推 dart-v<版本>
+        env:
+          RELEASE_TOKEN: ${{ secrets.NXKV_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::notice::未配置 NXKV_RELEASE_TOKEN（fine-grained PAT，contents: write），跳过自动打标签"
+            echo "::notice::手动发布：node scripts/dart-release.mjs tag --push"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # 只改本 job 的 remote：推的是标签，不碰任何分支。
+          git remote set-url origin "https://x-access-token:${RELEASE_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          node scripts/dart-release.mjs tag --push

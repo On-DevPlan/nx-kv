@@ -55,7 +55,6 @@ interface TopicTask extends LocalTask {
   consumedAt?: string;
   completedAt?: string;
   roundSummary?: string;
-  childRoundCount?: number;
   blocksFollowing?: boolean;
   boardMark?: string;
   from?: string;

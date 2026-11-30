@@ -228,12 +228,17 @@ export interface PluginGetTaskEntry {
   /** 区块标签后缀；缺省 = localId。最终 tag = nxkv.plugin.<pluginId>.<tag|localId>。 */
   tag?: string;
   order?: number;
-  /** 出厂模板正文（Handlebars 子集，只能用 task 与 fields 声明的变量）。 */
-  template: string;
+  /**
+   * 出厂模板正文（Handlebars 子集，只能用 task 与 fields 声明的变量）。
+   *
+   * 空 = **纯面板条目**：只占 dock tab（必须有 ui.panel），不参与领取交付。
+   * 这类条目不会出现在「设置 → 提示词模板」的段列表里，也不需要 data()。
+   */
+  template?: string;
   fields?: readonly PluginGetTaskField[];
   ui?: PluginGetTaskUi;
-  /** 取这条任务要渲染的数据；宿主合并 seed 后交给模板。 */
-  data(taskCtx: PluginGetTaskContext): Record<string, unknown> | null | Promise<Record<string, unknown> | null>;
+  /** 取这条任务要渲染的数据；宿主合并 seed 后交给模板。纯面板条目可省略。 */
+  data?(taskCtx: PluginGetTaskContext): Record<string, unknown> | null | Promise<Record<string, unknown> | null>;
 }
 
 export interface NxkvPlugin {

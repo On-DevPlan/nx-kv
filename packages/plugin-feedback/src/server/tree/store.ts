@@ -1,26 +1,14 @@
-// 边表：插件自己的存储，宿主不读、不写、不知道。
-//
-// 一条边 = 「child 由 parent 派生而来」的一条指针（child → parent，方向固定）。
-// 树不是另建的一张表，而是这棵边表的闭包视图：
+// 边表：树就是这张边表的闭包视图。
 //   · 一父约束（ux_feedback_edge_child）= 每个 child 至多一个 parent → 结构上就是树；
-//   · 祖先路径 / 子树靠递归查询现算，不冗余存 root，不建节点表。
-//
-// 节点内容（标题 / 状态 / 正文 / 划选原文）一律**不缓存**——它们已经由 compose()
-// 落进子任务正文，边表再存一份就是第二真相，渲染时经宿主只读接口现取。
-// 这是宿主 task_links.note（「派生一句话」调试串）时代留下的教训：那一列没人读、
-// 却和正文长期不一致。边表只回答一个问题：**谁由谁派生**。
+//   · 祖先 / 子树靠递归查询现算，不存 root、不建节点表、不缓存标题正文。
 
 import type { PluginDb } from '@nx-kv/plugin-sdk';
-import type { EdgeStore } from './derivation.js';
 import type { DerivationKind, EdgeRow, TaskRef } from './refs.js';
 
 /** 表结构目标版本（宿主记在 plugin_storage_migrations）。 */
 export const FEEDBACK_SCHEMA_VERSION = 1;
 
-/**
- * 建表 / 升级。宿主在插件激活时调用（deriveStorage 钩子），fromVersion 是上次落账的版本。
- * 幂等：所有 DDL 都带 IF NOT EXISTS，重复执行无副作用。
- */
+/** 建表 / 升级。幂等：所有 DDL 带 IF NOT EXISTS。 */
 export function migrate(db: PluginDb, fromVersion: number): number {
   if (fromVersion < 1) {
     db.exec(`
@@ -42,7 +30,6 @@ export function migrate(db: PluginDb, fromVersion: number): number {
         ON plugin_feedback_edge (child_key, child_seq)
         WHERE child_key IS NOT NULL
     `);
-    // 反查子节点（树向下展开）。
     db.exec(`
       CREATE INDEX IF NOT EXISTS ix_feedback_edge_parent
         ON plugin_feedback_edge (parent_key, parent_seq)
@@ -51,7 +38,28 @@ export function migrate(db: PluginDb, fromVersion: number): number {
   return FEEDBACK_SCHEMA_VERSION;
 }
 
-/** 行 → EdgeRow（列名与类型名的唯一映射点）。 */
+/** 派生过程需要的写能力（基类只用这三个）。 */
+export interface EdgeStore {
+  insertIntent(edge: Omit<EdgeRow, 'id' | 'child' | 'state'>): number;
+  bindChild(id: number, child: TaskRef): void;
+  settle(id: number, state: 'done' | 'failed'): void;
+}
+
+/** 边表访问器：派生用写方法，页面用查询方法。 */
+export interface FeedbackEdges extends EdgeStore {
+  /**
+   * 历史事实导入（迁移快照专用）：整条边直接落 done，不走 pending 状态机。
+   * 幂等（撞一父约束时忽略），因为 migrateLegacy 可能因激活失败重跑。
+   */
+  restore(edge: { kind: DerivationKind; parent: TaskRef; child: TaskRef; round: number; createdAt: number }): void;
+  childrenOf(parent: TaskRef): EdgeRow[];
+  /** 祖先路径（从近到远；一父约束保证是一条线）。 */
+  ancestorsOf(ref: TaskRef, maxDepth?: number): EdgeRow[];
+  /** 整棵子树（广度优先，深度上限防环）。 */
+  subtreeOf(ref: TaskRef, maxDepth?: number): EdgeRow[];
+  findEdge(parent: TaskRef, child: TaskRef, kind: DerivationKind): EdgeRow | null;
+}
+
 function rowOf(raw: Record<string, unknown>): EdgeRow {
   return {
     id: Number(raw.id),
@@ -67,22 +75,7 @@ function rowOf(raw: Record<string, unknown>): EdgeRow {
   };
 }
 
-/** 边表访问器：Derivation 用 insert/bind/settle；页面用 childrenOf / subtreeOf。 */
-export interface FeedbackEdges extends EdgeStore {
-  /** 直接子节点（只有 done 且进树的边）。 */
-  childrenOf(parent: TaskRef): EdgeRow[];
-  /** 向上找祖先路径（从近到远；一父约束保证是一条线）。 */
-  ancestorsOf(ref: TaskRef, maxDepth?: number): EdgeRow[];
-  /** 向下展开整棵子树（广度优先，深度上限防环）。 */
-  subtreeOf(ref: TaskRef, maxDepth?: number): EdgeRow[];
-  /** 某条边是否已存在（幂等去重：同 parent+child+kind）。 */
-  findEdge(parent: TaskRef, child: TaskRef, kind: DerivationKind): EdgeRow | null;
-}
-
-/**
- * 绑定到宿主给的 db 连接。
- * 注意：这是**宿主进程内的同一个连接**（不是独立库），事务由宿主 single-writer 包住。
- */
+/** 绑定宿主给的连接（同一连接、非独立库；事务由宿主 single-writer 包住）。 */
 export function feedbackEdges(db: PluginDb): FeedbackEdges {
   return {
     insertIntent(edge) {
@@ -115,6 +108,24 @@ export function feedbackEdges(db: PluginDb): FeedbackEdges {
         s: state,
         id,
       });
+    },
+
+    restore(edge) {
+      db.run(
+        `INSERT INTO plugin_feedback_edge
+           (kind, parent_key, parent_seq, child_key, child_seq, round, state, created_at)
+         VALUES (:kind, :pk, :ps, :ck, :cs, :round, 'done', :at)
+         ON CONFLICT DO NOTHING`,
+        {
+          kind: edge.kind,
+          pk: edge.parent.topicKey,
+          ps: edge.parent.seq,
+          ck: edge.child.topicKey,
+          cs: edge.child.seq,
+          round: edge.round,
+          at: edge.createdAt,
+        },
+      );
     },
 
     childrenOf(parent) {

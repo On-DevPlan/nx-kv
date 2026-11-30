@@ -1,19 +1,16 @@
-// feedback：把「对一条任务提修改意见」做成插件（2026-11-30 从宿主 dock 拆出）。
-//
-// 与 ack 的分工（解耦后的口径）：
-//   · ack   = **总结**：agent 干完回一句话（`localtask done --summary`），是任务数据，
-//             留在宿主提示词段（promptplug「完成之后必须调用 done」）与内置「总结」tab；
-//   · feedback = **反馈**：人要改东西时开的入口，是动作，不产出任何提示词。
-// 两者没有必然关系：没有反馈，总结照旧；没有总结，反馈照样能提。
-//
-// 所以本插件声明的是**纯面板条目**：`template` 留空 = 不注册提示词段、不参与领取交付，
-// 只占 `task.dock` 槽位的一个 tab。宿主对这类条目跳过段注册（见 modules/plugin/gettask.ts）。
-//
-// 存储：插件自己的边表 `plugin_feedback_edge`（见 model/store.ts）。
-// 这张表是**任务树唯一的数据来源**——宿主不建表、不查树、不渲染树；
-// 关掉本插件，主程序照常跑，只是没有反馈入口和任务树。
+// feedback 插件入口：纯面板条目（template 留空 = 不注册提示词段、不参与领取交付）。
+// 与 ack 无关：ack 是宿主内置的完成总结，本插件只负责「提意见 → 新开任务」。
+
 import { definePlugin } from '@nx-kv/plugin-sdk';
-import { FEEDBACK_SCHEMA_VERSION, migrate } from './model/store.js';
+import { FEEDBACK_SCHEMA_VERSION, feedbackEdges, isTaskRef, migrate, refKey } from './tree/index.js';
+
+/** v24 迁移留下的语义快照形状（宿主只搬结构，kind/轮次由本插件认领）。 */
+interface LegacyEdge {
+  child: { topicKey: string; seq: number };
+  parent: { topicKey: string; seq: number };
+  kind: 'reopen' | 'comment';
+  createdAt: number;
+}
 
 export default definePlugin({
   id: 'feedback',
@@ -24,10 +21,39 @@ export default definePlugin({
   icon: 'edit',
   order: 40,
   defaultEnabled: true,
-  // 插件自己的表结构版本（宿主记在 plugin_storage_migrations）；建表在插件激活时执行。
   storageVersion: FEEDBACK_SCHEMA_VERSION,
   migrateStorage(db, fromVersion) {
     return migrate(db, fromVersion);
+  },
+  /**
+   * v24 把 task_links 拆成「宿主结构 + 插件语义」，旧边的 kind 以快照形式交接进来。
+   * 轮次在这里推：父边轮次 + 1，取不到父边时按 1（快照已按 createdAt 升序）。
+   * 宿主在成功返回后 deleteLegacy，所以本方法要么全部落库，要么抛错重试。
+   */
+  async migrateLegacy(ctx, kind, payload) {
+    if (kind !== 'task_links') return;
+    const edges = (payload as { edges?: LegacyEdge[] } | null)?.edges;
+    if (!Array.isArray(edges) || edges.length === 0) return;
+
+    const store = feedbackEdges(ctx.storage);
+    const rounds = new Map<string, number>();
+    let restored = 0;
+    for (const edge of edges) {
+      if (!isTaskRef(edge?.parent) || !isTaskRef(edge?.child)) continue;
+      if (edge.kind !== 'reopen' && edge.kind !== 'comment') continue;
+      // 父边轮次 + 1；父从未作为 child 出现时它就是第 1 轮（快照按 createdAt 升序，父必先处理）。
+      const round = (rounds.get(refKey(edge.parent)) ?? 1) + 1;
+      store.restore({
+        kind: edge.kind,
+        parent: edge.parent,
+        child: edge.child,
+        round,
+        createdAt: Number(edge.createdAt) || 0,
+      });
+      rounds.set(refKey(edge.child), round);
+      restored += 1;
+    }
+    ctx.log('info', `legacy task_links：${restored}/${edges.length} 条边已转入注解表`);
   },
   gettask() {
     return [
@@ -35,8 +61,6 @@ export default definePlugin({
         id: 'feedback',
         label: '反馈',
         description: '对这条任务提修改意见（新开一条任务，原任务不动）',
-        // tag 只用于声明面标识：本条目没有模板，永远不会渲染成 `nxkv.plugin.feedback.dock` 区块，
-        // 也刻意避开信封标签 `nxkv.plugin.feedback`（那是反馈正文引用块，命名空间不同）。
         tag: 'dock',
         order: 10,
         // 纯面板条目：不给 agent 加话，只给自己加一个 tab。

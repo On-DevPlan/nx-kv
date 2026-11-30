@@ -44,7 +44,6 @@ export const taskView = z.object({
   roundSummary: z.string().describe('本轮完成总结；未完成时为空串'),
   reopenCount: z.int(),
   childCount: z.int(),
-  childRoundCount: z.int(),
   createdAt: z.string(),
   consumedAt: z.string().describe('被领取的时间；未领取为空串'),
   pickupSec: z.int().nullable().describe('入队到领取的秒数；未领取为 null'),

@@ -4,7 +4,7 @@ import { badInput, notFound } from '../../../core/errors.js';
 import { sanitizeTaskGoal } from '../../goals/taskgoal.js';
 import { normalizeBlockBy, isReadyToClaim } from '../dag.js';
 import { MAX_TEXT, normalizeSummary, normalizeText } from '../infra/store-io.js';
-import { openLocaltaskStore as openStore, topics as topicsRepo, tasks as tasksRepo, links as linksRepo, txw as tx, db } from '../infra/repo/index.js';
+import { openLocaltaskStore as openStore, topics as topicsRepo, tasks as tasksRepo, lineage as lineageRepo, txw as tx, db } from '../infra/repo/index.js';
 import { normalizeCwd, resolveTaskKey, topicKeyFor } from '../paths.js';
 import { topicKeyOf } from '../../../core/topic-key.js';
 import { normalizeTask, foreignResolver, queueRelationsOf, relocateTask, resolveForkRef } from './task-view.js';
@@ -183,25 +183,24 @@ export async function addTask({
   tx(() => {
     const inserted = tasksRepo.insertTask(t.id, taskDraft);
     task = inserted.task;
-    // 派生链：forkOf → addLink(src=新, dst=父)（T04：链 = task_links，不再存 ext_fork_of）
-    // forkOf.ref = '父主题key:父seq'——父可能在别的主题，按 key 定位
+    // 谱系：forkOf → appendLineage(child=新, parent=父)。v24 起宿主只记结构，
+    // 「这是 fork 还是 reopen」是插件的词汇，不落这张表（forkKind 仍写任务行自身的展示字段）。
     if (forkOf) {
       const at = forkOf.ref.lastIndexOf(':');
       const parentTopicKey = forkOf.ref.slice(0, at);
       const parentSeq = Number(forkOf.ref.slice(at + 1));
       const parentTopic = topicsRepo.getTopic(parentTopicKey)!;
       const parentRow = tasksRepo.getTaskRow(parentTopic.id, parentSeq)!;
-      linksRepo.addLink({
-        srcId: Number(
+      lineageRepo.appendLineage(
+        Number(
           (db().get('SELECT id FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
             t: t.id,
             s: inserted.id,
           }) || {}).id
         ),
-        dstId: parentRow.row.id,
-        type: forkKind,
-        atMs: Date.now(),
-      });
+        parentRow.row.id,
+        Date.now()
+      );
     }
     // 队列顺序：追加到尾（JSON 数组 push 的等价物）
     topicsRepo.mutateOrder(key, (order) => {

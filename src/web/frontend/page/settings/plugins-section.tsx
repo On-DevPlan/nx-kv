@@ -44,7 +44,11 @@ export default function PluginsSection() {
                 </div>
                 <div className="plugin-set-desc">
                   {plugin.description || '（无描述）'}
-                  <span className="plugin-set-meta"> · {plugin.entryCount} 个入口</span>
+                  {/* entryCount 只数 pretask 入口：dock-only 插件（如反馈）本来是 0，
+                      不显示「0 个入口」免得像坏了 */}
+                  {plugin.entryCount > 0 ? (
+                    <span className="plugin-set-meta"> · {plugin.entryCount} 个入口</span>
+                  ) : null}
                   {plugin.error ? <span className="plugin-set-err"> · {plugin.error}</span> : null}
                 </div>
               </div>

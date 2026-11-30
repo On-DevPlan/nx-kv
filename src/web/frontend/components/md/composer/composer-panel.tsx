@@ -1,8 +1,8 @@
-// 评论 / 反馈编辑面板（#104）：工作区里新开的一块 **md 编辑页**。
+// 评论编辑面板（#104）：工作区里新开的一块 **md 编辑页**。
 //
-// 顶部：模式徽标 + 引用信息（评论 = 被引用的那段话；反馈 = 「反馈 #xx 的任务」）。
+// 顶部：徽标 + 引用信息（被评论的那段话）。
 // 中部：完整 md 编辑器（与任务正文同一套 live 块编辑器，粘贴/拖图片即附件）。
-// 底部：提交（评论 = 回写本任务；反馈 = 新开一条任务）。
+// 底部：提交（回写本任务）。
 //
 // 提交逻辑在任务页那边（带会话状态），这里按 token 取回回调——见 composer-launch.js。
 import { useRef, useState } from 'react';
@@ -25,21 +25,13 @@ import '../../../modules/md/style.css';
 
 interface ComposePanelProps {
   token: string;
-  mode?: string;
   quote?: string;
-  prevQuote?: string;
-  taskLabel?: string;
-  taskTitle?: string;
   src?: ComposerSrc | null;
 }
 
 export default function ComposePanel({
   token,
-  mode = 'comment',
   quote = '',
-  prevQuote = '',
-  taskLabel = '',
-  taskTitle = '',
   src = null,
 }: ComposePanelProps) {
   const app = useApp();
@@ -50,7 +42,6 @@ export default function ComposePanel({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const editorApiRef = useRef<EditorApi | null>(null);
-  const isFeedback = mode === 'feedback';
   // 撤销栈（#156）：composer 自己一份——MdPanes 的按键拦截会吃掉 Ctrl+Z 再调
   // onUndo；不接历史的话原生撤销也一起被拦死（「编辑器无法撤回」的根因）。
   // md-history 仍是 JS 模块：快照形状由它自己管（title/body）
@@ -83,7 +74,7 @@ export default function ComposePanel({
   const submit = async () => {
     const text = String(body || '').trim();
     if (!text && !attachments.length) {
-      toast(isFeedback ? '写一下要改的地方' : '写一下要提的问题');
+      toast('写一下要提的问题');
       return;
     }
     const h = composerOf(token);
@@ -126,15 +117,9 @@ export default function ComposePanel({
   return (
     <div className="cmp">
       <div className="cmp-head">
-        <span className={'cmp-tag' + (isFeedback ? ' is-fb' : '')}>{isFeedback ? '反馈' : '评论'}</span>
+        <span className="cmp-tag">评论</span>
         <div className="cmp-ctx">
-          {isFeedback ? (
-            <span className="cmp-ctx-line" title={taskTitle || ''}>
-              反馈 {taskLabel || ''} 的任务{taskTitle ? ` · ${taskTitle}` : ''}
-            </span>
-          ) : (
-            <span className="cmp-ctx-line">对本任务提出问题</span>
-          )}
+          <span className="cmp-ctx-line">对本任务提出问题</span>
         </div>
         <span className="grow" />
         <button
@@ -146,31 +131,12 @@ export default function ComposePanel({
           关闭
         </button>
         <button type="button" className="btn sm" onClick={submit} disabled={busy}>
-          {isFeedback ? '提交反馈' : '提交评论'}
+          提交评论
         </button>
       </div>
-      {/* 引用段（#105）：引用不是头部一行小字，而是**页面里的一段引用**——
-          评论 = 被评论的那段话；反馈 = 之前的引用（上轮总结，没有就退回原任务正文）。
+      {/* 引用段（#105）：引用不是头部一行小字，而是**页面里的一段引用**——被评论的那段话。
           #107：引用区**可点**——点在右侧并排打开原文，方便对照。 */}
-      {isFeedback ? (
-        <div className="cmp-quote-wrap">
-          <div className="cmp-quote-cap">
-            之前的引用
-            {canOpenOriginal && (
-              <button type="button" className="cmp-quote-cmp" onClick={openOriginal} title="在右侧并排显示原文，方便对照">
-                对照原文 ↗
-              </button>
-            )}
-          </div>
-          {canOpenOriginal ? (
-            <button type="button" className="cmp-quote" onClick={openOriginal} title="点击在右侧并排显示原文，方便对照">
-              {prevQuote || '（这条任务还没有可引用的上轮总结）'}
-            </button>
-          ) : (
-            <div className="cmp-quote">{prevQuote || '（这条任务还没有可引用的上轮总结）'}</div>
-          )}
-        </div>
-      ) : quote ? (
+      {quote ? (
         <div className="cmp-quote-wrap">
           <div className="cmp-quote-cap">
             引用

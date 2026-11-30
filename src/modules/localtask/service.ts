@@ -52,5 +52,7 @@ export * from './lifecycle/task-lifecycle.js';
 export * from './lifecycle/topics.js';
 export * from './lifecycle/task-ops.js';
 export * from './lifecycle/task-remove.js';
+// 反馈链展开（交付取数层用）：挂在这里导出，避免 claim 再多一条到 localtask 的依赖边。
+export * from './lifecycle/feedback-chain.js';
 export * from './ui/panel-presence.js';
 export * from './infra/events.js';

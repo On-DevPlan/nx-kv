@@ -60,12 +60,12 @@ test('addTask：forkOf 跨主题用 "key:id"；父任务不存在直接报错', 
   const repo = svc.repo;
   const parent = await svc.addTask({ cwd: dirA, text: '# 跨主题父任务' });
   const child = await svc.addTask({ cwd: dirB, text: '# 别的目录的子任务', forkOf: `${keyA}:${parent.task.id}` });
-  // T04：forkOf 落 task_links（视图不再暴露 forkOf 字段）
-  const parentLink = repo.links.parentLink(
-    repo.tasks.getTaskRow(repo.topics.getTopic(svc.normalizeCwd(dirB).key).id, child.task.id).row.id
-  );
-  assert.equal(parentLink.dst_id, parent.task.id, '链指向父任务');
-  assert.equal(parentLink.type, 'comment', 'forkKind 缺省 comment');
+  // T04：forkOf 落 task_lineage（视图不再暴露 forkOf 字段）；v24 起宿主不存派生类型。
+  const childRow = repo.tasks.getTaskRow(repo.topics.getTopic(svc.normalizeCwd(dirB).key).id, child.task.id);
+  const parentRow = repo.tasks.getTaskRow(repo.topics.getTopic(svc.normalizeCwd(dirA).key).id, parent.task.id);
+  const edge = repo.lineage.parentOf(childRow.row.id);
+  assert.ok(edge, '子任务有一条来源行');
+  assert.equal(edge.parentId, parentRow.row.id, '谱系指向父任务');
   assert.equal(child.task.key || child.key, svc.normalizeCwd(dirB).key, '子任务落在自己的主题');
 
   await assert.rejects(
@@ -133,7 +133,7 @@ test('addTask --fork-of：楼数跟随链（派生 = 父 round + 1，#122）', a
   assert.equal(chain.round, 3);
 });
 
-test('childRoundCount：reopen 边算「下一轮」，comment 边不算（#172 链尖判据）', async () => {
+test('childCount：结构派生子数（v24 起宿主不再区分派生类型）', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 反馈链根' });
   const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 反馈链根\n\n+第二轮' });
   const r3 = await svc.reopenTask({ cwd: dirA, id: r2.id, text: '# 反馈链根\n\n+第三轮' });
@@ -144,15 +144,15 @@ test('childRoundCount：reopen 边算「下一轮」，comment 边不算（#172 
   const topic = list.topics.find((t) => t.key === keyA);
   const byId = new Map(topic.tasks.map((x) => [x.id, x]));
 
-  assert.equal(byId.get(root.task.id).childRoundCount, 1, 'R1 有下一轮 → 不是链尖');
-  assert.equal(byId.get(r2.id).childRoundCount, 1, 'R2 有下一轮 → 不是链尖');
-  assert.equal(byId.get(r3.id).childRoundCount, 0, 'R3 是链尖');
-  assert.equal(byId.get(r3.id).childCount, 1, 'R3 有一个评论派生子任务');
-  assert.equal(byId.get(side.task.id).childRoundCount, 0, '旁支任务自己是链尖');
-  assert.equal(byId.get(root.task.id).childCount, 1, 'childCount 仍统计全部派生边');
+  assert.equal(byId.get(root.task.id).childCount, 1, 'R1 有一个子');
+  assert.equal(byId.get(r2.id).childCount, 1, 'R2 有一个子');
+  assert.equal(byId.get(r3.id).childCount, 1, 'R3 有一个旁支子');
+  assert.equal(byId.get(side.task.id).childCount, 0, '旁支是叶');
+  // v24：宿主只答「有几个孩子」；「是不是同一件活儿的下一轮」归插件（plugin_feedback_edge.round）。
+  assert.equal('childRoundCount' in byId.get(root.task.id), false, 'childRoundCount 已从契约移除');
 });
 
-test('chain 节点带链边类型（#172：面板链上区分「反馈」轮次与「评论」旁支）', async () => {
+test('v24：链上仍能定位节点，但宿主不再标注派生类型', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 带类型的链' });
   const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 带类型的链\n\n+反馈' });
   const side = await svc.addTask({ cwd: dirA, text: '# 评论旁支', forkOf: `${keyA}:${r2.id}` });
@@ -160,10 +160,10 @@ test('chain 节点带链边类型（#172：面板链上区分「反馈」轮次�
   const chain = await svc.taskChain({ cwd: dirA, id: r2.id });
   assert.equal(chain.ancestors.length, 1);
   assert.equal(chain.ancestors[0].id, root.task.id);
-  assert.equal(chain.ancestors[0].forkKind, 'reopen', '反馈轮次 = reopen 边');
   assert.equal(chain.children.length, 1);
   assert.equal(chain.children[0].id, side.task.id);
-  assert.equal(chain.children[0].forkKind, 'comment', '评论旁支 = comment 边');
+  // 「为什么派生」移交给插件（plugin_feedback_edge.kind），宿主侧不再由边提供类型。
+  // 这里只钉结构：节点仍在、父子关系仍对，类型标签不是宿主的职责。
 });
 
 test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉成树（不是链）', async () => {
@@ -188,7 +188,6 @@ test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉�
   const kidA = self.children.find((c) => c.id === sideA.task.id);
   assert.equal(kidA.children.length, 1, '旁支的下一轮挂在旁支下');
   assert.equal(kidA.children[0].id, deep.task.id);
-  assert.equal(kidA.children[0].forkKind, 'reopen');
   // 树节点总数 = 平铺 nodes 总数（5 条），两种形状不漂
   const countTree = (n) => 1 + (n.children || []).reduce((s, c) => s + countTree(c), 0);
   assert.equal(countTree(tree), chain.nodes.length);

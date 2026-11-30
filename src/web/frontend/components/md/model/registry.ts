@@ -22,6 +22,7 @@ import { quoteSyntax } from './quote/index.js';
 import { headingSyntax } from './heading/index.js';
 import { orderedListSyntax } from './ordered-list/index.js';
 import { dividerSyntax } from './divider/index.js';
+import { feedbackRefSyntax } from './feedback-ref/index.js';
 import { unorderedListSyntax } from './unordered-list/index.js';
 import { emphasisInlineRule } from './emphasis/index.js';
 import { highlightInlineRule } from './highlight/index.js';
@@ -50,6 +51,7 @@ export const BLOCK_RULES: readonly BlockRule[] = Object.freeze(
     mathBlockSyntax,
     tableSyntax,
     imageSyntax,
+    feedbackRefSyntax,
     quoteSyntax,
     headingSyntax,
     orderedListSyntax,

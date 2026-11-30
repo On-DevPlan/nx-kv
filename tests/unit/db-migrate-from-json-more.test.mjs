@@ -195,15 +195,14 @@ test('repos：2 repo + 1 组（#197 无哨兵）；组 key 冻结为 group/<slug
   }
 });
 
-test('links / deps / goals：forkOf → task_links，blockBy → task_deps，内嵌 timegoal → goals+goal_checks', async () => {
+test('links / deps / goals：forkOf → task_lineage，blockBy → task_deps，内嵌 timegoal → goals+goal_checks', async () => {
   const s = await importFixture();
   try {
-    const link = s.db.get('SELECT src_id, dst_id, type FROM task_links');
-    assert.ok(link, 'forkOf 应迁成一条 task_links');
-    assert.equal(link.type, 'reopen', 'forkKind 映射');
-    const srcSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: link.src_id }).seq;
-    const dstSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: link.dst_id }).seq;
-    assert.deepEqual([srcSeq, dstSeq], [8, 2], '方向恒为 新 → 旧');
+    const edge = s.db.get('SELECT child_id, parent_id FROM task_lineage');
+    assert.ok(edge, 'forkOf 应迁成一条 task_lineage 行');
+    const childSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: edge.child_id }).seq;
+    const parentSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: edge.parent_id }).seq;
+    assert.deepEqual([childSeq, parentSeq], [8, 2], '方向恒为 新 → 旧');
 
     const dep = s.db.get('SELECT task_id, dep_id FROM task_deps');
     assert.ok(dep);

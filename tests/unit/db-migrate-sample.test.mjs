@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createTestStore } from '../support/test-store.mjs';
 import { buildV1Sample, SAMPLE } from '../fixtures/db-samples.mjs';
 import { CURRENT_SCHEMA_VERSION } from '../../src/core/db/version.js';
+import { migrateTaskLineage } from '../../src/core/db/migrations/v24-data.js';
 import {
   describeEdges,
   planMigrationPath,
@@ -21,7 +22,7 @@ test('迁移映射表：直接边 / 组合边 / 缺边与降级都要明确报�
   );
   assert.deepEqual(
     planMigrationPath(0, CURRENT_SCHEMA_VERSION).map((s) => `${s.from}->${s.to}`),
-    ['0->1', '1->2', '2->3', '3->4', '4->5', '5->6', '6->7', '7->8', '8->9', '9->10', '10->11', '11->12', '12->13', '13->14', '14->15', '15->16', '16->17', '17->18', '18->19', '19->20', '20->21', '21->22']
+    ['0->1', '1->2', '2->3', '3->4', '4->5', '5->6', '6->7', '7->8', '8->9', '9->10', '10->11', '11->12', '12->13', '13->14', '14->15', '15->16', '16->17', '17->18', '18->19', '19->20', '20->21', '21->22', '22->23', '23->24']
   );
   const composed = describeEdges().find((e) => e.from === 0 && e.to === 2);
   assert.ok(composed, '0→2 组合边必须显式登记');
@@ -48,6 +49,32 @@ test('v1 样本库 → 当前版本：条数与关键字段正确、可重复', 
     for (const t of ['task_refs', 'ref_relations']) {
       assert.ok(!s.db.get("SELECT name FROM sqlite_master WHERE type='table' AND name=:t", { t }), `旧表应删除 ${t}`);
     }
+
+    // v24：结构归宿主（task_lineage），语义归插件（plugin_legacy_data 快照）
+    assert.ok(
+      !s.db.get("SELECT name FROM sqlite_master WHERE type='table' AND name=:t", { t: 'task_links' }),
+      'v24 之后 task_links 必须消失'
+    );
+    assert.equal(s.db.get('SELECT count(*) AS c FROM task_lineage').c, 1, '样本里那条 reopen 边要落进 lineage');
+    const edge = s.db.get(
+      `SELECT c.seq AS childSeq, p.seq AS parentSeq
+         FROM task_lineage l
+         JOIN tasks c ON c.id = l.child_id
+         JOIN tasks p ON p.id = l.parent_id`
+    );
+    assert.equal(edge.childSeq, 2, '子边方向恒为 新 → 旧');
+    assert.equal(edge.parentSeq, 1);
+
+    const snapRow = s.db.get(
+      "SELECT payload_json FROM plugin_legacy_data WHERE plugin_id = 'feedback' AND kind = 'task_links'"
+    );
+    assert.ok(snapRow, 'v24 必须留下语义快照，否则 kind/round 永久丢失');
+    const snap = JSON.parse(snapRow.payload_json);
+    assert.equal(snap.edges.length, 1, 'fork 不进快照；reopen 要进');
+    assert.equal(snap.edges[0].kind, 'reopen');
+    assert.equal(snap.edges[0].child.seq, 2);
+    assert.equal(snap.edges[0].parent.seq, 1);
+    assert.ok(snap.edges[0].child.topicKey, '快照要用 topic key + seq 寻址，不能是宿主自增 id');
 
     // 资源：报表文件 + manifest 孤儿 + URL + 内部任务引用 = 4
     assert.equal(s.db.get('SELECT count(*) AS c FROM attachments').c, 4);
@@ -93,6 +120,14 @@ test('v1 样本库 → 当前版本：条数与关键字段正确、可重复', 
       s.db.get('SELECT count(*) AS c FROM ref_attach').c,
     ];
     assert.deepEqual(after, before, '重复迁移必须幂等');
+
+    // 护栏：旧表已删，快照步骤必须抛错而不是写空快照。
+    // 有人把 DROP 挪进 v24.sql 时，apply 阶段读到的就是这个状态 —— 必须炸，不能静默。
+    assert.throws(
+      () => migrateTaskLineage(s.db),
+      /task_links 已不存在/,
+      'v24 的快照步骤必须在旧表缺失时失败'
+    );
   } finally {
     s.reset();
     if (oldAtt === undefined) delete process.env.NX_KV_ATTACHMENTS;

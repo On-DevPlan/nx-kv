@@ -44,11 +44,13 @@ test(`全新目录：建 23 张表 / user_version=${CURRENT_SCHEMA_VERSION} / me
     assert.match(meta.created_by, /^nx-kv\//);
     assert.equal(meta.migrated_from_json_at, undefined, '全新库不该有"从 JSON 迁来"的标志');
 
-    // 索引与触发器数量（v20 删 templates 连带删掉它的 2 个索引 → 28 索引 / 1 触发器）
+    // 索引与触发器数量：v20 删 templates 连带删掉它的 2 个索引；
+    // v24 删 task_links 的 ux_task_links_parent + ix_task_links_children、新增 ix_task_lineage_parent
+    // → 27 索引 / 1 触发器
     const idx = s.db.get(
       "SELECT count(*) AS c FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"
     );
-    assert.equal(idx.c, 28);
+    assert.equal(idx.c, 27);
     const trg = s.db.get("SELECT count(*) AS c FROM sqlite_master WHERE type = 'trigger'");
     assert.equal(trg.c, 1);
   } finally {

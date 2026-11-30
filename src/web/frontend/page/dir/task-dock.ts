@@ -34,7 +34,12 @@ export function useDock(ns = 'task', defaultOpen = true): DockState {
     const v = localStorage.getItem(k('Open'));
     return v === null ? defaultOpen : v !== '0';
   });
-  const [dockTab, setDockTab] = useState(() => localStorage.getItem(k('Tab')) || 'attach');
+  const [dockTab, setDockTab] = useState(() => {
+    const v = localStorage.getItem(k('Tab')) || 'attach';
+    // 旧版「反馈」是内置 tab（id=feedback）；2026-11-30 起它变成插件 tab
+    // （plugin:feedback:feedback），老记录指到不存在的 id 会让面板空白 —— 迁到「总结」。
+    return v === 'feedback' ? 'ack' : v;
+  });
   const [dockH, setDockH] = useState(() => {
     const v = Number(localStorage.getItem(k('H')));
     return Number.isFinite(v) && v >= DOCK_MIN ? v : 176;

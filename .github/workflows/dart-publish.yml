@@ -1,0 +1,133 @@
+name: Dart publish
+
+# 发一次包 = 推一个标签。这是 pub.dev 可信发布（OIDC）的硬约束：
+# 它只接受**由 tag push 触发**的 GitHub Actions，且 tag 模式必须与 pub.dev 后台
+# 填的 `dart-v{{version}}` 一致。好处是不用长期 token，版本号也不会被误重发。
+#
+# 版本口径与打包逻辑在 scripts/dart-release.mjs：
+#   <兼容纪元>.<发布计数>.0   发布计数 = 触及契约/Dart 包的提交数（HEAD 的纯函数）
+#
+# 两个包同版本、按顺序发：先 nx_kv_client（零依赖），再 nx_kv_lab（Flutter，
+# 依赖 `nx_kv_client ^<同版本>`）。这样 fr 侧只写 `^1.0.0` 一条，契约日常演进
+# 自动被吃掉，再也不用每夜开分支改 lock。
+on:
+  push:
+    tags:
+      - 'dart-v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+# 同一个标签不并发发布：pub 的版本号不可变，并发重试只会互相撞。
+concurrency:
+  group: dart-publish-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: 门禁（分析 + 测试 + 标签对账）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 发布计数靠 git 历史算出来，浅克隆会把版本算小（= 撞号）。
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 标签版本 == 当前可发布版本
+        run: node scripts/dart-release.mjs verify-tag "$GITHUB_REF_NAME"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: 生成客户端（零依赖，严格分析）
+        working-directory: contract/dart
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+
+      - name: 面板包（严格分析 + 组件测试）
+        working-directory: packages/nx_kv_lab
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+
+  publish-client:
+    name: 发布 nx_kv_client
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # OIDC：pub.dev 用它认「这个工作流确实来自这个仓库的这个 tag」
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: dart-lang/setup-dart@v1
+
+      # 半途失败重跑时，已发过的版本直接跳过 —— pub 不接受重复版本号。
+      - name: 版本是否已在 pub.dev
+        id: state
+        run: node scripts/dart-release.mjs published nx_kv_client
+
+      - name: 打包（写版本、去 publish_to）
+        id: stage
+        if: steps.state.outputs.published == 'false'
+        run: node scripts/dart-release.mjs stage nx_kv_client
+
+      - name: 发布
+        if: steps.state.outputs.published == 'false'
+        working-directory: ${{ steps.stage.outputs.dest }}
+        run: dart pub publish --force
+
+  publish-lab:
+    name: 发布 nx_kv_lab
+    needs: publish-client
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: 版本是否已在 pub.dev
+        id: state
+        run: node scripts/dart-release.mjs published nx_kv_lab
+
+      # 面板包的依赖是 hosted 的 `^<版本>`：客户端刚发完还要等 pub.dev 收录，
+      # 否则版本求解直接报「找不到该版本」。
+      - name: 等 pub.dev 收录客户端
+        if: steps.state.outputs.published == 'false'
+        run: node scripts/dart-release.mjs wait nx_kv_client
+
+      - name: 打包（依赖改 hosted 约束）
+        id: stage
+        if: steps.state.outputs.published == 'false'
+        run: node scripts/dart-release.mjs stage nx_kv_lab
+
+      - name: 发布
+        if: steps.state.outputs.published == 'false'
+        working-directory: ${{ steps.stage.outputs.dest }}
+        run: flutter pub publish --force

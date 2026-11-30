@@ -214,6 +214,20 @@ window.NxkvPluginHost.registerPlugin('<id>', definition);
 
 插件缺信息时优先用这些接口自行构造，不要在插件里直接读宿主库或宿主 `src`。
 
+### 写操作（`PluginClientApi` 的领域能力）
+
+插件**不拼正文、不碰任务状态机**。需要「对一条任务提意见」时用宿主注入的两个能力：
+
+```ts
+api.submitFeedback({ taskId, feedback, kind?, quote?, attachments? })
+// → { id, key?, text? }   宿主内部走 localtask.reopen：派生新任务（父任务按状态保留或取代）
+api.openTask({ task, key?, name? })   // 打开派生出来的新任务
+```
+
+与任务页、CLI 走同一条 action，因此轮次号 / tombstone / superseded 链 / 信封正文逐字一致。
+`host.get` 只读；**没有**通用的 `host.post`——写操作必须是有语义的宿主能力，否则每个插件都会
+自带一份「怎么改任务」的私货。
+
 ---
 
 ## 6. 作用域、配置与触发点
@@ -471,10 +485,20 @@ pnpm run build:packages
 
 pretask 管「新任务从哪来」；gettask 管两件与**已有任务**绑定的事：
 
-1. 任务编辑页底部抽屉（附件 / md / check / 反馈）后面追加插件 tab；
+1. 任务编辑页底部抽屉（附件 / check / 总结）后面追加插件 tab；
 2. `localtask get` 领取这条任务时，把插件数据展开成 `nxkv.plugin.<pluginId>.<tag>` 区块。
 
 同一份声明同时服务两处。声明与具体任务无关，按任务取数走 `data(taskCtx)`。
+
+两种条目形态：
+
+| 形态 | 声明 | 出交付区块 | 出现在设置→提示词模板 |
+|---|---|---|---|
+| 普通条目（默认） | `template` 非空 + `data()` | 是 | 是（段 id `plugin:<pid>:<id>`） |
+| **纯面板条目** | `template` 留空 + `ui.panel`，不写 `data()` | 否 | 否 |
+
+「反馈」就是纯面板条目（`packages/plugin-feedback`）：它只是**入口**，不该给 agent 加话——
+这是 2026-11-30 ack（完成总结，内置）与 feedback（反馈入口，插件）解耦后的口径。
 
 ### 15.1 服务端声明
 
@@ -487,10 +511,10 @@ interface PluginGetTaskEntry {
   description?: string;
   tag?: string;               // 最终 tag = nxkv.plugin.<pluginId>.<tag || localId>
   order?: number;
-  template: string;           // 出厂模板（Handlebars 子集）
+  template?: string;          // 出厂模板（Handlebars 子集）；留空 = 纯面板条目（必须有 ui.panel）
   fields?: PluginGetTaskField[]; // 模板变量声明；宿主自动补 task.id / task.text
   ui?: { panel: string; title?: string }; // dock tab 的 client 组件 key
-  data(taskCtx: PluginGetTaskContext): Record<string, unknown> | null | Promise<...>;
+  data?(taskCtx: PluginGetTaskContext): Record<string, unknown> | null | Promise<...>; // 纯面板条目可省略
 }
 ```
 
@@ -509,7 +533,7 @@ interface PluginGetTaskEntry {
 |---|---|---|
 | 声明聚合 | `src/modules/plugin/gettask.ts` `listGetTaskEntries` | 只列已启用且激活成功的插件；校验 id/tag/模板；全局排序 |
 | 按任务取块 | 同上 `collectGetTaskBlocks` | 逐条调 `data({...ctx, task})`；null 跳过；异常降级 warning |
-| 任务页 dock | `task-dock-panel.tsx` + `task-plugin-dock.tsx` | 「反馈」之后追加 tab；内容用 `PluginComponent` 挂载 `ui.panel`，注入 `PluginClientApi`（`ctx.location.taskId` 恒为真实任务号） |
+| 任务页 dock | `task-dock-panel.tsx` + `task-plugin-dock.tsx` | 「总结」之后追加 tab；内容用 `PluginComponent` 挂载 `ui.panel`，注入 `PluginClientApi`（`ctx.location.taskId` 恒为真实任务号） |
 | 领取交付 | `claim/host.ts` → `claim/assemble.ts` | 区块套模板（用户模板优先，坏模板回退出厂）→ 包进 `<nxkv.plugin...>`，排在 get 链末尾 |
 | 设置页 | `prompt-registry` + `external.ts` | 外部段归入「插件区块（gettask）」；可复制/编辑/启用；保存走同一套变量白名单 |
 | 改归属换号 | 宿主的 `relocateTask` | 组任务切换 repo 会生成新任务号；dock 的 `ctx` 随之更新，插件按新 `task.id` / `repoKey` 重新取数 |
@@ -585,6 +609,23 @@ interface PluginCandidate {
 | 去重 / 排序 | 按插件内 id 去重；按插件 order + label 排序 |
 | 失败语义 | 单插件抛错只记 warning，不阻断其他插件 |
 | 未来正文引用 | 用 `pluginId + candidate.id` 或 `candidate.path` 生成引用；宿主不再新增第二套候选数据源 |
+
+### 15.7 纯面板条目（只占 dock，不出提示词）
+
+适用：插件只提供**操作入口**，不需要在领取交付时对 agent 说什么。
+
+- **声明**：`template` 留空 + 必须有 `ui.panel`；可以不写 `data()`。
+- **宿主行为**：`normalizeEntry` 把「无模板且无面板」判为非法；纯面板条目不注册进 promptplug
+  （`registerExternalSegments` 过滤空模板），`collectGetTaskBlocks` 直接跳过——所以
+  「设置 → 提示词模板」看不到它，交付里也不会出现 `nxkv.plugin.*` 区块。
+- **验证**：`GET /api/plugins/gettask` 应看到该条目（`template: ""` + `ui.panel`）；
+  `GET /api/prompt/registry` 的 `groups.gettask` **不应**包含它。
+- **可关**：它是普通插件包（`defaultEnabled: true`），设置 → 插件里关掉后 dock tab 消失，
+  提示词链不受影响（`tests/unit/plugin-feedback-dock.test.mjs`）。
+- **参考实现**：`packages/plugin-feedback` —— server 一个条目 + client 一个面板组件，
+  提交走 `api.submitFeedback`，成功后 `api.openTask` 跳到派生出的新任务。
+- **与 ack 的分工**：ack = 完成总结（agent 回填，内置提示词段 + 内置「总结」tab）；
+  feedback = 反馈入口（人发起，插件）。两者没有依赖关系。
 
 ---
 

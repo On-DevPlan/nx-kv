@@ -27,7 +27,7 @@ export class LocaltaskReopenAction extends ActionBase<typeof input> {
     id: 'localtask.reopen',
     cli: ['localtask', 'reopen'],
     http: ['POST', '/api/localtasks/reopen'],
-    summary: '按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links',
+    summary: '按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），谱系记在 task_lineage',
     input,
     output: reopenView,
     render: (d: any) =>

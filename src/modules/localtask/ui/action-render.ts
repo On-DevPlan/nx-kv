@@ -79,7 +79,8 @@ export function renderAdd(d: RenderInput): string {
 }
 
 // `localtask chain` 的人读输出（#74）：同任务 history 节点为主；旧 forkOf 祖先/子任务为辅
-const KIND_TAG: Record<string, string> = { origin: '起点', reopen: '反馈', comment: '评论', fork: '分支', feedback: '反馈', current: '当前' };
+// v24：宿主不再记录派生类型，节点上不再有（反馈）/（评论）/（分支）标签。
+// 想恢复分类展示，要等插件装饰（plugin_feedback_edge.kind），不要从正文推断。
 // T04：链 = task_links（每轮一条任务，seq 做节点 key）。节点没有 origin/comment
 // 事件层了——每轮的"正文 + 反馈"完整活在那一轮的任务行上。
 export function renderChain(d: RenderInput): string {
@@ -94,12 +95,11 @@ export function renderChain(d: RenderInput): string {
   // 没有 tree（旧数据/旧调用方）再退回平铺 nodes。
   const tree = d.tree;
   if (tree && (nodes.length > 1 || (tree.children || []).length)) {
-    const kindOf = (n: any) => (n.forkKind ? `（${KIND_TAG[n.forkKind] || n.forkKind}）` : '');
     const walk = (n: any, depth: number) => {
       const mark = n.current ? '●' : n.missing ? '×' : '○';
       const tag = `[${STATUS_TAG[n.status] || n.status || '?'}]`;
       const cross = n.key && n.key !== d.key ? `  @ ${n.name || n.key}` : '';
-      lines.push(`    ${'│ '.repeat(depth)}${mark} #${n.id} ${tag}${kindOf(n)} ${n.excerpt || '—'}${cross}`);
+      lines.push(`    ${'│ '.repeat(depth)}${mark} #${n.id} ${tag} ${n.excerpt || '—'}${cross}`);
       for (const c of n.children || []) walk(c, depth + 1);
     };
     lines.push(`  任务链（树状，共 ${nodes.length} 条）:`);
@@ -119,7 +119,7 @@ export function renderChain(d: RenderInput): string {
       lines.push(
         a.missing
           ? `    ↑ ${a.ref}（已不在队列：软删或迁出）`
-          : `    ↑ #${a.id} [${a.status}]${a.forkKind ? `（${KIND_TAG[a.forkKind] || a.forkKind}）` : ''} ${a.excerpt}`,
+          : `    ↑ #${a.id} [${a.status}] ${a.excerpt}`,
       );
     }
   }
@@ -127,7 +127,7 @@ export function renderChain(d: RenderInput): string {
     lines.push(`  子任务（${d.children.length} 条）:`);
     for (const c of d.children) {
       lines.push(
-        `    ↳ #${c.id} [${c.status}]${c.forkKind ? `（${KIND_TAG[c.forkKind] || c.forkKind}）` : ''} ${c.excerpt}` +
+        `    ↳ #${c.id} [${c.status}] ${c.excerpt}` +
           (c.key !== d.key ? `  @ ${c.name}` : ''),
       );
     }

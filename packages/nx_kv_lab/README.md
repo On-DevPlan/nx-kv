@@ -1,0 +1,89 @@
+# nx_kv_lab
+
+nx-kv 的**面板包**：把「连接（serve）+ 界面（ui）」一起发出去，宿主代码只写一次适配器，
+之后契约增删、面板改版、新动作入口都随包升级。
+
+```
+宿主（fr / 任意 Flutter 应用）
+  └─ 实现 NxKvHost：transport + 称呼（+ 可选：主题、markdown 编辑器、附件打开）
+       └─ NxKvLabPage(host: ...)   ← 包的 UI 出口，宿主路由里 push 这一句
+            └─ NxKvServe          ← 包的 serve 出口，包着生成的 nx_kv_client
+```
+
+## 宿主只需要的两件事
+
+```dart
+class FrNxKvHost implements NxKvHost {
+  FrNxKvHost(this.endpoint, this.target);
+
+  final MnWsEndpoint endpoint;   // fr 自己的链路（应用前缀、设备令牌、桥）
+  final MnWsAppTarget target;
+
+  @override
+  String get label => target.name;
+
+  @override
+  NxKvTransport get transport => (method, path, query, body) async {
+        final res = await endpoint.request(
+          method: method,
+          path: path,
+          app: 'nx-kv',
+          pc: target.bridgeId,
+          headers: const {'Content-Type': 'application/json'},
+          body: body == null ? null : jsonEncode(body),
+        );
+        return res.json; // 必须是完整信封 {ok,data} / {ok,error}
+      };
+}
+```
+
+挂载：
+
+```dart
+MaterialPageRoute(builder: (_) => NxKvLabPage(host: FrNxKvHost(endpoint, target)));
+```
+
+**这一段是宿主唯一需要维护的代码**（约 25 行）。之后：
+
+| 变化 | 宿主要做什么 |
+| --- | --- |
+| nx-kv 加 action / 改字段 | 无。升级包即可，新动作出现在契约面板，旧调用由生成客户端保证 |
+| 面板交互 / 视觉调整 | 无。随包升级 |
+| 主题想换成宿主的 design tokens | 实现 `NxKvHost.tokens`（一次性） |
+| 想用宿主自己的 markdown 编辑器 / 渲染器 | 实现 `editMarkdown` / `buildMarkdown`（一次性） |
+| 契约不匹配 | 面板自己显示警告条（`NxKvServe.drift`），宿主不需要处理 |
+
+## 可接入的出口
+
+- `NxKvServe`：`topics / tasks / show / claimNext / done / feedback / edit / add / contract /
+  bootstrap`，一步一次请求，不缓存会话。
+- `NxKvLabPage`：自适应版式（≥860 常驻侧栏，否则抽屉），任务正文、新建、完成、反馈、编辑、
+  契约面板全部内置。
+- `NxKvMarkdown`：默认轻量渲染器；宿主可用 `buildMarkdown` 整体替换。
+- `NxKvController.humanize`：把服务端/传输异常转成一句人话。
+
+## 发布（推标签即发，pub.dev / OIDC）
+
+`pubspec.yaml` 里的 `nx_kv_client` 是 path 依赖，只为仓库内联调；发布时由脚本在**仓库外的临时副本**里
+把它换成同版本的 hosted 约束，本仓文件不动。
+
+```bash
+node scripts/dart-release.mjs tag --push   # 推 dart-v<版本>
+```
+
+CI 依次发 `nx_kv_client` → 等 pub.dev 收录 → 发 `nx_kv_lab`。版本口径
+`<兼容纪元>.<发布计数>.0`（发布计数 = 触及契约/Dart 包的提交数），fr 只写 `^1.0.0`，
+日常契约演进不会让 fr 改依赖、也不用开分支。完整流程与一次性开通步骤见
+`docs/ops/dart-publish.md`。
+
+## 本地联调
+
+fr 里加一个不进库的 `pubspec_overrides.yaml` 指向本目录即可：
+
+```yaml
+dependency_overrides:
+  nx_kv_lab:
+    path: ../nx-kv/packages/nx_kv_lab
+```
+
+`flutter pub get` 之后 `NxKvLabPage` 立刻可用，不用等发布。

@@ -53,12 +53,12 @@ export function StatusBar({
       ) : null}
       <button
         type="button"
-        className={`mdw-sbar-item${dockOpen && dockTab === 'feedback' ? ' is-on' : ''}`}
-        onClick={() => showDockTab('feedback')}
-        title="完成总结 / 反馈（点击展开信息面板）"
+        className={`mdw-sbar-item${dockOpen && dockTab === 'ack' ? ' is-on' : ''}`}
+        onClick={() => showDockTab('ack')}
+        title="agent 的完成总结（点击展开信息面板）"
       >
-        <Icon name="edit" title={undefined} />
-        <span className="mdw-sbar-lab">反馈</span>
+        <Icon name="check" title={undefined} />
+        <span className="mdw-sbar-lab">总结</span>
       </button>
       {pluginTabs.entries.map((entry) => (
         <button

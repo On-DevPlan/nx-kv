@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.77.0",
-  "hash": "10ad45515387bbc2",
+  "hash": "9d68aebe63f98bf1",
   "actions": [
     {
       "id": "localtask.add",
@@ -116,14 +116,14 @@
           "kind": "string",
           "positional": false,
           "required": false,
-          "hint": "派生种类：comment（评论/随手派生，默认）或 reopen（验收反馈重开）"
+          "hint": "已废弃（v24）：宿主不再记录派生类型，派生语义归反馈插件。传了只落任务行的历史字段，不影响谱系"
         },
         {
           "name": "forkKind",
           "kind": "string",
           "positional": false,
           "required": false,
-          "hint": "同 --fork-kind（驼峰写法）"
+          "hint": "同 --fork-kind（驼峰写法，已废弃）"
         },
         {
           "name": "status",
@@ -930,7 +930,7 @@
           }
         ]
       },
-      "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links"
+      "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），谱系记在 task_lineage"
     },
     {
       "id": "localtask.show",
@@ -1015,13 +1015,6 @@
           },
           {
             "name": "childCount",
-            "required": true,
-            "type": {
-              "k": "int"
-            }
-          },
-          {
-            "name": "childRoundCount",
             "required": true,
             "type": {
               "k": "int"

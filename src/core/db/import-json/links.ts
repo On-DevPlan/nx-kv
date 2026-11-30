@@ -1,4 +1,4 @@
-// 边与独立目标阶段：forkOf/blockBy → task_links / task_deps；timegoals.json → goals。
+// 边与独立目标阶段：forkOf/blockBy → task_lineage / task_deps；timegoals.json → goals。
 // `blockBy` / `forkOf` 的 `"topicKey:id"` 两段都要重映射；解析失败的边记报告丢弃
 // （一条脏边不能让整个迁移回滚）。
 import { anyTimeMs } from '../time.js';
@@ -30,18 +30,19 @@ export function importLinksAndDeps(
       const srcId = resolve(`${legacyKey}:${task.id}`);
       if (!srcId) continue;
 
-      // 派生链：forkOf → task_links（方向恒为 新 → 旧，一个任务只有一个来源）
+      // 派生链：forkOf → task_lineage（方向恒为 新 → 旧，一个任务只有一个来源）
       if (task.forkOf) {
         const dstId = resolve(task.forkOf);
         if (!dstId) {
           report.warnings.push({ what: 'link', why: 'forkOf 解析失败，已丢弃', key: legacyKey, id: task.id, ref: task.forkOf });
         } else if (dstId !== srcId) {
-          const type = ['comment', 'reopen', 'feedback'].includes(task.forkKind) ? task.forkKind : 'reopen';
           try {
+            // v24：只落结构。旧 JSON 的 forkKind 属于插件语义，宿主不再存；
+            // 历史 kind 由 v24 的迁移快照接管，这里不补写。
             db.run(
-              `INSERT INTO task_links (src_id, dst_id, type, note, created_at)
-               VALUES (:src, :dst, :type, '', :at)`,
-              { src: srcId, dst: dstId, type, at: anyTimeMs(task.createdAt, atMs) }
+              `INSERT INTO task_lineage (child_id, parent_id, created_at)
+               VALUES (:child, :parent, :at)`,
+              { child: srcId, parent: dstId, at: anyTimeMs(task.createdAt, atMs) }
             );
             report.imported.links += 1;
           } catch (err) {

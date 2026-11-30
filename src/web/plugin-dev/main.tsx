@@ -118,6 +118,12 @@ function buildApi(pluginId: string): PluginClientApi {
     ctx: {},
     rpc: rpcOf(pluginId),
     host: { get: hostGetOf() },
+    submitFeedback: async () => {
+      throw new Error('plugin dev 不提交反馈；完整链路请用 nx-kv serve');
+    },
+    openTask: () => {
+      /* plugin dev 没有任务页，导航忽略 */
+    },
     draft: async () => {
       throw new Error('plugin dev 不提供 pretask.draft；完整新建任务链路请用 nx-kv serve');
     },

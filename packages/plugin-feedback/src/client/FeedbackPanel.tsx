@@ -1,8 +1,5 @@
-// 任务页底部 dock 的「反馈」面板（插件侧实现）。
-//
-// 只做三件事：收集文字 → `api.submitFeedback`（宿主走 localtask.reopen）→ 跳到派生出的新任务。
-// 正文拼装（标题取首句 / 父任务引用块 / 轮次号）全在服务端，插件不复制这套规则——
-// 这也是它当初从宿主搬出来时唯一不能搬的东西。
+// 任务页 dock 的「反馈」面板：收文字 → submitFeedback → 跳到派生出的新任务。
+// 正文拼装（标题 / 引用块 / 轮次）在服务端，插件不复制这套规则。
 import { useCallback, useRef, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 

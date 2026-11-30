@@ -7,11 +7,11 @@ import { sanitizeTaskGoal } from '../../goals/taskgoal.js';
 import { normalizeBlockBy, isReadyToClaim } from '../dag.js';
 import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
-import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
+import { topics as topicsRepo, tasks as tasksRepo, lineage as lineageRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
-import type { ChainLinkNode } from '../infra/repo/links.js';
+import type { LineageNode } from '../infra/repo/lineage.js';
 
 /** normalizeTask / topicView 的入参任务行（JSON 形态 → any）。 */
 export type TaskInput = any;
@@ -123,11 +123,11 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     moveFrom: { key: toKey, seq: newId, at: stampNow() },
   });
 
-  // 3. 不写派生边：搬队列是「新建任务 + 取消旧任务」，不是「由旧任务派生新任务」。
-  //    写一条 type='reopen' 会让它在任务树里冒充一轮反馈（UI 的 KIND_TAG 把 reopen
-  //    翻成「反馈」），并让 tasks.childRoundCount 的 `sum(type='reopen')` 把搬队列
-  //    算成「下一轮」→ 旧任务被误判为非链尖。搬迁事实由 ext_move_from 双向承载
-  //    （上面第 2 步写「去哪了」，新任务的 ext_move_from 由 insertTask 带入「从哪来」）。
+  // 3. 谱系随任务走：搬队列 = 新建任务 + 软删旧行，旧 id 仍在库里但不可见。
+  //    三步都必要：子任务改指新 id、旧行的来源行删掉、新行认回原来的父。
+  //    不做的话，被搬的任务在新地址没有来源（自己变成根），它的子任务则指向一条软删任务。
+  //    这**不是**「派生」：搬迁事实由 ext_move_from 双向承载，不该在谱系里多一条边。
+  lineageRepo.rewireLineage(src.row.id, inserted.rowId);
 
   // 4. 跨队列引用改写：指向旧地址的 "fromKey:oldSeq" → 新地址
   // #200 对抗审查：只取两列（不再把全部正文拖进内存）；子串命中后再按 blockBy 精确过滤
@@ -250,11 +250,9 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     // 固定草稿态：plan 任务保存后保持草稿（不自动转 pending）
     fixedDraft: !!t.fixedDraft,
     reopenCount: Number(t.reopenCount) || 0,
-    // 派生子任务数（#144）：>0 = 已有后续轮次/评论派生——反馈入口只在链尖显示
+    // 派生子任务数（#144）：>0 = 已有派生（后续轮次或旁支）——反馈入口只在叶节点显示。
+    // v24：轮次区分（reopen vs comment）归插件（plugin_feedback_edge.round），宿主不再有 childRoundCount。
     childCount: Number(t.childCount) || 0,
-    // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）。
-    // 进程面板据此只留链尖，旧轮次去任务链里看；comment / feedback 边（旁支新活）不计入。
-    childRoundCount: Number(t.childRoundCount) || 0,
     // 链上第几轮（#122 进程面板「楼数」）：根任务 = 1，派生 = 来源 + 1（schema 语义
     // 见 v1.sql tasks.round）。库里存的是 round 列，JSON 形态只带 reopenCount = round-1
     // （repo/rows.js），这里换算回来 —— 前端显示「第 N 楼」/按楼搜索不必再回溯链。
@@ -432,25 +430,23 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   if (!self) throw notFound('任务不存在或已删除: #' + want);
 
   const selfRow = tasksRepo.getTaskRow(t.id, want)!;
-  const { ancestors: ancestorLinks, descendants: descendantLinks } = linksRepo.chainOf(selfRow.row.id);
+  const { ancestors: ancestorLinks, descendants: descendantLinks } = lineageRepo.treeOf(selfRow.row.id);
 
-  // 节点 = 链上每一代任务（每轮一条，seq 做面板 key），从根排到叶；自己是"当前尖"
-  // wrapper = getTaskRowById 的返回（{ row, task }）；row.topicId 是主题内部 id
-  // 链边的类型（reopen=反馈轮次 / comment=评论旁支）从**边**上取：task_links 是链的
-  // 唯一来源，任务自身那个旧 forkKind 字段多半是空的——空着的话面板的链上每一格
-  // 都显示成「起点」，看不出哪一轮是反馈、哪一条是评论旁支（#172）。
-  const nodeOf = (wrapper: any, linkType?: string): Record<string, any> => {
+  // 节点 = 谱系上每一代任务（每轮一条，seq 做面板 key），从根排到叶；自己是"当前尖"
+  // v24：宿主不再记录派生类型，forkKind 只剩任务行自身的历史字段（多为空）。
+  // 想按「反馈 / 评论」区分节点，要等插件装饰（plugin_feedback_edge.kind）。
+  const nodeOf = (wrapper: any): Record<string, any> => {
     const owner = topicsRepo.getTopicById(wrapper.row.topicId);
     const lite = chainLite(owner || { key: k, name: t.name }, wrapper.task);
     return {
       ...lite,
-      forkKind: linkType || lite.forkKind || '',
+      forkKind: lite.forkKind || '',
       at: String(wrapper.task.createdAt || ''),
       current: Number(wrapper.task.id) === Number(selfRow.task.id),
     };
   };
-  const upNodes = ancestorLinks.map((l: ChainLinkNode) => nodeOf(tasksRepo.getTaskRowById(l.id), l.type));
-  const downNodes = descendantLinks.map((l: ChainLinkNode) => nodeOf(tasksRepo.getTaskRowById(l.id), l.type));
+  const upNodes = ancestorLinks.map((l: LineageNode) => nodeOf(tasksRepo.getTaskRowById(l.id)));
+  const downNodes = descendantLinks.map((l: LineageNode) => nodeOf(tasksRepo.getTaskRowById(l.id)));
   const selfNode = nodeOf(selfRow);
   // 根 → … → 自己 → … → 叶（自己是"当前尖"；查询哪条，哪条就是尖）
   const nodes = [...upNodes, selfNode, ...downNodes].map(
@@ -461,28 +457,28 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   const ancestors = upNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
   const children = downNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
 
-  // #245 任务链是树不是链：task_links 的一父约束（每个任务至多一个来源）只保证
-  // 「祖先路径是线」，后代随时分叉（在旧轮次上反馈 / 评论派生各开旁支）——
-  // 树 = 祖先路径 + 自己 + 后代子树（递归展开）。nodes 平铺清单保留给 CLI 与旧消费方，
-  // tree 是面板「只看这条链」视图的结构真相。seen 防环（手工脏数据可造 A→B→A）。
-  const buildSubtree = (taskId: number, linkType: string, seen: Set<number>): Record<string, any> => {
+  // #245 任务谱系是树不是链：一父约束（child_id 主键）只保证「祖先路径是线」，
+  // 后代随时分叉 —— 树 = 祖先路径 + 自己 + 后代子树（递归展开）。
+  // nodes 平铺清单保留给 CLI 与旧消费方，tree 是面板「只看这条链」视图的结构真相。
+  // seen 防环（手工脏数据可造 A→B→A）。
+  const buildSubtree = (taskId: number, seen: Set<number>): Record<string, any> => {
     const w = tasksRepo.getTaskRowById(taskId);
-    if (!w) return { id: taskId, missing: true, forkKind: linkType, children: [] as Record<string, any>[] };
+    if (!w) return { id: taskId, missing: true, forkKind: '', children: [] as Record<string, any>[] };
     seen.add(Number(taskId));
-    const kids = linksRepo.childLinks(taskId).filter((c) => !seen.has(Number(c.srcId)));
+    const kids = lineageRepo.childrenOf(taskId).filter((c) => !seen.has(c.id));
     return {
-      ...nodeOf(w, linkType),
-      children: kids.map((c) => buildSubtree(Number(c.srcId), c.type, seen)),
+      ...nodeOf(w),
+      children: kids.map((c) => buildSubtree(c.id, seen)),
     };
   };
-  let tree: Record<string, any> = buildSubtree(selfRow.row.id, '', new Set([Number(selfRow.row.id)]));
+  let tree: Record<string, any> = buildSubtree(selfRow.row.id, new Set([Number(selfRow.row.id)]));
   // 祖先从最深（根）往回包：root → … → parent → selfSubtree
   for (let i = ancestorLinks.length - 1; i >= 0; i--) {
     const l = ancestorLinks[i]!;
     const w = tasksRepo.getTaskRowById(l.id);
     tree = w
-      ? { ...nodeOf(w, l.type), children: [tree] }
-      : { id: l.id, missing: true, forkKind: l.type, children: [tree] };
+      ? { ...nodeOf(w), children: [tree] }
+      : { id: l.id, missing: true, forkKind: '', children: [tree] };
   }
 
   return {
@@ -497,9 +493,7 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
     children,
     // T04：轮次与派生来源（CLI localtask chain 输出用）
     round: (Number(self.reopenCount) || 0) + 1,
-    derivedFrom: upNodes.length
-      ? `${upNodes.at(-1)!.id} @ ${upNodes.at(-1)!.name}（${ancestorLinks.at(-1)?.type || 'reopen'}）`
-      : null,
+    derivedFrom: upNodes.length ? `${upNodes.at(-1)!.id} @ ${upNodes.at(-1)!.name}` : null,
     childCount: children.length,
   };
 }

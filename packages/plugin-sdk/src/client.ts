@@ -14,6 +14,37 @@ export type {
   PretaskDraft,
 } from './index.js';
 
+/** 提交反馈的入参（宿主内部走 `localtask.reopen`，语义与任务页一致）。 */
+export interface SubmitFeedbackOptions {
+  /** 被反馈的任务号 */
+  taskId: number | string;
+  /** 反馈正文（markdown）。正文拼装由宿主做：标题取首句 + 父任务引用块 */
+  feedback: string;
+  /** reopen（验收反馈 / 要求修改，默认）或 comment（旁支批注，父任务保持活着） */
+  kind?: 'reopen' | 'comment';
+  /** 划选原文（kind='comment' 时的锚定） */
+  quote?: string;
+  attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string }[];
+}
+
+/** 提交反馈的结果：总是**派生一条新任务**，父任务按状态保留或取代。 */
+export interface SubmitFeedbackResult {
+  /** 新任务号（0 = 服务端没回编号） */
+  id: number;
+  /** 新任务所在队列 key */
+  key?: string;
+  /** 新任务正文（服务端拼好的信封） */
+  text?: string;
+}
+
+export interface OpenTaskOptions {
+  task: number | string;
+  /** 队列 key；缺省用当前上下文 */
+  key?: string;
+  /** 页签标题；缺省 `#<任务号>` */
+  name?: string;
+}
+
 export interface PluginClientApi {
   pluginId: string;
   ctx: PretaskContext;
@@ -25,6 +56,13 @@ export interface PluginClientApi {
     get<T = any>(path: string, params?: Record<string, string | number | boolean | null | undefined>): Promise<T>;
   };
   draft(entryId: string, values: Record<string, string>): Promise<PretaskDraft>;
+  /**
+   * 提交反馈：宿主调 `localtask.reopen`（事务、轮次号、父任务状态机都在服务端），
+   * 成功后自动刷新面板列表。插件只负责收集文字，不碰正文拼装。
+   */
+  submitFeedback(opts: SubmitFeedbackOptions): Promise<SubmitFeedbackResult>;
+  /** 打开一条已存在的任务（反馈派生的新任务就靠它跳过去）。 */
+  openTask(opts: OpenTaskOptions): void;
   /**
    * 创建真实任务并打开编辑页（不再有内存草稿）。
    * status 默认 'pending'（中间页/面板完成即进队列）；传 'plan' 保留草稿态。

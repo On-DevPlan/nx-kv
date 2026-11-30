@@ -59,19 +59,18 @@ test('重开派生新任务：新编号接着做，父保持 done，task_links �
   assert.equal(re.task.reopenCount, 1, 'round = 父.round + 1（视图 reopenCount = round-1）');
   assert.equal(re.parentId, first.task.id);
 
-  // 链：task_links(src=新, dst=旧, type=reopen)
-  const { links: linksRepo } = await import('../../src/modules/localtask/infra/repo/index.js');
+  // 谱系：task_lineage(child=新, parent=旧)。v24 起宿主只记结构，不再有 type。
+  const { lineage: lineageRepo } = await import('../../src/modules/localtask/infra/repo/index.js');
   const topicId = localtask.repo.topics.getTopic(localtask.normalizeCwd(cwd).key).id;
   const parentRow = localtask.repo.tasks.getTaskRow(topicId, first.task.id);
-  assert.equal(linksRepo.hasParent(parentRow.row.id), false, '父没有来源');
-  const kids = linksRepo.childLinks(parentRow.row.id);
+  assert.equal(lineageRepo.hasParent(parentRow.row.id), false, '父没有来源');
+  const kids = lineageRepo.childrenOf(parentRow.row.id);
   assert.equal(kids.length, 1, '父派生了一条');
-  assert.equal(kids[0].type, 'reopen');
   assert.equal(kids[0].seq, re.id, '子任务 = 新派生的那条');
-  // 链查询：一次递归拿整条
-  const chain = linksRepo.chainOf(parentRow.row.id);
-  assert.equal(chain.ancestors.length, 0, '父是根');
-  assert.equal(chain.descendants.length, 1);
+  // 树查询：一次递归拿祖先 + 后代
+  const tree = lineageRepo.treeOf(parentRow.row.id);
+  assert.equal(tree.ancestors.length, 0, '父是根');
+  assert.equal(tree.descendants.length, 1);
 });
 
 test('cancelled 不能重开；done 可多次重开成链 R1→R2→R3', async () => {
@@ -167,13 +166,12 @@ test('comment kind 也派生新任务（type=comment），反馈段跟正文走'
   assert.equal(re.kind, 'comment');
   assert.match(re.task.text, /这里不对/, '反馈段跟正文走');
 
-  // 链上的 type=comment
-  const { links: linksRepo } = await import('../../src/modules/localtask/infra/repo/index.js');
+  // 谱系上只记结构（v24 起宿主不存派生类型）
+  const { lineage: lineageRepo } = await import('../../src/modules/localtask/infra/repo/index.js');
   const topicId = localtask.repo.topics.getTopic(localtask.normalizeCwd(cwd).key).id;
   const parentRow = localtask.repo.tasks.getTaskRow(topicId, added.task.id);
-  const kids = linksRepo.childLinks(parentRow.row.id);
+  const kids = lineageRepo.childrenOf(parentRow.row.id);
   assert.equal(kids.length, 1);
-  assert.equal(kids[0].type, 'comment');
 });
 
 test('搬队列：不写派生边（否则冒充反馈 / 虚增轮次），搬迁由 ext_move_from 双向承载', async () => {
@@ -196,15 +194,13 @@ test('搬队列：不写派生边（否则冒充反馈 / 虚增轮次），搬�
   const aid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdA).key, { cwd: cwdA }).id;
   const bid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdB).key, { cwd: cwdB }).id;
 
-  // ① 搬迁不产生 task_links 边：搬队列是「新建 + 取消旧任务」，不是派生。
-  //    历史上这里写 type='reopen' 的边，后果是它出现在任务树里（UI 翻成「反馈」），
-  //    且 childRoundCount 的 sum(type='reopen') 把它算成「下一轮」→ 旧任务误判为非链尖。
-  const edgesInB = dbFn().all(
-    `SELECT l.src_id, l.type FROM task_links l JOIN tasks t ON t.id = l.src_id
+  // ① 搬迁不新增「派生」：谱系行数不变，只是跟着任务换了持有者（v24 起会搬）。
+  const lineageInB = dbFn().all(
+    `SELECT l.child_id AS child FROM task_lineage l JOIN tasks t ON t.id = l.child_id
       WHERE t.repo_topic_id = :bid`,
     { bid },
   );
-  assert.deepEqual(edgesInB, [], '搬队列不写派生边');
+  assert.equal(lineageInB.length, 1, '搬到 B 的 R2 带着自己的来源行');
 
   // ② 搬迁事实走任务行的 ext_move_from（双向可反查）
   const newRow = localtask.repo.tasks.getTaskRow(bid, upd.task.id);
@@ -215,19 +211,21 @@ test('搬队列：不写派生边（否则冒充反馈 / 虚增轮次），搬�
   assert.equal(oldRow.task.moveFrom?.key, localtask.normalizeCwd(cwdB).key, '旧任务记住去哪了');
   assert.equal(oldRow.task.moveFrom?.seq, upd.task.id, '旧任务记住新 seq');
 
-  // ③ 原来的业务派生链（R1→R2）没被动过：全局 id 保留，边还在 A
+  // ③ 原来的谱系（R1→R2）没被丢掉，而是改指搬迁后的新行
   const r1RowId = localtask.repo.tasks.getTaskRow(aid, r1.task.id).row.id;
-  const reopenLink = dbFn().get(
-    'SELECT src_id, dst_id, type FROM task_links WHERE dst_id = :dst',
-    { dst: r1RowId },
+  const movedEdge = dbFn().get(
+    'SELECT child_id AS child, parent_id AS parent FROM task_lineage WHERE parent_id = :p',
+    { p: r1RowId },
   );
-  assert.ok(reopenLink, 'R1→R2 派生边仍在');
-  assert.equal(reopenLink.type, 'reopen');
+  assert.ok(movedEdge, 'R1 仍有一条子行');
+  assert.equal(movedEdge.child, newRow.row.id, '子行改指搬迁后的新任务');
+  assert.equal(movedEdge.parent, r1RowId, '父仍是 R1');
 
-  // ④ 代价（有意为之）：搬迁后新任务在链上是一个新身份，祖先链为空。
-  //    「从 B 的新任务追溯 R1」只能靠 ext_move_from，不再靠 task_links。
+  // ④ v24 修复点：搬迁不再断链。被搬的任务仍能追溯到 R1，而不是变成根。
+  //    （旧行为是「新身份 + 祖先为空」，只能靠 ext_move_from 反查。）
   const chain = await localtask.taskChain({ cwd: cwdB, id: upd.task.id });
-  assert.equal(chain.ancestors.length, 0, '搬队列不续接派生链');
+  assert.equal(chain.ancestors.length, 1, '搬队列后仍能追溯来源');
+  assert.equal(chain.ancestors[0].id, r1.task.id);
 });
 
 test('搬队列：源 order 摘除、目标 order 追加', async () => {

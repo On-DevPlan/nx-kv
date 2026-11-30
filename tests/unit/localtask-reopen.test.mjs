@@ -1,30 +1,18 @@
-import {
-  test,
-  beforeEach,
-} from 'node:test';
+// 反馈信封重构后的 reopen 契约（原 localtask-reopen + reopen-compose 两个测试合并）。
+//
+// 新口径：正文 = 标题（本轮反馈首句）→ 锚定 → 本轮反馈 → 父任务引用行。
+// 历史不再拷进正文；交付时由 expandFeedbackChain 把引用行展开成
+// `<nxkv.plugin.feedback>…</nxkv.plugin.feedback>` 块。
+import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { topicKeyFor } from '../../src/modules/localtask/paths.js';
-import {
-  mkdtempSync,
-  rmSync,
-  mkdirSync,
-} from 'node:fs';
-import {
-  tmpdir,
-} from 'node:os';
-import {
-  join,
-} from 'node:path';
-import {
-  closeDb,
-} from '../../src/core/db/index.js';
-import {
-  ACK_SUMMARY_HEADING,
-  FEEDBACK_HEADING,
-  PLAIN_FEEDBACK_HEADING,
-  boldFeedback,
-  buildReopenText,
-} from '../../src/web/frontend/modules/board/reopen-text.js';
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { closeDb } from '../../src/core/db/index.js';
+import { parseFeedbackRef, feedbackRefsIn } from '../../src/shared/feedback/envelope.js';
+import { expandFeedbackChain } from '../../src/modules/localtask/lifecycle/feedback-chain.js';
+
 let dir = '';
 
 beforeEach(() => {
@@ -52,8 +40,8 @@ async function seedTask(text) {
   return { svc, id: task.id };
 }
 
-test('comment 不带 text：反馈段追加到服务端正文，锚定引用在评论之前', async () => {
-  const { svc, id } = await seedTask('---\nparent: "#9"\n---\n# 原任务\n\n第一段。\n\n第二段。');
+test('comment：正文 = 本轮批注在前 + 锚定 + 父任务引用（不再追加旧段名）', async () => {
+  const { svc, id } = await seedTask('# 原任务\n\n第一段。\n\n第二段。');
   const res = await svc.reopenTask({
     cwd: CWD,
     id,
@@ -63,28 +51,22 @@ test('comment 不带 text：反馈段追加到服务端正文，锚定引用在�
   });
   assert.equal(res.status, 'ok');
   assert.equal(res.task.status, 'pending');
-  // 第一个区块仍是完整之前的任务（frontmatter + 原文），接着才是锚定与评论
   assert.equal(
     res.task.text,
     [
-      '---',
-      'parent: "#9"',
-      '---',
-      '# 原任务',
-      '',
-      '第一段。',
-      '',
-      '第二段。',
-      '',
-      '## 反馈修改',
+      '# 这里写得不对',
       '',
       '> 锚定：',
       '> 第一段。',
       '',
       '这里写得不对',
       '',
-    ].join('\n')
+      `<nxkv.plugin.feedback task="${id}" round="2" kind="comment"/>`,
+      '',
+    ].join('\n'),
   );
+  assert.ok(!res.task.text.includes('## 反馈修改'), '旧段名不再新写');
+  assert.ok(!res.task.text.includes('第一段。\n\n第二段。'), '父正文不再被拷进新正文');
   // T04：链 = task_links（type=comment）；#172 原则——评论是旁支批注，父任务保持活着
   assert.equal(res.parentId, id);
   const parent = await svc.getTask({ cwd: CWD, id });
@@ -97,44 +79,51 @@ test('comment 二次评论：两条**并行**旁支（都挂原任务下，各�
   const first = await svc.reopenTask({ cwd: CWD, id, kind: 'comment', feedback: '第一条评论' });
   const second = await svc.reopenTask({ cwd: CWD, id, kind: 'comment', feedback: '第二条评论' });
   assert.notEqual(second.id, first.id, '两个不同节点');
-  // 并行 = 各自只含本条评论（不串成链）
   assert.ok(first.task.text.includes('第一条评论'));
   assert.ok(!first.task.text.includes('第二条评论'), '第一条不含第二条');
   assert.ok(second.task.text.includes('第二条评论'));
-  // 都活着；原任务也活着
   const firstTask = await svc.getTask({ cwd: CWD, id: first.id });
   assert.equal(firstTask.status, 'pending', '第一条评论任务不被取消（并行旁支）');
   assert.equal(second.task.status, 'pending');
   const parent = await svc.getTask({ cwd: CWD, id });
   assert.equal(parent.status, 'pending', '原任务保持');
-  // 链结构：两个讨论任务的父都是原任务（并行，不是 #2 → #3 的链）
   const chain = await svc.taskChain({ cwd: CWD, id });
-  const selfNode = chain.tree;
-  const kidIds = (selfNode.children || []).map((c) => Number(c.id));
+  const kidIds = (chain.tree.children || []).map((c) => Number(c.id));
   assert.ok(kidIds.includes(Number(first.id)) && kidIds.includes(Number(second.id)), '两评论是同级子节点');
 });
 
-test('reopen 不带 text：#144 起写轮次 callout（反馈逐行加粗；无总结时只有反馈块）', async () => {
+test('reopen：反馈逐字保留（不再逐行加粗），引用行带轮次与 kind', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
   const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '重做意见\n第二行' });
-  assert.ok(res.task.text.includes('> [!WARNING] 第 1 轮 · 验收反馈'));
-  assert.ok(res.task.text.includes('> **重做意见**'));
-  assert.ok(res.task.text.includes('> **第二行**'));
-  assert.ok(!res.task.text.includes('[!NOTE]'), '没有总结就不追加空总结块');
+  assert.equal(
+    res.task.text,
+    ['# 重做意见', '', '重做意见', '第二行', '', `<nxkv.plugin.feedback task="${id}" round="2" kind="reopen"/>`, ''].join('\n'),
+  );
+  assert.ok(!res.task.text.includes('**'), '反馈不再被自动加粗');
+  assert.ok(!res.task.text.includes('[!WARNING]'), '不再写 callout');
+  const ref = parseFeedbackRef(feedbackRefsIn(res.task.text).length ? res.task.text.split('\n').find((l) => l.includes('nxkv.plugin.feedback')) : '');
+  assert.equal(ref.task, String(id));
+  assert.equal(ref.round, 2);
+  assert.equal(ref.kind, 'reopen');
 });
 
-test('reopen done 任务不带 text：顺带补本轮完成总结 callout（与面板同一份口径）', async () => {
+test('reopen done 任务：正文不含总结，交付展开时才带出（存储与交付同一份）', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
-  await svc.claimFirstPending(topicKeyFor(CWD), '测试领取'); // done 门禁要求先领取
+  await svc.claimFirstPending(topicKeyFor(CWD), '测试领取');
   await svc.completeTask({ cwd: CWD, id, summary: '已把平滑滚动改成瞬时定位' });
   const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '还是卡顿' });
-  assert.ok(res.task.text.includes('> [!NOTE] 第 1 轮 · 完成总结'), 'done 的总结落进 callout');
-  assert.ok(res.task.text.includes('> 已把平滑滚动改成瞬时定位'));
-  assert.ok(res.task.text.includes('> [!WARNING] 第 1 轮 · 验收反馈'));
-  assert.ok(res.task.text.includes('> **还是卡顿**'));
+  assert.ok(!res.task.text.includes('已把平滑滚动改成瞬时定位'), '总结不进正文（靠父任务引用）');
+  assert.ok(res.task.text.includes(`task="${id}"`));
+
+  const delivered = expandFeedbackChain(res.task.text, topicKeyFor(CWD));
+  assert.ok(delivered.includes('<nxkv.plugin.feedback'), '交付形态展开成块');
+  assert.ok(delivered.includes('父任务 #'), '块里带父任务号');
+  assert.ok(delivered.includes('完成总结：已把平滑滚动改成瞬时定位'), '块里带上一轮完成总结');
+  assert.ok(delivered.includes('localtask show --id'), '全文靠 show 取，不内联');
+  assert.ok(!delivered.includes('</nxkv.plugin.feedback>\n\n<nxkv.plugin.feedback'), '只展开一跳');
 });
 
-test('feedbackHeading / feedbackBold 覆盖默认段名与加粗口径', async () => {
+test('feedbackHeading / feedbackBold 已废弃：不再产生旧段名，也不改变加粗', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
   const res = await svc.reopenTask({
     cwd: CWD,
@@ -144,11 +133,11 @@ test('feedbackHeading / feedbackBold 覆盖默认段名与加粗口径', async (
     feedbackHeading: '## 反馈修改',
     feedbackBold: false,
   });
-  assert.ok(res.task.text.includes('## 反馈修改\n\nplain 意见'));
-  assert.ok(!res.task.text.includes('**plain 意见**'));
+  assert.ok(!res.task.text.includes('## 反馈修改'));
+  assert.ok(res.task.text.includes('plain 意见'));
 });
 
-test('显式 text 仍整篇替换（带未保存编辑的回写口径不变）', async () => {
+test('显式 text：原样收下，只补引用行（链不能断）', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n旧正文。');
   const res = await svc.reopenTask({
     cwd: CWD,
@@ -158,140 +147,22 @@ test('显式 text 仍整篇替换（带未保存编辑的回写口径不变）',
     feedback: 'fb',
     text: '# 原任务\n\n面板拼好的整篇。',
   });
-  assert.equal(res.task.text, '# 原任务\n\n面板拼好的整篇。');
-  assert.ok(!res.task.text.includes('## 反馈修改'));
+  assert.ok(res.task.text.startsWith('# 原任务\n\n面板拼好的整篇。'));
+  assert.equal(feedbackRefsIn(res.task.text).length, 1, '补了一条引用行');
+  assert.equal(feedbackRefsIn(res.task.text)[0].task, String(id));
 });
 
-test('无 text 无 feedback：只翻状态不动正文（#74 口径不变）', async () => {
+test('无 text 无 feedback：标题取父任务标题，仍写引用行（只重开不改正文）', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
   const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen' });
-  assert.equal(res.task.text, '# 原任务\n\n正文。');
+  assert.ok(res.task.text.startsWith('# 原任务'), `标题应取父任务标题：\n${res.task.text}`);
+  assert.ok(res.task.text.includes('按上一条任务的正文执行'));
+  assert.ok(res.task.text.includes(`task="${id}"`));
   assert.equal(res.task.status, 'pending');
 });
 
-// ════ localtask-reopen-compose.test.mjs（#200 合并入本文件）════
-test('buildReopenText：原正文 + 第1轮完成总结 + 第1轮验收反馈（callout 形态，顺序固定）', () => {
-  const text = buildReopenText({
-    base: '# 标题\n\n原正文',
-    ackSummary: '上轮把平滑滚动改成瞬时定位',
-    feedback: '选中行还是跳\n第二行也要改',
-  });
-
-  assert.equal(
-    text,
-    [
-      '# 标题',
-      '',
-      '原正文',
-      '',
-      '> [!NOTE] 第 1 轮 · 完成总结',
-      '> 上轮把平滑滚动改成瞬时定位',
-      '',
-      '> [!WARNING] 第 1 轮 · 验收反馈',
-      '> **选中行还是跳**',
-      '> **第二行也要改**',
-      '',
-    ].join('\n')
-  );
-  assert.ok(!text.includes(ACK_SUMMARY_HEADING), '旧段名不再新写');
+test('expandFeedbackChain：无引用行的正文原样返回（首轮任务零影响）', () => {
+  const text = '# 单轮任务\n\n正文。';
+  assert.equal(expandFeedbackChain(text, topicKeyFor(CWD)), text);
+  assert.equal(expandFeedbackChain('', 'k'), '');
 });
-
-test('buildReopenText：没有完成总结时只追加反馈 callout', () => {
-  const text = buildReopenText({ base: '原正文', feedback: '要改这里' });
-  assert.equal(text, '原正文\n\n> [!WARNING] 第 1 轮 · 验收反馈\n> **要改这里**\n');
-  assert.ok(!text.includes(ACK_SUMMARY_HEADING));
-  assert.ok(!text.includes('[!NOTE]'));
-});
-
-test('buildReopenText：反馈与总结都空 → 返回空串（调用方不带 text 字段）', () => {
-  assert.equal(buildReopenText({ base: '', feedback: '', ackSummary: '' }), '');
-});
-
-test('buildReopenText：同一份总结不追加两遍（连点两次重做；反馈各归各轮）', () => {
-  const first = buildReopenText({
-    base: '原正文',
-    ackSummary: '同一份总结',
-    feedback: '第一次的反馈',
-  });
-  const second = buildReopenText({
-    base: first.trim(),
-    ackSummary: '同一份总结',
-    feedback: '第二次的反馈',
-  });
-
-  assert.equal(second.match(/\[!NOTE\]/g).length, 1, '完成总结 callout 只有一份');
-  assert.ok(second.includes('第一次的反馈'));
-  assert.ok(second.includes('第二次的反馈'));
-  assert.ok(second.includes('> [!WARNING] 第 2 轮 · 验收反馈'), '第二次反馈轮次号顺延');
-});
-
-test('buildReopenText：换了新总结就再追加一轮（历史保留，轮次号递增）', () => {
-  const first = buildReopenText({
-    base: '原正文',
-    ackSummary: '第一轮总结',
-    feedback: '第一轮反馈',
-  });
-  const second = buildReopenText({
-    base: first.trim(),
-    ackSummary: '第二轮总结',
-    feedback: '第二轮反馈',
-  });
-
-  assert.equal(second.match(/\[!NOTE\]/g).length, 2);
-  assert.ok(second.includes('> [!NOTE] 第 1 轮 · 完成总结'));
-  assert.ok(second.includes('> [!NOTE] 第 2 轮 · 完成总结'));
-  assert.ok(second.includes('第一轮总结'));
-  assert.ok(second.includes('第二轮总结'));
-});
-
-test('buildReopenText：旧段名正文（历史格式）继续编号——新轮次接着旧轮数排', () => {
-  const legacyBase = [
-    '# 任务',
-    '',
-    '原正文',
-    '',
-    ACK_SUMMARY_HEADING,
-    '',
-    '旧第一轮总结',
-    '',
-    FEEDBACK_HEADING,
-    '',
-    '**旧第一轮反馈**',
-    '',
-    ACK_SUMMARY_HEADING,
-    '',
-    '旧第二轮总结',
-    '',
-    FEEDBACK_HEADING,
-    '',
-    '**旧第二轮反馈**',
-  ].join('\n');
-  const text = buildReopenText({
-    base: legacyBase,
-    ackSummary: '新总结',
-    feedback: '新反馈',
-  });
-  assert.ok(text.includes('> [!NOTE] 第 3 轮 · 完成总结'), `旧 2 轮之后新轮次 = 第 3 轮：\n${text}`);
-  assert.ok(text.includes('> [!WARNING] 第 3 轮 · 验收反馈'));
-});
-
-test('buildReopenText：普通「反馈修改」不追加总结、不加粗（沿用旧段名口径）', () => {
-  const text = buildReopenText({
-    base: '原正文',
-    feedback: '改这里',
-    feedbackHeading: PLAIN_FEEDBACK_HEADING,
-    bold: false,
-  });
-  assert.equal(text, `原正文\n\n${PLAIN_FEEDBACK_HEADING}\n\n改这里\n`);
-  assert.ok(!text.includes('[!'));
-});
-
-test('buildReopenText：没有原正文时也能拼出反馈 callout', () => {
-  const text = buildReopenText({ feedback: '只有反馈' });
-  assert.equal(text, '> [!WARNING] 第 1 轮 · 验收反馈\n> **只有反馈**\n');
-});
-
-test('boldFeedback：空行不加粗（`**` 会渲染成空的粗体行）', () => {
-  assert.equal(boldFeedback('第一行\n\n第二行'), '**第一行**\n\n**第二行**');
-});
-

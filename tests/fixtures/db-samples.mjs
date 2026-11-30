@@ -67,6 +67,16 @@ export function buildV1Sample(store, sample = SAMPLE) {
      VALUES (:tid, 2, '', 'pending', 0, :body, '{}', '', NULL, 'panel', 0, NULL, NULL, 1, NULL, :at, :at)`,
     { tid: topicId, body: body2, at }
   );
+  const t2 = db.get('SELECT id FROM tasks WHERE topic_id = :tid AND seq = 2', { tid: topicId }).id;
+
+  // 派生边：seq 2 是 seq 1 的下一轮（v1 schema 就有的关系）。
+  // v14 重建表、v23 删 note、v24 转 task_lineage 都必须把它保住 —— 样本里没有边，
+  // 那几条迁移就等于没被测过。
+  db.run(
+    `INSERT INTO task_links (src_id, dst_id, type, note, created_at)
+     VALUES (:src, :dst, 'reopen', '上一轮没做完', :at)`,
+    { src: t2, dst: t1, at }
+  );
 
   // 文档树里的 md 在 v1 就登记进 refs（真实库的写法）
   db.run(

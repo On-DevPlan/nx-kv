@@ -13,7 +13,6 @@
 // 之前它埋在 wait.ts（阻塞编排文件）里，测试只能各自手工复刻（prompt-golden /
 // delivery-template 两个测试都有「与 wait.ts 同构」的最小组装）——现在它们可以
 // 直接调 assembleDelivery。
-import { reorderRoundsForDelivery } from '../../shared/feedback-text.js';
 import { undeclaredTemplateVars, varScopeOf, type AnyPromptPlugin } from '../../shared/prompt-plugin.js';
 import { compose, type RenderTraceEntry, type RenderWarning, type SegmentMeta } from '../promptplug/compose.js';
 import { activeTemplateTextOf, buildPlugins } from '../promptplug/factory.js';
@@ -152,7 +151,9 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
 
   const flat = flatParamsOf(params);
   const seedCtx: Record<string, any> = {
-    task: task ? { id: task.id, text: reorderRoundsForDelivery(String(task.text || '')) } : null,
+    // 正文原样进模板：反馈信封让「存储形态 = 交付形态」，历史由引用块表达，
+    // 不再需要交付期倒序重排（#157 的 reorderRoundsForDelivery 已随重构删除）。
+    task: task ? { id: task.id, text: String(task.text || '') } : null,
     goal: goal ?? null,
     source: host.source || '',
     summary: host.summary || '',

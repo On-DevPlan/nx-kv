@@ -3,11 +3,27 @@
 import { useApp } from '../../app-context.jsx';
 import { Button } from '../../components/button/index.jsx';
 import { Icon } from '../../components/icons.jsx';
-import { assetOf } from '../../svghub/index.js';
+import { type ReactNode, useState } from 'react';
 import { useToast } from '../../components/toast/index.jsx';
 import { usePlugins } from '../../modules/pretask/use-plugins.js';
 import { pluginUiOf, usePluginUiVersion } from '../../plugin-host/registry.js';
 import '../../plugin-host/style.css';
+
+/** 插件自带图标：<img> 直出包内 SVG；加载失败落回通用「编排」图标。 */
+function PluginIcon({ url }: { url?: string }): ReactNode {
+  const [broken, setBroken] = useState(false);
+  if (!url || broken) return <Icon name="flow" size={14} />;
+  return (
+    <img
+      className="plugin-set-icon"
+      src={url}
+      alt=""
+      width={14}
+      height={14}
+      onError={() => setBroken(true)}
+    />
+  );
+}
 
 export default function PluginsSection() {
   const app = useApp();
@@ -38,9 +54,9 @@ export default function PluginsSection() {
             <div className="plugin-set-row" key={plugin.id}>
               <div className="plugin-set-main">
                 <div className="plugin-set-name">
-                  {/* 图标由插件自己声明（宿主 svghub 资产名）；没声明/没登记的名字落回通用图标，
-                      与 svghub「未登记的名字不画」同一口径（不让卡片左侧变空） */}
-                  <Icon name={assetOf(plugin.icon) ? plugin.icon : 'flow'} size={14} />
+                  {/* 图标由**插件包自带**（/plugins/<id>/assets/icon.svg 原样分发）；
+                      没提供或加载失败时落回通用图标（不让卡片左侧变空） */}
+                  <PluginIcon url={plugin.icon} />
                   <span>{plugin.name}</span>
                   <span className="plugin-set-id">{plugin.id}</span>
                   <span className="plugin-set-ver">v{plugin.version || '?'}</span>

@@ -1,29 +1,34 @@
-// 插件图标一致性（#214）：插件在 server 入口声明的 icon 必须是宿主 svghub 里登记过的资产名。
+// 插件图标归属（#214）：图标是**插件包自己的 SVG 文件**，不是一个宿主 svghub 资产名。
 //
-// 为什么要有这条：设置 → 插件的卡片图标由插件自己提供（plugin.icon），而 svghub 的规则是
-// 「没有登记的名字不画」——名字拼错/忘了登记时，卡片左侧会静默落回通用图标，很难发现。
+// 约定（build-plugins 与宿主共同遵守）：
+//   · package.json 的 nxkv.icon = 包内相对路径，只收 assets/*.svg；
+//   · 构建时原样复制到 dist/client/assets/*.svg（稳定文件名，不参与哈希）；
+//   · 宿主 listPlugins 把它拼成 /plugins/<plugin.id>/assets/.. 的 URL，设置页 <img> 直出。
+// 这条测试钉住「声明 → 文件存在 → 是 SVG」三件事，名字拼错或忘了放文件都会红。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SVG_ASSETS } from '../../src/web/frontend/svghub/index.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const names = new Set(SVG_ASSETS.map((a) => a.name));
 
-test('内置插件声明的 icon 都在 svghub 登记过（设置页卡片能画出各自的图标）', () => {
+test('内置插件自带的 icon 是包内 SVG 文件（assets/*.svg），路径与清单一致', () => {
   const pkgs = join(root, 'packages');
   const dirs = readdirSync(pkgs).filter((d) => d.startsWith('plugin-'));
   assert.ok(dirs.length >= 3, '至少应有内置插件包');
   const declared = [];
   for (const d of dirs) {
-    const src = join(pkgs, d, 'src', 'server', 'index.ts');
-    if (!existsSync(src)) continue;
-    const text = readFileSync(src, 'utf8');
-    for (const m of text.matchAll(/\bicon:\s*'([^']+)'/g)) declared.push({ pkg: d, icon: m[1] });
+    const pkgPath = join(pkgs, d, 'package.json');
+    if (!existsSync(pkgPath)) continue;
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    const icon = String(pkg?.nxkv?.icon || '');
+    if (!icon) continue;
+    declared.push({ pkg: d, icon });
+    assert.match(icon, /^assets\/[\w.-]+\.svg$/i, `${d} 的 nxkv.icon 必须是包内 SVG 相对路径`);
+    const file = join(pkgs, d, icon);
+    assert.ok(existsSync(file), `${d} 声明了 ${icon}，但包内没有这个文件`);
+    assert.match(readFileSync(file, 'utf8'), /<svg[\s>]/, `${d} 的图标不是 SVG 文档`);
   }
-  assert.ok(declared.length > 0, '插件应声明 icon（#214 起卡片用它，不再统一画通用图标）');
-  const missing = declared.filter((x) => !names.has(x.icon));
-  assert.deepEqual(missing, [], `这些插件图标没在 svghub 登记：${JSON.stringify(missing)}`);
+  assert.ok(declared.length >= 3, '内置插件都应自带图标（设置页按它渲染，不再统一通用图标）');
 });

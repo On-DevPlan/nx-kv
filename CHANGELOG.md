@@ -6,11 +6,11 @@
 
 ### Fixed
 
-- **设置 → 插件：卡片显示插件自己的图标**（#214）：此前四张卡片左侧都是同一颗通用
-  「编排」图标；插件清单本来就带 `icon`（宿主 svghub 资产名，如 task-template=template、
-  dir-annotate=folder、skill-ref=star、db=database），现在按插件声明渲染；
-  未声明/未登记的名字落回通用图标（与 svghub「未登记的名字不画」同一口径）。
-  新增单测：内置插件声明的 icon 必须都在 svghub 登记过。
+- **设置 → 插件：卡片显示插件自己包里的 SVG 图标**（#214）：此前四张卡片左侧都是同一颗通用
+  「编排」图标。现在图标**属于插件包**——包根 assets 下的 icon.svg + 清单 nxkv.icon 指向它；
+  构建时原样复制进 dist/client，宿主按 `/plugins/<id>/` 的静态路由直发（`/api/plugins` 返回该 URL），
+  设置页用 img 直出、加载失败落回通用图标。宿主 svghub 不再参与插件图标；
+  内置三插件与外部 db 插件均已自带图标。新增单测：清单声明的 icon 必须是包内 SVG 且文件存在。
 
 
 

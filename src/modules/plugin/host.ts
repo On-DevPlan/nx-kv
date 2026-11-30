@@ -30,7 +30,7 @@ export interface PluginSummary {
   description: string;
   version: string;
   api: string;
-  /** 插件图标资产名（宿主 svghub）。 */
+  /** 插件图标 URL（插件包自带 SVG：/plugins/<id>/assets/icon.svg；空 = 没提供）。 */
   icon: string;
   order: number;
   enabled: boolean;
@@ -183,6 +183,13 @@ export async function enabledPlugins(
   return { handles, warnings };
 }
 
+/** 插件图标 URL：清单里的 nxkv.icon 是**包内**相对路径（assets/icon.svg），宿主只按 URL 发。 */
+function pluginIconUrl(pluginId: string, info: LoadedPlugin['info']): string {
+  const rel = String(info.manifest?.icon || '').trim();
+  if (!pluginId || !rel) return '';
+  return `/plugins/${encodeURIComponent(pluginId)}/${rel.replace(/^\/+/, '')}`;
+}
+
 /** 全局插件清单（设置页用）：包含加载失败与未启用的插件。 */
 export async function listPlugins(): Promise<PluginSummary[]> {
   ensureDbScope();
@@ -198,7 +205,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         description: l.info.manifest?.description || '',
         version: '',
         api: l.info.api,
-        icon: l.info.manifest?.icon || '',
+        icon: '', // 加载失败时没有 plugin.id，静态路由也解析不到——不给死链
         order: l.info.manifest?.order ?? 1000,
         enabled: false,
         entryCount: 0,
@@ -231,7 +238,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       description: plugin.description || '',
       version: plugin.version,
       api: plugin.api,
-      icon: String(plugin.icon || ''),
+      icon: pluginIconUrl(plugin.id, l.info),
       order: Number(plugin.order) || 100,
       enabled,
       entryCount,

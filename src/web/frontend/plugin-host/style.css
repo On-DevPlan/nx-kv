@@ -4,6 +4,8 @@
   display:flex;justify-content:space-between;gap:12px;padding:10px 12px;
   border:1px solid var(--line,#E4E2DC);border-radius:10px;background:var(--paper,#fff);
 }
+/* 插件自带图标（包内 SVG，走 /plugins/<id>/assets/*）；与 .plugin-set-name 的 gap 对齐 */
+.plugin-set-icon{display:block;width:14px;height:14px;flex:none}
 .plugin-set-main{min-width:0}
 .plugin-set-name{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;color:var(--ink,#222)}
 .plugin-set-id,.plugin-set-ver{font-size:10.5px;color:var(--mid,#8A8578);font-weight:400}

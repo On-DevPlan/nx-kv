@@ -36,12 +36,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build frontend
-        run: pnpm run build
-
-      - name: Smoke test
-        run: pnpm test
-
       - name: Get version and package name
         id: pkg
         run: |
@@ -49,29 +43,8 @@ jobs:
           echo "name=$(node -p "require('./package.json').name")" >> $GITHUB_OUTPUT
           echo "tag=v$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
-      - name: Check if tag exists
-        id: check_tag
-        run: |
-          if git rev-parse "${{ steps.pkg.outputs.tag }}" >/dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-          fi
-
-      # 未配置密钥时跳过，而不是把 CI 跑成红的 ——
-      # 缺密钥是「还没配」，不是「代码坏了」，两者不该长得一样。
-      - name: 未配置 NPM_TOKEN 时跳过发布
-        if: env.HAS_NPM_TOKEN != 'true'
-        run: echo "::notice::未配置 NPM_TOKEN，跳过标签与发布。配置后 push 即自动发版。"
-
-      - name: Create and push tag
-        if: steps.check_tag.outputs.exists == 'false' && env.HAS_NPM_TOKEN == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "${{ steps.pkg.outputs.tag }}" -m "Release ${{ steps.pkg.outputs.tag }}"
-          git push origin "${{ steps.pkg.outputs.tag }}"
-
+      # 版本已经发过（push 只改了代码/文档、没 bump）→ 构建、测试、打 tag、发布全部跳过。
+      # 否则每次普通推送都会因为「tag 已存在」把 workflow 跑红。
       - name: Check if version exists on npm
         id: npm_check
         run: |
@@ -82,6 +55,34 @@ jobs:
           fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # 未配置密钥时跳过，而不是把 CI 跑成红的 ——
+      # 缺密钥是「还没配」，不是「代码坏了」，两者不该长得一样。
+      - name: 未配置 NPM_TOKEN 时跳过发布
+        if: env.HAS_NPM_TOKEN != 'true'
+        run: echo "::notice::未配置 NPM_TOKEN，跳过标签与发布。配置后 push 即自动发版。"
+
+      - name: Build frontend
+        if: steps.npm_check.outputs.published == 'false'
+        run: pnpm run build
+
+      - name: Smoke test
+        if: steps.npm_check.outputs.published == 'false'
+        run: pnpm test
+
+      # 打 tag 做成幂等：远端已有同名 tag 就跳过（可能上次运行已经创建过）。
+      - name: Create and push tag
+        if: steps.npm_check.outputs.published == 'false' && env.HAS_NPM_TOKEN == 'true'
+        run: |
+          TAG="${{ steps.pkg.outputs.tag }}"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "::notice::远端已有 tag $TAG，跳过推送"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
 
       - name: Publish to npm
         if: steps.npm_check.outputs.published == 'false' && env.HAS_NPM_TOKEN == 'true'

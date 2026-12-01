@@ -439,7 +439,7 @@ export default function Sidebar({
                 </span>
               </button>
               {boardOpen && (
-                <TaskChildren row={row} onNavigate={onNavigate} refreshLocal={refreshLocal} />
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} />
               )}
             </div>
           ) : (
@@ -486,7 +486,7 @@ export default function Sidebar({
               </button>
               {/* 展开键与 openRow 同源（topicKey，空则退仓库 key）——否则无队列仓库永远展不开 */}
               {expanded.has(row.topicKey || row.key) && (
-                <TaskChildren row={row} onNavigate={onNavigate} refreshLocal={refreshLocal} />
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} />
               )}
             </div>
           )

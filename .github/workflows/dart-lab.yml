@@ -26,7 +26,10 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          # **钉版本，不跟 stable 漂**：门禁要的是「同一份代码得出同一结论」。
+          # 实测过一次漂移的代价：stable 跳到 3.47 预发后，`package:flutter/material.dart`
+          # 被标成 deprecated，`--fatal-infos` 直接把发布卡死，而本地 3.41.6 完全干净。
+          flutter-version: '3.41.6'
           cache: true
 
       - name: pub get

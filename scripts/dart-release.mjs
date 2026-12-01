@@ -256,7 +256,12 @@ function emitPlan() {
 }
 
 async function main(argv) {
-  const [cmd, arg, ...rest] = argv;
+  const [cmd, ...args] = argv;
+  // 第一个非标志位就是子命令的目标（`stage nx_kv_client`、`published nx_kv_lab`）
+  const arg = args.find((a) => !a.startsWith('--'));
+  // `--push` 可能被当成 arg（`tag --push`），也可能落在 rest 里 —— 只看标志本身，
+  // 不依赖它排在第几个，否则「一条命令到底」会静默退化成「只打不推」。
+  const wantPush = argv.includes('--push');
   const version = versionOf();
 
   if (!cmd || cmd === 'plan') {
@@ -309,10 +314,8 @@ async function main(argv) {
   }
   if (cmd === 'tag') {
     const plan = emitPlan();
-    if (!plan.changed) {
-      console.log(`自 ${plan.lastTag || '(无)'} 起没有影响 Dart 包的改动，跳过打标签`);
-      return;
-    }
+    // 先判「标签本来就在」，再判 changed：本地标签一旦存在，`lastTag` 就指向它，
+    // `changed` 恒为 false —— 顺序反了会让「只打没推」永远补不上（自锁）。
     if (tryGit(['tag', '--list', plan.tag])) {
       // 本地有、远端没有 = 上一次「只打没推」。这种状态最坑：下一个算 lastTag 的人
       // 会把它当基线，于是「该发却没发」被静默跳过。这里显式提示补推。
@@ -321,7 +324,7 @@ async function main(argv) {
         return;
       }
       console.log(`本地已有 ${plan.tag}，远端没有 —— 上次只打没推`);
-      if (rest.includes('--push')) {
+      if (wantPush) {
         git(['push', 'origin', plan.tag]);
         console.log('已补推，发布流水线会被触发');
       } else {
@@ -329,9 +332,13 @@ async function main(argv) {
       }
       return;
     }
+    if (!plan.changed) {
+      console.log(`自 ${plan.lastTag || '(无)'} 起没有影响 Dart 包的改动，跳过打标签`);
+      return;
+    }
     git(['tag', '-a', plan.tag, '-m', `dart packages ${plan.version}`]);
     console.log(`已打标签 ${plan.tag}`);
-    if (rest.includes('--push')) {
+    if (wantPush) {
       git(['push', 'origin', plan.tag]);
       console.log('已推送，发布流水线会被触发');
     } else {

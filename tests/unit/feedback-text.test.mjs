@@ -1,4 +1,4 @@
-// #79：评论/反馈回写拼装原语（src/shared/feedback-text.js）——
+// #79：评论/反馈回写拼装原语（src/shared/feedback/text.js）——
 // 面板与服务端共用一份：段名、锚定格式、加粗口径、追加规则逐条锁死。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +22,7 @@ import {
   parseCalloutHead,
   calloutRoleOf,
   calloutTypeTitleConflict,
-} from '../../src/shared/feedback-text.js';
+} from '../../src/shared/feedback/text.js';
 
 test('quoteBlock：划选原文 → 锚定引用块，多行逐行加 >', () => {
   assert.equal(quoteBlock('选中这一段'), '> 锚定：\n> 选中这一段');

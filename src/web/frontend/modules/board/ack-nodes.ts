@@ -18,7 +18,7 @@
 // 纯函数、零依赖（只 import 同为纯前端的 md-parse.js）：前端取节点、单测都能用。
 
 import { liveBodyBlocks } from '../md/md-parse.js';
-import { parseCalloutHead, calloutRoleOf, type CalloutHead } from '../../../../shared/feedback-text.js';
+import { parseCalloutHead, calloutRoleOf, type CalloutHead } from '../../../../shared/feedback/text.js';
 
 /** 一轮 ack 节点（extractAckNodes 的出站形状）。 */
 export interface AckNode {

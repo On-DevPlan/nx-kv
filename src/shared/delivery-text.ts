@@ -10,8 +10,8 @@
 //
 // 排版口径：instruction 自包含正文（模板含 {{task.text}}，服务端给出 coversBody）
 // 时直接替掉正文块（否则正文会出现两遍）；否则「正文 + ── 收尾指令 ──」两段。
-// 正文交给阅读方前统一做「倒序聚焦 + 历史精简」重排（#157，shared/feedback-text.js）。
-import { reorderRoundsForDelivery } from './feedback-text.js';
+// 正文交给阅读方前统一做「倒序聚焦 + 历史精简」重排（#157，shared/feedback/text.ts）。
+import { reorderRoundsForDelivery } from './feedback/text.js';
 
 /** 交付载荷（取任务/等待返回值里与人读排版相关的部分） */
 export interface DeliveryPayload {

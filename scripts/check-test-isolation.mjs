@@ -29,6 +29,7 @@ const DB_MODULES = [
   'src/modules/localtask/lifecycle/topics',
   'src/modules/localtask/lifecycle/task-ops',
   'src/modules/localtask/lifecycle/task-lifecycle',
+  'src/modules/localtask/lifecycle/feedback',
   'src/modules/localtask/lifecycle/task-view',
   'src/modules/localtask/lifecycle/deletion',
   'src/modules/docs/service',

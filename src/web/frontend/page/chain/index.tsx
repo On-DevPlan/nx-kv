@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { getTaskChain } from '../dir/api.js';
 import { findGroupTask } from '../dir/task-utils.js';
-import { linkLabelOf } from '../../../../shared/feedback/kinds.js';
+import { linkLabelOf } from '../../../../shared/links/kinds.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
 const STATUS_LAB: Record<string, string> = {

@@ -9,7 +9,7 @@ import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
-import { isLinkKind } from '../../../shared/feedback/kinds.js';
+import { isLinkKind } from '../../../shared/links/kinds.js';
 import { roundOfReopenCount, sameRound } from '../../../core/db/task-round.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';

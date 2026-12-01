@@ -18,7 +18,7 @@
 // 一个编号），验收/评论闭环挂在 task_links 上。
 //
 // **行为差异在模型里，不在这个文件里**（2026-12-01 收口）：
-// 每种边类型是 `shared/feedback/model/` 下的一个子类，本文件只做「定位任务 → 取模型
+// 每种边类型是 `shared/links/` 下的一个子类，本文件只做「定位任务 → 取模型
 // → 执行 plan（正文 / 轮次 / 父处置）→ 单事务落盘」。要改某种反馈的行为，改它的类；
 // 要加一种派生边，写一个子类并注册。
 // `fork`（分支）不属于反馈域——它是 `localtask add --fork-of` 的派生边，同类有
@@ -38,7 +38,7 @@ import {
 import {
   modelOf,
   parseFeedbackKind,
-} from '../../../shared/feedback/kinds.js';
+} from '../../../shared/links/kinds.js';
 import { docTitleFromMd } from '../../../shared/doc-title.js';
 import { roundOfReopenCount } from '../../../core/db/task-round.js';
 
@@ -81,7 +81,7 @@ function supersederRef(raw: unknown, sameKey: string): SupersederRef | null {
  * 派生一条反馈任务（验收反馈 / 重做 / 划选评论）。
  *
  * 唯一写入口：CLI `localtask reopen`、`POST /api/localtasks/reopen`、
- * 任务页面板、划选评论都走这里，差别只在 `kind`（见 shared/feedback/kinds.ts）。
+ * 任务页面板、划选评论都走这里，差别只在 `kind`（见 shared/links/kinds.ts）。
  */
 export async function deriveFeedback({
   cwd: rawCwd,
@@ -154,7 +154,7 @@ export async function deriveFeedback({
   // 以前这里是一串按 kind 写的分支（哪个 kind 追加、哪个 kind 重建正文、哪个 kind
   // 不处置父任务），改一种行为要同时改特性表、这里、还有正文拼装。现在 kind 只决定
   // 「取哪个模型」：ReopenFeedback 整篇重建正文并取代父任务；CommentFeedback 追加
-  // 段落并保留父任务。差异是行为，写在类里（见 shared/feedback/model/）。
+  // 段落并保留父任务。差异是行为，写在类里（见 shared/links/）。
   //
   // 正文口径（reopen）：`# <原题> 反馈第 N 轮` + 本轮反馈，历史不复制——
   // 原始需求在父任务行、历轮总结在各自行的 `tasks.feedback`、历轮正文在各自行。

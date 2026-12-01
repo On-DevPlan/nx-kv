@@ -8,27 +8,34 @@
 //
 // 现在一个 kind = 一个子类，四个问题在类里一次回答：
 //   · 边类型叫什么（type / label）
-//   · 属于哪个域（domain：反馈编排上下文 / 提交产生新活）
 //   · 父任务怎么处置（parentAction）
 //   · 新任务正文长什么样（buildBody）+ 轮次怎么走（roundDelta）
+//   · 是否算作「派生出了下一轮」（countsRound）
 // 共用骨架（显式正文优先、done 终态不处置、plan 出站形状）收在基类的模板方法
 // `plan()` 里——子类只实现差异，不再各自复制一遍流程。
 //
-// 分两层继承，因为「反馈」是「派生边」的一个子族：
+// 只有一个中间层，因为只有「反馈」是有分派点的族：
 //
 //   LinkModel（抽象）
-//     ├─ FeedbackModel（抽象）        = 对着已交付的任务提意见 → 编排上下文
-//     │    ├─ ReopenFeedback          验收反馈（派生下一轮）
-//     │    └─ CommentFeedback         划选评论（并行旁支）
-//     └─ SubmitModel（抽象）          = 产生新活 / 换归属
-//          ├─ ForkLink                分支（复制正文另起一条）
-//          └─ MoveLink                搬队列（同一轮换归属）
+//     ├─ FeedbackModel（抽象）   = 对着已交付的任务提意见 → 编排上下文
+//     │    ├─ ReopenFeedback       验收反馈（派生下一轮）
+//     │    └─ CommentFeedback      划选评论（并行旁支）
+//     ├─ ForkLink                  分支（逐字复制正文另起一条）—— 提交侧独立动作
+//     └─ MoveLink                  搬队列（同一轮换归属）—— 提交侧独立动作
+//
+// 为什么提交侧没有中间层（2026-12-01 追问后收口）：
+//   中间层的价值是**给分派点提供多态**。全仓唯一的 `modelOf(kind).plan()` 在
+//   `lifecycle/feedback.ts`——它不知道会遇到哪种 kind，把「正文怎么拼、父任务怎么
+//   处置」交给模型。提交侧没有这个点：`fork` 走 `addTask` 的 forkOf 分支、`move`
+//   走 `relocateTask`，各自都知道自己是谁，不按 kind 分派。
+//   曾有过 `SubmitModel` 中间层：零方法、`plan()` 永不被调用，唯一内容是
+//   `domain='submit'`——一个靠「不是反馈」的否定定义拼出来的族。删掉后 fork/move
+//   直接继承 LinkModel，`domain` 字段一并退休（它只有一个消费方，而那个消费方
+//   想问的其实就是「是不是反馈」= `instanceof FeedbackModel`）。
+//   判断标准：**没有分派点就不需要多态容器**。新增提交类派生边时直接继承 LinkModel。
 //
 // 纯计算、零依赖：不碰 db、不碰 node:、不碰 doc-title（标题由调用方提取后传入），
 // 所以服务端、CLI、前端都能直接 import 同一份。
-
-/** 语义域：反馈域只编排上下文（不改「有哪些活」），提交域会产生/移动活。 */
-export type LinkDomain = 'feedback' | 'submit';
 
 /** 父任务处置：取代（作废并记取代者）/ 保留（继续活着）/ 定格（链尖不再延伸）。 */
 export type ParentAction = 'supersede' | 'keep' | 'freeze';
@@ -96,8 +103,6 @@ export interface LinkTraits {
 export abstract class LinkModel {
   /** `task_links.type` 的取值 */
   abstract readonly type: string;
-  /** 语义域 */
-  abstract readonly domain: LinkDomain;
   /** 展示名（链标签 / CLI / 面板共用） */
   abstract readonly label: string;
   /** 正文字形（自述用；行为由 buildBody 实现） */
@@ -159,25 +164,18 @@ export abstract class LinkModel {
 }
 
 /**
- * 反馈模型（抽象子族）：**只编排上下文，不产生新活**。
+ * 反馈模型（唯一的中间层）：**只编排上下文，不产生新活**。
  *
  * 判据：改变「这一轮执行者看到什么」= 反馈；改变「存在哪些活 / 归谁 / 排第几」
- * = 提交。所以这一族永远 domain='feedback'，且都不写新需求（正文来自父任务或用户意见）。
+ * = 提交。这一族不写新需求（正文来自父任务或用户意见），它的两个成员 share 同一件事：
+ * 「本轮正文从哪来」——所以 `feedbackOf` 值得一个中间层。
+ *
+ * 这个类同时是「域」的类型载体：`FEEDBACK_MODELS` 由 `LINK_MODELS` 按
+ * `instanceof FeedbackModel` 派生，不再手写第二份列表（分类只有一份来源）。
  */
 export abstract class FeedbackModel extends LinkModel {
-  readonly domain: LinkDomain = 'feedback';
-
   /** 反馈正文（空则视为「没提意见」） */
   protected feedbackOf(input: DeriveInput): string {
     return String(input.feedback ?? '').trim();
   }
-}
-
-/**
- * 提交模型（抽象子族）：产生新活或改变归属。
- *
- * 与反馈域的分水岭：它们不消费「一条意见」，而是复制正文（fork）或换队列（move）。
- */
-export abstract class SubmitModel extends LinkModel {
-  readonly domain: LinkDomain = 'submit';
 }

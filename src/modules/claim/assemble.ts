@@ -13,7 +13,7 @@
 // 之前它埋在 wait.ts（阻塞编排文件）里，测试只能各自手工复刻（prompt-golden /
 // delivery-template 两个测试都有「与 wait.ts 同构」的最小组装）——现在它们可以
 // 直接调 assembleDelivery。
-import { reorderRoundsForDelivery } from '../../shared/feedback/text.js';
+import { reorderRoundsForDelivery } from '../../shared/links/text.js';
 import { undeclaredTemplateVars, varScopeOf, type AnyPromptPlugin } from '../../shared/prompt-plugin.js';
 import { compose, type RenderTraceEntry, type RenderWarning, type SegmentMeta } from '../promptplug/compose.js';
 import { activeTemplateTextOf, buildPlugins } from '../promptplug/factory.js';

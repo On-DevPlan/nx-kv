@@ -1,6 +1,6 @@
 // 派生边的**词表**：`task_links.type` 的全部取值与它们的展示名。
 //
-// 这个文件现在是**投影**，不是真相：每种边类型都有一个模型类（见 `./model/`），
+// 这个文件现在是**投影**，不是真相：每种边类型都有一个模型类（见同目录 `base.ts` 与四个子类），
 // 词汇、标签、特性、轮次判据全部从注册表派生。以前这里是手写常量表，加一种类型
 // 要同时改 vocabulary / traits / CHECK / 渲染表四处，任何一处漏了就出现「链上显示
 // 裸串」或「轮次算错」（v23 的 move 冒充 reopen 就是漏改的后果）。
@@ -11,9 +11,13 @@
 //     · reopen  —— 验收反馈：派生新一轮，父任务被取代（done 保持 done）
 //     · comment —— 划选评论：并行旁支，父任务照旧活着
 //
-//   提交域（入口 `localtask.add --fork-of` / `localtask.update --project`）
+//   提交域（入口 `localtask add --fork-of` / `localtask update --project`）
 //     · fork    —— 分支：复制父正文另起一条并行任务
 //     · move    —— 搬队列：同一轮换归属，父任务定格
+//
+// 这两组是**语义分类**，不是类层级：只有反馈域有中间层（`FeedbackModel`），
+// 因为只有它有分派点（`modelOf(kind).plan()` 只被 `deriveFeedback` 调用）。
+// 提交侧两个类型直接继承 `LinkModel`，详见 `./base.ts` 头部。
 //
 // 历史的 `feedback` 别名已在 v24 删除；v25 起 `task_links` 不再有 `note` 列
 // （反馈正文在子任务正文里，边的 note 是第三份副本）。
@@ -22,11 +26,12 @@
 // 服务端、CLI 渲染、前端面板共用同一份。
 import {
   FEEDBACK_MODELS,
+  FeedbackModel,
   LINK_MODELS,
   findModel,
   modelOf,
   type LinkTraits,
-} from './model/index.js';
+} from './index.js';
 
 /** 反馈行为（`localtask.reopen` 的取值集合）。 */
 export type FeedbackKind = 'reopen' | 'comment';
@@ -34,7 +39,7 @@ export type FeedbackKind = 'reopen' | 'comment';
 /** `task_links.type` 的全部取值。 */
 export type LinkKind = FeedbackKind | 'fork' | 'move';
 
-/** 一种派生边的特性（形状由 `model/base.ts` 的 `LinkTraits` 定义）。 */
+/** 一种派生边的特性（形状由 `./base.ts` 的 `LinkTraits` 定义）。 */
 export type KindTraits = LinkTraits;
 
 /** 全部反馈行为（顺序稳定，供注册表 / 帮助文本遍历）。 */
@@ -92,10 +97,14 @@ export function isLinkKind(raw: unknown): raw is LinkKind {
  * 非反馈值（`fork` / `move` / 脏串）一律退回 reopen——这是这张表的既有契约：
  * 它回答的是「这个反馈行为有什么特性」，不是「这条边是什么」。要问后者用
  * `findModel(kind)` 或 `linkLabelOf(kind)`。
+ *
+ * 域判定用 `instanceof FeedbackModel`，不用 `domain` 字段：那个字段只有
+ * `'feedback' | 'submit'` 两个值、只有一个消费方（就是这里），等价于一个
+ * 布尔判断却要四处在子类里声明。继承关系本身就是判据（见 ./base.ts 头部）。
  */
 export function traitsOf(kind: unknown): KindTraits {
   const m = findModel(kind);
-  return m && m.domain === 'feedback' ? m.traits : modelOf('reopen').traits;
+  return m instanceof FeedbackModel ? m.traits : modelOf('reopen').traits;
 }
 
 /** 标签查询：未知值原样返回（渲染层不该因为多一个脏值就崩）。 */
@@ -105,5 +114,5 @@ export function linkLabelOf(kind: unknown): string {
 }
 
 /** 派生计划：一次调用拿到「正文 / 轮次 / 父任务处置」。服务层只走这一个入口。 */
-export { modelOf, findModel } from './model/index.js';
-export type { DeriveInput, DerivePlan, ParentSnapshot, LinkModel } from './model/index.js';
+export { modelOf, findModel } from './index.js';
+export type { DeriveInput, DerivePlan, ParentSnapshot, LinkModel } from './index.js';

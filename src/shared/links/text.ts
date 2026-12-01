@@ -7,7 +7,7 @@
 //
 // 纯函数、零依赖：node 单测直接 import，vite 打包进前端，服务端 src/modules 共用。
 //
-// 2026-12-01 结构调整：**正文拼装原语已下沉到 `model/primitives.ts`**（模型子类的
+// 2026-12-01 结构调整：**正文拼装原语已下沉到同目录 `primitives.ts`**（模型子类的
 // buildBody 要用它们，而 shared 层只允许同目录相对引用）。本文件保留原路径与全部
 // 导出名，内部改为再导出——既有调用方（前端、单测、交付侧）一行都不用改。
 
@@ -21,11 +21,11 @@ export {
   appendFeedback,
   feedbackRoundTitle,
   feedbackRoundBody,
-} from './model/primitives.js';
-export type { FeedbackSectionOpts } from './model/primitives.js';
+} from './primitives.js';
+export type { FeedbackSectionOpts } from './primitives.js';
 
 // 本文件内部还在用的常量与判据（同一份实现，不另起一份）
-import { ACK_SUMMARY_HEADING, boldFeedback, quoteBlock } from './model/primitives.js';
+import { ACK_SUMMARY_HEADING, boldFeedback, quoteBlock } from './primitives.js';
 
 // ─── 轮次 callout（#144 反馈功能优化）────────────────────────────────
 //

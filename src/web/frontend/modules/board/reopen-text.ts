@@ -6,7 +6,7 @@
 // 把它追加到重开后的正文末尾，下一轮接手的人/agent 一眼看到「上轮做到哪 +
 // 这轮要改什么」。
 //
-// 段名 / 锚定格式 / 加粗口径收口在 src/shared/feedback/text.ts（#79：服务端把反馈
+// 段名 / 锚定格式 / 加粗口径收口在 src/shared/links/text.ts（#79：服务端把反馈
 // 追加到盘上正文时要用同一套段名，两处各写一套迟早分叉）——这里只 re-export +
 // 保留面板专属的 buildReopenText（整篇拼装；服务端追加用 appendFeedback）。
 //
@@ -35,14 +35,14 @@ export {
   quoteBlock,
   feedbackSection,
   appendFeedback,
-} from '../../../../shared/feedback/text.js';
+} from '../../../../shared/links/text.js';
 
 import {
   FEEDBACK_HEADING,
   PLAIN_FEEDBACK_HEADING,
   boldFeedback,
   appendAckFeedback,
-} from '../../../../shared/feedback/text.js';
+} from '../../../../shared/links/text.js';
 
 /** buildReopenText 的入参（全部可缺省：调用方按场景只给需要的几项）。 */
 export interface BuildReopenTextArgs {

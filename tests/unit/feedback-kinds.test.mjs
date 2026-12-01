@@ -23,7 +23,7 @@ import {
   linkLabelOf,
   parseFeedbackKind,
   traitsOf,
-} from '../../src/shared/feedback/kinds.js';
+} from '../../src/shared/links/kinds.js';
 
 /** 读最新一次重建 task_links 的迁移脚本（版本号最大且含 CREATE TABLE task_links_new）。 */
 function latestTaskLinksCheck() {

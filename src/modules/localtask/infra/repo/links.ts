@@ -1,6 +1,6 @@
 // 派生链仓储（T04）：task_links 是链的唯一来源。
 //
-// 四种 type 的语义分两个域（详见 shared/feedback/kinds.ts，那里是唯一词表）：
+// 四种 type 的语义分两个域（详见 shared/links/kinds.ts，那里是唯一词表）：
 //   反馈域  comment  评论派生（并行旁支）        reopen  验收反馈（派生下一轮）
 //   提交域  fork     复制正文另起一条并行任务     move    同一轮换队列（搬仓库/改组）
 //
@@ -13,12 +13,12 @@
 // 列表页的"这条派生了几个"用 childrenCount（走 ix_task_links_children）。
 import { db, txw } from './open.js';
 import { badInput, notFound } from '../../../../core/errors.js';
-import { LINK_KINDS } from '../../../../shared/feedback/kinds.js';
+import { LINK_KINDS } from '../../../../shared/links/kinds.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 
 /**
  * 合法的派生类型（与 schema CHECK 同口径，写前校验给可读报错）。
- * 从 `shared/feedback/kinds.ts` 派生，不再手写第二份列表。
+ * 从 `shared/links/kinds.ts` 派生，不再手写第二份列表。
  * v24 起与 CHECK 逐值相等——没有历史别名要额外放行了。
  */
 export const LINK_TYPES: readonly string[] = Object.freeze([...LINK_KINDS]);

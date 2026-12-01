@@ -22,7 +22,9 @@
 两条边界：
 
 - **反馈 ≠ 所有派生。** 反馈的共同形态是「对着一条已交付任务提意见」，只有 reopen / comment；
-  fork 与 move 是提交侧顺手记下的来源边。这个分水岭在基类里是**类型**（`domain`），不是注释。
+  fork 与 move 是提交侧顺手记下的来源边，两者之间没有共同行为（一个保留父任务、一个定格，
+  一个 round +1、一个不变）。**这条分水岭是语义分类，不是类层级**——只有反馈域有中间层，
+  因为只有它有分派点（详见 §9）。
 - **`reopen` 与 `move` 必须分开。** 两者共用 type 时，「这条是否已有下一轮」有三个矛盾答案（见 v23 文档）。
 
 > 历史别名 `feedback` 已在 **v24 删除**（并入 `reopen`）：零写入方、存量实测 0 行。
@@ -34,7 +36,7 @@
 依赖方向单行：`模型 ← 词表 ← 判据 ← 换算 ← 呈现`。模型在最左是因为它零依赖
 （纯计算，不碰 db / `node:` / doc-title），所以服务端、CLI、前端 import 同一份。
 
-### L0 模型 —— `src/shared/feedback/model/`
+### L0 模型 —— `src/shared/links/`
 
 一个 kind 一个类，行为差异写在类里（详见 §9）：
 
@@ -43,12 +45,31 @@ LinkModel（抽象，模板方法 plan()）
   ├─ FeedbackModel（抽象）  = 对着已交付任务提意见 → 只编排上下文
   │    ├─ ReopenFeedback     验收反馈（派生下一轮）
   │    └─ CommentFeedback    划选评论（并行旁支）
-  └─ SubmitModel（抽象）    = 产生新活 / 换归属
-       ├─ ForkLink           分支（复制正文另起一条）
-       └─ MoveLink           搬队列（同一轮换归属）
+  ├─ ForkLink               分支（逐字复制正文另起一条）—— 提交侧独立动作
+  └─ MoveLink               搬队列（同一轮换归属）—— 提交侧独立动作
 ```
 
-### L1 词表 —— `src/shared/feedback/kinds.ts`（投影，不是真相）
+**只有一个中间层。** 中间层的价值是给分派点提供多态，而全仓唯一的
+`modelOf(kind).plan()` 在 `deriveFeedback` 里——提交侧没有分派点（`fork` 走 `addTask`、
+`move` 走 `relocateTask`，各自都知道自己是谁）。曾经有一个 `SubmitModel`，零方法、
+`plan()` 永不被调用，唯一内容是 `domain='submit'`，即「不是反馈」的否定定义——已删除。
+
+**目录名为什么是 `links` 而不是 `feedback`**：这个单元里装着四种边，其中两种从来不是反馈
+（`fork` 从 #177 起就是独立类型，`move` 是 v23 才加的）。旧目录名是 v24 之前的遗产——那时
+`feedback` 既是一个边类型别名、也是目录名；v24 把别名并入 `reopen`，名字却留了下来，于是
+「名字比内容窄」：`FEEDBACK_KINDS` 只有两个值，目录里有四个。改名不是把反馈搬走，而是按
+**父概念**重新命名：`links`（派生边）⊃ `feedback`（反馈域），反馈仍是其中一族
+（`FeedbackModel` / `FEEDBACK_*` 命名不变）。
+
+**为什么九份文件平铺、不设 `model/` 子目录**：`src/shared/**` 的 eslint 规则禁**所有** `../`
+引用（`group: ['../**', 'node:*']`），本意是「不许依赖 `node:` / 第三方包」（同构层要求），
+但它顺带禁掉了 shared 内部的跨目录引用。模型子类的 `buildBody` 要用正文原语、`text.ts` 要用
+同一批原语——只要分两层目录就必然违规。所以这个单元必须同目录：`base.ts`（基类）、
+`primitives.ts`（正文原语）、四个子类、`index.ts`（注册表）、`kinds.ts`（词表投影）、
+`text.ts`（反馈段拼装与交付口径）。**要拆子目录，先拆这条 lint 规则**，否则拆了又要靠
+`../` 连回去。
+
+### L1 词表 —— `src/shared/links/kinds.ts`（投影，不是真相）
 
 | 导出 | 来源 | 用途 |
 |---|---|---|
@@ -174,7 +195,7 @@ round INTEGER NOT NULL DEFAULT 1
 ## 7. 剩余边界（明确不修的）
 
 1. **客户端拼装仍存在一处**：`submitCommentInPlace` 在 `dirty || 附件 || 插入` 时用
-   `shared/feedback/text.ts` 的 `appendFeedback`/`appendAckFeedback` 拼装。这不是重复实现——
+   `shared/links/text.ts` 的 `appendFeedback`/`appendAckFeedback` 拼装。这不是重复实现——
    差异在 **base 来源**（客户端有服务端看不到的未保存内容）。服务端可算的路径一律走 `postReopen`。
 2. **`fork` 的 round 是 +1**：`round` 定义为「链上第几楼」，不是「第几轮反馈」。分支确实加深了一层链。
 3. **两份渲染不合并**：输出载体不同（ANSI / DOM），共享词表已足够。右栏宽度只有 16%，
@@ -251,8 +272,9 @@ agent 最常问的两件事，答案又只有一两行——用一次检索换�
 
 现在加一种类型：
 
-1. 在 `model/` 下写一个子类（继承 `FeedbackModel` 或 `SubmitModel`）；
-2. 在 `model/index.ts` 注册；
+1. 在 `shared/links/` 下写一个子类文件（反馈域继承 `FeedbackModel`，提交侧直接继承 `LinkModel`）；
+2. 在 `index.ts` 的 `LINK_MODELS` 里加一个实例（反馈域不用管 `FEEDBACK_MODELS`，它由
+   `instanceof FeedbackModel` 过滤得出，见 §9 末）；
 3. 迁移脚本放宽 `task_links.type` 的 CHECK。
 
 改 3 处，且第 1 步是**新增文件**而不是在已有分支里插 `if`。
@@ -291,17 +313,32 @@ plan(input: DeriveInput): DerivePlan {
 | `ForkLink` | `fork` | `verbatim` | 1 | `false` | `keep` | 逐字复制父正文 |
 | `MoveLink` | `move` | `none` | 0 | `false` | `freeze` | 不产生正文（搬行） |
 
-提交域两个模型（`ForkLink` / `MoveLink`）的 `plan()` **目前没有调用方**——提交侧写边不经模型
-（`addTask` 就在手边，再绕一层没有收益）。它们现在的作用是：把「提交域也有规则」写在类里，
-让 `LINK_KINDS` / `LINK_LABEL` / `ROUND_LINK_KINDS` 由一份注册表生成（否则 fork/move 的标签与
-「不计轮」又得手写回词表）。接 `plan()` 的时机是「提交侧需要派生正文」那天，现在硬接是空转。
+提交侧两个模型（`ForkLink` / `MoveLink`）直接继承 `LinkModel`，它们的 `plan()` **没有调用方**：
+提交侧写边不经模型（`addTask` 与 `relocateTask` 都在手边，再绕一层没有收益）。这两个类现在的
+作用是让 `LINK_KINDS` / `LINK_LABEL` / `ROUND_LINK_KINDS` 由一份注册表生成（否则 fork/move 的
+标签与「不计轮」又得手写回词表）。接 `plan()` 的时机是「提交侧需要派生正文」那天。
+**不要因为「它们没被调用」就再给它们加一个中间层**——没有分派点的族不需要容器，加回去只会
+让「域」这个概念重新变成两份手写分类。
+
+### 分类只有一份来源
+
+`FEEDBACK_MODELS` 不手写，由注册表过滤得出：
+
+```ts
+export const LINK_MODELS = Object.freeze([new ReopenFeedback(), new CommentFeedback(), new ForkLink(), new MoveLink()]);
+export const FEEDBACK_MODELS = Object.freeze(LINK_MODELS.filter((m) => m instanceof FeedbackModel));
+```
+
+这样「继承了谁」与「属于反馈域」是同一个事实。`traitsOf(kind)` 的域判定也用
+`instanceof FeedbackModel`，不再读 `domain` 字段——那个字段只有两个取值、只有一个消费方，
+等价于一个布尔判断却要在每个子类里声明一次（已随 `SubmitModel` 一起删除）。
 
 ### 分层带来的一个约束
 
 `shared` 层的 eslint 规则 `group: ['../**', 'node:*']` **只允许同目录相对引用**。
 所以模型要用的正文原语（`quoteBlock` / `feedbackRoundBody` / `appendFeedback` …）必须与模型
-同处 `model/`：落在 `model/primitives.ts`，`text.ts` 改为再导出。调用方零改动
-（`import { appendAckFeedback } from 'shared/feedback/text.js'` 仍然有效）。
+同处一个目录：落在 `primitives.ts`，`text.ts` 改为再导出。调用方零改动
+（`import { appendAckFeedback } from 'shared/links/text.js'` 仍然有效）。
 
 `traits` 缓存成实例字段（`this._traits ??= {...}`）也是被这个结构逼出来的：调用方习惯用
 引用比较（`assert.equal(traitsOf('reopen'), FEEDBACK_TRAITS.reopen)`），getter 每次新建对象会让

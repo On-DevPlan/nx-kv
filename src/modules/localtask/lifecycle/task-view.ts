@@ -9,6 +9,8 @@ import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
+import { isKnownLinkKind } from '../../../shared/feedback/kinds.js';
+import { roundOfReopenCount, sameRound } from '../../../core/db/task-round.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
 import type { ChainLinkNode } from '../infra/repo/links.js';
@@ -76,7 +78,7 @@ export function queueRelationsOf(topic: any, task: TaskInput): string[] {
  */
 /**
  * 搬队列（T04 派生模型）：旧任务软删 + cancelled；目标队列派生新任务
- * （目标队列新 seq、进目标 order 数组尾），链 type='reopen' + ext_move_from
+ * （目标队列新 seq、进目标 order 数组尾），链 type='move' + ext_move_from
  * 标记"这是搬队列不是真 reopen"。返回值同时带旧号与新号。
  *
  * 必须在调用方的事务里（updateTask 的搬家与正文/时间目标写入是同一次落盘）。
@@ -97,7 +99,7 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
   const inserted = tasksRepo.insertTask(target.id, {
     text: src.task.text,
     status: src.task.status,
-    round: Number(src.task.reopenCount) + 1, // round 不变（搬队列不是新一轮）
+    round: sameRound(roundOfReopenCount(src.task.reopenCount)), // 搬队列不改轮次
     fromSrc: src.task.from || '',
     timegoal: src.task.timegoal || null,
     createdAt: src.task.createdAt,
@@ -124,11 +126,12 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     moveFrom: { key: toKey, seq: newId, at: stampNow() },
   });
 
-  // 3. 链：新 → 旧，type='reopen'（搬队列是派生的特例）
+  // 3. 链：新 → 旧，type='move'（v23：搬队列有独立类型，不再冒充 reopen ——
+  //    否则 childRoundCount 会把「换了个队列」算成「又做了一轮」）
   linksRepo.addLink({
     srcId: newRowId, // 行主键由 insertTask 直接带出（#200 对抗审查：不再重查）
     dstId: src.row.id,
-    type: 'reopen',
+    type: 'move',
     note: 'moved to ' + toKey,
     atMs: Date.now(),
   });
@@ -262,7 +265,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     // 链上第几轮（#122 进程面板「楼数」）：根任务 = 1，派生 = 来源 + 1（schema 语义
     // 见 v1.sql tasks.round）。库里存的是 round 列，JSON 形态只带 reopenCount = round-1
     // （repo/rows.js），这里换算回来 —— 前端显示「第 N 楼」/按楼搜索不必再回溯链。
-    round: Math.max(1, (Number(t.reopenCount) || 0) + 1),
+    round: roundOfReopenCount(t.reopenCount),
     // DAG / 闸门（#34）：blockBy=依赖 id；blocksFollowing=挡住数组其后所有 pending
     blockBy,
     blocksFollowing,
@@ -415,7 +418,10 @@ function chainLite(topic: any, t: any): Record<string, any> {
     name: topic.name,
     id: Number(t.id) || 0,
     status: t.status,
-    forkKind: t.forkKind === 'reopen' || t.forkKind === 'comment' ? t.forkKind : '',
+    // 原始边类型，**不翻译也不吞值**：v23 之前这里只放行 reopen/comment，
+    // 导致 fork / move 的节点在两个投影口径下取值不同（链图显示裸串）。
+    // 脏值仍被过滤（认不出的种类按空处理），标签由渲染层查 LINK_LABEL。
+    forkKind: isKnownLinkKind(t.forkKind) ? String(t.forkKind) : '',
     forkOf: String(t.forkOf ?? ''),
     createdAt: String(t.createdAt ?? ''),
     excerpt: firstLine.replace(/^#+\s*/, '').slice(0, 100),
@@ -500,7 +506,7 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
     ancestors,
     children,
     // T04：轮次与派生来源（CLI localtask chain 输出用）
-    round: (Number(self.reopenCount) || 0) + 1,
+    round: roundOfReopenCount(self.reopenCount),
     derivedFrom: upNodes.length
       ? `${upNodes.at(-1)!.id} @ ${upNodes.at(-1)!.name}（${ancestorLinks.at(-1)?.type || 'reopen'}）`
       : null,

@@ -58,7 +58,11 @@
 // v22（2026-11-30）：纯数据修复——回填 repos 行缺失的 ext.ext_legacy_id（本机主键）。
 //   空主键来自队列目录的自动登记（ext 写成 '{}'），面板拿到 id='' 时「删除登记」
 //   的请求路径退化成 /api/repos/，路由匹配不上 → 报「接口不存在」。
-export const CURRENT_SCHEMA_VERSION = 22;
+// v23（2026-12-01）：task_links.type 扩 `move`——搬队列不再冒充 `reopen`。两者共用
+//   一个 type 时，「这条任务是否已有下一轮」有三个互相矛盾的判据：childRoundCount
+//   按 reopen 入边计数（把搬队列算成一轮）、supersededBy 为空（不认它）、链标签显示
+//   「反馈」。存量 reopen 边按「双向 ext_move_from + 无 ext_superseded_by」回填成 move。
+export const CURRENT_SCHEMA_VERSION = 23;
 
 /**
  * 运行时最低 Node 版本。

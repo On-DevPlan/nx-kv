@@ -38,6 +38,7 @@ import {
   appendAckFeedback,
 } from '../../../shared/feedback/text.js';
 import { parseFeedbackKind } from '../../../shared/feedback/kinds.js';
+import { nextRound, roundOfReopenCount } from '../../../core/db/task-round.js';
 
 /** supersederRef 的出站形状（取代者的绝对地址）。 */
 interface SupersederRef {
@@ -185,7 +186,7 @@ export async function deriveFeedback({
     const inserted = tasksRepo.insertTask(hostTopic.id, {
       text: newText,
       status: 'pending',
-      round: (Number(task.reopenCount) || 0) + 1 + 1, // splitTaskFields: round = reopenCount + 1
+      round: nextRound(roundOfReopenCount(task.reopenCount)), // 父轮次 → 下一轮
       fromSrc: task.from || '',
       timegoal: task.timegoal || null, // 时间目标声明跟着活走（再次领取重新计时）
       // 依赖/闸门跟着活走：同队列时本地 seq 仍然有效；跨队列只带 "key:seq" 绝对引用

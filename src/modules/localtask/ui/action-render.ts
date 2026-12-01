@@ -2,6 +2,7 @@
 // STATUS_TAG 来自同构词表（src/shared/task-status.js）：CLI 与面板共用一份措辞。
 import { STATUS_TAG } from '../../../shared/task-status.js';
 import { deliveryBodyText } from '../../../shared/delivery-text.js';
+import { LINK_LABEL } from '../../../shared/feedback/kinds.js';
 
 // 渲染入参都是 action 结果对象（HTTP/CLI body 透传）→ any。
 export type RenderInput = any;
@@ -78,8 +79,10 @@ export function renderAdd(d: RenderInput): string {
   return body;
 }
 
-// `localtask chain` 的人读输出（#74）：同任务 history 节点为主；旧 forkOf 祖先/子任务为辅
-const KIND_TAG: Record<string, string> = { origin: '起点', reopen: '反馈', comment: '评论', fork: '分支', feedback: '反馈', current: '当前' };
+// `localtask chain` 的人读输出（#74）：链 = task_links（每轮一条任务，seq 做节点 key）。
+// 边类型标签来自 shared/feedback/kinds.ts 的 LINK_LABEL；`origin`/`current` 是**渲染态**
+// （链的起点、当前所在节点），不是 task_links.type，故单列在这里。
+const KIND_TAG: Record<string, string> = { origin: '起点', current: '当前', ...LINK_LABEL };
 // T04：链 = task_links（每轮一条任务，seq 做节点 key）。节点没有 origin/comment
 // 事件层了——每轮的"正文 + 反馈"完整活在那一轮的任务行上。
 export function renderChain(d: RenderInput): string {

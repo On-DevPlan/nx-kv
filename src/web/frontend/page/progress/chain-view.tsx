@@ -9,20 +9,25 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/icons.jsx';
 import { getTaskChain } from './api.js';
+import { linkLabelOf } from '../../../../shared/feedback/kinds.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
 // 状态点沿用进程卡三色词表（pending→wait / claimed→run / done→done）；
 // cancelled 单列。每节点一张小卡片（#247：首行 状态点+#id+tag，次行节选）；
-// 树形连线（│ └─）由 CSS 伪元素拼在嵌套结构上；边类型 tag 区分「反馈」与「评论」。
+// 树形连线（│ └─）由 CSS 伪元素拼在嵌套结构上。
+// 边类型标签从 `shared/feedback/kinds.ts` 的 LINK_LABEL 取（唯一词表，
+// 含 fork/move/历史别名）——别在这里再写一份 Record。
+
 const CHAIN_STATUS: Record<string, string> = { pending: 'wait', claimed: 'run', done: 'done', cancelled: 'cancel' };
-const CHAIN_KIND: Record<string, string> = { reopen: '反馈', comment: '评论', feedback: '反馈' };
 
 function ChainTreeItem({ node, onOpen }: {
   node: ChainTreeNode;
   onOpen: (id: number | string, dirKey?: string) => void;
 }) {
   const st = CHAIN_STATUS[String(node.status || '')] || '';
-  const kind = node.forkKind ? (CHAIN_KIND[node.forkKind] || node.forkKind) : '';
+  const kind = node.forkKind ? linkLabelOf(node.forkKind) : '';
+  // 样式按**原始类型**判，不按翻译后的标签（改文案不该改变配色）
+  const isComment = node.forkKind === 'comment';
   const kids = node.children || [];
   return (
     <li className="mdw-prog-tbranch">
@@ -35,7 +40,7 @@ function ChainTreeItem({ node, onOpen }: {
         <span className="hd">
           <span className={`st ${st}`} />
           <span className="n">#{node.id}</span>
-          {kind && <span className={`rp-ptag mdw-prog-tkind${kind === '评论' ? ' cmt' : ''}`}>{kind}</span>}
+          {kind && <span className={`rp-ptag mdw-prog-tkind${isComment ? ' cmt' : ''}`}>{kind}</span>}
           {node.missing && <span className="mdw-prog-tmiss">已不在队列</span>}
         </span>
         {node.excerpt ? <span className="tx">{node.excerpt}</span> : null}

@@ -19,6 +19,7 @@
 //   blockBy 本地数字 → task_deps 行；"key:id" 跨队列引用 → ext.ext_deps_foreign
 //   其余低频字段（history / forkOf / timegoal / trashIndex / claimedFrom…）→ tasks.ext
 import { msToStamp, parseStampMs, nowMs } from '../../../../core/db/time.js';
+import { roundOfReopenCount, reopenCountOfRound } from '../../../../core/db/task-round.js';
 
 /** ext 的键名集中在这里（散着写迟早拼错一个）。 */
 export const EXT = Object.freeze({
@@ -105,7 +106,7 @@ export function rowToTask(row: any): TaskObject {
     claimedFrom: String(ext[EXT.CLAIMED_FROM] ?? ''),
     claimedBy: String(ext[EXT.CLAIMED_BY] ?? ''),
     claimedByName: String(ext[EXT.CLAIMED_BY_NAME] ?? ''),
-    reopenCount: Math.max(0, Number(row.round ?? 1) - 1),
+    reopenCount: reopenCountOfRound(row.round),
     // 派生子任务数（#144）：>0 = 链上已有后续轮次，反馈入口只在链尖显示
     childCount: Number(row.childCount ?? 0),
     // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）。
@@ -212,7 +213,7 @@ export function splitTaskFields(t: any): SplitTaskFields {
       groupTopicId: t.groupTopicId !== undefined ? (t.groupTopicId == null ? null : Number(t.groupTopicId)) : undefined,
       blocksFollowing: t.blocksFollowing !== undefined ? (t.blocksFollowing ? 1 : 0) : undefined,
       // round 显式优先（派生 reopen：新.round = 父.round + 1，不走 reopenCount 换算）
-      round: t.round !== undefined ? Number(t.round) : t.reopenCount !== undefined ? Number(t.reopenCount) + 1 : undefined,
+      round: t.round !== undefined ? Number(t.round) : t.reopenCount !== undefined ? roundOfReopenCount(t.reopenCount) : undefined,
       createdAtMs: t.createdAt !== undefined ? msOf(t.createdAt) : undefined,
     },
     ext,

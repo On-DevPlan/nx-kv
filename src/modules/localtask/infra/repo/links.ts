@@ -1,9 +1,8 @@
 // 派生链仓储（T04）：task_links 是链的唯一来源。
 //
-// 三个动词（来自 schema 注释与设计 §D2）：
-//   comment  由某条评论派生（评论区划选 → 新任务）
-//   reopen   重开：上一轮没通过，另起一条接着做
-//   feedback 完成回调的反馈里提出了新活
+// 四种 type 的语义分两个域（详见 shared/feedback/kinds.ts，那里是唯一词表）：
+//   反馈域  comment  评论派生（并行旁支）        reopen  验收反馈（派生下一轮）
+//   提交域  fork     复制正文另起一条并行任务     move    同一轮换队列（搬仓库/改组）
 //
 // 结构约束（schema 已锁死，这里只做业务口径）：
 //   · 一个任务只有一个来源（ux_task_links_parent）→ 链是树不是网
@@ -14,10 +13,15 @@
 // 列表页的"这条派生了几个"用 childrenCount（走 ix_task_links_children）。
 import { db, txw } from './open.js';
 import { badInput, notFound } from '../../../../core/errors.js';
+import { LINK_KINDS, LEGACY_LINK_KINDS } from '../../../../shared/feedback/kinds.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 
-/** 合法的派生类型（与 schema CHECK 同口径，写前校验给可读报错）。 */
-export const LINK_TYPES = Object.freeze(['comment', 'reopen', 'feedback', 'fork']);
+/**
+ * 合法的派生类型（与 schema CHECK 同口径，写前校验给可读报错）。
+ * 从 `shared/feedback/kinds.ts` 派生，不再手写第二份列表。
+ * 含历史别名 `feedback`：旧库里的存量行仍要被读出来。
+ */
+export const LINK_TYPES: readonly string[] = Object.freeze([...LINK_KINDS, ...LEGACY_LINK_KINDS]);
 
 /** 直接子任务节点（childLinks 行形状：srcId 指向子任务 tasks.id）。 */
 export interface ChildLinkNode {

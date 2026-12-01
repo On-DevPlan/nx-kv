@@ -1,6 +1,7 @@
 // topics / tasks 阶段：legacy localtasks.json → topics + topic_presence + tasks（含内嵌 timegoal → goals）。
 import { topicKeyOf } from '../../topic-key.js';
 import { anyTimeMs } from '../time.js';
+import { roundOfReopenCount } from '../task-round.js';
 import {
   jsonText,
   legacyDurationSec,
@@ -350,7 +351,7 @@ function insertTask(db: DbApi, { row, legacyKey, task, atMs, report }: InsertTas
   }
   if (Object.keys(fmFm).length) body = stripFm(body);
 
-  const round = (Number(task.reopenCount) || 0) + 1;
+  const round = roundOfReopenCount(task.reopenCount);
   if (task.reopenCount) report.discarded.push({ what: 'task.reopenCount', key: legacyKey, id: seq, count: 1, note: '→ round = reopenCount+1' });
 
   db.run(

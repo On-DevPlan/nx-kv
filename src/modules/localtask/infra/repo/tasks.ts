@@ -12,6 +12,14 @@
 import { db, txw } from './open.js';
 import { nowMs } from '../../../../core/db/time.js';
 import { EXT, parseExt, jsonText, rowToTask, splitTaskFields } from './rows.js';
+import { ROUND_LINK_KINDS } from '../../../../shared/feedback/kinds.js';
+
+/**
+ * 「派生出了下一轮」的边类型白名单，拼进 SQL 用。
+ * 取自 `shared/feedback/kinds.ts` 的只读常量（当前只有 reopen），**不是用户输入**，
+ * 所以直接内联成字面量安全；这样新增/移除判据只改词表，不必回来找这行 SQL。
+ */
+const ROUND_KINDS_SQL = ROUND_LINK_KINDS.map((k) => `'${k}'`).join(',');
 import { syncTaskAttachments } from '../../../../core/attachmentdb.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 import type { TaskObject } from './rows.js';
@@ -116,12 +124,13 @@ function rowToTaskWithDeps(conn: DbApi, row: Record<string, any>): TaskRowWithDe
     .map((r) => Number(r.depSeq))
     .filter((n) => Number.isFinite(n) && n > 0);
   // 派生子任务数（#144）：>0 = 已有后续轮次/评论派生，面板据此收起反馈入口
-  // 派生「下一轮」数（#172）：只有 reopen 边 = **同一件活儿继续下一轮** → 本条
-  // 不是链尖（面板只留链尖，旧轮次去任务链里看）。comment / feedback 边是
-  // **旁支新活**（评论派生 / 反馈里提的新需求），父任务照旧是活的，不算被取代。
+  // 派生「下一轮」数（#172）：只有**计入轮次**的边（`ROUND_LINK_KINDS`，目前只有
+  // reopen）算「同一件活儿继续下一轮」→ 本条不是链尖（面板只留链尖，旧轮次去
+  // 任务链里看）。comment / fork 是**旁支新活**，move 是同一轮换队列（v23），
+  // 三者都不算被取代 —— 白名单取自 shared/feedback/kinds.ts，不在查询里写死。
   const child = conn.get(
     `SELECT count(*) AS n,
-            sum(CASE WHEN type = 'reopen' THEN 1 ELSE 0 END) AS rounds
+            sum(CASE WHEN type IN (${ROUND_KINDS_SQL}) THEN 1 ELSE 0 END) AS rounds
        FROM task_links WHERE dst_id = :id`,
     { id: row.id }
   );

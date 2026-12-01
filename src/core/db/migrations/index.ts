@@ -24,6 +24,7 @@ import { migrateTopicLinks } from './v17-data.js';
 import { stageLegacyTemplates } from './v19-data.js';
 import { finalizeLegacyTemplates } from './v20-data.js';
 import { backfillRepoIds } from './v22-data.js';
+import { backfillMoveLinks } from './v23-data.js';
 import { CURRENT_SCHEMA_VERSION } from '../version.js';
 import type { DbApi } from '../driver.js';
 
@@ -78,6 +79,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 19, to: 20, file: 'v20.sql', title: '删除旧任务模板表（内置实现迁到 plugin-task-template 包）', apply: finalizeLegacyTemplates },
   { from: 20, to: 21, file: 'v21.sql', title: '每个 scope 可指定「新建页」默认入口（entry_visibility.is_default）' },
   { from: 21, to: 22, file: 'v22.sql', title: '回填 repos 缺失的本机主键（ext_legacy_id）', apply: backfillRepoIds },
+  { from: 22, to: 23, file: 'v23.sql', title: 'task_links.type 扩 move（搬队列不再冒充 reopen）', apply: backfillMoveLinks },
 ];
 
 // 人读版本说明（docs/decisions 是决策的唯一权威位置，里面对应一份 date 化的 .md）
@@ -104,6 +106,7 @@ export const VERSION_NOTES = {
   20: 'docs/decisions/versions/2026-11-27-v20.md',
   21: 'docs/decisions/versions/2026-11-27-v21.md',
   22: 'docs/decisions/versions/2026-11-30-v22.md',
+  23: 'docs/decisions/versions/2026-12-01-v23.md',
 };
 
 const keyOf = (from: number, to: number): string => `${from}->${to}`;

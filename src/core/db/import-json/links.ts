@@ -36,16 +36,37 @@ export function importLinksAndDeps(
         if (!dstId) {
           report.warnings.push({ what: 'link', why: 'forkOf 解析失败，已丢弃', key: legacyKey, id: task.id, ref: task.forkOf });
         } else if (dstId !== srcId) {
-          const type = ['comment', 'reopen', 'feedback'].includes(task.forkKind) ? task.forkKind : 'reopen';
-          try {
+          // 词表**不在 core 里判**：core 不认识业务类型（分层规则：core 不依赖 shared），
+          // 合法性由 `task_links` 的 CHECK 唯一裁决。原值写入，被拒收就退回 reopen
+          // 重试一次 —— 一条脏 kind 不能让整条边消失（旧行为是静默压成 reopen，
+          // 那会把 fork 吞掉，v23 之前正是这么丢的）。
+          const wanted = typeof task.forkKind === 'string' && task.forkKind.trim() ? task.forkKind.trim() : 'reopen';
+          const insert = (type: string) =>
             db.run(
               `INSERT INTO task_links (src_id, dst_id, type, note, created_at)
                VALUES (:src, :dst, :type, '', :at)`,
               { src: srcId, dst: dstId, type, at: anyTimeMs(task.createdAt, atMs) }
             );
+          try {
+            insert(wanted);
             report.imported.links += 1;
           } catch (err) {
-            report.warnings.push({ what: 'link', why: String((err as Error | null)?.message), key: legacyKey, id: task.id });
+            if (wanted === 'reopen') {
+              report.warnings.push({ what: 'link', why: String((err as Error | null)?.message), key: legacyKey, id: task.id });
+            } else {
+              try {
+                insert('reopen');
+                report.imported.links += 1;
+                report.warnings.push({
+                  what: 'link',
+                  why: `未知 forkKind ${JSON.stringify(wanted)} 被库拒绝，已按 reopen 导入`,
+                  key: legacyKey,
+                  id: task.id,
+                });
+              } catch (err2) {
+                report.warnings.push({ what: 'link', why: String((err2 as Error | null)?.message), key: legacyKey, id: task.id });
+              }
+            }
           }
         }
       }

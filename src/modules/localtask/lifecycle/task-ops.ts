@@ -9,6 +9,7 @@ import { normalizeCwd, resolveTaskKey, topicKeyFor } from '../paths.js';
 import { topicKeyOf } from '../../../core/topic-key.js';
 import { normalizeTask, foreignResolver, queueRelationsOf, relocateTask, resolveForkRef } from './task-view.js';
 import { takeTopicWaiter } from '../waiters.js';
+import { nextRound, roundOfReopenCount } from '../../../core/db/task-round.js';
 import { presence as presenceRepo } from '../infra/repo/index.js';
 
 /** 任务寻址入参（--cwd/--key + --id）。 */
@@ -140,11 +141,15 @@ export async function addTask({
   if (rawForkOf !== undefined && rawForkOf !== null && String(rawForkOf).trim() !== '') {
     const ref = resolveForkRef(rawForkOf, key);
     forkOf = { ref };
-    forkKind = rawForkKind === 'reopen' ? 'reopen' : rawForkKind === 'fork' ? 'fork' : 'comment';
+    // 只认显式给出的 reopen / fork；其余（含历史用法、脏值，以及不属于本入口的
+    // move）一律按 comment —— 搬队列有独立实现，不经 addTask。
+    forkKind = rawForkKind === 'reopen' || rawForkKind === 'fork' ? String(rawForkKind) : 'comment';
     const at = ref.lastIndexOf(':');
     const parent = topicsRepo.getTopic(ref.slice(0, at));
     const prow = parent && (parent.tasks || []).find((x: any) => Number(x.id) === Number(ref.slice(at + 1)));
-    if (prow) forkRound = (Number(prow.reopenCount) || 0) + 1 + 1; // 父 round(=reopenCount+1) + 1
+    // 派生节点的 round 是「链上第几楼」（父楼 + 1），与「反馈第几轮」是同一列、
+    // 同一含义 —— 所以这里用 nextRound，与 deriveFeedback 同一个函数。
+    if (prow) forkRound = nextRound(roundOfReopenCount(prow.reopenCount));
   }
   const taskDraft = {
     // 不写 id：真实编号由 insertTask 在事务内分配，避免事务外读号撞车

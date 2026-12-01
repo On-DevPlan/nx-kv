@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Actions } from 'flexlayout-react';
 import type { Model } from 'flexlayout-react';
-import { addTask, findTaskItem, postReopen } from './api.js';
+import { findTaskItem, postReopen } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import { persistAtt } from '../../components/md/attachments/attachments.js';
@@ -79,7 +79,7 @@ export function useFeedback({
     });
   }, [model, app.model, task, doc, taskRow, topicKey, dirKey]);
 
-  /** 验收反馈 → 新开任务（#75）：正文 = 完整之前的任务 + 上轮总结 + 本轮反馈；forkOf 指回本条。 */
+  /** 验收反馈 → 派生下一轮（#75）：**交给服务端**拼正文与建任务。 */
   const spawnFeedbackTask = useCallback(({ text: fbRaw, attachments = [], inserts = '' }: FeedbackPayload = {}) => {
     const fb = String(fbRaw || '').trim();
     closeSelMenu();
@@ -87,29 +87,32 @@ export function useFeedback({
       toast('写一下反馈');
       return;
     }
+    if (task == null) {
+      toast('先选中一条任务再反馈');
+      return;
+    }
     const title = doc?.title || `#${task}`;
     guard(async () => {
-      const fresh = await fetchServerTask();
-      const baseText = String(fresh?.text ?? '').trim() || String(doc?.body ?? '').trim();
-      if (!baseText) {
-        toast('拿不到任务当前正文，已取消反馈（防止丢内容）');
-        return;
-      }
-      let feedbackBody = fb || '（见附件）';
-      if (inserts) feedbackBody = `${feedbackBody}${inserts}`;
-      // 拼装参数先收进变量：reopen-text 的入参形状仍在迁移（字面量直接传会被多余属性检查拦下）
-      const reopenArgs = {
-        base: baseText,
+      // 走 `localtask.reopen`：服务端在**盘上最新正文**上追加轮次 callout，
+      // 顺链走到链尖、定格父任务、回执 before/moved —— 客户端拼装（旧实现走
+      // `add --fork-of`）在「旧任务已被取代」时会把反馈挂到死节点上，也拿不到回执。
+      // 只把客户端独有的输入（编辑器插入的片段 / 附件）一并带上。
+      const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
+      const res = await postReopen({
+        cwd: topic?.cwd,
+        id: Number(task),
+        kind: 'reopen',
         feedback: feedbackBody,
-        ackSummary: fresh?.roundSummary || taskRow?.roundSummary || '',
         feedbackHeading: FEEDBACK_HEADING,
-        bold: true,
-      };
-      const text = buildReopenText(reopenArgs);
-      const linkFields = task
-        ? { forkOf: String(task), forkKind: 'reopen' }
-        : {};
-      const res = await addTask({ cwd: topic?.cwd, text, ...linkFields });
+        feedbackBold: true,
+        attachments: (attachments || []).map((a: Attachment) => ({
+          id: a.id,
+          name: a.name,
+          type: a.type,
+          size: a.size,
+          url: a.url || '',
+        })),
+      });
       const newId = String(res?.task?.id ?? res?.id ?? '');
       if (!newId) {
         toast('反馈已提交，但未拿到新任务编号');
@@ -117,17 +120,21 @@ export function useFeedback({
         return;
       }
       const landedKey = res?.key || topicKey;
-      saveDoc(docIdOf(scopeOf(landedKey), newId), { title: titleFromMd(text), body: text });
+      // 正文以服务端返回为准（它才是拼装者）；落进 doc-store 供任务页直接打开
+      const finalText = String(res?.task?.text ?? '');
+      if (finalText) {
+        saveDoc(docIdOf(scopeOf(landedKey), newId), { title: titleFromMd(finalText), body: finalText });
+      }
       if (attachments?.length) persistAtt(newId, attachments);
       toast(`已反馈「${title}」→ 新任务 #${newId}`);
       refreshLocal?.();
-      // 反馈新任务继承原任务的组语义（正文连 FM 一起带下去）——组锚定页就留在组里开
+      // 反馈新任务继承原任务的组语义 —— 组锚定页就留在组里开
       if (app.openPage) {
         if (groupAnchored) app.openPage({ groupId, task: newId, name: `${title.slice(0, 24)}（反馈）` });
         else app.openPage({ dirKey: landedKey, task: newId, name: `${title.slice(0, 24)}（反馈）` });
       }
     });
-  }, [doc, task, taskRow, topic, topicKey, groupAnchored, groupId, app, refreshLocal, closeSelMenu, guard, toast, fetchServerTask]);
+  }, [doc, task, topic, topicKey, groupAnchored, groupId, app, refreshLocal, closeSelMenu, guard, toast]);
 
   /** 划选评论 → 派生评论任务（#172：原任务保持活着不取消，新任务只记录这条批注）。 */
   const submitCommentInPlace = useCallback(({ text: fbRaw, attachments = [], inserts = '', quote }: FeedbackPayload = {}) => {

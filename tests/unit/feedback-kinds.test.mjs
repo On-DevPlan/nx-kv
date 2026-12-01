@@ -1,46 +1,82 @@
-// 反馈行为的特性表：锁住「反馈域有几个行为、各自什么特性」，以及它与链边词汇的边界。
+// 派生边词汇表：锁住「有几种边、各自什么语义、与数据库 CHECK 是否对齐」。
 //
-// 锁四件事：
-//   ① 反馈域**只有** reopen / comment —— `fork` 是 `localtask add --fork-of` 写出的边，
-//      属提交任务一侧，不得出现在特性表里（否则「反馈」会继承 fork 的语义）；
+// 锁五件事：
+//   ① 反馈域**只有** reopen / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
 //   ② 两条既有语义不被悄悄改掉：reopen 取代父任务且计轮次、comment 保留父任务且不计轮次；
-//   ③ 特性表与 `LINK_KINDS`/`LINK_LABEL` 的覆盖关系：链边词汇比反馈词汇宽一位（fork），
-//      外加历史别名 feedback；v14 的 CHECK 取值必须被这两者完整覆盖；
-//   ④ `localtask.reopen` 的词汇面只有 reopen / comment，未知值一律按 reopen 处理。
+//   ③ `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK 完全一致；
+//      历史别名 `feedback` 只存在于 LINK_LABEL，不回到 LINK_KINDS；
+//   ④ `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
+//      搬队列（move）与分支（fork）绝不能混进来；
+//   ⑤ `localtask.reopen` 的词汇面只有 reopen / comment，未知值一律按 reopen 处理。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import {
   FEEDBACK_KINDS,
   FEEDBACK_TRAITS,
   LINK_KINDS,
   LINK_LABEL,
+  LEGACY_LINK_KINDS,
+  ROUND_LINK_KINDS,
   isFeedbackKind,
+  isKnownLinkKind,
+  isLinkKind,
+  linkLabelOf,
   parseFeedbackKind,
   traitsOf,
 } from '../../src/shared/feedback/kinds.js';
 
-test('反馈域只有 reopen / comment，fork 不在其中', () => {
+/** 读最新一次重建 task_links 的迁移脚本（版本号最大且含 CREATE TABLE task_links_new）。 */
+function latestTaskLinksCheck() {
+  const dir = new URL('../../src/core/db/migrations/', import.meta.url);
+  const files = readdirSync(dir)
+    .filter((f) => /^v\d+\.sql$/.test(f))
+    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+  for (const f of [...files].reverse()) {
+    const sql = readFileSync(new URL(f, dir), 'utf8');
+    if (!sql.includes('CREATE TABLE task_links_new')) continue;
+    const m = sql.match(/CHECK \(type IN \(([^)]+)\)\)/);
+    if (!m) continue;
+    return { file: f, kinds: [...String(m[1]).matchAll(/'([^']+)'/g)].map((x) => x[1]) };
+  }
+  assert.fail('迁移目录里找不到重建 task_links 的脚本——表结构被改道了？');
+}
+
+test('反馈域只有 reopen / comment，fork 与 move 都不在其中', () => {
   assert.deepEqual([...FEEDBACK_KINDS], ['reopen', 'comment']);
   assert.equal(isFeedbackKind('fork'), false, 'fork 是提交任务的派生边，不是反馈行为');
+  assert.equal(isFeedbackKind('move'), false, 'move 是同一轮换队列，不是反馈行为');
   assert.equal(Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, 'fork'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, 'move'), false);
 });
 
-test('链边词汇：现行取值覆盖 v14 的 CHECK，历史别名 feedback 单独标注', () => {
-  const sql = readFileSync(new URL('../../src/core/db/migrations/v14.sql', import.meta.url), 'utf8');
-  const m = sql.match(/CHECK \(type IN \(([^)]+)\)\)/);
-  assert.ok(m, 'v14.sql 里找不到 task_links.type 的 CHECK——迁移脚本被改写过？');
-  const dbKinds = [...String(m[1]).matchAll(/'([^']+)'/g)].map((x) => x[1]);
-
+test('LINK_KINDS 与最新的 task_links CHECK 完全一致（双向）', () => {
+  const { file, kinds: dbKinds } = latestTaskLinksCheck();
   for (const k of LINK_KINDS) {
-    assert.ok(dbKinds.includes(k), `LINK_KINDS 里的 ${k} 不在 CHECK 里，写入会被数据库拒绝`);
+    assert.ok(dbKinds.includes(k), `LINK_KINDS 里的 ${k} 不在 ${file} 的 CHECK 里，写入会被数据库拒绝`);
   }
-  // feedback 是 reopen 的历史别名（v14 之前两类入口各写一个值），不该再长成第四种行为。
-  assert.deepEqual(dbKinds.filter((k) => !LINK_KINDS.includes(k)), ['feedback']);
-  // 标签必须覆盖所有链边取值——CLI chain 与面板链视图共用这一份，漏一个就会裸奔出英文 kind。
-  for (const k of [...LINK_KINDS, 'feedback']) {
+  for (const k of dbKinds) {
+    assert.ok(
+      LINK_KINDS.includes(k) || LEGACY_LINK_KINDS.includes(k),
+      `${file} 的 CHECK 允许 ${k}，但词汇表里没有它——读取方会拿到裸串`
+    );
+  }
+  assert.deepEqual(
+    dbKinds.filter((k) => !LINK_KINDS.includes(k)),
+    [...LEGACY_LINK_KINDS],
+    'CHECK 里多出来的只能是历史别名 feedback'
+  );
+  // 标签必须覆盖所有链边取值——CLI chain、面板链视图、Markdown 链图共用这一份。
+  for (const k of [...LINK_KINDS, ...LEGACY_LINK_KINDS]) {
     assert.ok(LINK_LABEL[k] && LINK_LABEL[k].trim(), `LINK_LABEL 漏了 ${k}`);
   }
+});
+
+test('只有 reopen 计入轮次：move 与 fork 不得混进 childRoundCount 判据', () => {
+  assert.deepEqual([...ROUND_LINK_KINDS], ['reopen']);
+  assert.equal(ROUND_LINK_KINDS.includes('move'), false, '搬队列不改轮次（round 不变）');
+  assert.equal(ROUND_LINK_KINDS.includes('fork'), false, '分支是同一代的另一支');
+  assert.equal(ROUND_LINK_KINDS.includes('comment'), false, '评论是并行旁支，父任务照旧是链尖');
 });
 
 test('两条既有语义：取代 / 保留', () => {
@@ -70,13 +106,27 @@ test('反馈接口的词汇面：只有 comment 是特例，其余按 reopen 容
   assert.equal(parseFeedbackKind('comment'), 'comment');
   assert.equal(parseFeedbackKind('reopen'), 'reopen');
   assert.equal(parseFeedbackKind('fork'), 'reopen', 'fork 不从 reopen 入口进');
+  assert.equal(parseFeedbackKind('move'), 'reopen', 'move 不从 reopen 入口进');
   assert.equal(parseFeedbackKind(undefined), 'reopen');
   assert.equal(parseFeedbackKind(''), 'reopen');
   assert.equal(parseFeedbackKind('COMMENT'), 'reopen', '大小写不敏感会放行拼错的入参');
+});
+
+test('窄化与标签查询：现行 / 历史 / 脏值三档', () => {
+  assert.equal(isLinkKind('move'), true);
+  assert.equal(isLinkKind('feedback'), false, 'feedback 是历史别名，不是现行取值');
+  assert.equal(isKnownLinkKind('feedback'), true);
+  assert.equal(isKnownLinkKind('move'), true);
+  assert.equal(isKnownLinkKind('nope'), false);
+  assert.equal(linkLabelOf('move'), '搬队列');
+  assert.equal(linkLabelOf('feedback'), '反馈');
+  assert.equal(linkLabelOf('nope'), 'nope', '未知值原样返回，渲染层不该崩');
+  assert.equal(linkLabelOf(null), '');
 });
 
 test('未知 kind 退回 reopen 的特性，脏数据不炸读取方', () => {
   assert.equal(traitsOf('feedback'), FEEDBACK_TRAITS.reopen);
   assert.equal(traitsOf(null), FEEDBACK_TRAITS.reopen);
   assert.equal(traitsOf('fork'), FEEDBACK_TRAITS.reopen, 'fork 无反馈特性，按未知处理');
+  assert.equal(traitsOf('move'), FEEDBACK_TRAITS.reopen, 'move 无反馈特性，按未知处理');
 });

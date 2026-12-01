@@ -7,19 +7,18 @@
 // 节点：类型标签（评论/反馈/分支/起点）+ #id + 状态点 + 时间；当前任务绿描边。
 // 点击节点旁路打开（现有 onOpenNode 接口不变）。
 import type { ChainTreeNode } from '../../../page/dir/task-utils.js';
+import { linkLabelOf } from '../../../../../shared/feedback/kinds.js';
 
 const NW = 148; // 节点宽
 const NH = 58; // 节点高
 const GX = 20; // 兄弟间距
 const GY = 46; // 层间距
 
-const KIND_LAB: Record<string, string> = {
-  origin: '起点',
-  reopen: '反馈',
-  feedback: '反馈',
-  comment: '评论',
-  fork: '分支',
-};
+// 标签走唯一词表（`shared/feedback/kinds.ts`），这里只补视图专属伪类型：
+// origin = 链根（后端不给 forkKind 时按深度补的），无 current（那由 is-current 描边表达）。
+const KIND_LAB: Record<string, string> = { origin: '起点' };
+const labelOf = (kind: string, depth: number): string =>
+  KIND_LAB[kind] || linkLabelOf(kind) || (depth === 0 ? '起点' : '?');
 const STATUS_LAB: Record<string, string> = {
   pending: '待领取',
   claimed: '已领取',
@@ -27,13 +26,13 @@ const STATUS_LAB: Record<string, string> = {
   cancelled: '已取消',
   plan: '草稿',
 };
-/** 类型 → 描边/标签色（浅色主题下可读）。 */
+/** 类型 → 描边/标签色（浅色主题下可读）。颜色按**原始边类型**取，改文案不动配色。 */
 const KIND_COLOR: Record<string, string> = {
-  origin: '#6B7078',
-  reopen: '#B4703A',
-  feedback: '#B4703A',
-  comment: '#3F6E9E',
-  fork: '#7A5FA8',
+  origin: '#6B7078', // 链根
+  reopen: '#B4703A', // 反馈（派生下一轮）
+  comment: '#3F6E9E', // 评论（并行旁支）
+  fork: '#7A5FA8', // 分支（复制父正文另起一条）
+  move: '#5F7A6B', // 搬队列（同一轮换队列）
 };
 const STATUS_DOT: Record<string, string> = {
   pending: '#8A8F98',
@@ -152,7 +151,7 @@ export default function ChainGraph({ root, onOpen }: ChainGraphProps) {
         {placed.map((p) => {
           const kindColor = KIND_COLOR[p.kind] || '#6B7078';
           const dot = STATUS_DOT[p.status] || '#8A8F98';
-          const lab = KIND_LAB[p.kind] || (p.depth === 0 ? '起点' : '?');
+          const lab = labelOf(p.kind, p.depth);
           const st = STATUS_LAB[p.status] || p.status || '';
           return (
             <g

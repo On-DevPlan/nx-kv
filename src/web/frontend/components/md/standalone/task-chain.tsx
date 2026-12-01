@@ -3,16 +3,13 @@
 // （根在顶、缩进层级、旁支并排），线性列表只留给 history 快照视图。
 import { Modal } from '../../popup/index.jsx';
 import type { ChainTreeNode } from '../../../page/dir/task-utils.js';
+import { linkLabelOf } from '../../../../../shared/feedback/kinds.js';
 import ChainGraph from './task-chain-graph.js';
 
-const KIND_LAB: Record<string, string> = {
-  origin: '起点',
-  reopen: '反馈',
-  feedback: '反馈',
-  comment: '评论',
-  fork: '分支',
-  current: '当前',
-};
+// 只留视图专属的伪类型（origin = 链根、current = 本页）；真边类型
+// （reopen / comment / fork / move）一律走 `shared/feedback/kinds.ts` 的唯一词表。
+const KIND_LAB: Record<string, string> = { origin: '起点', current: '当前' };
+const labelOf = (kind?: string): string => (kind ? KIND_LAB[kind] || linkLabelOf(kind) : '') || '?';
 
 /** 链上的一轮任务（useTaskChain 的出站形状里本视图用到的字段）。 */
 export interface ChainNode {
@@ -42,7 +39,7 @@ function ChainList({ nodes = [], onOpenNode }: ChainListProps) {
       {nodes.map((n, i) => {
         // T04：节点 = 链上每一轮的任务（seq 做唯一 key）；不再有 history 事件层
         const key = n.current ? 'current' : `t-${n.dirKey || ''}-${n.id ?? n.taskId ?? i}`;
-        const lab = KIND_LAB[n.kind || ''] || n.kind || '?';
+        const lab = labelOf(n.kind);
         const title = n.excerpt || n.feedback || lab;
         const meta = [
           n.taskId != null ? `#${n.taskId}` : null,
@@ -93,7 +90,7 @@ export function TaskChainModal({ open, nodes, tree, onOpenNode, onClose }: TaskC
     <Modal title="任务链" onClose={onClose} size="lg" className="mdw-chain-modal">
       <p className="mdw-chain-hint">
         {tree
-          ? '单向树：每条任务至多一个来源（评论 / 反馈 / 分支），后代分叉并列。点任意节点旁路打开。'
+          ? '单向树：每条任务至多一个来源（评论 / 反馈 / 分支 / 搬队列），后代分叉并列。点任意节点旁路打开。'
           : '从早到晚排列。点非当前节点可在旁路打开内容。'}
         {' '}agent 实收提示词为交付重排版（最新轮在前）；原始意图读正文的 WARNING 块。
       </p>

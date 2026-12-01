@@ -14,9 +14,10 @@
 //
 // 渲染用缩进树而不是 SVG 树图：右栏宽度只有 16%，横向树图必然要左右滚动，
 // 缩进树在窄栏里一屏能读完。
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { getTaskChain } from '../dir/api.js';
+import { findGroupTask } from '../dir/task-utils.js';
 import { linkLabelOf } from '../../../../shared/feedback/kinds.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
@@ -38,8 +39,10 @@ const STATUS_DOT: Record<string, string> = {
 };
 
 interface ChainPanelProps {
-  /** 任务所在队列 key（目录页是 cwd 派生的 key，组页是成员队列 key） */
-  topicKey?: string;
+  /** 目录页的队列 key（与主区 page 面板同形） */
+  dirKey?: string;
+  /** 组锚定页的看板 id：任务落在哪个成员队列要在这里解析 */
+  groupId?: string;
   task?: string | number;
 }
 
@@ -49,7 +52,7 @@ interface RowProps {
   onOpen: (node: ChainTreeNode) => void;
 }
 
-/** 一个链节点：类型标签 + #id + 状态 + 节选；缩进表达层级。 */
+/** 一个链节点：类型标签 + #id + 状态 + 节选。层级由 `.mdw-chain-kids` 的缩进表达。 */
 function ChainRow({ node, depth, onOpen }: RowProps) {
   const kind = String(node.forkKind || '');
   // 链根的边类型是后端补的 `origin`（视图伪类型），其余走唯一词表
@@ -64,7 +67,6 @@ function ChainRow({ node, depth, onOpen }: RowProps) {
       <button
         type="button"
         className={`mdw-chain-card${current ? ' is-current' : ''}${kind === 'comment' ? ' is-comment' : ''}`}
-        style={{ paddingLeft: 8 + depth * 14 }}
         title={current ? '当前任务（主区正在看这条）' : `在主区打开 #${node.id}`}
         disabled={current || !!node.missing}
         onClick={() => onOpen(node)}
@@ -95,9 +97,19 @@ function ChainRow({ node, depth, onOpen }: RowProps) {
  * 空态分两种：没选任务（主区还没开任务页）、选了但读取失败。
  * 节点点击**只换主区**，右栏保持不动——这正是它相对弹窗的价值。
  */
-export default function ChainPanel({ topicKey, task }: ChainPanelProps) {
+export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
   const app = useApp();
   const id = Number(task) || 0;
+
+  // 组锚定页的 dirKey 其实是 boardId，任务物理落点要从成员队列里找（与任务页同一口径）。
+  // config 由主区切换时同步推过来（workspace/syncChainPanel），这里只做解析。
+  const topicKey = useMemo(() => {
+    if (!groupId || dirKey) return dirKey || '';
+    const rows = app.rows || [];
+    const boards = (app.repoData && app.repoData.boards) || [];
+    const resolved = findGroupTask(rows, boards, groupId, task == null ? '' : task);
+    return (resolved && resolved.topic && resolved.topic.key) || '';
+  }, [groupId, dirKey, task, app.rows, app.repoData]);
   const [tree, setTree] = useState<ChainTreeNode | null>(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);

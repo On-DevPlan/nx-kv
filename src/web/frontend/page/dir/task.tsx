@@ -420,7 +420,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
             openPanel(m, {
               component: 'chain',
               name: `任务链 #${task}`,
-              config: { topicKey, task: String(task) },
+              // 与主区 page 面板同形：目录页给 dirKey（已解析的队列 key），组锚定页给 groupId
+              config: groupAnchored ? { groupId, task: String(task) } : { dirKey: topicKey, task: String(task) },
             });
           }}
           onPreview={openPreview}

@@ -196,7 +196,7 @@ export const PANELS: Record<string, PanelEntry> = {
   // 单例：同一时刻只看一条链，config 变了（换任务）就地更新而不是堆多份。
   chain: {
     title: '任务链',
-    render: (cfg) => wrap(<ChainPanel topicKey={cfg && cfg.topicKey} task={cfg && cfg.task} />),
+    render: (cfg) => wrap(<ChainPanel dirKey={cfg && cfg.dirKey} groupId={cfg && cfg.groupId} task={cfg && cfg.task} />),
   },
   // 编排：可视化 DAG 面板（目录与项目组共用；dirKey=队列，groupId=组内切队列）
   dag: {

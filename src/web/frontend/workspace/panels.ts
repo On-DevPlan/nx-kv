@@ -130,7 +130,7 @@ export function mainTabsetId(model: Model | null | undefined): string | null {
 }
 
 /** 右侧栏区域的组件（进程 / 文档列表——「右侧栏单面板位」的两个住户） */
-export const RIGHT_AREA_COMPONENTS = ['progress', 'refs'];
+export const RIGHT_AREA_COMPONENTS = ['progress', 'refs', 'chain'];
 
 /**
  * 主内容区的面板组件（#115）。用来把「混进主区的右栏面板」认出来：
@@ -247,6 +247,34 @@ export function syncProgressPanel(
   if (JSON.stringify(prev) === JSON.stringify(next)) return;
   model.doAction(Actions.updateNodeAttributes(tab.getId(), { config: next }));
   if (dirKey || groupId) setRightSidebarVisible(model, true);
+}
+
+/**
+ * 让右栏「任务链」跟随主区当前任务。
+ *
+ * 为什么由这里推、而不是面板自己读路由：主区的 dirKey 在组锚定页其实是 boardId，
+ * 「这条任务物理上落在哪个成员队列」只有 rows + boards 能答——而那是页面层的知识。
+ * 所以同步只推**主区那份 config**（dirKey/groupId + task），解析交给面板
+ * （与 progress 面板同一分工：这里推 groupKey，面板自己解析组内成员）。
+ *
+ * 面板没开着就直接返回：用户不想看链时不该被强制打开。
+ */
+export function syncChainPanel(
+  model: Model | null | undefined,
+  { dirKey, groupId, task }: { dirKey?: string; groupId?: string; task?: string | number } = {},
+) {
+  if (!model) return;
+  const tab = findComponentPanel(model, 'chain');
+  if (!tab) return;
+  if (task == null || String(task) === '') return;
+  const prev = tab.getConfig() || {};
+  const next: PanelConfig = groupId ? { groupId, task: String(task) } : { dirKey: dirKey || '', task: String(task) };
+  if (JSON.stringify(prev) === JSON.stringify(next)) return;
+  model.doAction(Actions.updateNodeAttributes(tab.getId(), { config: next }));
+  // 页签名跟着走：只改 config 的话标题会一直停在打开时的那个任务上
+  // （实测：点链上节点换到 #1，树变 #1，tab 还写着「任务链 #3」）。
+  const name = `任务链 #${String(task)}`;
+  if (tab.getName() !== name) model.doAction(Actions.renameTab(tab.getId(), name));
 }
 
 /**

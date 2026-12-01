@@ -17,6 +17,7 @@ import {
   mainTabsetId,
   rightTabsetId,
   setRightSidebarVisible,
+  syncChainPanel,
   syncProgressPanel,
 } from './panels.js';
 import {
@@ -127,6 +128,7 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
     }
     if (area === AREA.MAIN && (component === 'page' || component === 'dir')) {
       syncProgressPanel(model, { dirKey: config.dirKey, groupId: config.groupId, task: config.task });
+      syncChainPanel(model, { dirKey: config.dirKey, groupId: config.groupId, task: config.task });
     }
     return { tabId: existing.getId(), reused: true };
   }
@@ -170,6 +172,7 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
     // 切主区目录/任务时，已打开的进程面板跟着换目录（组锚定页跟组，#86）
     if (created && !spec._float && (component === 'page' || component === 'dir')) {
       syncProgressPanel(model, { dirKey: config.dirKey, groupId: config.groupId, task: config.task });
+      syncChainPanel(model, { dirKey: config.dirKey, groupId: config.groupId, task: config.task });
     }
     return { tabId: created ? created.getId() : null, reused: false };
   }

@@ -196,3 +196,46 @@ test('wrapXmlBlocks：无段落 / 空文本都不产出空根标签', () => {
     '<nx-kv>\n<nx-kv.ack>\nx\n</nx-kv.ack>\n</nx-kv>',
   );
 });
+
+// ─── rounds 段：一跳展开（2026-12-01）────────────────────────────────
+// 正文只写当前轮之后，agent 靠这一段拿「上一轮做到哪 / 原始需求在哪」。
+// 它与正文的分工是硬的：正文=这一轮要改什么；rounds=历史坐标（一跳内容 + 更早的自查命令）。
+
+test('rounds 段：第 1 轮不出段（正文就是需求本身）', async () => {
+  const text = await makeCompose({}, {}, { task: { id: 5, round: 1, text: '# 原任务' } });
+  assert.ok(!text.includes('rounds'), '第 1 轮不该出现轮次上下文');
+  assert.ok(!text.includes('本轮是第'), '第 1 轮不该说「第几轮」');
+});
+
+test('rounds 段：第 2 轮起给「本轮第几轮 + 上一轮标题 + 上一轮总结 + 根需求」', async () => {
+  const text = await makeCompose({}, {}, {
+    task: { id: 9, round: 3, text: '# 把滚动改成瞬时 反馈第 3 轮' },
+    rounds: {
+      round: 3,
+      parent: { id: 8, round: 2, title: '把滚动改成瞬时 反馈第 2 轮', summary: '已改用 transform 合成层' },
+      root: { id: 1, round: 1, title: '把滚动改成瞬时' },
+    },
+  });
+  assert.ok(text.includes('<nx-kv.rounds>'), '段要有 XML 包裹');
+  assert.ok(text.includes('本轮是第 3 轮'), '第几轮');
+  assert.ok(text.includes('上一轮 #8（第 2 轮）标题：把滚动改成瞬时 反馈第 2 轮'), '上一轮标题');
+  assert.ok(text.includes('上一轮完成总结：已改用 transform 合成层'), '上一轮总结——这是原来要多跑一次 chain 才拿到的东西');
+  assert.ok(text.includes('原始需求在 #1：把滚动改成瞬时'), '根需求坐标');
+  assert.ok(text.includes('localtask chain --id 9'), '更早的轮次仍给自查命令');
+});
+
+test('rounds 段：总结为空不输出空标签；缺 parent（读不到）也不炸', async () => {
+  const text = await makeCompose({}, {}, {
+    task: { id: 4, round: 2, text: '# T 反馈第 2 轮' },
+    rounds: { round: 2, parent: { id: 3, round: 1, title: 'T', summary: '' }, root: null },
+  });
+  assert.ok(!text.includes('上一轮完成总结：'), '空总结不留空标签');
+  assert.ok(!text.includes('原始需求在'), 'root 缺失时不说根需求');
+  assert.ok(text.includes('上一轮 #3（第 1 轮）标题：T'), '上一轮标题仍在');
+
+  // 整块缺失（老宿主 / 读不到）：退回只要命令，不崩
+  const bare = await makeCompose({}, {}, { task: { id: 6, round: 2, text: '# T 反馈第 2 轮' } });
+  assert.ok(bare.includes('本轮是第 2 轮'), '没有 rounds 也要说第几轮');
+  assert.ok(bare.includes('localtask chain --id 6'), '至少给出自查命令');
+  assert.ok(!bare.includes('上一轮 #'), '没有数据就不编内容');
+});

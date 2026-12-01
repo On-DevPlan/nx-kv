@@ -543,9 +543,10 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
     };
   };
   let tree: Record<string, any> = buildSubtree(selfRow.row.id, '', new Set([Number(selfRow.row.id)]));
-  // 祖先从最深（根）往回包：root → … → parent → selfSubtree
-  for (let i = ancestorLinks.length - 1; i >= 0; i--) {
-    const l = ancestorLinks[i]!;
+  // 祖先**由近及远**逐层往外包：先包直接父（depth 1），再把更远的祖先包在最外层。
+  // 顺序必须正序——倒序会把「父」包成根、「根」塞成父的子节点，整棵树上下颠倒
+  // （2026-12-01 面板实测：#3 的链渲染成 #2 → #1 → #3，而真实关系是 #1 → #2 → #3）。
+  for (const l of ancestorLinks) {
     const w = tasksRepo.getTaskRowById(l.id);
     tree = w
       ? { ...nodeOf(w, l.type), children: [tree] }

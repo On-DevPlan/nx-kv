@@ -1,14 +1,22 @@
-name: Dart auto tag
+name: Dart auto release
 
-# 把「合并到 main → 已发布」接成一条直线，全程不产生任何分支。
+# 目标：**合进 main 就完事**。没人去改版本号、没人去点发布。
 #
-# 为什么还要一个标签：pub.dev 的可信发布（OIDC）只接受**由 tag push 触发**的工作流，
-# 分支触发、workflow_dispatch 一律被拒。标签是 refs/tags，不是分支 —— `git branch`
-# 列表不会多任何东西，它只是 main 上某个提交的别名。
+# 版本不写在任何文件里，而是 HEAD 的纯函数（scripts/dart-release.mjs）：
+#   1.<世代 76>.<发布路径提交数 − 76>
+# 所以「更新包版本」这件事不需要人插手 —— 提交本身就把版本改了。
+#
+# 链路：push main → 算版本 → 判有没有影响 Dart 包 → 判 pub.dev 有没有这个版本
+#      → 打 dart-v<版本> 标签 → 推标签 → dart-publish.yml 发布两个包。
+# 全程不产生分支：标签是 refs/tags，`git branch` 列表永远不变。
+#
+# 为什么不能省掉标签：pub.dev 的可信发布（OIDC）只认「由 tag push 触发」的工作流，
+# 分支触发一律被拒。标签只是 main 上某个提交的别名，不是分支。
 #
 # 为什么需要 PAT：`GITHUB_TOKEN` 推的标签不会触发其它工作流（GitHub 防递归），
-# 于是「自己打标签再指望标签触发发布」用默认令牌必然断链。配一个 fine-grained PAT
-# （仅 contents: write）存成 NXKV_RELEASE_TOKEN 即可；没配时本 workflow 只提示不改状态。
+# 自己打标签再指望标签触发发布，用默认令牌必然断链。一个 fine-grained PAT
+# （仅 contents: write）存成 NXKV_RELEASE_TOKEN 即可；没配时本 workflow 只提示、
+# 不改任何状态（不会把 CI 弄红）。
 on:
   push:
     branches: [main]
@@ -23,6 +31,8 @@ on:
 permissions:
   contents: read
 
+# 连续推送时排队执行：漏掉中间版本没关系（版本是算出来的），但两个 job 同时
+# 打标签会撞 —— 同一版本号只能存在一次。
 concurrency:
   group: dart-auto-tag
   cancel-in-progress: false
@@ -41,10 +51,23 @@ jobs:
         with:
           node-version: '20'
 
+      - name: 算出版本
+        id: plan
+        run: node scripts/dart-release.mjs plan
+
+      # 已经发过的版本不再推标签：标签会触发一次完整的发布流水线，而两个发布 job
+      # 都会因为「已发布」跳过 —— 白跑两分钟，还会把标签列表弄脏。
+      - name: 是否已在 pub.dev
+        id: state
+        if: steps.plan.outputs.changed == 'true'
+        run: node scripts/dart-release.mjs published nx_kv_client
+
       - name: 打并推 dart-v<版本>
+        if: steps.plan.outputs.changed == 'true' && steps.state.outputs.published == 'false'
         env:
           RELEASE_TOKEN: ${{ secrets.NXKV_RELEASE_TOKEN }}
         run: |
+          echo "待发版本：${{ steps.plan.outputs.version }}（上一个标签：${{ steps.plan.outputs.lastTag }}）"
           if [ -z "$RELEASE_TOKEN" ]; then
             echo "::notice::未配置 NXKV_RELEASE_TOKEN（fine-grained PAT，contents: write），跳过自动打标签"
             echo "::notice::手动发布：node scripts/dart-release.mjs tag --push"
@@ -55,3 +78,8 @@ jobs:
           # 只改本 job 的 remote：推的是标签，不碰任何分支。
           git remote set-url origin "https://x-access-token:${RELEASE_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           node scripts/dart-release.mjs tag --push
+
+      - name: 跳过原因
+        if: steps.plan.outputs.changed == 'false' || steps.state.outputs.published == 'true'
+        run: |
+          echo "::notice::${{ steps.plan.outputs.tag }} 无需发布（changed=${{ steps.plan.outputs.changed }}，published=${{ steps.state.outputs.published }}）"

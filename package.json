@@ -22,6 +22,8 @@
     "gen:actions": "node --import tsx scripts/gen-actions.mjs",
     "gen:api": "node --import tsx scripts/gen-api-client.mjs",
     "gen:dart": "node --import tsx scripts/gen-dart-client.mjs",
+    "dart:plan": "node scripts/dart-release.mjs",
+    "dart:tag": "node scripts/dart-release.mjs tag --push",
     "gen:plugins": "node scripts/gen-plugins.mjs",
     "gen": "pnpm run gen:actions && pnpm run gen:api && pnpm run gen:plugins",
     "build:sdk": "tsc -p packages/plugin-sdk/tsconfig.json",

@@ -71,15 +71,23 @@ cd <目录> && dart pub publish --dry-run  # 0 warnings 才算干净
 `nx_kv_lab` 的 `--dry-run` 需要 `nx_kv_client ^<同版本>` 已在 pub.dev；本地验证打包是否可编译
 的替代做法是临时加 `dependency_overrides` 指回 `contract/dart`，验完删掉。
 
-## 为什么标签要人工推
+## 标签由谁推（决定「一次推送就发版」能不能成立）
+
+版本不写在任何文件里，是 HEAD 的纯函数，所以**没有「改版本号」这一步**。剩下的只是「谁来推标签」。
 
 `GITHUB_TOKEN` 推的标签**不会**触发其它工作流（GitHub 防递归）——自动打标签再指望标签触发发布，
 那条链路天生断。两条路：
 
-- **手动**：本地 `node scripts/dart-release.mjs tag --push`（10 秒，且发布本来该有人看一眼）。
-- **自动**（`.github/workflows/dart-auto-tag.yml`）：配一个 fine-grained PAT（仅 `contents: write`）
-  存成 secret `NXKV_RELEASE_TOKEN`，main 上一旦动了契约/Dart 包就自动算版本、打标签、推送。
-  没配这个 secret 时该 workflow 只打一行 notice 就退出，不会红。
+- **自动（推荐，一次配置）**：建一个 fine-grained PAT，只给 `On-DevPlan/nx-kv` 的
+  `Contents: Read and write`（有效期可设一年）→ 仓库 Settings → Secrets and variables →
+  Actions → New repository secret → 名字 `NXKV_RELEASE_TOKEN`。之后 main 上只要动了契约/Dart 包，
+  `.github/workflows/dart-auto-tag.yml` 就自动算版本、判重、打标签、推标签 → 发布。
+  **不需要人再碰版本号或点发布。** 没配这个 secret 时该 workflow 只打一行 notice 就退出，不会红。
+- **手动（兜底）**：本地 `pnpm dart:tag`（= `node scripts/dart-release.mjs tag --push`），
+  10 秒，适合想看一眼再发的时候。
+
+自动化链路每天最多产生 1 个版本、约 2 分钟 CI；判重用的是 pub.dev 的公开 API
+（`published nx_kv_client`），所以重跑、重复推送都不会撞号。
 
 ### 「派发在 main」这件事的边界
 

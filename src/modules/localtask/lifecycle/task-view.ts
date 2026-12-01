@@ -430,6 +430,64 @@ function chainLite(topic: any, t: any): Record<string, any> {
 /** taskChain 的出站形状。 */
 export type TaskChainResult = Awaited<ReturnType<typeof taskChain>>;
 
+/**
+ * 交付用的「轮次上下文」：一跳展开——只给上一轮与根，不给整条链。
+ *
+ * 为什么需要它（2026-12-01）：反馈派生的正文只写当前轮（标题 + 本轮反馈），
+ * agent 拿到提示词时看不到「上一轮做到哪」「原始需求是什么」。之前只给两条命令
+ * 让它自查（rounds 段），实测代价是每次反馈都多一次工具往返。
+ *
+ * 一跳展开是 O(1) 的：父任务的正文本身就是「标题 + 它那轮的反馈」两块，不会
+ * 随轮次增长；根只给 id + 标题（要全文再自查）。这样提示词变长有限，而
+ * 「agent 常见问题」（我还算不算在原来的需求里 / 上轮做到哪）不用查库就能回答。
+ *
+ * @returns 第 1 轮或读不到 → null（那两件事对首轮无意义）
+ */
+export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise<{
+  round: number;
+  parent: { id: number; round: number; title: string; summary: string } | null;
+  root: { id: number; round: number; title: string } | null;
+} | null> {
+  const want = Number(id);
+  if (!Number.isFinite(want) || want <= 0) return null;
+  const k = resolveTaskKey({ key, cwd });
+  const t = topicsRepo.getTopic(k);
+  if (!t) return null;
+  const self = (t.tasks || []).find((x: any) => Number(x.id) === want && !x.deletedAt && !x.migratedTo);
+  if (!self) return null;
+  const round = roundOfReopenCount(self.reopenCount);
+  if (round <= 1) return null;
+  const selfRow = tasksRepo.getTaskRow(t.id, want);
+  if (!selfRow) return null;
+
+  // 祖先：depth 1 = 直接父，depth 最大 = 根。一次递归查询，不循环。
+  const { ancestors } = linksRepo.chainOf(selfRow.row.id);
+  if (!ancestors.length) return null;
+  const briefOf = (link: ChainLinkNode) => {
+    const w = tasksRepo.getTaskRowById(link.id);
+    if (!w) return null;
+    const firstLine = String(w.task.text ?? '')
+      .split('\n')
+      .map((l: string) => l.trim())
+      .find(Boolean) || '';
+    return {
+      id: Number(w.task.id),
+      round: roundOfReopenCount(w.task.reopenCount),
+      title: firstLine.replace(/^#+\s*/, '').slice(0, 80),
+      summary: String(w.task.roundSummary ?? '').trim(),
+    };
+  };
+  const parentBrief = briefOf(ancestors[0]!);
+  const rootLink = ancestors[ancestors.length - 1]!;
+  const rootBrief = rootLink.depth > 1 ? briefOf(rootLink) : parentBrief;
+  return {
+    round,
+    parent: parentBrief ? { ...parentBrief } : null,
+    root: rootBrief ? { id: rootBrief.id, round: rootBrief.round, title: rootBrief.title } : null,
+  };
+}
+
+
 /** 任务链查询（T04 派生模型）：链 = task_links（唯一来源），不再读 history[] / forkOf。 */
 export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<Record<string, any>> {
   const k = resolveTaskKey({ key, cwd });

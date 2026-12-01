@@ -18,7 +18,7 @@
 //   trace=[]     → 按顺序记下每一段的来源（谁贡献的、开关是否开着），供面板展示
 //     「这段是哪来的」。真实领取不传 trace，行为与改造前逐字节一致。
 import { formatDuration, formatGoalTiming } from '../../core/instruction-template.js';
-import { pendingQueueInfo } from '../localtask/service.js';
+import { chainBrief, pendingQueueInfo } from '../localtask/service.js';
 import { collectGetTaskBlocks, taskInfoOf, type GetTaskBlock } from '../plugin/gettask.js';
 import { assembleDelivery, type AssembledDelivery } from './assemble.js';
 import { annotateTaskDelivery, attachTemplateCtx } from '../localtask/ops/attach.js';
@@ -234,8 +234,20 @@ export async function buildTaskDelivery(
       });
     }
 
+    // ⑤ 轮次上下文（一跳展开）：第 2 轮起才有意义——给上一轮标题/总结与根任务标题，
+    //    让 agent 不必先跑一次 chain/show。fail-open：读不到就退回 rounds 段的命令指引。
+    let roundCtx: any = null;
+    if (task && Number(task.round) > 1 && topicKey) {
+      try {
+        roundCtx = await chainBrief({ id: Number(task.id), key: String(topicKey) });
+      } catch {
+        roundCtx = null;
+      }
+    }
+
     const delivery: AssembledDelivery = await assembleDelivery({
       task,
+      roundCtx,
       attachCtx: attach,
       goalCtx,
       groupCtx,

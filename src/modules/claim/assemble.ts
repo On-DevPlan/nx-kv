@@ -23,7 +23,7 @@ import type { GetTaskBlock } from '../plugin/gettask.js';
 export const DELIVERY_SEGMENTS: SegmentMeta[] = [
   { id: 'context', label: '组 / 项目上下文（模板）', traceId: 'delivery' },
   { id: 'attachment', label: '附件段（清单 / 本地路径）', traceId: 'attach' },
-  { id: 'rounds', label: '轮次上下文（第几轮 / 历史自查）', traceId: 'rounds' },
+  { id: 'rounds', label: '轮次上下文（第几轮 / 上一轮 / 根需求）', traceId: 'rounds' },
   { id: 'timegoal', label: '时间目标启动（介绍 / 每轮怎么做）', traceId: 'goal' },
   { id: 'doneguard', label: '完成门禁提示（timegoal）', traceId: 'doneguard' },
   { id: 'ext', label: '待领取队列（ext）', traceId: 'ext' },
@@ -33,7 +33,7 @@ export const DELIVERY_SEGMENTS: SegmentMeta[] = [
 
 // 平面扩展的**内建键保护名单**：外部参数（--param k=v）顶层直达 {{k}}，
 // 但不许覆盖 seed 的内建键（ctx 形状是插件 dataSchema 白名单的前提）。
-const SEED_PROTECTED_KEYS = ['task', 'goal', 'cwd', 'source', 'summary', 'name', 'repo', 'group', 'refRepos', 'groups'];
+const SEED_PROTECTED_KEYS = ['task', 'rounds', 'goal', 'cwd', 'source', 'summary', 'name', 'repo', 'group', 'refRepos', 'groups'];
 
 /** 外部参数 → 平面扩展表（{{k}} 顶层直达；内建键被保护不被覆盖；{{params.k}} 永远可用）。 */
 export function flatParamsOf(params?: Record<string, string>): Record<string, unknown> {
@@ -51,6 +51,15 @@ export interface DeliveryHostData {
   task: any | null;
   /** 附件段 ctx（attachTemplateCtx 产物）；无附件 → null */
   attachCtx: any | null;
+  /**
+   * 轮次上下文（chainBrief 产物：父轮标题/总结 + 根标题）；第 1 轮或读不到 → null。
+   * rounds 段用它「一跳展开」——附上上一轮做到哪，agent 不必先跑一次 chain。
+   */
+  roundCtx?: {
+    round: number;
+    parent: { id: number; round: number; title: string; summary: string } | null;
+    root: { id: number; round: number; title: string } | null;
+  } | null;
   /** 最终 goal ctx（enrichGoalTiming + 任务级/目录级合并后）；无目标 → null */
   goalCtx: any | null;
   /** 组上下文（readGroupContext 产物）；非组任务 → null */
@@ -161,6 +170,8 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
           ...(Number(task.round) > 0 ? { round: Number(task.round) } : {}),
         }
       : null,
+    // 轮次上下文（一跳展开）：rounds 段渲染它；null = 只有命令指引（老行为）
+    rounds: host.roundCtx || null,
     goal: goal ?? null,
     source: host.source || '',
     summary: host.summary || '',

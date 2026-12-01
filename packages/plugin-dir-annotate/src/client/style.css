@@ -66,7 +66,8 @@
 .da-ann-main code{font-size:11px;color:var(--mdw-accent,#2F6F5E)}
 .da-ann-main p{margin:3px 0 0;font-size:12px;line-height:1.6;color:var(--ink-2,#4B515A);white-space:pre-wrap}
 
-.da-settings{max-width:760px}
+/* 正文宽度走宿主口径（--nx-page-max），各插件页右缘一致（#225） */
+.da-settings{max-width:var(--nx-page-max,760px)}
 .da-setting-list{display:flex;flex-direction:column;gap:8px}
 .da-setting-row{
   display:flex;align-items:flex-start;gap:10px;padding:10px 12px;

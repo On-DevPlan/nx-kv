@@ -11,6 +11,7 @@ import { Actions, Model } from 'flexlayout-react';
 import type { IJsonModel } from 'flexlayout-react';
 import { normalizeSidebarWeight, sideStateAttrs } from '../components/sidebar/side-state.js';
 import { rememberFloatRects } from './float-rect.js';
+import { RIGHT_AREA_COMPONENTS } from './panels.js';
 
 /**
  * 布局 JSON（FlexLayout 的外部边界形状）：row → tabset → tab 的树。
@@ -300,10 +301,32 @@ export function healSidebarLayout(json: LayoutJson | null): boolean {
 }
 
 /**
- * 读盘时按新面板模型愈合（2026-11-04 #33）：
- *   1. 内容 tabset 一律**不显示页签条**（页签概念已删）；
- *   2. 老布局里没有**右侧栏**（ts_right）→ 补一个空的；
- *   3. 侧栏 tabset 同样不显示页签条（原来那条「目录」标题没意义了）。
+ * 这个 tabset 是不是**右侧栏**（槽位 rail.panel）。
+ *
+ * 认 id（ts_right）+ 认内容（装着 progress / refs）两条腿：首开右栏面板时
+ * FlexLayout 是在根行右缘**现建**一个 tabset（自增 id，不是 ts_right），
+ * 存盘再读回来就只剩内容可认。
+ */
+function isRightTabsetJson(node: LayoutJson): boolean {
+  if (!node || node.type !== 'tabset') return false;
+  if (node.id === 'ts_right') return true;
+  return (node.children || []).some(
+    (k) => k && k.type === 'tab' && RIGHT_AREA_COMPONENTS.includes(String(k.component || '')),
+  );
+}
+
+/**
+ * 读盘时按新面板模型愈合（2026-11-04 #33 / 2026-12-01 右栏页签条修正）：
+ *   1. 内容 tabset 与侧栏 tabset **不显示页签条**（主区单面板位、侧栏有自己的品牌行）；
+ *   2. 右侧栏**必须**显示页签条（槽位 rail.panel：进程与插件面板共存互切）；
+ *   3. 老布局里没有**右侧栏**（ts_right）→ 补一个空的。
+ *
+ * ⚠️ 右栏为什么不能再跟着一起压成 false（用户反馈「最开始右侧栏的页签不会加载，
+ * 从第一个出现就应该出现一个页签」）：
+ * 右栏的 `enableTabStrip:true` 等于库里 tabSetEnableTabStrip 的默认值，`toJson()`
+ * 只写**差量** → 存盘里根本没有这一项；读盘时这里若一律补 false，右栏就变成
+ * 「有面板、没页签条」——只有下次 openPanel 走到 setRightSidebarVisible 才会翻回来，
+ * 刷新后每次都要手动点一下才出页签。所以这一项在这里**按区域定值**，不写死 false。
  *
  * 老布局里的多页并存由 clearMainPanels 收拾：主区是单面板位。
  */
@@ -312,8 +335,9 @@ export function healNoTabs(json: LayoutJson | null): boolean {
   let changed = false;
   const walk = (node: LayoutJson) => {
     if (node.type === 'tabset') {
-      if (node.enableTabStrip !== false) {
-        node.enableTabStrip = false;
+      const wantStrip = isRightTabsetJson(node);
+      if (node.enableTabStrip !== wantStrip) {
+        node.enableTabStrip = wantStrip;
         changed = true;
       }
     }

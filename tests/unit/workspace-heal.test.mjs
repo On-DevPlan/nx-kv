@@ -7,9 +7,11 @@ import {
 } from 'flexlayout-react';
 import {
   healMainTabset,
+  healNoTabs,
   initialLayoutJson,
   healRightPanelsInMain,
   rightTabsetId,
+  applyGlobalAttrs,
 } from '../../src/web/frontend/workspace.js';
 const deadLayout = () => ({
   global: {},
@@ -200,5 +202,61 @@ test('#115 干净布局：healRightPanelsInMain 不动手', () => {
   };
   assert.equal(healRightPanelsInMain(json), false);
   assert.equal(json.layout.children.find((c) => c.id === 'ts_main').children.length, 1);
+});
+
+// ════ healNoTabs：右栏页签条（2026-12-01 用户反馈「最开始右侧栏的页签不会加载」）════
+// 存盘里右栏的 enableTabStrip:true 等于库默认值 → toJson 只写差量，这一项根本没落盘；
+// 读盘时若一律补 false，右栏就成了「有面板、没页签条」。刷新即复现。
+
+/** 存盘形态：右栏挂着 refs（用户点过「查看详情」后刷新） */
+function withRightPanel(extra) {
+  const json = initialLayoutJson();
+  json.layout.children[2] = {
+    type: 'tabset',
+    id: 'ts_right',
+    weight: 16,
+    children: [{ type: 'tab', id: 't_refs', name: 'wrapper-sys · 文档', component: 'refs', config: { dirKey: 'k1' } }],
+    ...extra,
+  };
+  return json;
+}
+
+test('healNoTabs：右栏有面板时必须显示页签条，主区/侧栏不显示', () => {
+  const json = withRightPanel();
+  healNoTabs(json);
+  const byId = (id) => json.layout.children.find((c) => c.id === id);
+  assert.equal(byId('ts_right').enableTabStrip, true, '右栏页签条不能被读盘愈合压掉');
+  assert.equal(byId('ts_main').enableTabStrip, false, '主区仍是单面板位（无页签条）');
+  assert.equal(byId('ts_sidebar').enableTabStrip, false, '侧栏无页签条');
+
+  // 端到端：模型层同样是 true（页签条由这个属性决定渲不渲染）
+  const model = applyGlobalAttrs(Model.fromJson(JSON.parse(JSON.stringify(json))));
+  const ts = model.getNodeById(rightTabsetId(model));
+  assert.equal(ts.getAttr('enableTabStrip'), true, '运行时右栏 tabset 带页签条');
+  assert.deepEqual(ts.getTabNodes().map((t) => t.getComponent()), ['refs'], '面板自身也还在');
+});
+
+test('healNoTabs：右栏 tabset 是首开现建的（id 不是 ts_right）→ 按内容认，仍然给页签条', () => {
+  const json = initialLayoutJson();
+  json.layout.children[2] = {
+    type: 'tabset', id: 'ts_7', weight: 16,
+    children: [{ type: 'tab', id: 't_p', name: '进程', component: 'progress', config: {} }],
+  };
+  healNoTabs(json);
+  const ts = json.layout.children[2];
+  assert.equal(ts.id, 'ts_7');
+  assert.equal(ts.enableTabStrip, true, '含 progress/refs 的 tabset 就是右栏');
+});
+
+test('healNoTabs：历史上已经被存成 enableTabStrip:false 的右栏 → 翻正', () => {
+  const json = withRightPanel({ enableTabStrip: false });
+  assert.equal(healNoTabs(json), true, '修过就要报告 changed（调用方据此回写）');
+  assert.equal(json.layout.children[2].enableTabStrip, true);
+});
+
+test('healNoTabs：幂等（第二次不再报 changed）', () => {
+  const json = withRightPanel();
+  healNoTabs(json);
+  assert.equal(healNoTabs(json), false);
 });
 

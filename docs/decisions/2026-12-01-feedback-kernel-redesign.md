@@ -1,8 +1,8 @@
 # 反馈机制重设计：内核内聚 + 策略化抽象
 
 - date: 2026-12-01
-- 状态: 设计稿（待评审）
-- 相关: `docs/decisions/versions/2026-11-30-v23.md`、`2026-11-30-v24.md`、分支 `refactor/feedback-plugin`
+- 状态: **已落地**（§0.2 的抽象形态与 §0.3 的一跳展开口径均已实现，终态见 `2026-12-01-feedback-architecture.md` §8/§9；本文保留设计推演过程）
+- 相关: `docs/decisions/versions/2026-12-01-v23.md`、`2026-12-01-v24.md`、`2026-12-01-v25.md`、分支 `refactor/feedback-plugin`
 
 ## 0. 结论
 

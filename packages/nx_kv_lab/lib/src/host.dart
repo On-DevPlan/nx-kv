@@ -99,8 +99,24 @@ class NxKvAttachmentRef {
 /// 这是整个包**唯一的对外依赖面**：包不知道 nx-kv 挂在哪、令牌怎么带、主题长什么样。
 /// 想换 UI、换主题、换 markdown 渲染，都在这一层接管，不用改包。
 ///
+/// ## 实现方式是 `extends`，不是 `implements`
+///
+/// 下面那五个可选钩子都写了默认实现，但 Dart 的 `implements` **只承诺形状、
+/// 不继承实现体** —— 用 `implements` 会被要求把五个钩子连同签名一起重写一遍，
+/// 「宿主只实现两项」当场变成假的（实测踩过：`non_abstract_class_inherits_abstract_member`）。
+/// 所以这里声明成 `base` 类，编译期就拦住误用；宿主的写法是：
+///
+/// ```dart
+/// base class MyHost extends NxKvHost {
+///   @override
+///   final String label;
+///   @override
+///   NxKvTransport get transport => (m, p, q, b) => ...;
+/// }
+/// ```
+///
 /// 实现方通常只有二三十行（fr 的适配器见 README 示例）。
-abstract class NxKvHost {
+abstract base class NxKvHost {
   /// 必填：怎么发一次请求。
   NxKvTransport get transport;
 

@@ -39,6 +39,52 @@ interface FormState {
 
 const EMPTY_FORM: FormState = { id: '', dir: '', title: '', detail: '' };
 
+// 底栏图标：14px 描边，跟随 currentColor（宿主 .btn 的字色）。
+const ICON = {
+  width: 13,
+  height: 13,
+  viewBox: '0 0 16 16',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+function IconPencil() {
+  return (
+    <svg {...ICON} aria-hidden="true">
+      <path d="M11 2.5l2.5 2.5-7 7L4 12.5l.5-2.5 6.5-7.5z" />
+    </svg>
+  );
+}
+
+function IconCheck() {
+  return (
+    <svg {...ICON} aria-hidden="true">
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+  );
+}
+
+function IconPlus() {
+  return (
+    <svg {...ICON} aria-hidden="true">
+      <path d="M8 3.5v9M3.5 8h9" />
+    </svg>
+  );
+}
+
+function IconScope() {
+  return (
+    <svg {...ICON} width={9} height={9} strokeWidth={1.9} aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 7.2v3.6M8 5.1v.01" />
+    </svg>
+  );
+}
+
+
 function msgOf(e: unknown): string {
   return String((e as Error)?.message || e);
 }
@@ -215,6 +261,13 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     resetPicker();
   };
 
+  // 管理模式开关：编辑 / 删除是仓库级操作，切模式时顺手收起表单，
+  // 避免「填到一半的编辑」和「进入管理模式」两种意图打架。
+  const toggleManage = () => {
+    setManaging((cur) => !cur);
+    closeForm();
+  };
+
   const saveEntry = async () => {
     if (!repoKey) return;
     if (busy) return;
@@ -345,135 +398,144 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
 
   return (
     <div className="daq-panel">
-      <div className="daq-head">
-        <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
-        <span className="daq-count">
-          本主题启用 {selected.size} 条
-          {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
-        </span>
-        <span className="daq-spacer" />
-        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void init()}>
-          刷新
-        </button>
-      </div>
+      {/* 滚动区：头 / 提示 / 表单 / 筛选 / 列表都在这一层里滚 */}
+      <div className="daq-scroll">
+        <div className="daq-head">
+          <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
+          <span className="daq-count">
+            本主题启用 {selected.size} 条
+            {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
+          </span>
+          <span className="daq-spacer" />
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void init()}>
+            刷新
+          </button>
+        </div>
 
-      <div className="daq-hint">
-        条目按仓库保存；「启用」只记在当前主题下，同一主题的任务共享。
-      </div>
+        <div className="daq-hint">
+          条目按仓库保存；「启用」只记在当前主题下，同一主题的任务共享。
+        </div>
 
-      {!repoKey ? (
-        context?.topic.kind === 'group' && context.repos.length > 0 ? (
-          <div className="daq-pick">
-            <span>选择仓库：</span>
-            <select value="" disabled={busy} onChange={(e) => void switchRepo(e.target.value)}>
-              <option value="">请选择</option>
-              {context.repos.map((repo) => (
-                <option key={repo.key} value={repo.key}>
-                  {repo.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        {!repoKey ? (
+          context?.topic.kind === 'group' && context.repos.length > 0 ? (
+            <div className="daq-pick">
+              <span>选择仓库：</span>
+              <select value="" disabled={busy} onChange={(e) => void switchRepo(e.target.value)}>
+                <option value="">请选择</option>
+                {context.repos.map((repo) => (
+                  <option key={repo.key} value={repo.key}>
+                    {repo.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="daq-empty">当前主题没有关联仓库，先在仓库页或组页选定仓库。</div>
+          )
         ) : (
-          <div className="daq-empty">当前主题没有关联仓库，先在仓库页或组页选定仓库。</div>
-        )
-      ) : (
-        <>
-          {formView}
+          <>
+            {formView}
 
-          {entries.length > 0 ? (
-            <div className="daq-filter">
-              <input
-                className="daq-input"
-                value={query}
-                placeholder="筛选条目：标题 / 路径 / 要求…"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query ? (
-                <button type="button" className="btn ghost xs" onClick={() => setQuery('')}>
-                  清除
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
-            {entries.length === 0 ? (
-              <div className="daq-empty">
-                这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。
-                {formOpen ? null : (
-                  <button type="button" className="btn ghost sm daq-cta" onClick={startAdd}>
-                    新增第一条
+            {entries.length > 0 ? (
+              <div className="daq-filter">
+                <input
+                  className="daq-input"
+                  value={query}
+                  placeholder="筛选条目：标题 / 路径 / 要求…"
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query ? (
+                  <button type="button" className="btn ghost xs" onClick={() => setQuery('')}>
+                    清除
                   </button>
-                )}
+                ) : null}
               </div>
-            ) : shownEntries.length === 0 ? (
-              <div className="daq-empty">没有匹配「{query}」的条目。</div>
-            ) : (
-              shownEntries.map((entry) => {
-                const enabled = selected.has(entry.id);
-                return (
-                  <div className={'daq-row' + (enabled ? ' on' : '')} key={entry.id}>
-                    <div className="daq-main">
-                      <span className="daq-title">{entry.title}</span>
-                      <span className="daq-dir">{entry.dir}</span>
-                      <span className="daq-detail">{entry.detail}</span>
-                    </div>
-                    <span className="daq-side">
-                      <span className={`daq-state${enabled ? ' on' : ''}`}>
-                        {enabled ? '已启用' : '未启用'}
-                      </span>
-                      <span className="daq-row-acts">
-                        {managing ? (
-                          <>
-                            <button type="button" className="btn ghost xs" onClick={() => startEdit(entry)}>
-                              编辑
-                            </button>
-                            <button type="button" className="btn ghost xs" onClick={() => void removeEntry(entry.id)}>
-                              删除
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
-                            disabled={busy || !topicKey}
-                            onClick={() => void toggleEnable(entry.id)}
-                          >
-                            {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
-                          </button>
-                        )}
-                      </span>
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
+            ) : null}
 
-          {entries.length > 0 ? (
-            <div className="daq-manage">
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => {
-                  setManaging((cur) => !cur);
-                  closeForm();
-                }}
-              >
-                {managing ? '完成管理' : '管理条目'}
-              </button>
-              {managing ? (
-                <span className="daq-hint">仓库级：新增 / 编辑 / 删除会影响该仓库的所有主题</span>
-              ) : null}
-              <span className="daq-spacer" />
-              <button type="button" className="btn ghost sm daq-cta" disabled={busy} onClick={startAdd}>
-                新增条目
-              </button>
+            <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
+              {entries.length === 0 ? (
+                <div className="daq-empty">
+                  这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。
+                  {formOpen ? null : (
+                    <button type="button" className="btn ghost sm daq-cta" onClick={startAdd}>
+                      新增第一条
+                    </button>
+                  )}
+                </div>
+              ) : shownEntries.length === 0 ? (
+                <div className="daq-empty">没有匹配「{query}」的条目。</div>
+              ) : (
+                shownEntries.map((entry) => {
+                  const enabled = selected.has(entry.id);
+                  return (
+                    <div className={'daq-row' + (enabled ? ' on' : '')} key={entry.id}>
+                      <div className="daq-main">
+                        <span className="daq-title">{entry.title}</span>
+                        <span className="daq-dir">{entry.dir}</span>
+                        <span className="daq-detail">{entry.detail}</span>
+                      </div>
+                      <span className="daq-side">
+                        <span className={`daq-state${enabled ? ' on' : ''}`}>
+                          {enabled ? '已启用' : '未启用'}
+                        </span>
+                        <span className="daq-row-acts">
+                          {managing ? (
+                            <>
+                              <button type="button" className="btn ghost xs" onClick={() => startEdit(entry)}>
+                                编辑
+                              </button>
+                              <button type="button" className="btn ghost xs" onClick={() => void removeEntry(entry.id)}>
+                                删除
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
+                              disabled={busy || !topicKey}
+                              onClick={() => void toggleEnable(entry.id)}
+                            >
+                              {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
+                            </button>
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
-          ) : null}
-        </>
-      )}
+          </>
+        )}
+      </div>
+
+      {/* 动作栏在滚动区之外：dock 拖浅时也不会被滚走，且主操作只有一个。 */}
+      {repoKey && entries.length > 0 ? (
+        <div className="daq-foot">
+          <button
+            type="button"
+            className={`btn ghost daq-mode${managing ? ' on' : ''}`}
+            onClick={toggleManage}
+            title={managing ? '退出管理：只保留启用 / 停用' : '进入管理：可编辑 / 删除本仓库的条目'}
+          >
+            {managing ? <IconCheck /> : <IconPencil />}
+            {managing ? '完成管理' : '管理条目'}
+          </button>
+          {/* 说明原来是一整句夹在两个按钮之间，现在收进 title；用 visibility 切换保证右侧按钮不位移 */}
+          <span
+            className={`daq-scope${managing ? ' on' : ''}`}
+            title="仓库级：新增 / 编辑 / 删除会影响该仓库的所有主题（不只是当前主题）"
+          >
+            <IconScope />
+            仓库级
+          </span>
+          <span className="daq-spacer" />
+          <button type="button" className="btn daq-primary" disabled={busy} onClick={startAdd}>
+            <IconPlus />
+            新增条目
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

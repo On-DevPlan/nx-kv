@@ -92,12 +92,20 @@
 .da-setting-area:focus{outline:none;border-color:var(--mdw-accent-line,#B7D4C8)}
 
 /* 任务 dock 的「目录要求」面板（按主题勾选，条目按仓库管理）。
-   dock 视觉约束：只做浅绿边框强调（实线=启用 / 虚线=未启用），控件内外同色，不铺色块。 */
-.daq-panel{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;padding:2px 0;overflow-y:auto;
+   dock 视觉约束：只做浅绿边框强调（实线=启用 / 虚线=未启用），控件内外同色，不铺色块。
+
+   布局：面板 = flex 纵向三段（滚动区 / 底部动作栏），只有 .daq-scroll 滚动。
+   动作栏必须是**滚动区之外的 flex 子项**——此前它在滚动容器里，dock 拖到 ~250px 时
+   「新增条目」会被滚出视野，用户想加条目却没有入口。 */
+.daq-panel{display:flex;flex-direction:column;height:100%;min-height:0;padding:2px 0;overflow:auto;
   --daq-edge:var(--mdw-accent,#2F6F5E);
   --daq-edge:color-mix(in srgb,var(--mdw-accent,#2F6F5E) 70%,#fff);
 }
-/* dock 默认高度很浅：整块面板滚动，列表不再抢 flex 高度（否则会被压成 0，行和操作栏叠在一起） */
+/* 头的计数 / 提示 / 表单 / 筛选 / 列表全在这层里滚。整块面板滚动（而不是只让列表滚）
+   是这个 dock 的既定口径：dock 默认很浅，若让列表抢 flex 高度会被压成 0，行和操作栏叠在一起。
+   min-height 是兜底：dock 被拖到比「头 + 动作栏」还矮时，宁可整块面板滚（overflow:auto），
+   也不要把动作栏裁掉。 */
+.daq-scroll{flex:1;min-height:48px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
 .daq-list{flex:none;min-height:0;overflow:visible;display:flex;flex-direction:column;gap:4px;padding-right:2px}
 .daq-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .daq-head b{font-size:12.5px;color:var(--ink,#222)}
@@ -123,7 +131,33 @@
 .daq-state{font-size:10.5px;color:var(--mid,#8A8578)}
 .daq-state.on{color:var(--mdw-accent,#2F6F5E);font-weight:600}
 .daq-row-acts{display:flex;gap:2px;flex:none}
-.daq-manage{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* 底部动作栏：左＝模式开关，中＝仓库级范围胶囊，右＝唯一主操作。
+   三者像以前那样平铺（长句夹在两个按钮中间、切态才插入）会把动作区切成三段，
+   而且「新增条目」会随长句出现左右横跳——所以长句进 title，可见部分只留「仓库级」。 */
+.daq-foot{
+  flex:none;display:flex;align-items:center;gap:8px;
+  padding:6px 0 0;margin-top:2px;border-top:1px solid var(--line,#E4E2DC);
+}
+.btn.ghost.daq-mode.on{
+  background:var(--mdw-accent-soft,#E8F2EE);border-color:var(--mdw-accent-line,#B7D4C8);
+  color:var(--mdw-accent,#2F6F5E);font-weight:600;
+}
+/* 胶囊用 visibility 切换：管理态出现时**保留占位**，右侧主按钮位置恒定（不随状态横移） */
+.daq-scope{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:5px;
+  border:1px dashed color-mix(in srgb,var(--mdw-accent,#2F6F5E) 45%,#fff);
+  color:var(--mdw-accent,#2F6F5E);font-size:11px;font-weight:600;white-space:nowrap;cursor:help;
+  visibility:hidden;
+}
+.daq-scope.on{
+  visibility:visible;border-style:solid;border-color:var(--mdw-accent-line,#B7D4C8);
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
+.btn.daq-primary{
+  background:var(--mdw-accent,#2F6F5E);border:1px solid var(--mdw-accent,#2F6F5E);
+  color:#fff;font-weight:600;
+}
+.btn.daq-primary:hover{opacity:1;background:color-mix(in srgb,var(--mdw-accent,#2F6F5E) 86%,#000);color:#fff}
 .daq-form{
   display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--line,#E4E2DC);
   border-radius:8px;background:transparent;

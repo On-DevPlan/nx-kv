@@ -65,6 +65,9 @@ jobs:
     name: 发布 nx_kv_client
     needs: verify
     runs-on: ubuntu-latest
+    # 发布本身几秒到几十秒。真卡住时（2026-12-01 那次 runner 侧上传挂着不返回）
+    # 默认要等 6 小时才被杀，还会占住同 tag 的 concurrency 组堵住重跑。
+    timeout-minutes: 15
     permissions:
       id-token: write # OIDC：pub.dev 用它认「这个工作流确实来自这个仓库的这个 tag」
       contents: read
@@ -98,6 +101,8 @@ jobs:
     name: 发布 nx_kv_lab
     needs: publish-client
     runs-on: ubuntu-latest
+    # 同 publish-client：卡住要快速失败（发布幂等，重跑安全），别挂满 6 小时。
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read

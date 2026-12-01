@@ -136,4 +136,8 @@ jobs:
       - name: 发布
         if: steps.state.outputs.published == 'false'
         working-directory: ${{ steps.stage.outputs.dest }}
-        run: flutter pub publish --force
+        # 用 `dart` 而不是 `flutter`：lab 虽然是 Flutter 包，但发 pub.dev 只需要 pub
+        # （pubspec 是通用的）。`flutter pub publish` 会先把 Flutter tool 拉起来
+        # （snapshot/artifacts 检查），实测本地 dry-run 54s vs `dart` 17s；CI 上那次
+        # 1.76.6 的发布就卡在这一步 20 分钟没动静，而 client 用 `dart` 只花 3 秒。
+        run: dart pub publish --force

@@ -99,6 +99,22 @@ cd <目录> && dart pub publish --dry-run  # 0 warnings 才算干净
 真要零标签，只能退回长期凭据（pub.dev 的 `PUB_TOKEN` 存 secret，main push 直接发），
 代价是账号级 token 泄露即可发任意版本、且失去「版本 = 某个 tag」的审计线索。本仓库不走这条。
 
+## 消费端（fr）怎么拿新版本
+
+fr 的 `pubspec.yaml` 只声明 `nx_kv_client: ^1.76.0`，**不钉具体版本**；CI 的
+`build-apk` / `deploy-web` 在 `flutter pub get` 之后多跑一句 `flutter pub upgrade nx_kv_client`，
+于是 pub.dev 一有新 patch，下一次构建自动生效 —— fr 侧零改动、零分支、零 PR。
+（定案 2026-12-01，见 fr 仓库 `pubspec.yaml` 该依赖上方的注释。）
+
+三个必须记住的事实：
+
+- `pub get` 本身**不会**前进：只要 `pubspec.lock` 里记录了该包，get 就照 lock 复现。
+  「取最新」只能由 `pub upgrade nx_kv_client` 触发，它只动这一个包，其余仍按 lock 钉住。
+- lock 里那条因此只是本地/IDE 的初始快照。fr 的 `pubspec_overrides.yaml`（不入库）
+  会在本地把它改回 `source: path`，提交前务必确认那条是 hosted + 版本号 + sha256。
+- caret 覆盖 `>=1.76.0 <2.0.0`：patch 怎么涨都不用改 fr；只有 `EPOCH`/`MINOR` 抬升
+  （契约不兼容）才需要人工改一次 fr 的约束 —— 那是版本号里唯一承载人类语义的位置。
+
 ## 幂等与重跑
 
 - 版本已存在于 pub.dev → 该包的发布步骤自动跳过（`published` 判定），重跑同一标签安全。

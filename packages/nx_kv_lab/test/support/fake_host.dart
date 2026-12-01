@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:nx_kv_lab/nx_kv_lab.dart';
 
 // 一个最小的「真面板」后端：只实现包会打到的那几条 action，形状与真实信封一致。
@@ -7,12 +10,32 @@ import 'package:nx_kv_lab/nx_kv_lab.dart';
 
 Map<String, Object?> ok(Object? data) => {'ok': true, 'data': data};
 
+/// 1×1 透明 PNG：够 Image.memory 真的解出一张图，又不用带素材文件。
+final Uint8List tinyPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+/// 假后端认识的附件 id；其余 id 一律「取不到」，用来验错误态。
+const demoImageId = 'file_demo';
+
 base class FakeHost extends NxKvHost {
   @override
   String get label => '测试机';
 
+  /// 面板向宿主索取过的附件 id（断言「取字节确实走了宿主」）。
+  final List<String> askedAttachments = [];
+
+  /// 最近一次 reopen / comment 的请求体（断言 kind + quote 有没有带出去）。
+  Map<String, Object?>? lastReopen;
+
   @override
   NxKvTransport get transport => _send;
+
+  @override
+  Future<Uint8List?> readAttachment(String id) async {
+    askedAttachments.add(id);
+    return id == demoImageId ? tinyPng : null;
+  }
 
   Future<Object?> _send(String method, String path, Map<String, String> query, Object? body) async {
     switch (path) {
@@ -123,7 +146,7 @@ base class FakeHost extends NxKvHost {
       case '/api/localtasks/item':
         return ok({
           'id': 42,
-          'text': '## 修一下登录\n\n复现步骤：\n\n- 打开登录页\n- 点提交',
+          'text': '## 修一下登录\n\n复现步骤：\n\n- 打开登录页\n- 点提交\n\n![登录截图]($demoImageId)',
           'status': 'pending',
           'round': 1,
           'roundSummary': '',
@@ -144,11 +167,30 @@ base class FakeHost extends NxKvHost {
           'deletedAt': '',
           'archivedAt': '',
           'archivedReason': '',
+          'attachments': [
+            {
+              'id': demoImageId,
+              'kind': 'file',
+              'kindLabel': '图片',
+              'name': '登录截图.png',
+              'sizeText': '12.3 KB',
+              'isImage': true,
+            },
+          ],
         });
       case '/api/localtasks/get':
         return ok({'status': 'ok', 'taskId': 42, 'name': '工程 A', 'summary': '排队中'});
       case '/api/localtasks/done':
         return ok({'status': 'ok', 'completed': true});
+      case '/api/localtasks/reopen':
+        lastReopen = (body as Map?)?.cast<String, Object?>();
+        return ok({
+          'status': 'ok',
+          'id': 43,
+          'parentId': 42,
+          'kind': lastReopen?['kind'] ?? 'reopen',
+          'name': '工程 A',
+        });
     }
     throw StateError('假 transport 没覆盖：$method $path');
   }

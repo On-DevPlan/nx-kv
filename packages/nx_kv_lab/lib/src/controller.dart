@@ -258,6 +258,29 @@ class NxKvLabController extends ChangeNotifier {
     _notify();
   }
 
+  /// 什么都不选：主区换成「队列总览」。
+  ///
+  /// 与 [selectRow] 传 null 是同一个落点，只是名字从「取消选中」变成用户视角的
+  /// 「看总览」—— 总览页需要一个能主动到达的入口，而不是只在空数据时才出现。
+  void clearSelection() {
+    task = null;
+    selected = null;
+    selectedGroup = null;
+    queue = null;
+    _notify();
+  }
+
+  /// 总览用的队列清单：持有全部主题，按待领降序（有活排前面）。
+  List<LocaltaskListTopic> get allTopics {
+    final list = [...?overview?.topics];
+    list.sort((a, b) {
+      final byPending = b.pending.compareTo(a.pending);
+      if (byPending != 0) return byPending;
+      return a.name.compareTo(b.name);
+    });
+    return list;
+  }
+
   Future<String> claimNext() async {
     final topic = selected;
     if (topic == null) return '先选一条队列';
@@ -347,6 +370,22 @@ class NxKvLabController extends ChangeNotifier {
       contentType: picked.contentType,
     );
     return r.isImage ? r.markdown.image : r.markdown.file;
+  }
+
+  /// 附件字节的**会话内缓存**：同一张图在正文、缩略图、全屏之间共用一份。
+  ///
+  /// 缓存的是一整个 Future 而不只是结果 —— 正文里同一张图出现在两处时只发一次请求。
+  /// 失败也照样留在表里，重试要显式 [refresh]。
+  final Map<String, Future<Uint8List?>> _attachmentBytes = {};
+
+  /// 取附件本体。null = 宿主不支持 / 取不到。
+  ///
+  /// [refresh] 为 true 时丢掉旧结果重取（错误态的「重试」走这条）。
+  Future<Uint8List?> attachmentBytes(String id, {bool refresh = false}) {
+    final key = id.trim();
+    if (key.isEmpty) return Future.value(null);
+    if (refresh) _attachmentBytes.remove(key);
+    return _attachmentBytes.putIfAbsent(key, () => host.readAttachment(key));
   }
 
   /// 统一处理「忙 / 出错 / 提示」：动作返回一句给人看的结果，异常转成同一句话。

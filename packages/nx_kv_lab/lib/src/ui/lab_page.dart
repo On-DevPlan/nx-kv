@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nx_kv_client/nx_kv_client.dart';
 
 import '../controller.dart';
 import '../host.dart';
 import '../model/tree.dart';
+import 'attachment_image.dart';
 import 'markdown.dart';
+import 'motion.dart';
 import 'widgets.dart';
 
 /// **ui 出口**：一整块可以直接 `push` 进宿主路由的 nx-kv 面板。
@@ -59,6 +62,11 @@ class _NxKvLabPageState extends State<NxKvLabPage> {
             titleSpacing: wide ? 16 : 0,
             title: _Header(controller: _c),
             actions: [
+              IconButton(
+                tooltip: '队列总览',
+                onPressed: _c.clearSelection,
+                icon: const Icon(Icons.dashboard_outlined, size: 20),
+              ),
               IconButton(
                 tooltip: '契约与能力',
                 onPressed: () => _showContract(context, _c),
@@ -151,10 +159,136 @@ class _Content extends StatelessWidget {
     if (controller.selected != null) {
       return _QueueView(controller: controller);
     }
-    return const NxKvEmpty(
-      icon: Icons.inbox_outlined,
-      title: '还没有队列',
-      hint: '先在 nx-kv 里登记一个仓库或目录，队列会自动出现在左侧。',
+    // 什么都没选 = 队列总览：一屏看清「这活属于谁、现在什么状态、点进去看什么」。
+    return _TopicsOverview(controller: controller);
+  }
+}
+
+// ───────────────────────────── 总览 ─────────────────────────────
+
+/// 队列总览：一条队列一张卡（领域、现状、计数、入口）。
+///
+/// 这页不是「另一份侧栏」：侧栏答「在哪条队列上干活」，总览答「一共有什么活、哪条
+/// 最急」—— 所以按待领降序排，并且把仓库键与工作目录一起摆出来（那是 agent 要的
+/// 事实，不是装饰）。
+class _TopicsOverview extends StatelessWidget {
+  const _TopicsOverview({required this.controller});
+
+  final NxKvLabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final topics = controller.allTopics;
+    if (topics.isEmpty) {
+      return NxKvEmpty(
+        icon: Icons.inbox_outlined,
+        title: '还没有队列',
+        hint: controller.error ?? '先在 nx-kv 里登记一个仓库或目录，队列会自动出现在左侧。',
+        action: FilledButton.tonal(onPressed: controller.start, child: const Text('重试')),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: controller.refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          Row(
+            children: [
+              Text('队列总览', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: cs.onSurface)),
+              const SizedBox(width: 8),
+              Text('${topics.length} 条', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+              const Spacer(),
+              Text(
+                '待领 ${topics.fold<int>(0, (s, t) => s + t.pending)} · 进行中 ${topics.fold<int>(0, (s, t) => s + t.claimed)}',
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final t in topics)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _TopicCard(topic: t, onTap: () => controller.select(t.key)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopicCard extends StatelessWidget {
+  const _TopicCard({required this.topic, required this.onTap});
+
+  final LocaltaskListTopic topic;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final repo = topic.repo;
+    final dim = TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant);
+    return NxKvPress(
+      onTap: onTap,
+      semanticLabel: '打开队列 ${topic.name}',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    topic.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('${topic.pending} 待领', style: dim.copyWith(color: topic.pending > 0 ? cs.primary : null)),
+                Text(' · ', style: dim),
+                Text('${topic.claimed} 进行中', style: dim),
+                Text(' · ', style: dim),
+                Text('${topic.total} 条', style: dim),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 16, color: cs.onSurfaceVariant),
+              ],
+            ),
+            if (topic.summary.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  topic.summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, height: 1.5, color: cs.onSurfaceVariant),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Icons.folder_outlined, size: 12, color: cs.onSurfaceVariant),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    [if (repo != null) repo.key, if (topic.cwd.isNotEmpty) topic.cwd].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant.withValues(alpha: 0.9)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -368,8 +502,9 @@ class _SideRow extends StatelessWidget {
     final badge = row.badgeText;
     return Material(
       color: selected ? cs.primary.withValues(alpha: 0.07) : Colors.transparent,
-      child: InkWell(
+      child: NxKvPress(
         onTap: onTap,
+        semanticLabel: row.label,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
           child: Row(
@@ -670,8 +805,9 @@ class _GroupView extends StatelessWidget {
               separatorBuilder: (_, __) => Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
               itemBuilder: (context, i) {
                 final t = tasks[i];
-                return InkWell(
+                return NxKvPress(
                   onTap: () => controller.openGroupTask(t),
+                  semanticLabel: t.title,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
                     child: Row(
@@ -776,8 +912,9 @@ class _TaskRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
+    return NxKvPress(
       onTap: onTap,
+      semanticLabel: task.title,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
         child: Row(
@@ -883,6 +1020,74 @@ class _TaskView extends StatelessWidget {
     await _toast(context, message);
   }
 
+  /// 段落级评价：长按正文里的一段 → 选「评价这段」。
+  ///
+  /// 锚定的是**这一整段原文**（`quote`），不是一次文本选区 —— 手机上的选区控制柄
+  /// 又小又抖，用它当锚点等于把「评价哪儿」交给手速。服务端把 quote 记进反馈里，
+  /// 下一轮的 agent 就知道这句话对应正文的哪一段。
+  Future<void> _quote(BuildContext context, String quote) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Text(
+                quote.length > 160 ? '${quote.substring(0, 160)}…' : quote,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.6,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.rate_review_outlined, size: 18),
+              title: const Text('评价这一段', style: TextStyle(fontSize: 13)),
+              subtitle: const Text('作为反馈记在任务上，带这段原文作锚点', style: TextStyle(fontSize: 10.5)),
+              onTap: () => Navigator.of(ctx).pop('comment'),
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.copy_rounded, size: 18),
+              title: const Text('复制原文', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.of(ctx).pop('copy'),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: quote));
+      if (!context.mounted) return;
+      await _toast(context, '已复制');
+      return;
+    }
+    final text = await _compose(
+      context,
+      controller,
+      title: '评价这一段',
+      initialText: '',
+      submitLabel: '提交评价',
+      quote: quote,
+      hint: '说清这段哪里不对、期望是什么。提交后作为本轮反馈记在任务上。',
+    );
+    if (text == null || text.trim().isEmpty) return;
+    final message = await controller.feedback(task.id, text, kind: 'comment', quote: quote);
+    if (!context.mounted) return;
+    await _toast(context, message);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -975,13 +1180,22 @@ class _TaskView extends StatelessWidget {
                 NxKvSection(
                   tokens: host.tokens,
                   title: '正文',
-                  child: NxKvMarkdown(text: task.text, host: host),
+                  child: NxKvMarkdown(
+                    text: task.text,
+                    host: host,
+                    imageBytes: controller.attachmentBytes,
+                    onQuote: (q) => _quote(context, q),
+                  ),
                 ),
                 if (task.roundSummary.isNotEmpty)
                   NxKvSection(
                     tokens: host.tokens,
                     title: '本轮总结',
-                    child: NxKvMarkdown(text: task.roundSummary, host: host),
+                    child: NxKvMarkdown(
+                      text: task.roundSummary,
+                      host: host,
+                      imageBytes: controller.attachmentBytes,
+                    ),
                   ),
                 if (task.attachments != null && task.attachments!.isNotEmpty)
                   NxKvSection(
@@ -992,7 +1206,8 @@ class _TaskView extends StatelessWidget {
                         for (final a in task.attachments!)
                           _AttachmentRow(
                             attachment: a,
-                            onTap: () => host.openAttachment(
+                            imageBytes: controller.attachmentBytes,
+                            onOpen: () => host.openAttachment(
                               NxKvAttachmentRef(
                                 id: a.id,
                                 name: a.name,
@@ -1014,43 +1229,69 @@ class _TaskView extends StatelessWidget {
   }
 }
 
+/// 附件一行 + （图片的话）缩略图。
+///
+/// 图片**就地画出来**：一行「截图.png · PNG · 65.8 KB」在手机上等于没有信息，
+/// 用户要看的就是那张图。非图片仍是「点了交给宿主」（下载 / 系统打开）。
 class _AttachmentRow extends StatelessWidget {
-  const _AttachmentRow({required this.attachment, required this.onTap});
+  const _AttachmentRow({
+    required this.attachment,
+    required this.imageBytes,
+    required this.onOpen,
+  });
 
   final LocaltaskShowAttachment attachment;
-  final VoidCallback onTap;
+  final NxKvImageBytes imageBytes;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: Row(
-          children: [
-            Icon(
-              attachment.isImage ? Icons.image_outlined : Icons.attach_file_rounded,
-              size: 16,
-              color: cs.onSurfaceVariant,
+    final showImage = attachment.isImage && attachment.id.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NxKvPress(
+          onTap: onOpen,
+          semanticLabel: '附件 ${attachment.name}',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Row(
+              children: [
+                Icon(
+                  attachment.isImage ? Icons.image_outlined : Icons.attach_file_rounded,
+                  size: 16,
+                  color: cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    attachment.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                Text(
+                  '${attachment.kindLabel}${attachment.sizeText.isEmpty ? '' : ' · ${attachment.sizeText}'}',
+                  style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                attachment.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-            Text(
-              '${attachment.kindLabel}${attachment.sizeText.isEmpty ? '' : ' · ${attachment.sizeText}'}',
-              style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (showImage)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: NxKvInlineImage(
+              id: attachment.id,
+              name: attachment.name,
+              load: imageBytes,
+              height: 160,
+              onFallback: onOpen,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1131,6 +1372,7 @@ Future<String?> _compose(
   required String initialText,
   required String submitLabel,
   String? hint,
+  String? quote,
 }) async {
   final host = controller.host;
   final custom = await host.editMarkdown(NxKvMarkdownRequest(
@@ -1138,6 +1380,7 @@ Future<String?> _compose(
     initialText: initialText,
     submitLabel: submitLabel,
     hint: hint,
+    quote: quote,
   ));
   if (custom.handled) return custom.text;
   if (!context.mounted) return null;
@@ -1148,6 +1391,7 @@ Future<String?> _compose(
       initialText: initialText,
       submitLabel: submitLabel,
       hint: hint,
+      quote: quote,
       onPickImage: () async {
         final picked = await host.pickImage(context);
         if (picked == null) return null;
@@ -1167,6 +1411,7 @@ class _ComposeDialog extends StatefulWidget {
     required this.initialText,
     required this.submitLabel,
     this.hint,
+    this.quote,
     this.onPickImage,
   });
 
@@ -1174,6 +1419,9 @@ class _ComposeDialog extends StatefulWidget {
   final String initialText;
   final String submitLabel;
   final String? hint;
+
+  /// 段落级评价的锚点：有值时把它压在输入框上方，用户看得见自己在评哪一段。
+  final String? quote;
 
   /// 选图并上传，返回要插进正文的片段；null = 没选（或宿主不支持）。
   final Future<String?> Function()? onPickImage;
@@ -1237,6 +1485,29 @@ class _ComposeDialogState extends State<_ComposeDialog> {
           children: [
             if (widget.hint != null) ...[
               Text(widget.hint!, style: TextStyle(fontSize: 11.5, height: 1.5, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 8),
+            ],
+            if (widget.quote != null) ...[
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                constraints: const BoxConstraints(maxHeight: 96),
+                decoration: BoxDecoration(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border(left: BorderSide(color: cs.primary.withValues(alpha: 0.5), width: 3)),
+                ),
+                child: Text(
+                  widget.quote!,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.55,
+                    fontStyle: FontStyle.italic,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
             ],
             TextField(

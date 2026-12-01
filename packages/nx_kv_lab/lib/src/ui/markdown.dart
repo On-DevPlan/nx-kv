@@ -1,44 +1,73 @@
 import 'package:flutter/material.dart';
 
 import '../host.dart';
+import 'attachment_image.dart';
 
-/// 正文渲染：默认一个**轻量**渲染器（标题 / 列表 / 代码块 / 引用 / 粗体 / 行内码），
+/// 正文渲染：默认一个**轻量**渲染器（标题 / 列表 / 代码块 / 引用 / 图片 / 粗体 / 行内码），
 /// 宿主可以用 [NxKvHost.buildMarkdown] 整个换掉。
 ///
 /// 为什么包内不引第三方 markdown 包：这层只是「把任务正文读给人看」，
 /// 引一个渲染引擎会把包的依赖面从 1 个（生成客户端）变成一层树；
 /// 真需要完整语法时，宿主接管即可 —— 这也是「出口可接入」的一部分。
+///
+/// 两条**交互**能力也在这一层：
+///
+///   · 图片：`![名](fileId)` 独立成行 → 经 [imageBytes] 取字节内联画出来，
+///     点开全屏可缩放（不给 [imageBytes] 就退化成一行压暗的文件名）；
+///   · 段落级评价：给 [onQuote]，长按任一段正文即可把**这一整段原文**交给回调
+///     （锚定的是段落，不是一次文本选区）。
 class NxKvMarkdown extends StatelessWidget {
-  const NxKvMarkdown({super.key, required this.text, this.host, this.onQuote});
+  const NxKvMarkdown({
+    super.key,
+    required this.text,
+    this.host,
+    this.onQuote,
+    this.imageBytes,
+  });
 
   final String text;
   final NxKvHost? host;
   final ValueChanged<String>? onQuote;
 
+  /// 附件字节的取法；null = 只把 `![名](id)` 渲染成一行文件名，不画图。
+  final NxKvImageBytes? imageBytes;
+
   @override
   Widget build(BuildContext context) {
     final custom = host?.buildMarkdown(context, text, onQuote: onQuote);
     if (custom != null) return custom;
-    return _DefaultMarkdown(text: text, tokens: host?.tokens ?? NxKvTokens.fallback);
+    return _DefaultMarkdown(
+      text: text,
+      tokens: host?.tokens ?? NxKvTokens.fallback,
+      onQuote: onQuote,
+      imageBytes: imageBytes,
+    );
   }
 }
 
 class _DefaultMarkdown extends StatelessWidget {
-  const _DefaultMarkdown({required this.text, required this.tokens});
+  const _DefaultMarkdown({
+    required this.text,
+    required this.tokens,
+    this.onQuote,
+    this.imageBytes,
+  });
 
   final String text;
   final NxKvTokens tokens;
+  final ValueChanged<String>? onQuote;
+  final NxKvImageBytes? imageBytes;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final blocks = _parse(text);
     final children = <Widget>[];
     for (final b in blocks) {
       if (children.isNotEmpty) {
         children.add(SizedBox(height: b.kind == _Kind.meta ? tokens.xs : tokens.sm));
       }
-      children.add(_render(context, theme, b));
+      final widget = _render(context, b);
+      children.add(_quotable(b, widget));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,9 +75,71 @@ class _DefaultMarkdown extends StatelessWidget {
     );
   }
 
-  Widget _render(BuildContext context, ThemeData theme, _Block b) {
+  /// 长按一段 → 把这段原文交给 [onQuote]。
+  ///
+  /// 只在给了回调时挂手势：只读场景（本轮总结、历史正文）不该有「可长按」的暗示。
+  /// 图片、分隔线不参与 —— 它们不是「一段话」。
+  Widget _quotable(_Block b, Widget child) {
+    final quote = _plain(b);
+    if (onQuote == null || quote.isEmpty || b.kind == _Kind.image || b.kind == _Kind.rule) {
+      return child;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () => onQuote!(quote),
+      child: child,
+    );
+  }
+
+  /// 段落原文（去掉 markdown 记号）—— 引用的是**人读到的那句话**，不是 `## **原**文`。
+  String _plain(_Block b) {
+    final raw = switch (b.kind) {
+      _Kind.heading => b.text.replaceAll(RegExp(r'^#{1,6}\s*'), ''),
+      _Kind.bullet => b.text.replaceAll(RegExp(r'^[-*+]\s+'), ''),
+      _Kind.ordered => b.text.replaceAll(RegExp(r'^\d{1,3}[.)]\s+'), ''),
+      _Kind.quote => b.text.replaceAll(RegExp(r'^>\s*'), ''),
+      _Kind.image => '',
+      _ => b.text,
+    };
+    if (raw.isEmpty) return '';
+    // 注意用 replaceAllMapped：Dart 的 replaceAll 不认 `$1`，会把分组引用当字面量
+    // 原样塞回去（实测 `**登录**` 变成 `$1`）。
+    return raw
+        .replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*'), (m) => m[1]!)
+        .replaceAllMapped(RegExp(r'`([^`]+)`'), (m) => m[1]!)
+        .replaceAllMapped(RegExp(r'\*([^*]+)\*'), (m) => m[1]!)
+        .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
+        .trim();
+  }
+
+  Widget _render(BuildContext context, _Block b) {
+    final theme = Theme.of(context);
     final cs = theme.colorScheme;
     switch (b.kind) {
+      case _Kind.image:
+        final bytes = imageBytes;
+        if (bytes == null) {
+          return Row(
+            children: [
+              Icon(Icons.image_outlined, size: 14, color: cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  b.alt.isEmpty ? b.src : b.alt,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+          );
+        }
+        return NxKvInlineImage(
+          id: b.src,
+          name: b.alt.isEmpty ? b.src : b.alt,
+          load: bytes,
+          radius: tokens.radiusMd,
+        );
       case _Kind.meta:
         return Container(
           padding: EdgeInsets.symmetric(horizontal: tokens.xs, vertical: tokens.xxs + 2),
@@ -165,28 +256,34 @@ class _DefaultMarkdown extends StatelessWidget {
     }
     if (cursor < source.length) spans.add(TextSpan(text: source.substring(cursor)));
 
-    return SelectableText.rich(
-      TextSpan(
-        children: spans,
-        style: TextStyle(
-          fontSize: size,
-          height: height,
-          fontWeight: weight,
-          fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-          color: italic ? cs.onSurfaceVariant : cs.onSurface,
-        ),
+    final span = TextSpan(
+      children: spans,
+      style: TextStyle(
+        fontSize: size,
+        height: height,
+        fontWeight: weight,
+        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+        color: italic ? cs.onSurfaceVariant : cs.onSurface,
       ),
     );
+    // 挂了「长按评价」就不做可选文本：SelectableText 自己吃长按（选区），
+    // 外层的长按回调抢不过它，段落评价会变成「选了几个字」。复制由长按菜单兜。
+    if (onQuote != null) return Text.rich(span);
+    return SelectableText.rich(span);
   }
 }
 
-enum _Kind { meta, heading, paragraph, bullet, ordered, code, quote, rule }
+enum _Kind { meta, heading, paragraph, bullet, ordered, code, quote, rule, image }
 
 class _Block {
-  const _Block(this.kind, this.text, {this.level = 1});
+  const _Block(this.kind, this.text, {this.level = 1, this.alt = '', this.src = ''});
   final _Kind kind;
   final String text;
   final int level;
+
+  /// 图片块：`![alt](src)` 的两段，src 是附件仓的不透明 id。
+  final String alt;
+  final String src;
 }
 
 /// 解析顺序是「一层层剥」：frontmatter → 围栏代码 → 标题/列表/引用/分隔线 → 段落。
@@ -248,6 +345,16 @@ List<_Block> _parse(String raw) {
     if (RegExp(r'^(-{3,}|\*{3,}|_{3,})$').hasMatch(trimmed)) {
       flush();
       blocks.add(const _Block(_Kind.rule, ''));
+      i++;
+      continue;
+    }
+
+    // 独立成行的图片：`![名](fileId)`。服务端 `file.upload` 生成的就是这个形状，
+    // 认它才能把贴过的图就地画出来（行内混排的图不当块处理：那不是任务正文的写法）。
+    final image = RegExp(r'^!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)$').firstMatch(trimmed);
+    if (image != null) {
+      flush();
+      blocks.add(_Block(_Kind.image, trimmed, alt: image.group(1)!, src: image.group(2)!));
       i++;
       continue;
     }

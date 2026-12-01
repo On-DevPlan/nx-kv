@@ -161,4 +161,13 @@ abstract base class NxKvHost {
 
   /// 可选：打开/下载附件（默认什么也不做）。
   Future<void> openAttachment(NxKvAttachmentRef attachment) async {}
+
+  /// 可选：按附件 id 取**字节**（面板自己画图，不交给宿主画）。
+  ///
+  /// 正文里的 `![名](id)`、附件区的缩略图、全屏看图都走这里。id 是附件仓的
+  /// **不透明键**（不是 http 地址，也不是本机路径），所以 `Image.network` 取不到；
+  /// 取一次就够 —— 包内按 id 缓存，同一张图不会因为滚动重取。
+  ///
+  /// 返回 null = 取不到 / 宿主不支持：面板就地显示「取不回来」，不影响正文其余部分。
+  Future<Uint8List?> readAttachment(String id) async => null;
 }

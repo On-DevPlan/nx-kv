@@ -13,6 +13,8 @@ export 'src/controller.dart';
 export 'src/host.dart';
 export 'src/model/tree.dart';
 export 'src/serve.dart';
+export 'src/ui/attachment_image.dart';
 export 'src/ui/lab_page.dart';
 export 'src/ui/markdown.dart';
+export 'src/ui/motion.dart';
 export 'src/ui/widgets.dart';

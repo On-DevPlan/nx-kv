@@ -8,19 +8,16 @@
 // 两者分工明确：布局归布局，内容归内容。
 import VscCrumbs from '../../components/layout/vsc-crumbs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Model } from 'flexlayout-react';
 import { getTaskAttachments, previewTask } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
-import { extractAckNodes } from '../../modules/board/ack-nodes.js';
 import ToolBar from '../../components/md/shell/tool-bar.jsx';
 import { MdPanes } from '../../components/md/panes/md-panes.jsx';
-import AckRail from '../../components/md/rails/ack-rail.jsx';
 import SelMenu from '../../components/md/menus/sel-menu.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import ShortcutSheet from '../../components/md/shell/shortcut-sheet.jsx';
-import { TaskChainModal as TaskChainModalRaw } from '../../components/md/standalone/task-chain.jsx';
 import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
@@ -41,6 +38,7 @@ import {
 } from '../../modules/md/doc-store.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import { useDock } from './task-dock.js';
+import { openPanel } from '../../workspace.js';
 import { useGoal } from './task-goal.js';
 import { useChain } from './task-chain.js';
 import { useSelMenu } from './task-sel-menu.js';
@@ -58,7 +56,7 @@ import { BoardSection } from './task-board-section.jsx';
 import { NotFoundView } from './task-not-found.jsx';
 import { BesideHeader } from './task-beside-header.jsx';
 import { findGroupTask, renderMarkdownHtml } from './task-utils.js';
-import type { ChainNode, ChainTreeNode, DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState } from './task-utils.js';
+import type { DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState } from './task-utils.js';
 
 interface PagePanelProps {
   dirKey?: string;
@@ -71,19 +69,6 @@ interface PagePanelProps {
   model?: Model | null;
   historyId?: number | null;
 }
-
-/**
- * 链弹窗的节点类型（components/md/standalone/task-chain.tsx）与本页展示态同形但字段全可选：
- * 入参方向不兼容，按实际契约桥接一次，运行期仍是同一批节点对象。
- */
-const TaskChainModal = TaskChainModalRaw as unknown as (props: {
-  open: boolean;
-  nodes: ChainNode[];
-  /** #172：单向树（后端 taskChain.tree）——给出即按树渲染 */
-  tree?: ChainTreeNode | null;
-  onOpenNode?: (n: ChainNode) => void;
-  onClose?: () => void;
-}) => ReactNode;
 
 export default function PagePanel({ dirKey, groupId, task, beside = false, tabId, model, historyId = null }: PagePanelProps) {
   const app = useApp();
@@ -156,9 +141,9 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
 
   const chainState = useChain({
     task, taskRow, topicKey, topic, groupAnchored, groupId,
-    app, model: model || null, historyId, toast,
+    app, historyId,
   });
-  const { chainNodes, chainTree, historyNode, isChainTip, latestChild, openLatestRound, openHistoryBeside } = chainState;
+  const { historyNode, isChainTip, latestChild, openLatestRound } = chainState;
 
   const selMenuState = useSelMenu({ id });
   const { selMenu, setSelMenu, lastSel, placeSelMenu, onEditorTextSel, closeSelMenu } = selMenuState;
@@ -166,7 +151,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   // ─── 本地状态 ───
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [chainOpen, setChainOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [fixedDraft, setFixedDraft] = useState(false);
   const fileMdRef = useRef<HTMLInputElement | null>(null);
@@ -203,19 +187,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),
     [taskRow?.roundSummary]
   );
-
-  // ack 定位轨（任务 #48）：反复 ack 反馈的长任务页，按轮次快速跳转。
-  const ackNodes = useMemo(() => (doc ? extractAckNodes(doc.body) : []), [doc && doc.body]);
-  const [ackScrollRoot, setAckScrollRoot] = useState<Element | null>(null);
-  useEffect(() => {
-    const root = articleRef.current;
-    if (!root) return undefined;
-    const pick = () => root.closest('.mdw-lp') || root.closest('.mdw-preview') || null;
-    setAckScrollRoot(pick());
-    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => setAckScrollRoot(pick())) : null;
-    mo?.observe(root, { childList: true, subtree: true });
-    return () => mo?.disconnect();
-  }, [doc && doc.mode]);
 
   const guard = useCallback((fn: () => Promise<unknown>) => fn().catch((e) => toast(String((e as Error).message || e))), [toast]);
   const markDirty = useCallback(() => setDirty(true), []);
@@ -400,13 +371,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode={editorMode} onMouseUp={onPreviewMouseUp}>
       {dialogNode}
       {preview && <PreviewModal state={preview} onClose={() => setPreview(null)} />}
-      <TaskChainModal
-        open={chainOpen}
-        nodes={chainNodes}
-        tree={chainTree}
-        onOpenNode={openHistoryBeside}
-        onClose={() => setChainOpen(false)}
-      />
       {beside && <BesideHeader onClose={closeBesideSelf} />}
       <div className="mdw-main">
         <div className="mdw-top">
@@ -450,7 +414,15 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           }
           onNew={newTask}
           onSubmit={submit}
-          onChain={() => setChainOpen(true)}
+          onChain={() => {
+            const m = model || app.model;
+            if (!m) return;
+            openPanel(m, {
+              component: 'chain',
+              name: `任务链 #${task}`,
+              config: { topicKey, task: String(task) },
+            });
+          }}
           onPreview={openPreview}
           onImg={() => pickAtt('image/*')}
           onAtt={openAttachPanel}
@@ -516,7 +488,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
         />
       </div>
 
-      <AckRail nodes={ackNodes} scrollRoot={ackScrollRoot} />
 
       <SelMenu
         at={selMenu}

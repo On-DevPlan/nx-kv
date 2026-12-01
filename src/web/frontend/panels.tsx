@@ -26,6 +26,7 @@ const DocPanel = lazy(() => import('./page/doc/index.jsx'));
 const SettingsPanel = lazy(() => import('./page/settings/index.jsx'));
 const DagPanel = lazy(() => import('./page/dag/index.jsx'));
 const ComposePanel = lazy(() => import('./components/md/composer/composer-panel.jsx'));
+const ChainPanel = lazy(() => import('./page/chain/index.jsx'));
 
 /** 给懒加载的视图套上 Suspense（传的是**元素**，不是组件） */
 const wrap = (el: ReactNode) => (
@@ -191,6 +192,12 @@ export const PANELS: Record<string, PanelEntry> = {
       src={cfg && cfg.src}
     />
   ) },
+  // 任务链（右侧栏标签，2026-12-01 从弹窗移来）：topicKey=任务所在队列，task=当前任务。
+  // 单例：同一时刻只看一条链，config 变了（换任务）就地更新而不是堆多份。
+  chain: {
+    title: '任务链',
+    render: (cfg) => wrap(<ChainPanel topicKey={cfg && cfg.topicKey} task={cfg && cfg.task} />),
+  },
   // 编排：可视化 DAG 面板（目录与项目组共用；dirKey=队列，groupId=组内切队列）
   dag: {
     title: '编排',

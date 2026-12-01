@@ -35,6 +35,7 @@ export const PANEL_AREA: Record<string, AreaName> = {
   compose: AREA.MAIN,
   progress: AREA.RIGHT,
   refs: AREA.RIGHT,
+  chain: AREA.RIGHT,
   settings: AREA.FLOAT,
 };
 
@@ -45,6 +46,9 @@ export const SINGLETON_PANELS = new Set([
     // templates 不再单例（#137）：new/edit 靠 config.mode 区分，空 config 是目录页
   'progress',
   'refs',
+  // 任务链：同一时刻只看一条链；换任务时复用同一块并更新 config（见 openPanel 的
+  // 右侧单例分支），不堆多份页签。
+  'chain',
   'settings',
 ]);
 

@@ -39,8 +39,8 @@ import { ACK_SUMMARY_HEADING, boldFeedback, quoteBlock } from './model/primitive
 //   > **反馈内容……**
 //
 // 面板 md 渲染器（modules/md/md-parse）认 `[!TYPE]` 标记渲染成醒目色块；
-// 纯文本（CLI / agent 读正文）也自然可读。旧段名的历史正文仍被 ack-nodes /
-// 渲染器认得——只增不改，老任务页不受影响。
+// 纯文本（CLI / agent 读正文）也自然可读。旧段名的历史正文仍被交付侧重排认得
+// ——只增不改，老任务页不受影响。
 
 /** 完成总结 callout 类型 */
 export const ACK_CALLOUT_TYPE = 'NOTE';

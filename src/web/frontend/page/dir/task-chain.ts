@@ -1,10 +1,8 @@
 // 任务链（history / fork 派生）状态与导航。
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Model } from 'flexlayout-react';
 import { getTaskChain } from './api.js';
-import { openBesideMain } from '../../workspace.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
-import type { AppSlice, ChainApi, ChainApiItem, ChainNode, ChainTreeNode, HistorySnapshot } from './task-utils.js';
+import type { AppSlice, ChainApi, ChainApiItem, HistorySnapshot } from './task-utils.js';
 
 interface UseChainArgs {
   task: string;
@@ -14,14 +12,12 @@ interface UseChainArgs {
   groupAnchored: boolean;
   groupId?: string;
   app: AppSlice;
-  model: Model | null;
   historyId: number | null;
-  toast: (msg: string) => void;
 }
 
 export function useChain({
   task, taskRow, topicKey, topic, groupAnchored, groupId,
-  app, model, historyId, toast,
+  app, historyId,
 }: UseChainArgs) {
   const [chainApi, setChainApi] = useState<ChainApi | null>(null);
   useEffect(() => {
@@ -42,85 +38,6 @@ export function useChain({
       cancelled = true;
     };
   }, [task, topic?.cwd, taskRow?.history?.length, taskRow?.forkOf, taskRow?.reopenCount]);
-
-  // #172：单向树（后端 taskChain.tree）——面板树视图的结构真相
-  const chainTree = useMemo<ChainTreeNode | null>(() => (!chainApi ? null : (chainApi.tree as ChainTreeNode) || null), [chainApi]);
-
-  const chainNodes = useMemo<ChainNode[]>(() => {
-    if (!taskRow) return [];
-    const tip =
-      String(taskRow.text || '')
-        .split('\n')
-        .map((l: string) => l.trim())
-        .find(Boolean) || '';
-    const tipEx = tip.replace(/^#+\s*/, '').slice(0, 100);
-
-    // 1) 同任务 history 链
-    const hist: HistorySnapshot[] = Array.isArray(taskRow.history) ? taskRow.history : [];
-    if (hist.length) {
-      const nodes: ChainNode[] = hist.map((h: HistorySnapshot) => ({
-        historyId: h.id,
-        kind: h.kind,
-        at: h.at,
-        excerpt: h.excerpt || h.feedback || '',
-        feedback: h.feedback,
-        quote: h.quote,
-        attachmentCount: (h.attachments || []).length,
-        current: false,
-      }));
-      nodes.push({
-        historyId: null,
-        kind: 'current',
-        at: taskRow.lastReopenedAt || taskRow.createdAt || '',
-        excerpt: tipEx,
-        attachmentCount: 0,
-        current: true,
-      });
-      return nodes;
-    }
-
-    // 2) fork 派生链（祖先 → 本条 → 子任务）
-    const ancestors: ChainApiItem[] = Array.isArray(chainApi?.ancestors) ? [...chainApi.ancestors].reverse() : [];
-    const children: ChainApiItem[] = Array.isArray(chainApi?.children) ? chainApi.children : [];
-    if (!ancestors.length && !children.length && !taskRow.forkOf) return [];
-    const nodes: ChainNode[] = [];
-    for (const a of ancestors) {
-      if (a.missing) continue;
-      nodes.push({
-        historyId: null,
-        kind: a.forkKind || 'origin',
-        at: a.createdAt || '',
-        excerpt: a.excerpt || `#${a.id}`,
-        attachmentCount: 0,
-        current: false,
-        taskId: a.id,
-        dirKey: a.key,
-      });
-    }
-    nodes.push({
-      historyId: null,
-      kind: 'current',
-      at: taskRow.createdAt || '',
-      excerpt: tipEx,
-      attachmentCount: 0,
-      current: true,
-      taskId: Number(task),
-      dirKey: topicKey,
-    });
-    for (const c of children) {
-      nodes.push({
-        historyId: null,
-        kind: c.forkKind || 'comment',
-        at: c.createdAt || '',
-        excerpt: c.excerpt || `#${c.id}`,
-        attachmentCount: 0,
-        current: false,
-        taskId: c.id,
-        dirKey: c.key,
-      });
-    }
-    return nodes;
-  }, [taskRow, chainApi, task, topicKey]);
 
   const historyNode = useMemo<HistorySnapshot | null>(() => {
     if (historyId == null || !taskRow) return null;
@@ -145,44 +62,7 @@ export function useChain({
     });
   }, [latestChild, app.openPage, groupAnchored, groupId, topicKey]);
 
-  /** 任务链节点 → 旁路查看：history 快照 / 祖先或子任务正文 */
-  const openHistoryBeside = useCallback(
-    (node: ChainNode) => {
-      const m = model || app.model;
-      if (!m) return;
-      if (node?.current) {
-        toast('当前节点就是本页');
-        return;
-      }
-      // 同任务 history 快照
-      if (node?.historyId != null) {
-        openBesideMain(m, {
-          component: 'page',
-          name: `链 #${task} · ${node.kind || node.historyId}`,
-          config: {
-            dirKey: topicKey,
-            task: String(task),
-            historyId: Number(node.historyId),
-          },
-        });
-        return;
-      }
-      // fork 祖先 / 子任务：打开对应任务页（旁路）
-      if (node?.taskId != null && node?.dirKey) {
-        openBesideMain(m, {
-          component: 'page',
-          name: node.excerpt ? String(node.excerpt).slice(0, 24) : `#${node.taskId}`,
-          config: { dirKey: String(node.dirKey), task: String(node.taskId) },
-        });
-        return;
-      }
-      toast('这个节点没有可打开的内容');
-    },
-    [model, app.model, topicKey, task, toast],
-  );
-
   return {
-    chainApi, chainNodes, chainTree, historyNode, chainChildren, isChainTip, latestChild,
-    openLatestRound, openHistoryBeside,
+    chainApi, historyNode, chainChildren, isChainTip, latestChild, openLatestRound,
   };
 }

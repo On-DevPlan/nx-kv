@@ -158,15 +158,11 @@
   box-shadow:0 8px 24px rgba(20,22,26,.12);padding:8px 0;
 }
 
-/* 任务页的 ack 定位轨（任务 #48）：复用 .doc-rail 视觉，位置贴任务正文区
-   —— 任务页顶部有 mdw-top + mdw-toolbar 两条，轨往下挪，别压住工具栏。
-   .mdw 本身是 position:relative，absolute 轨锚在它上面。 */
-.mdw > .ack-rail{top:96px;bottom:44px}
-.mdw > .ack-rail .doc-rail-ticks{gap:12px}
 /* 可拖动（任务 #55，2026-11-12 推广到文档目录轨）：汉堡钮是拖把。
    touch-action:none 防触屏拖动被页面滚动劫持；拖动态抬层 + grabbing 光标。
-   落点落定后是 inline left/top（组件里写），right/bottom 置 auto 解除钉位——
-   所以这里不写任何 top/right，默认位完全交给上面 .doc-rail / .mdw > .ack-rail 的规则。 */
+   落点落定后是 inline left/top（组件里写），right/bottom 置 auto 解除钉位。
+   注：任务页曾有一条 .ack-rail 定位轨（#48），2026-12-01 删除——正文只留当前轮，
+   跨轮追溯交给任务链面板，页内不再需要按轮次的刻度轨。 */
 .doc-rail .doc-rail-menu{cursor:grab;touch-action:none}
 .doc-rail.dragging{z-index:80}
 .doc-rail.dragging .doc-rail-menu{cursor:grabbing;background:var(--soft,#F1F0EC);color:var(--ink,#16181C)}

@@ -14,8 +14,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { removeTasks, restoreTask } from './api.js';
-import { ChainView } from './chain-view.js';
-import type { ChainViewTarget } from './chain-view.js';
 import { Icon } from '../../components/icons.jsx';
 import { MenuPortal, openMenuAt, useMenu } from '../../components/md/shell/tool-bar.js';
 import { isGroupTask } from '../../modules/board/board-view.js';
@@ -91,7 +89,6 @@ function elapsedOf(card: ProgressCard, now: number) {
 // 搜索匹配在 modules/md/progress-search.js（纯函数、可单测）：#127 编号等值 +
 // 标题模糊；#129 验收反馈补成——纯数字还吃编号前缀（12 → #120-#129）与标题
 // 逐位通配（12 ≡ 1*2），带 * 的按段匹配。
-// 链视图（树渲染 + 取数）在 ./chain-view.tsx（#245 拆出，见该文件头注释）。
 
 
 export default function ProgressPanel({
@@ -322,21 +319,12 @@ export default function ProgressPanel({
     else onOpenTask(c.id);
   };
 
-  // ─── #245 任务链合并进进程面板 ─────────────────────────────────────────
-  // 卡片 hover 浮出「更多」→ 下拉两项：只展示当前任务的任务链 / 删除。
-  // 链视图（取数 + 树渲染）在 ./chain-view.tsx 的 ChainView。
+  // ─── 卡片 hover「更多」下拉 ───────────────────────────────────────────
+  // 2026-12-01：任务链从这里移出——右栏有了常驻的「任务链」面板，同一件事不再
+  // 有两个入口（进程页里那个是弹窗的替代品，现在弹窗和它都没了）。
+  // 下拉只剩「删除」。
   const menu = useMenu();
   const [menuCard, setMenuCard] = useState<ProgressCard | null>(null);
-  const [chainView, setChainView] = useState<ChainViewTarget | null>(null);
-
-  const openChainView = (c: ProgressCard) => {
-    setChainView({
-      id: Number(c.taskId ?? c.id),
-      key: (group ? c.topicKey : topic?.key) || undefined,
-      cwd: (group ? c.topicCwd : topic?.cwd) || undefined,
-    });
-  };
-
   // 单条删除（下拉「删除」项）：#208 不确认——直接软删 + 撤回弹窗；
   // 关掉开着的那页签 + 链视图正在看它就退回列表
   const delOne = async (c: ProgressCard) => {
@@ -351,7 +339,6 @@ export default function ProgressPanel({
         ? (findOpenPanel(model, 'page', { dirKey: dk, task: String(id) }) as { getId: () => string } | null)
         : null;
       if (page && onClosePage) onClosePage(page.getId());
-      if (chainView && Number(chainView.id) === Number(id)) setChainView(null);
       refreshLocal?.();
       toast(`已删除任务 #${id}${res?.missing?.length ? '（任务已不存在）' : ''}`);
       if (!res?.missing?.length && id != null) {
@@ -379,18 +366,6 @@ export default function ProgressPanel({
       <MenuPortal menu={menu} className="mdw-prog-menu">
         {menuCard && (
           <>
-            <button
-              type="button"
-              role="menuitem"
-              className="mdw-fmt-menu-item"
-              onClick={() => {
-                menu.setOpen(false);
-                openChainView(menuCard);
-              }}
-            >
-              <Icon name="chain" size={13} title={undefined} />
-              只展示当前任务的任务链
-            </button>
             <button
               type="button"
               role="menuitem"
@@ -498,14 +473,7 @@ export default function ProgressPanel({
           </button>
         </div>
       )}
-      {chainView ? (
-        <ChainView
-          target={chainView}
-          onBack={() => setChainView(null)}
-          onOpen={(id, dk) => onOpenTask?.(id, dk)}
-        />
-      ) : (
-        <>
+      <>
           <div className="mdw-prog-list">
             {!cards.length && (
               <div className="mdw-prog-empty">
@@ -591,10 +559,9 @@ export default function ProgressPanel({
           </div>
           <div className="mdw-prog-note">
             {group ? '组内各项目的任务聚在这里；可按项目筛选，勾选后批量删除。' : '本目录的任务；点卡打开，勾选后批量删除。'}
-            {' '}卡片悬停「更多」可看任务链（树状）或删除单条。
+            {' '}跨轮追溯看右栏「任务链」（任务页更多菜单里打开）。
           </div>
-        </>
-      )}
+      </>
     </div>
   );
 }

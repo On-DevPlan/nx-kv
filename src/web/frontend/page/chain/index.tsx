@@ -1,0 +1,162 @@
+// 任务链面板（右侧边栏标签）。
+//
+// 为什么从弹窗改成右栏标签（2026-12-01）：
+//   · 弹窗盖住正文——用户要看「这一轮改了哪、上一轮怎么说的」，恰恰得一边看链
+//     一边看正文，弹窗把被参照的东西挡住了；
+//   · 链是**导航**不是**内容**：右栏常驻、随主区任务切换自动跟随（config 变 →
+//     PanelHost bump），比「每次点开、每次关掉」更接近它该有的形态；
+//   · 同一件事不再有两套入口：进程页的「只看这条任务链」随之删除
+//     （那本是弹窗的替代品，现在两者合一）。
+//
+// 数据仍走 GET /api/localtasks/chain（后端 taskChain 的 tree 字段是结构真相：
+// 祖先路径 + 自身 + 后代子树，防环、限深）。链是**树**：一父约束只保证祖先是一条线，
+// 后代随时分叉（评论旁支 / 旧轮次再反馈）。
+//
+// 渲染用缩进树而不是 SVG 树图：右栏宽度只有 16%，横向树图必然要左右滚动，
+// 缩进树在窄栏里一屏能读完。
+import { useEffect, useState } from 'react';
+import { useApp } from '../../app-context.jsx';
+import { getTaskChain } from '../dir/api.js';
+import { linkLabelOf } from '../../../../shared/feedback/kinds.js';
+import type { ChainTreeNode } from '../dir/task-utils.js';
+
+const STATUS_LAB: Record<string, string> = {
+  pending: '待领取',
+  claimed: '已领取',
+  done: '已完成',
+  cancelled: '已取消',
+  plan: '草稿',
+};
+
+/** 状态点颜色（浅色主题可读；与进程卡同一套语义） */
+const STATUS_DOT: Record<string, string> = {
+  pending: '#8A8F98',
+  claimed: '#C99A2E',
+  done: '#2F6F5E',
+  cancelled: '#C0392B',
+  plan: '#9AA0A8',
+};
+
+interface ChainPanelProps {
+  /** 任务所在队列 key（目录页是 cwd 派生的 key，组页是成员队列 key） */
+  topicKey?: string;
+  task?: string | number;
+}
+
+interface RowProps {
+  node: ChainTreeNode;
+  depth: number;
+  onOpen: (node: ChainTreeNode) => void;
+}
+
+/** 一个链节点：类型标签 + #id + 状态 + 节选；缩进表达层级。 */
+function ChainRow({ node, depth, onOpen }: RowProps) {
+  const kind = String(node.forkKind || '');
+  // 链根的边类型是后端补的 `origin`（视图伪类型），其余走唯一词表
+  const lab = kind === 'origin' ? '起点' : kind ? linkLabelOf(kind) : depth === 0 ? '起点' : '';
+  const st = STATUS_LAB[String(node.status || '')] || String(node.status || '');
+  const dot = STATUS_DOT[String(node.status || '')] || '#8A8F98';
+  const title = String(node.excerpt || `#${node.id}`);
+  const current = !!node.current;
+  const kids = node.children || [];
+  return (
+    <li>
+      <button
+        type="button"
+        className={`mdw-chain-card${current ? ' is-current' : ''}${kind === 'comment' ? ' is-comment' : ''}`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        title={current ? '当前任务（主区正在看这条）' : `在主区打开 #${node.id}`}
+        disabled={current || !!node.missing}
+        onClick={() => onOpen(node)}
+      >
+        <span className="mdw-chain-kind">{lab || '—'}</span>
+        <span className="mdw-chain-ex">{title}</span>
+        <span className="mdw-chain-meta">
+          <span className="dot" style={{ background: dot }} />
+          #{node.id}
+          {st ? ` · ${st}` : ''}
+          {node.missing ? ' · 已不在队列' : ''}
+        </span>
+      </button>
+      {kids.length > 0 && (
+        <ul className="mdw-chain-kids">
+          {kids.map((c) => (
+            <ChainRow key={`${node.id}:${c.id}`} node={c} depth={depth + 1} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/**
+ * 任务链面板。
+ *
+ * 空态分两种：没选任务（主区还没开任务页）、选了但读取失败。
+ * 节点点击**只换主区**，右栏保持不动——这正是它相对弹窗的价值。
+ */
+export default function ChainPanel({ topicKey, task }: ChainPanelProps) {
+  const app = useApp();
+  const id = Number(task) || 0;
+  const [tree, setTree] = useState<ChainTreeNode | null>(null);
+  const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!id) {
+      setTree(null);
+      setErr('');
+      return undefined;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setErr('');
+    const q = `key=${encodeURIComponent(topicKey || '')}&id=${id}`;
+    getTaskChain(q)
+      .then((d) => {
+        if (cancelled) return;
+        setTree((d && d.tree) || null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setTree(null);
+        setErr(String((e as Error).message || e));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, topicKey]);
+
+  if (!id) {
+    return <div className="pad muted">主区还没有打开任务。打开一条任务后，这里显示它的链。</div>;
+  }
+
+  const openNode = (node: ChainTreeNode) => {
+    if (!app.openPage) return;
+    app.openPage({
+      dirKey: String(node.key || topicKey || ''),
+      task: String(node.id),
+      name: `#${node.id}`,
+    });
+  };
+
+  return (
+    <div className="mdw-chain-panel">
+      <div className="mdw-chain-panel-h">
+        任务链 <span className="mono">#{id}</span>
+      </div>
+      {err ? <div className="pad muted">任务链读取失败：{err}</div> : null}
+      {!err && loading && !tree ? <div className="pad muted">载入中…</div> : null}
+      {!err && !loading && tree ? (
+        <ul className="mdw-chain-list">
+          <ChainRow node={tree} depth={0} onOpen={openNode} />
+        </ul>
+      ) : null}
+      {!err && !loading && !tree ? <div className="pad muted">这条任务还没有链（反馈或评论派生后会出现）。</div> : null}
+      <div className="mdw-chain-panel-note">链是树：每个节点都能再反馈分叉。点节点换主区，右栏不动。</div>
+    </div>
+  );
+}

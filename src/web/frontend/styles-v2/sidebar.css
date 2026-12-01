@@ -231,17 +231,16 @@
   font-size: 12px;
   color: var(--ink-2);
 }
-/* #227：中间页正在编辑的那条任务——左缘一道浅绿竖条 + 一点阴影。
-   一屏几十条任务，不标出来根本看不出当前在编辑哪一条；
-   点击切换时也先点亮这一条（乐观反馈），路由跟上后状态自然接上。 */
+/* #227 / #229：中间页正在编辑的那条任务——**只要一点浅阴影**。
+   第一版还加了左缘浅绿竖条，验收反馈说「不需要最左边的竖线实线」，去掉了；
+   也不铺色块：只留阴影 + 文字提一档，克制但看得出来。 */
 .trow.child.task-child.is-current {
-  background: color-mix(in srgb, #2F6F5E 9%, transparent);
-  box-shadow: inset 2px 0 0 var(--mdw-accent, #2F6F5E), 0 1px 4px rgba(22, 24, 28, .09);
+  box-shadow: 0 1px 3px rgba(22, 24, 28, .10);
   color: var(--ink);
   font-weight: 600;
 }
-.trow.child.task-child.is-current:hover { background: color-mix(in srgb, #2F6F5E 13%, transparent); }
-.trow.child.task-child.is-current .gico.num { opacity: 1; font-weight: 700; }
+.trow.child.task-child.is-current:hover { box-shadow: 0 1px 4px rgba(22, 24, 28, .14); }
+.trow.child.task-child.is-current .gico.num { opacity: 1; }
 .trow.child.task-child:hover { background: color-mix(in srgb, #2F6F5E 7%, transparent); }
 .trow.child.task-child .gico { color: #2F6F5E; opacity: 0.75; }
 .trow.child.task-child .cnt {

@@ -147,18 +147,15 @@ jobs:
         # 1.76.6 的发布就卡在这一步 20 分钟没动静，而 client 用 `dart` 只花 3 秒。
         #
         # 卡住的真因（1.76.8 查明）不是网络，是**版本求解**：lab 的依赖是 hosted 的
-        # `^<版本>`，客户端刚发完时列表里有了、解析侧还没有，pub 报
-        # "which doesn't match any versions" 后一直重试。上面的 `wait` 只轮询了
-        # `/api/packages/nx_kv_client` 的列表，看不到这层。所以发布前先跑
-        # `dart pub get` —— 它本身就是求解器，成功即代表发布能过。
+        # `^<版本>`，客户端刚发完时 packument 列表里有了、求解侧还没更新，pub 报
+        # "which doesn't match any versions" 后一直重试。`wait` 只轮询列表，看不到这层。
+        #
+        # 别用「循环里跑 dart pub get 探路」：本地几秒，CI 上却能把 20 分钟的 job
+        # 超时耗光（1.76.8 实测）。固定等一轮 + 失败重试一次，成本可控。
         run: |
-          for i in $(seq 1 24); do
-            if dart pub get >/tmp/pubget.log 2>&1; then
-              echo "依赖可求解（第 $i 次）"
-              dart pub publish --force
-              exit $?
-            fi
-            echo "第 $i 次求解未通过，等 15s"
-            sleep 15
-          done
-          echo "客户端版本一直不可求解："; cat /tmp/pubget.log; exit 1
+          sleep 90
+          dart pub publish --force || {
+            echo "首次发布未通过，等 90s 重试一次"
+            sleep 90
+            dart pub publish --force
+          }

@@ -66,9 +66,8 @@
 .da-ann-main code{font-size:11px;color:var(--mdw-accent,#2F6F5E)}
 .da-ann-main p{margin:3px 0 0;font-size:12px;line-height:1.6;color:var(--ink-2,#4B515A);white-space:pre-wrap}
 
-/* 正文限宽，**页头不限**（#228）：页头的「刷新 / 保存」要贴到容器右缘，
-   限宽落在页头这一层就会让按钮浮在页面中间，看着就是没对齐。 */
-.da-setting-list,.da-error{max-width:var(--nx-page-max,760px)}
+/* 正文不设限宽：插件页由宿主给出铺满容器的盒子，页头与正文都跟着容器的左右缘走（#230）。
+   限宽留在这里的话，内容右侧会空出一条，验收反馈说的「中间存在一个较大的空白区域」就是这个。 */
 .da-setting-list{display:flex;flex-direction:column;gap:8px}
 .da-setting-row{
   display:flex;align-items:flex-start;gap:10px;padding:10px 12px;

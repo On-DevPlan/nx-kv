@@ -17,9 +17,6 @@
   --danger: #b3261e;         /* 破坏性动作 */
   --radius: 10px;
   --radius-sm: 7px;
-  /* 插件设置页的正文宽度口径（#225）：各插件页各写各的 max-width（760 / 780），
-     两个页面并排或来回切时右缘差 20px，看着就是「左右不对齐」。统一到这里。 */
-  --nx-page-max: 760px;
   --shadow-sm: 0 1px 2px rgba(22, 24, 28, 0.05);
   --shadow: 0 1px 2px rgba(22, 24, 28, 0.05), 0 10px 28px -16px rgba(22, 24, 28, 0.18);
   /* 仪表标签：Bahnschrift 是 Windows 自带的 DIN 风格窄体，有技术感又不落俗套；

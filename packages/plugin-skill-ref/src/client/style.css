@@ -46,8 +46,7 @@
 /* ── 设置页 ─────────────────────────────────────────────────── */
 .skr-page{display:flex;flex-direction:column;gap:12px;min-height:0}
 .skr-sub{margin:2px 0 0;font-size:12px;line-height:1.6}
-/* 正文限宽，**页头不限**（#228）：页头的「刷新 / 保存」要贴到容器右缘。 */
-.skr-section,.skr-error{max-width:var(--nx-page-max,760px)}
+/* 正文不设限宽：跟宿主给的容器左右缘对齐（#230）。 */
 .skr-error{
   display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #E7C4C0;
   border-radius:8px;background:#FCF3F2;color:#9A3B32;font-size:12px;

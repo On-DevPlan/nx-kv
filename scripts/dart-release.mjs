@@ -9,19 +9,21 @@
 //
 // 这里换成三段各有含义的口径：
 //
-//   <兼容纪元>.<发布计数>.0
+//   <纪元>.<世代>.<发布序号>        例：1.76.1
 //
-// - 兼容纪元（major）：契约不兼容（删字段 / 改类型 / 改必填）才 +1，人工在 EPOCH 改，
-//   消费端写 `^1.0.0` 就能把 1.x 的日常演进全部吃掉。
-// - 发布计数（minor）：触及契约或 Dart 包的提交数。它是 **HEAD 的纯函数**，可离线复算、
-//   单调递增（revert 也算一次 —— 正好，pub 只接受严格变大的版本），不需要状态文件，
-//   也不需要 CI 回写仓库。
-// - 构建位（patch）：恒 0。计数变了才发布，所以两段就够唯一；留一位给将来手工补丁。
+// - 纪元（major）：契约不兼容（删字段 / 改类型 / 改必填）才 +1，人工在 EPOCH 改，
+//   消费端写 `^1.76.0` 就能把 1.76.x 的日常演进全部吃掉。
+// - 世代（minor）：**恒 76，不动**。日常演进不能占中位 —— 中位一动，消费端的
+//   caret 语义虽然还覆盖，但人读「1.77」会以为是一次功能批次。只有与纪元一起
+//   做不兼容变更时才改。
+// - 发布序号（patch）：发布路径的提交数 − 基线，于是 1.76.0 之后是 1.76.1、1.76.2……
+//   它仍是 **HEAD 的纯函数**：可离线复算、单调递增（revert 也算一次 —— 正好，
+//   pub 只接受严格变大的版本）、不需要状态文件、不需要 CI 回写仓库。
 //
 // ## 子命令
 //
 //   node scripts/dart-release.mjs                     # plan：版本 + 是否该发（JSON）
-//   node scripts/dart-release.mjs stage nx_kv_client   # 打包到 temp/pub/<pkg>（改好 pubspec）
+//   node scripts/dart-release.mjs stage nx_kv_client   # 打包到仓库外临时目录（改好 pubspec）
 //   node scripts/dart-release.mjs stage nx_kv_lab
 //   node scripts/dart-release.mjs published <pkg>      # 该版本是否已在 pub.dev（幂等用）
 //   node scripts/dart-release.mjs wait <pkg>           # 轮询到 pub.dev 收录为止（≤180s）
@@ -42,6 +44,16 @@ const PUB = 'https://pub.dev';
 // 破坏性契约变更时人工 +1。改这个常量本身也会进发布计数（见 RELEASE_PATHS），
 // 所以纪元升级后的版本一定比上一版大。
 const EPOCH = 1;
+
+// 版本口径：`<纪元>.<世代>.<发布序号>` —— 中间位**不动**，日常演进只推第三位。
+// fr 写 `^1.76.0`（caret 覆盖 >=1.76.0 <2.0.0），所以第三位怎么涨都不用改依赖。
+// MINOR 是「世代」，只在契约不兼容时与 EPOCH 一起人工改（改完一定大于任何 1.76.x）。
+const MINOR = 76;
+
+// 发布序号 = 发布路径的提交数 − 基线。基线取「1.76.0 发布时那一刻的提交数」，
+// 于是 1.76.0 之后每多一次相关提交，第三位就 +1，读起来是 1.76.1、1.76.2……
+// 它仍是 HEAD 的纯函数（不需要状态文件），CI 的 verify-tag 可离线复算对账。
+const COUNT_BASE = 76;
 
 const TAG_PREFIX = 'dart-v';
 
@@ -90,7 +102,14 @@ export function commitCount() {
 }
 
 export function versionOf() {
-  return `${EPOCH}.${commitCount()}.0`;
+  const patch = commitCount() - COUNT_BASE;
+  // 浅克隆或短历史会算出倒退的版本号（pub 撞号是硬错），宁可在这里失败。
+  if (patch < 0) {
+    throw new Error(
+      `发布计数 ${commitCount()} 小于基线 ${COUNT_BASE}：历史不完整（浅克隆？）或跑在了更短的分支上，拒绝计算版本`,
+    );
+  }
+  return `${EPOCH}.${MINOR}.${patch}`;
 }
 
 export function lastTag() {

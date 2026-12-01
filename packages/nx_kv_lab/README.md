@@ -72,7 +72,7 @@ node scripts/dart-release.mjs tag --push   # 推 dart-v<版本>
 ```
 
 CI 依次发 `nx_kv_client` → 等 pub.dev 收录 → 发 `nx_kv_lab`。版本口径
-`<兼容纪元>.<发布计数>.0`（发布计数 = 触及契约/Dart 包的提交数），fr 只写 `^1.0.0`，
+`<纪元>.<世代>.<发布序号>`（世代恒 76，序号 = 发布路径提交数 − 基线），fr 只写 `^1.76.0`，
 日常契约演进不会让 fr 改依赖、也不用开分支。完整流程与一次性开通步骤见
 `docs/ops/dart-publish.md`。
 

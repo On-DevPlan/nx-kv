@@ -5,10 +5,10 @@ name: Dart publish
 # 填的 `dart-v{{version}}` 一致。好处是不用长期 token，版本号也不会被误重发。
 #
 # 版本口径与打包逻辑在 scripts/dart-release.mjs：
-#   <兼容纪元>.<发布计数>.0   发布计数 = 触及契约/Dart 包的提交数（HEAD 的纯函数）
+#   <纪元>.<世代>.<发布序号>   世代恒 76，序号 = 发布路径提交数 − 基线（HEAD 的纯函数）
 #
 # 两个包同版本、按顺序发：先 nx_kv_client（零依赖），再 nx_kv_lab（Flutter，
-# 依赖 `nx_kv_client ^<同版本>`）。这样 fr 侧只写 `^1.0.0` 一条，契约日常演进
+# 依赖 `nx_kv_client ^<同版本>`）。这样 fr 侧只写 `^1.76.0` 一条，契约日常演进
 # 自动被吃掉，再也不用每夜开分支改 lock。
 on:
   push:

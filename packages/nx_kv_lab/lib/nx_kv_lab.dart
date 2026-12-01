@@ -11,6 +11,7 @@ export 'package:nx_kv_client/nx_kv_client.dart' hide NxKvTransport;
 
 export 'src/controller.dart';
 export 'src/host.dart';
+export 'src/model/tree.dart';
 export 'src/serve.dart';
 export 'src/ui/lab_page.dart';
 export 'src/ui/markdown.dart';

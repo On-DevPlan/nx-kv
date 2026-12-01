@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 
 /// 发一次请求，返回**完整信封**（`{ok,data}` / `{ok,error}`）的 JSON。
@@ -94,6 +96,19 @@ class NxKvAttachmentRef {
   final String? sizeText;
 }
 
+/// 宿主选中的一张图（或任意文件）。
+///
+/// 只给**字节与文件名**：落盘、命名、拼 embed 语法都由包交给服务端（`file.upload`），
+/// 宿主不必知道 nx-kv 的附件仓在哪、正文里该写什么语法。
+@immutable
+class NxKvPickedImage {
+  const NxKvPickedImage({required this.bytes, required this.name, this.contentType});
+
+  final Uint8List bytes;
+  final String name;
+  final String? contentType;
+}
+
 /// 宿主必须提供的一切。
 ///
 /// 这是整个包**唯一的对外依赖面**：包不知道 nx-kv 挂在哪、令牌怎么带、主题长什么样。
@@ -126,8 +141,11 @@ abstract base class NxKvHost {
   /// 间距与圆角。默认 4pt 栅格。
   NxKvTokens get tokens => NxKvTokens.fallback;
 
-  /// 可选：选图并上传，返回可直接插进正文的 markdown；null = 宿主不支持。
-  Future<String?> pickImageMarkdown() async => null;
+  /// 可选：选一张图（或文件）给面板；null = 没选 / 宿主不支持。
+  ///
+  /// 只需要给字节：上传与正文片段由包负责。传 [context] 是因为宿主往往要自己弹
+  /// 一个「相册还是拍照」的选择，没有 context 就没法挂载那层 UI。
+  Future<NxKvPickedImage?> pickImage(BuildContext context) async => null;
 
   /// 可选：接管 markdown 编辑（默认用包内置对话框）。
   Future<NxKvComposeResult> editMarkdown(NxKvMarkdownRequest request) async =>

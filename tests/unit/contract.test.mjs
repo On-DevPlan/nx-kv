@@ -77,6 +77,8 @@ test('T2 · 每条带 output 的 action，真实返回都能被自己的 schema 
     'localtask.reopen': { id: 乙.id, cwd: here, kind: 'comment', quote: '正文', feedback: '再改一下' },
     'localtask.add': { cwd: here, text: '# T2 戊\n\n新增的正文' },
     'localtask.tasks': { cwd: here },
+    // file.upload 必须带内容：空参数是「用错了」，不是「没东西可传」
+    'file.upload': { content: Buffer.from('T2 附件').toString('base64'), name: 't2.txt' },
   };
 
   // claim 先单独跑一次：它必须真的领到「甲」，且把编号提到顶层

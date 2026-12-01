@@ -5,7 +5,7 @@ nx-kv 的**面板包**：把「连接（serve）+ 界面（ui）」一起发出�
 
 ```
 宿主（fr / 任意 Flutter 应用）
-  └─ 实现 NxKvHost：transport + 称呼（+ 可选：主题、markdown 编辑器、附件打开）
+  └─ 实现 NxKvHost：transport + 称呼（+ 可选：主题、选图、markdown 编辑器/渲染、附件打开）
        └─ NxKvLabPage(host: ...)   ← 包的 UI 出口，宿主路由里 push 这一句
             └─ NxKvServe          ← 包的 serve 出口，包着生成的 nx_kv_client
 ```
@@ -13,7 +13,9 @@ nx-kv 的**面板包**：把「连接（serve）+ 界面（ui）」一起发出�
 ## 宿主只需要的两件事
 
 ```dart
-class FrNxKvHost implements NxKvHost {
+// 注意是 extends：NxKvHost 是 base 类，可选钩子的默认实现只有继承才拿得到
+// （implements 只承诺形状，会把五个可选钩子全变成必须重写的抽象成员）。
+final class FrNxKvHost extends NxKvHost {
   FrNxKvHost(this.endpoint, this.target);
 
   final MnWsEndpoint endpoint;   // fr 自己的链路（应用前缀、设备令牌、桥）
@@ -51,14 +53,18 @@ MaterialPageRoute(builder: (_) => NxKvLabPage(host: FrNxKvHost(endpoint, target)
 | 面板交互 / 视觉调整 | 无。随包升级 |
 | 主题想换成宿主的 design tokens | 实现 `NxKvHost.tokens`（一次性） |
 | 想用宿主自己的 markdown 编辑器 / 渲染器 | 实现 `editMarkdown` / `buildMarkdown`（一次性） |
+| 想在正文里插图 | 实现 `pickImage(context)`，只返回字节；上传与 embed 语法由包走 `file.upload` |
 | 契约不匹配 | 面板自己显示警告条（`NxKvServe.drift`），宿主不需要处理 |
 
 ## 可接入的出口
 
-- `NxKvServe`：`topics / tasks / show / claimNext / done / feedback / edit / add / contract /
-  bootstrap`，一步一次请求，不缓存会话。
-- `NxKvLabPage`：自适应版式（≥860 常驻侧栏，否则抽屉），任务正文、新建、完成、反馈、编辑、
-  契约面板全部内置。
+- `NxKvServe`：`topics / boards / boardTasks / tasks / show / claimNext / done / feedback /
+  edit / add / upload / contract / bootstrap`，一步一次请求，不缓存会话。
+- `NxKvLabPage`：自适应版式（≥860 常驻侧栏，否则抽屉）。侧栏是**组树**（项目组 → 项目 →
+  队列，带搜索与徽标），组页列**组自己的**任务并可挑成员项目当落点新建；任务正文、完成、
+  反馈、编辑、插图、契约面板全部内置。
+- `buildSideList`：侧栏行模型（纯函数）。组任务的计数口径、项目侧的剔除算法、搜索、
+  显示序都在这里，宿主不需要重算。
 - `NxKvMarkdown`：默认轻量渲染器；宿主可用 `buildMarkdown` 整体替换。
 - `NxKvController.humanize`：把服务端/传输异常转成一句人话。
 

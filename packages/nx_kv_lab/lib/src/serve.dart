@@ -27,6 +27,19 @@ class NxKvServe {
 
   Future<LocaltaskListOutput> topics() => api.localtaskList();
 
+  /// 项目组清单（契约 `board.list`）：侧栏的组行、组页抬头、新建时的落点候选。
+  Future<BoardListOutput> boards() => api.boardList();
+
+  /// 全部组的「本组任务」：侧栏徽标 + 组页列表一次拿全（`localtask.boardtasks`）。
+  Future<LocaltaskBoardTasksOutput> boardTasks({String? board}) =>
+      api.localtaskBoardtasks(board: board);
+
+  /// 上传一份内容（base64）→ 服务端生成的嵌入片段。
+  ///
+  /// 面板的贴图走这条：宿主只负责「选一张图给我字节」，落盘、命名、拼语法都在服务端。
+  Future<FileUploadOutput> upload(String base64, String name, {String? contentType}) =>
+      api.fileUpload(content: base64, name: name, contentType: contentType);
+
   Future<LocaltaskTasksOutput> tasks(String key) => api.localtaskTasks(key: key);
 
   Future<LocaltaskShowOutput> show(int id, String key) =>

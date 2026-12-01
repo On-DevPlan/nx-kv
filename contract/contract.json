@@ -1,8 +1,223 @@
 {
   "app": "nx-kv",
   "version": "0.78.1",
-  "hash": "10ad45515387bbc2",
+  "hash": "fd448a2275a89e27",
   "actions": [
+    {
+      "id": "board.list",
+      "cli": [
+        [
+          "board",
+          "list"
+        ]
+      ],
+      "http": "GET /api/boards",
+      "input": [],
+      "output": {
+        "k": "model",
+        "name": "BoardListOutput",
+        "fields": [
+          {
+            "name": "boards",
+            "required": true,
+            "type": {
+              "k": "list",
+              "of": {
+                "k": "model",
+                "name": "BoardListBoard",
+                "fields": [
+                  {
+                    "name": "id",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "看板 id（新建组任务落库关联的就是它）"
+                  },
+                  {
+                    "name": "key",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "看板键（group/xxx）"
+                  },
+                  {
+                    "name": "name",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "看板名称"
+                  },
+                  {
+                    "name": "desc",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "一句话说明"
+                  },
+                  {
+                    "name": "repos",
+                    "required": true,
+                    "type": {
+                      "k": "list",
+                      "of": {
+                        "k": "model",
+                        "name": "BoardListBoardRepo",
+                        "fields": [
+                          {
+                            "name": "key",
+                            "required": true,
+                            "type": {
+                              "k": "string"
+                            },
+                            "hint": "成员仓库键（github.com/owner/name）"
+                          },
+                          {
+                            "name": "name",
+                            "required": true,
+                            "type": {
+                              "k": "string"
+                            },
+                            "hint": "成员显示名；本机未登记时取导入时的线索名"
+                          }
+                        ]
+                      }
+                    },
+                    "hint": "成员仓库：在组里派活时挑一个落点项目"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "summary": "看板清单：每个主题里有哪些仓库、各自的一句话描述"
+    },
+    {
+      "id": "file.upload",
+      "cli": [
+        [
+          "file",
+          "upload"
+        ]
+      ],
+      "http": "POST /api/file",
+      "input": [
+        {
+          "name": "path",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "本机文件路径"
+        },
+        {
+          "name": "content",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "base64 内容（面板上传用，可为 data URL）"
+        },
+        {
+          "name": "name",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "文件名（content 上传时必填）"
+        },
+        {
+          "name": "contentType",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "覆盖 Content-Type（默认按扩展名猜）"
+        }
+      ],
+      "output": {
+        "k": "model",
+        "name": "FileUploadOutput",
+        "fields": [
+          {
+            "name": "fileId",
+            "required": true,
+            "type": {
+              "k": "string"
+            },
+            "hint": "附件 id —— 正文里的 ![](id) 就是它"
+          },
+          {
+            "name": "name",
+            "required": true,
+            "type": {
+              "k": "string"
+            },
+            "hint": "文件名"
+          },
+          {
+            "name": "size",
+            "required": true,
+            "type": {
+              "k": "int"
+            },
+            "hint": "字节数"
+          },
+          {
+            "name": "contentType",
+            "required": true,
+            "type": {
+              "k": "string"
+            },
+            "hint": "MIME 类型"
+          },
+          {
+            "name": "url",
+            "required": true,
+            "type": {
+              "k": "string"
+            },
+            "hint": "同机访问路径（宿主预览/下载用）"
+          },
+          {
+            "name": "isImage",
+            "required": true,
+            "type": {
+              "k": "bool"
+            },
+            "hint": "是否图片（端侧据此决定插哪一段片段）"
+          },
+          {
+            "name": "markdown",
+            "required": true,
+            "type": {
+              "k": "model",
+              "name": "FileUploadMarkdown",
+              "fields": [
+                {
+                  "name": "image",
+                  "required": true,
+                  "type": {
+                    "k": "string"
+                  },
+                  "hint": "图片语法 `![名](id)`"
+                },
+                {
+                  "name": "file",
+                  "required": true,
+                  "type": {
+                    "k": "string"
+                  },
+                  "hint": "链接语法 `[名](id)`"
+                }
+              ]
+            },
+            "hint": "可直接插进正文的两种片段：按 isImage 取一段，端侧不必自己拼"
+          }
+        ]
+      },
+      "summary": "上传附件到本机附件仓（不碰网；本地任务/文档贴图用）"
+    },
     {
       "id": "localtask.add",
       "cli": [

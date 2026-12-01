@@ -120,6 +120,38 @@ fr 的 `pubspec.yaml` 只声明 `nx_kv_client: ^1.76.0`，**不钉具体版本**
 - 版本已存在于 pub.dev → 该包的发布步骤自动跳过（`published` 判定），重跑同一标签安全。
 - 客户端刚发完到可被解析有传播延迟 → 面板包发布前会轮询 `/api/packages/nx_kv_client`（≤180s）。
 
+### CI 的「发布 nx_kv_lab」卡满 `timeout-minutes` → 本地补发
+
+现象：门禁与 `nx_kv_client` 都绿，`发布 nx_kv_lab` 一步跑满 20 分钟被判 cancelled，pub.dev 上
+只有客户端的新版本。这一段是 `dart pub publish` 在等版本求解/令牌刷新，重试没用，直接本地补发：
+
+```bash
+node scripts/dart-release.mjs published nx_kv_lab   # 先确认这个版本还没上（幂等，已上就别发）
+node scripts/dart-release.mjs stage nx_kv_lab        # 打包目录（仓库外）
+cd <打印出的目录>
+
+# 凭据过期的表现：走到 "Uploading..." 才报
+#   Proxy failed to establish tunnel (502 Bad Gateway), uri=//accounts.google.com:443
+# 只有 accounts.google.com 需要代理，pub.dev 直连；代理端口要挑**真能通**的那个
+# （本机 62650 就是坏的，7890 可用）。
+
+# ① 代理能通时（最常见）：大小写两份变量都要给 —— Dart 的
+#    findProxyFromEnvironment 先读小写，只改大写等于没改。
+env -u ALL_PROXY -u all_proxy \
+  http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890 \
+  HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890 \
+  NO_PROXY=127.0.0.1,localhost flutter pub publish --force
+
+# ② 代理全挂了：直连试一次（pub.dev 本身不需要代理，只有换 token 那步要）
+env -u HTTPS_PROXY -u HTTP_PROXY -u ALL_PROXY flutter pub publish --force
+```
+
+成功的标志是 `Successfully uploaded ... it may take up-to 10 minutes before the new version is
+available`。发完用 `published nx_kv_lab` 复核，再让消费端（fr）重跑 CI —— 它的 `pubspec.lock`
+里那条路径依赖会被 `pub upgrade` 换成本次版本。
+
+> 版本号是 `HEAD` 的纯函数：补发不消耗新号，`stage` 出来的 pubspec 已经是那个号。
+
 ## 已知坑
 
 - **打包目录必须在仓库之外**：pub 用 git 判定「哪些文件属于包」，被 `.gitignore` 忽略的目录会让它

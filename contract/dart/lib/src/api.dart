@@ -44,7 +44,7 @@ class NxKvClientApi {
 
   /// 向某主题（工作目录）的队列回填一条任务（正文可多行 markdown；--file <文件|-> 从文件/标准输入读，长文本不必靠引号硬拼；有 wait 在等则即时投递，否则排队）；--duration 给任务带时间目标（领取即计时，完成前必须 check）；--board/--project 让任务落库归属（组队列 + 仓库队列两条 topic 关联，正文不写任何头），并落进该项目的队列
   /// action: localtask.add · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskAddOutput> localtaskAdd(String? text, String? file, String? cwd, String? summary, String? board, String? project, String? duration, String? goalPrompt, String? blockBy, bool? gate, String? forkOf, String? forkKind, String? status, bool? draft) async {
+  Future<LocaltaskAddOutput> localtaskAdd({String? text, String? file, String? cwd, String? summary, String? board, String? project, String? duration, String? goalPrompt, String? blockBy, bool? gate, String? forkOf, String? forkKind, String? status, bool? draft}) async {
     final query = const <String, String>{};
     final body = <String, dynamic>{
     if (text != null) 'text': text,
@@ -68,7 +68,7 @@ class NxKvClientApi {
 
   /// 全部项目组的本组任务（端侧组页 / 侧栏徽标一次拿全）：按库内组队列关联（tasks.group_topic_id）聚合，带归属项目
   /// action: localtask.boardtasks · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskBoardTasksOutput> localtaskBoardtasks(String? board) async {
+  Future<LocaltaskBoardTasksOutput> localtaskBoardtasks({String? board}) async {
     final query = <String, String>{
     if (board != null) 'board': '${board}',
   };
@@ -79,7 +79,7 @@ class NxKvClientApi {
 
   /// 标记任务完成：--summary 完成总结必填；带时间目标的任务未到点会被拒绝（blocked），到点自动记录最终 check
   /// action: localtask.done · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskDoneOutput> localtaskDone(num id, String? cwd, String? key, String summary) async {
+  Future<LocaltaskDoneOutput> localtaskDone({required num id, String? cwd, String? key, required String summary}) async {
     final query = const <String, String>{};
     final body = <String, dynamic>{
     'id': id,
@@ -93,7 +93,7 @@ class NxKvClientApi {
 
   /// 领取任务：有任务立即领（含任务级 timegoal 的 check 指令）；没任务默认立即返回 timeout，项目开启「持续 get」后自动唤起阻塞窗口等人回填
   /// action: localtask.get · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskGetOutput> localtaskGet(String? cwd, num? timeout, bool? noOpen, List<String>? param) async {
+  Future<LocaltaskGetOutput> localtaskGet({String? cwd, num? timeout, bool? noOpen, List<String>? param}) async {
     final query = const <String, String>{};
     final body = <String, dynamic>{
     if (cwd != null) 'cwd': cwd,
@@ -116,7 +116,7 @@ class NxKvClientApi {
 
   /// 按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links
   /// action: localtask.reopen · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskReopenOutput> localtaskReopen(num id, String? cwd, String? key, String? text, String? kind, String? quote, String? feedback, String? feedbackHeading, bool? feedbackBold, String? project, String? board) async {
+  Future<LocaltaskReopenOutput> localtaskReopen({required num id, String? cwd, String? key, String? text, String? kind, String? quote, String? feedback, String? feedbackHeading, bool? feedbackBold, String? project, String? board}) async {
     final query = const <String, String>{};
     final body = <String, dynamic>{
     'id': id,
@@ -137,7 +137,7 @@ class NxKvClientApi {
 
   /// 查看单条任务（按 --id，定位到 --cwd 主题或 --key）；正文引用附件时带附件清单与本地路径（自动下载跟随本机设置）
   /// action: localtask.show · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskShowOutput> localtaskShow(num id, String? cwd, String? key) async {
+  Future<LocaltaskShowOutput> localtaskShow({required num id, String? cwd, String? key}) async {
     final query = <String, String>{
     'id': '${id}',
     if (cwd != null) 'cwd': '${cwd}',
@@ -159,7 +159,7 @@ class NxKvClientApi {
 
   /// 看一个主题的任务清单（按 --key 或 --cwd 定位）：--q 关键字过滤、--limit 只取最新 N 条（时间倒序）；只回列表字段（含各时间戳/轮次/总结），不含正文
   /// action: localtask.tasks · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskTasksOutput> localtaskTasks(String? key, String? cwd, String? status, String? q, num? limit, bool? deleted) async {
+  Future<LocaltaskTasksOutput> localtaskTasks({String? key, String? cwd, String? status, String? q, num? limit, bool? deleted}) async {
     final query = <String, String>{
     if (key != null) 'key': '${key}',
     if (cwd != null) 'cwd': '${cwd}',
@@ -175,7 +175,7 @@ class NxKvClientApi {
 
   /// 编辑任务内容（按 --id，定位到 --cwd 主题或 --key）；可同时改时间目标声明（--duration/--goal-prompt/--clear-goal，仅未领取时可改——领取即计时，起表后声明是既成事实）
   /// action: localtask.update · 认证/前缀由注入的 transport 负责
-  Future<LocaltaskUpdateOutput> localtaskUpdate(num id, String? text, String? cwd, String? key, String? duration, String? goalPrompt, bool? clearGoal, String? blockBy, bool? clearBlockBy, bool? gate, String? project, String? board, bool? promotePlan, bool? fixedDraft) async {
+  Future<LocaltaskUpdateOutput> localtaskUpdate({required num id, String? text, String? cwd, String? key, String? duration, String? goalPrompt, bool? clearGoal, String? blockBy, bool? clearBlockBy, bool? gate, String? project, String? board, bool? promotePlan, bool? fixedDraft}) async {
     final query = const <String, String>{};
     final body = <String, dynamic>{
     'id': id,

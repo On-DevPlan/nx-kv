@@ -174,9 +174,11 @@ function paramOf(f: FieldDesc): string {
             : f.kind === 'enum'
               ? 'String'
               : 'String';
-  // 位置参数上写 `required` 是语法错误（Dart 只允许命名参数带它）：
-  // 必填与否已经由「非空类型 + 没有默认值」表达，这里不能再加修饰符。
-  return `${type}${f.required ? '' : '?'} ${dartName(f.name)}`;
+  // **一律用命名参数**。位置参数是消费端的隐形炸弹：契约给某个 action 加一个字段，
+  // 所有既有调用点立刻「参数个数不对」编译失败 —— 这正是「消费端不用跟着变」站不住的
+  // 真正原因（不是版本号，是签名形状）。具名参数下新增字段只影响「想传它的人」，
+  // 旧调用一行都不用改。
+  return f.required ? `required ${type} ${dartName(f.name)}` : `${type}? ${dartName(f.name)}`;
 }
 
 function methodNameOf(id: string, used: Set<string>): string {
@@ -225,7 +227,8 @@ export function emitDartPackage(snapshot: ContractSnapshot): Record<string, stri
     if (root.k !== 'model') throw new Error(`action ${a.id} 的出参不是模型`);
     const [method, path] = (a.http ?? 'GET ').split(' ') as [string, string];
     const fields = dedupeInput(a.input);
-    const params = fields.map(paramOf).join(', ');
+    // 具名参数块（空入参时不能留 `{}`，Dart 里那是空花括号形参 = 语法错误）
+    const params = fields.length ? `{${fields.map(paramOf).join(', ')}}` : '';
     const isGet = method === 'GET' || method === 'HEAD';
     const body = isGet ? 'null' : bodyMap(fields);
     const query = isGet ? queryMap(fields) : 'const <String, String>{}';

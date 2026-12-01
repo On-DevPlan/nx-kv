@@ -27,19 +27,18 @@ class NxKvServe {
 
   Future<LocaltaskListOutput> topics() => api.localtaskList();
 
-  Future<LocaltaskTasksOutput> tasks(String key) =>
-      api.localtaskTasks(key, null, null, null, null, null);
+  Future<LocaltaskTasksOutput> tasks(String key) => api.localtaskTasks(key: key);
 
   Future<LocaltaskShowOutput> show(int id, String key) =>
-      api.localtaskShow(id, null, key);
+      api.localtaskShow(id: id, key: key);
 
   /// 领取**该队列的队首**：服务端 `get` 的口径就是「给我下一条」，
   /// 没有「领指定 id」这种动作（先领后看是它的设计）。
   Future<LocaltaskGetOutput> claimNext(String cwd) =>
-      api.localtaskGet(cwd, null, true, null);
+      api.localtaskGet(cwd: cwd, noOpen: true);
 
   Future<LocaltaskDoneOutput> done(int id, String key, String summary) =>
-      api.localtaskDone(id, null, key, summary);
+      api.localtaskDone(id: id, key: key, summary: summary);
 
   Future<LocaltaskReopenOutput> feedback(
     int id,
@@ -48,13 +47,13 @@ class NxKvServe {
     String kind = 'reopen',
     String? quote,
   }) =>
-      api.localtaskReopen(id, null, key, null, kind, quote, markdown, null, null, null, null);
+      api.localtaskReopen(id: id, key: key, kind: kind, quote: quote, feedback: markdown);
 
   Future<LocaltaskUpdateOutput> edit(int id, String key, String text) =>
-      api.localtaskUpdate(id, text, null, key, null, null, null, null, null, null, null, null, null, null);
+      api.localtaskUpdate(id: id, key: key, text: text);
 
   Future<LocaltaskAddOutput> add(String text, String cwd) =>
-      api.localtaskAdd(text, null, cwd, null, null, null, null, null, null, null, null, null, null, null);
+      api.localtaskAdd(text: text, cwd: cwd);
 
   /// 契约对账：null = 端侧与服务端一致；否则一句人话。
   ///

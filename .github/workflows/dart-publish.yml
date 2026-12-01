@@ -145,4 +145,20 @@ jobs:
         # （pubspec 是通用的）。`flutter pub publish` 会先把 Flutter tool 拉起来
         # （snapshot/artifacts 检查），实测本地 dry-run 54s vs `dart` 17s；CI 上那次
         # 1.76.6 的发布就卡在这一步 20 分钟没动静，而 client 用 `dart` 只花 3 秒。
-        run: dart pub publish --force
+        #
+        # 卡住的真因（1.76.8 查明）不是网络，是**版本求解**：lab 的依赖是 hosted 的
+        # `^<版本>`，客户端刚发完时列表里有了、解析侧还没有，pub 报
+        # "which doesn't match any versions" 后一直重试。上面的 `wait` 只轮询了
+        # `/api/packages/nx_kv_client` 的列表，看不到这层。所以发布前先跑
+        # `dart pub get` —— 它本身就是求解器，成功即代表发布能过。
+        run: |
+          for i in $(seq 1 24); do
+            if dart pub get >/tmp/pubget.log 2>&1; then
+              echo "依赖可求解（第 $i 次）"
+              dart pub publish --force
+              exit $?
+            fi
+            echo "第 $i 次求解未通过，等 15s"
+            sleep 15
+          done
+          echo "客户端版本一直不可求解："; cat /tmp/pubget.log; exit 1

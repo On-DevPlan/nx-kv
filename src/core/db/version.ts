@@ -65,7 +65,11 @@
 // v24（2026-12-01）：task_links.type 删除历史别名 `feedback`（并入 `reopen`）。它与
 //   reopen 本就是同一件事（对着已交付任务提意见、派生新一轮），只是 v14 之前两个入口
 //   各写一个值；并路之后零写入方，却让每个读取方多背一句映射。存量 0 行，回填即合并。
-export const CURRENT_SCHEMA_VERSION = 24;
+// v25（2026-12-01）：task_links 删除 `note` 列。反馈正文已收口到子任务正文
+//   （`# 标题 反馈第 N 轮` + 本轮反馈），边上那份是第三份副本，且零读取方
+//   （CLI chain 不打印、面板只读 type、交付 rounds 段不读）。move 的
+//   'moved to <key>' 属诊断字符串，归属真相在 ext_move_from 与目标队列。
+export const CURRENT_SCHEMA_VERSION = 25;
 
 /**
  * 运行时最低 Node 版本。

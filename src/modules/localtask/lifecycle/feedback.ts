@@ -6,19 +6,23 @@
 //
 // **T04 派生模型**：重开 = 派生一条新任务，不再就地改写旧行。
 //
-//   · 旧任务定格：done 保持 done；claimed/pending → cancelled + ext_superseded_by
+//   · 旧任务定格：由模型的 parentAction 决定（reopen=取代，comment=保留，done 恒保留）
 //     （旧的执行历史不该被抹掉——它记录的是"那一轮实际发生了什么"）
-//   · 新任务：round = 旧.round + 1；正文 = **标题行（原题 + 反馈第 N 轮）+ 本轮反馈**，
-//     历史不复制（见下面 newText 段）。状态 pending，立即可领
+//   · 新任务：round = 父.round + 模型的 roundDelta；正文由模型的 buildBody 给出
+//     （reopen 只有「标题 + 本轮反馈」两块，comment 追加到父正文）。
+//     状态 pending，立即可领
 //   · task_links(src=新, dst=旧, type=reopen|comment) 是链的唯一来源（history[] 下线）
 //   · 落点：默认同主题；带 moveTo 就直接落在目标主题（派生不需要先建后搬）
 //
 // 对比旧就地重开：同号继续的口径改为"新号接着做"——对外编号不漂移（每个 round
 // 一个编号），验收/评论闭环挂在 task_links 上。
 //
-// 两个反馈行为的差异收在 shared/feedback/kinds.ts 的特性表里；本文件是它们**唯一的
-// 服务端实现**。`fork`（分支）不在这里，也不在反馈词汇里——它是 `localtask add --fork-of`
-// 的派生边，属于提交任务一侧，没有反馈正文、没有父任务处置，不该从这条 action 进。
+// **行为差异在模型里，不在这个文件里**（2026-12-01 收口）：
+// 每种边类型是 `shared/feedback/model/` 下的一个子类，本文件只做「定位任务 → 取模型
+// → 执行 plan（正文 / 轮次 / 父处置）→ 单事务落盘」。要改某种反馈的行为，改它的类；
+// 要加一种派生边，写一个子类并注册。
+// `fork`（分支）不属于反馈域——它是 `localtask add --fork-of` 的派生边，同类有
+// `ForkLink` / `MoveLink`（提交域），但都不从这条 action 进。
 import { badInput, notFound } from '../../../core/errors.js';
 import { basename } from 'node:path';
 import { resolveTaskKey, topicKeyFor } from '../paths.js';
@@ -32,14 +36,11 @@ import {
   txw as tx,
 } from '../infra/repo/index.js';
 import {
-  FEEDBACK_HEADING,
-  PLAIN_FEEDBACK_HEADING,
-  appendFeedback,
-  feedbackRoundBody,
-} from '../../../shared/feedback/text.js';
+  modelOf,
+  parseFeedbackKind,
+} from '../../../shared/feedback/kinds.js';
 import { docTitleFromMd } from '../../../shared/doc-title.js';
-import { parseFeedbackKind } from '../../../shared/feedback/kinds.js';
-import { nextRound, roundOfReopenCount } from '../../../core/db/task-round.js';
+import { roundOfReopenCount } from '../../../core/db/task-round.js';
 
 /** supersederRef 的出站形状（取代者的绝对地址）。 */
 interface SupersederRef {
@@ -148,45 +149,33 @@ export async function deriveFeedback({
   const body = String(text ?? '').trim();
   const fb = String(feedback ?? '').trim();
 
-  // ── 新任务正文：显式 text 整篇替换；否则「标题行 + 本轮反馈」。
+  // ── 派生计划：正文 / 轮次 / 父任务处置，三件事由模型一次给出 ──
   //
-  // 反馈不带 text 时，正文**整篇重建**，不是在旧正文上追加：
+  // 以前这里是一串按 kind 写的分支（哪个 kind 追加、哪个 kind 重建正文、哪个 kind
+  // 不处置父任务），改一种行为要同时改特性表、这里、还有正文拼装。现在 kind 只决定
+  // 「取哪个模型」：ReopenFeedback 整篇重建正文并取代父任务；CommentFeedback 追加
+  // 段落并保留父任务。差异是行为，写在类里（见 shared/feedback/model/）。
   //
-  //   # <原任务标题> 反馈第 N 轮
-  //
-  //   <本轮反馈正文>
-  //
-  // 判据：反馈域只编排上下文，不产生新活。原始需求、历轮完成总结都在库里各有归属
-  // （原始任务行、各轮 `tasks.feedback`、边的 `note`），正文再抄一份就是第 N 份副本；
-  // 累积式正文还会让交付侧的 reorderRoundsForDelivery 再压一遍（同一件事做两遍，
-  // 第二遍靠正则猜段）。现在正文只写「这一轮改什么」，历史靠交付侧 rounds 段指引自查。
-  //
-  // 评论 / 「反馈修改」无轮次语义，仍走追加（评论是并行旁支，正文该带着父任务上下文）。
-  let newText = task.text;
-  if (body) {
-    // #197：正文无 frontmatter——直接换 markdown，归属在关联里
-    newText = normalizeText(body);
-  } else if (fb) {
-    const heading = String(feedbackHeading ?? '').trim()
-      || (kind === 'comment' ? PLAIN_FEEDBACK_HEADING : FEEDBACK_HEADING);
-    const useBold = typeof feedbackBold === 'boolean' ? feedbackBold : kind !== 'comment';
-    if (heading === FEEDBACK_HEADING) {
-      newText = feedbackRoundBody({
-        title: titleOfBody(task.text),
-        round: nextRound(parentRound),
-        quote,
-        feedback: fb,
-      });
-    } else {
-      newText = appendFeedback({
-        base: task.text,
-        heading,
-        quote,
-        feedback: fb,
-        bold: useBold,
-      });
-    }
-  }
+  // 正文口径（reopen）：`# <原题> 反馈第 N 轮` + 本轮反馈，历史不复制——
+  // 原始需求在父任务行、历轮总结在各自行的 `tasks.feedback`、历轮正文在各自行。
+  const model = modelOf(kind);
+  const plan = model.plan({
+    parent: {
+      text: String(task.text ?? ''),
+      round: parentRound,
+      status: String(task.status ?? ''),
+      roundSummary: String(task.roundSummary ?? ''),
+    },
+    title: titleOfBody(task.text),
+    explicitText: body,
+    feedback: fb,
+    quote,
+    heading: feedbackHeading,
+    bold: feedbackBold,
+  });
+  // 显式 text 走 normalize（#197：正文无 frontmatter，归属在关联里）；
+  // 反馈路径保留模型给出的尾换行（与既有正文口径一致，别在这里二次裁剪）。
+  const newText = body ? normalizeText(plan.text) : plan.text;
 
   // ── 落点：默认同主题（链尖所在主题）；带 moveTo 就直接派生到目标主题
   let hostKey = srcKey;
@@ -211,7 +200,7 @@ export async function deriveFeedback({
     const inserted = tasksRepo.insertTask(hostTopic.id, {
       text: newText,
       status: 'pending',
-      round: nextRound(parentRound), // 父轮次 → 下一轮
+      round: plan.round, // 由模型的 roundDelta 决定（反馈 +1；搬队列这条不走本函数）
       fromSrc: task.from || '',
       timegoal: task.timegoal || null, // 时间目标声明跟着活走（再次领取重新计时）
       // 依赖/闸门跟着活走：同队列时本地 seq 仍然有效；跨队列只带 "key:seq" 绝对引用
@@ -223,6 +212,9 @@ export async function deriveFeedback({
       createdAt: stampNow(),
     });
     // 2. 链：src=新, dst=旧（task_links 是链的唯一来源）
+    //
+    // v25 起边不再存正文：`note` 列已删。反馈正文在子任务正文里、轮次在 tasks.round
+    // 里、总结在父行 tasks.feedback 里——边上那份是第三份副本，还会与正文漂移。
     linksRepo.addLink({
       srcId: Number(
         (conn.get('SELECT id FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
@@ -231,18 +223,13 @@ export async function deriveFeedback({
         }) || {}).id
       ),
       dstId: parentRowId,
-      type: kind,
-      note: fb,
+      type: plan.linkType,
       atMs: Date.now(),
     });
-    // 3. 旧任务定格（#172/#177 原则收口）：
-    //    - done 保持 done（终态，上一轮的交付事实不因重开而消失）；
-    //    - **评论（comment）一律不取消**：评论是**并行旁支**——在同一个任务上评论两次
-    //      得到两个并行的子节点（各自独立、都活着），原任务也继续活着；
-    //    - reopen / feedback（改需求返工）→ cancelled + superseded 标记（取代语义）。
-    if (task.status === 'done' || kind === 'comment') {
-      // done 终态与评论旁支：保持原状
-    } else {
+    // 3. 旧任务定格：**由模型的 parentAction 决定**，不再按 kind 写分支。
+    //    - supersede（reopen）：未完成的父任务作废并标取代者；done 由 plan 改成 keep
+    //    - keep（comment）：并行旁支，父任务继续活着（同一任务可评论多次）
+    if (plan.parentAction === 'supersede') {
       // supersededBy 必须带上绝对地址：搬到别的队列后，光写目标队列的 seq 会被
       // 顺链逻辑按源主题解析到一条完全无关的任务上。
       tasksRepo.tombstoneAsCancelled(curTopic.id, want, {

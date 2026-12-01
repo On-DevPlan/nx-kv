@@ -1,0 +1,24 @@
+// 搬队列（move）：同一条活换归属队列（`localtask update --project`）。
+//
+// 为什么它在提交域：
+//   · 它连正文都不拼——换的是「活归谁」，不是「这一轮看到什么」；
+//   · 轮次**不变**（roundDelta 0）：搬队列不是新一轮，用户只是把活挪到了别的项目；
+//   · 父任务定格（freeze）：原位置留下 tombstone，链尖不再从它延伸——否则
+//     「这条是否已有下一轮」会被算成有，而实际上只是换了个队列。
+//
+// v23 之前它冒充 `reopen`：childRoundCount 把搬队列数成一轮、链标签显示「反馈」、
+// 顺链走尖又不认它——一个字符串表达两件事，三个读取方各给出一个答案。
+import { SubmitModel, type DeriveInput } from './base.js';
+
+export class MoveLink extends SubmitModel {
+  readonly type = 'move';
+  readonly label = '搬队列';
+  readonly body = 'none';
+  readonly roundDelta = 0;
+  readonly countsRound = false;
+  protected readonly parentAction = 'freeze';
+
+  protected buildBody(input: DeriveInput): string {
+    return String(input.parent?.text ?? '');
+  }
+}

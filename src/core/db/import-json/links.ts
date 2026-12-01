@@ -43,8 +43,9 @@ export function importLinksAndDeps(
           const wanted = typeof task.forkKind === 'string' && task.forkKind.trim() ? task.forkKind.trim() : 'reopen';
           const insert = (type: string) =>
             db.run(
-              `INSERT INTO task_links (src_id, dst_id, type, note, created_at)
-               VALUES (:src, :dst, :type, '', :at)`,
+              // v25 起 task_links 无 note 列：反馈正文在任务正文里，边上不存副本。
+              `INSERT INTO task_links (src_id, dst_id, type, created_at)
+               VALUES (:src, :dst, :type, :at)`,
               { src: srcId, dst: dstId, type, at: anyTimeMs(task.createdAt, atMs) }
             );
           try {

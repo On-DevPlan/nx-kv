@@ -132,7 +132,6 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     srcId: newRowId, // 行主键由 insertTask 直接带出（#200 对抗审查：不再重查）
     dstId: src.row.id,
     type: 'move',
-    note: 'moved to ' + toKey,
     atMs: Date.now(),
   });
 

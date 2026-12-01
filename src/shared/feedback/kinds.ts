@@ -1,33 +1,32 @@
-// 派生边的词汇表：**唯一的分类真相**。
+// 派生边的**词表**：`task_links.type` 的全部取值与它们的展示名。
 //
-// 先读边界：`task_links.type` 有四种取值，它们分属两个语义域——
+// 这个文件现在是**投影**，不是真相：每种边类型都有一个模型类（见 `./model/`），
+// 词汇、标签、特性、轮次判据全部从注册表派生。以前这里是手写常量表，加一种类型
+// 要同时改 vocabulary / traits / CHECK / 渲染表四处，任何一处漏了就出现「链上显示
+// 裸串」或「轮次算错」（v23 的 move 冒充 reopen 就是漏改的后果）。
 //
-//   反馈域（用户对着一条已交付的任务提意见，入口 `localtask.reopen`）
-//     · reopen  —— 验收反馈：派生新一轮，父任务被取代（done 保持 done，其余 cancelled）
+// 两个语义域（判据：反馈只编排上下文，不产生新活）：
+//
+//   反馈域（入口 `localtask.reopen`）
+//     · reopen  —— 验收反馈：派生新一轮，父任务被取代（done 保持 done）
 //     · comment —— 划选评论：并行旁支，父任务照旧活着
 //
-//   提交域（用户提交一条新任务，入口 `localtask.add` / `localtask.update`）
-//     · fork    —— 分支：复制父正文另起一条并行任务，父任务不动
-//     · move    —— 搬队列：同一条任务换队列（同一轮），父任务定格为 cancelled
+//   提交域（入口 `localtask.add --fork-of` / `localtask.update --project`）
+//     · fork    —— 分支：复制父正文另起一条并行任务
+//     · move    —— 搬队列：同一轮换归属，父任务定格
 //
-// 为什么 fork 与 move 不在 `FEEDBACK_TRAITS` 里：反馈行为的共同形态是「对着已交付
-// 的任务提意见」。fork 逐字复制父正文、无反馈正文；move 连正文都不拼，只是换了
-// 队列归属。把它们当反馈会立刻出现矛盾（谁处置父任务？轮次 +1 还是不变？）。
+// 历史的 `feedback` 别名已在 v24 删除；v25 起 `task_links` 不再有 `note` 列
+// （反馈正文在子任务正文里，边的 note 是第三份副本）。
 //
-// 为什么 `reopen` 与 `move` 必须分开（v23 的核心）：
-//   两者共用 type 时，「这条任务是否已有下一轮」有三个互相矛盾的答案——
-//   childRoundCount 按 `type='reopen'` 的入边计数（把搬队列算成一轮）、
-//   `ext_superseded_by` 为空（顺链走尖不认它）、链标签显示「反馈」（搬队列没有反馈）。
-//   一个字符串表达两件事，读取方就只能靠 note 文本互相猜 —— 而 note 是自由文本。
-//
-// 两层词汇，别混：
-//   · `FEEDBACK_KINDS`（reopen / comment）→ 有行为特性，读 `FEEDBACK_TRAITS`；
-//   · `LINK_KINDS`（+ fork / move）→ `task_links.type` 的全部取值。
-//
-// 历史的 `feedback` 别名已在 v24 删除：零写入方、存量 0 行，迁移时并入 `reopen`。
-// 留着它等于让每个读取方都多背一份「还有一个值也要映射成反馈」。
-//
-// 纯函数、零依赖：服务端、CLI 渲染、前端面板共用这一份。
+// 零依赖：只 import 同目录下的 model/（纯计算，不碰 node: / db），
+// 服务端、CLI 渲染、前端面板共用同一份。
+import {
+  FEEDBACK_MODELS,
+  LINK_MODELS,
+  findModel,
+  modelOf,
+  type LinkTraits,
+} from './model/index.js';
 
 /** 反馈行为（`localtask.reopen` 的取值集合）。 */
 export type FeedbackKind = 'reopen' | 'comment';
@@ -35,58 +34,42 @@ export type FeedbackKind = 'reopen' | 'comment';
 /** `task_links.type` 的全部取值。 */
 export type LinkKind = FeedbackKind | 'fork' | 'move';
 
-/** 一种反馈行为的特性。字段互相正交，组合起来才是行为。 */
-export interface KindTraits {
-  /** 展示名（链节点标签 / 列表徽标 / CLI 帮助共用）。 */
-  label: string;
-  /** 父任务如何处置：取代（未完成的父任务作废）/ 保留（父任务继续活着）。 */
-  parent: 'supersede' | 'keep';
-  /** 轮次：新一轮（+1）。两种反馈行为都是新一轮——评论也是一条独立的任务行。 */
-  round: 'increment' | 'inherit';
-  /** 正文字形：信封（只写本轮：标题行 + 本轮反馈）/ 逐字复制（fork）。 */
-  body: 'envelope' | 'verbatim';
-  /** 是否计入 childRoundCount（「本条已被下一轮取代」的判据）。 */
-  countsAsRound: boolean;
-}
-
-/**
- * 反馈特性表。改这里之前先确认三件事：
- *   1. `parent` 与 `countsAsRound` 不一致时，链尖判定与列表徽标会分叉；
- *   2. `body: 'verbatim'` 的组合会让正文里的引用行轮次与任务行轮次不符
- *      ——反馈域不该出现这种组合（提交侧的 fork 才是逐字复制）；
- *   3. 新增行为要同步 `task_links` 的 CHECK（见 v24.sql）与 UI 词表。
- */
-export const FEEDBACK_TRAITS: Record<FeedbackKind, KindTraits> = {
-  reopen: { label: '反馈', parent: 'supersede', round: 'increment', body: 'envelope', countsAsRound: true },
-  comment: { label: '评论', parent: 'keep', round: 'increment', body: 'envelope', countsAsRound: false },
-};
+/** 一种派生边的特性（形状由 `model/base.ts` 的 `LinkTraits` 定义）。 */
+export type KindTraits = LinkTraits;
 
 /** 全部反馈行为（顺序稳定，供注册表 / 帮助文本遍历）。 */
-export const FEEDBACK_KINDS: readonly FeedbackKind[] = ['reopen', 'comment'];
+export const FEEDBACK_KINDS: readonly FeedbackKind[] = FEEDBACK_MODELS.map((m) => m.type as FeedbackKind);
 
 /** `task_links.type` 的全部取值——含提交侧的 fork / move。 */
-export const LINK_KINDS: readonly LinkKind[] = ['reopen', 'comment', 'fork', 'move'];
+export const LINK_KINDS: readonly LinkKind[] = LINK_MODELS.map((m) => m.type as LinkKind);
 
 /**
  * 链节点标签：覆盖 `task_links.type` 的**全部**取值。
  * 这是 CLI `localtask chain`、面板链视图、Markdown 链图的唯一词表——
  * 别在渲染层再写一份 `Record<string, string>`。
  */
-export const LINK_LABEL: Record<LinkKind, string> = {
-  reopen: '反馈',
-  comment: '评论',
-  fork: '分支',
-  move: '搬队列',
-};
+export const LINK_LABEL = Object.fromEntries(LINK_MODELS.map((m) => [m.type, m.label])) as Record<LinkKind, string>;
+
+/**
+ * 反馈特性表（`reopen` / `comment` 两行）。
+ *
+ * 字段互相正交，组合起来才是行为——真正的行为在模型类里，这里只是它的只读投影：
+ * 需要「做什么」用 `modelOf(kind).plan()`，只需要「叫什么」才读这张表。
+ */
+export const FEEDBACK_TRAITS = Object.fromEntries(
+  FEEDBACK_MODELS.map((m) => [m.type, m.traits]),
+) as Record<FeedbackKind, KindTraits>;
 
 /**
  * 计入 `childRoundCount` 的边类型（= 「派生出了下一轮」的判据）。
  *
- * 只有 `reopen`：comment / fork 是旁支新活（父任务照旧活着），
- * move 是同一轮换队列（round 不变）。此常量被仓储层拼进 SQL，
- * 让判据由数据表达，而不是在每处查询里重复 `type = 'reopen'`。
+ * 由模型自身的 `countsRound` 派生：只有 reopen 为真（comment / fork 是旁支新活，
+ * move 是同一轮换队列）。此常量被仓储层拼进 SQL，让判据由数据表达，
+ * 而不是在每处查询里重复 `type = 'reopen'`。
  */
-export const ROUND_LINK_KINDS: readonly LinkKind[] = ['reopen'];
+export const ROUND_LINK_KINDS: readonly LinkKind[] = LINK_MODELS
+  .filter((m) => m.countsRound)
+  .map((m) => m.type as LinkKind);
 
 /** 归一 `localtask.reopen` 的 kind 入参：只有 'comment' 是特例，其余一律 reopen。 */
 export function parseFeedbackKind(raw: unknown): FeedbackKind {
@@ -95,7 +78,7 @@ export function parseFeedbackKind(raw: unknown): FeedbackKind {
 
 /** 窄化：任意字符串是不是一个反馈行为。注意 `fork` / `move` **不是**。 */
 export function isFeedbackKind(raw: unknown): raw is FeedbackKind {
-  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, raw);
+  return typeof raw === 'string' && (FEEDBACK_KINDS as readonly string[]).includes(raw);
 }
 
 /** 窄化：任意字符串是不是一个 `task_links.type`。 */
@@ -103,9 +86,16 @@ export function isLinkKind(raw: unknown): raw is LinkKind {
   return typeof raw === 'string' && (LINK_KINDS as readonly string[]).includes(raw);
 }
 
-/** 特性查询：未知（含 fork / move 与脏值）退回 reopen，脏数据不炸读取方。 */
+/**
+ * 反馈特性查询：**只查反馈域**。
+ *
+ * 非反馈值（`fork` / `move` / 脏串）一律退回 reopen——这是这张表的既有契约：
+ * 它回答的是「这个反馈行为有什么特性」，不是「这条边是什么」。要问后者用
+ * `findModel(kind)` 或 `linkLabelOf(kind)`。
+ */
 export function traitsOf(kind: unknown): KindTraits {
-  return isFeedbackKind(kind) ? FEEDBACK_TRAITS[kind] : FEEDBACK_TRAITS.reopen;
+  const m = findModel(kind);
+  return m && m.domain === 'feedback' ? m.traits : modelOf('reopen').traits;
 }
 
 /** 标签查询：未知值原样返回（渲染层不该因为多一个脏值就崩）。 */
@@ -113,3 +103,7 @@ export function linkLabelOf(kind: unknown): string {
   const k = typeof kind === 'string' ? kind : '';
   return (LINK_LABEL as Record<string, string>)[k] ?? k;
 }
+
+/** 派生计划：一次调用拿到「正文 / 轮次 / 父任务处置」。服务层只走这一个入口。 */
+export { modelOf, findModel } from './model/index.js';
+export type { DeriveInput, DerivePlan, ParentSnapshot, LinkModel } from './model/index.js';

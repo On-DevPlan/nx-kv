@@ -81,6 +81,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 21, to: 22, file: 'v22.sql', title: '回填 repos 缺失的本机主键（ext_legacy_id）', apply: backfillRepoIds },
   { from: 22, to: 23, file: 'v23.sql', title: 'task_links.type 扩 move（搬队列不再冒充 reopen）', apply: backfillMoveLinks },
   { from: 23, to: 24, file: 'v24.sql', title: 'task_links.type 删历史别名 feedback（并入 reopen）' },
+  { from: 24, to: 25, file: 'v25.sql', title: 'task_links 删 note 列（反馈正文只在子任务正文里）' },
 ];
 
 // 人读版本说明（docs/decisions 是决策的唯一权威位置，里面对应一份 date 化的 .md）
@@ -109,6 +110,7 @@ export const VERSION_NOTES = {
   22: 'docs/decisions/versions/2026-11-30-v22.md',
   23: 'docs/decisions/versions/2026-12-01-v23.md',
   24: 'docs/decisions/versions/2026-12-01-v24.md',
+  25: 'docs/decisions/versions/2026-12-01-v25.md',
 };
 
 const keyOf = (from: number, to: number): string => `${from}->${to}`;

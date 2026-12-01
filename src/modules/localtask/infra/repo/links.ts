@@ -27,7 +27,6 @@ export const LINK_TYPES: readonly string[] = Object.freeze([...LINK_KINDS]);
 export interface ChildLinkNode {
   srcId: number;
   type: string;
-  note?: string | null;
   seq: number;
   atMs: number;
 }
@@ -36,7 +35,6 @@ export interface ChildLinkNode {
 export interface ChainLinkNode {
   id: number;
   type: string;
-  note?: string | null;
   seq: number;
   depth: number;
 }
@@ -60,17 +58,16 @@ export interface AddLinkInput {
   srcId: number;
   dstId: number;
   type: string;
-  note?: string;
   atMs?: number;
 }
 
 /**
  * 加一条派生边（src=新任务，dst=来源任务）。
  * 必须在调用方的事务里（新任务插入与链写入同一次落盘）。
- * @param {object} p { srcId, dstId, type, note?, atMs? }
+ * @param {object} p { srcId, dstId, type, atMs? }
  * @throws 业务口径错误（类型非法 / 自派生 / 来源已有链）——schema 会兜底，这里先给可读报错
  */
-export function addLink({ srcId, dstId, type, note = '', atMs = Date.now() }: AddLinkInput): boolean {
+export function addLink({ srcId, dstId, type, atMs = Date.now() }: AddLinkInput): boolean {
   return txw((conn) => {
     if (!LINK_TYPES.includes(type)) {
       throw badInput(`派生类型必须是 ${LINK_TYPES.join('/')}，收到 ${JSON.stringify(type)}`);
@@ -83,9 +80,9 @@ export function addLink({ srcId, dstId, type, note = '', atMs = Date.now() }: Ad
       throw notFound(`来源任务不存在（tasks.id=${dstId}）`);
     }
     conn.run(
-      `INSERT INTO task_links (src_id, dst_id, type, note, created_at)
-       VALUES (:src, :dst, :type, :note, :at)`,
-      { src: srcId, dst: dstId, type, note: String(note ?? ''), at: atMs }
+      `INSERT INTO task_links (src_id, dst_id, type, created_at)
+       VALUES (:src, :dst, :type, :at)`,
+      { src: srcId, dst: dstId, type, at: atMs }
     );
     return true;
   });
@@ -99,7 +96,7 @@ export function hasParent(taskId: number): boolean {
 /** 来源边（含类型与备注）；没有来源返回 null。 */
 export function parentLink(taskId: number): Record<string, any> | null {
   return db().get(
-    'SELECT src_id, dst_id, type, note, created_at AS atMs FROM task_links WHERE src_id = :id',
+    'SELECT src_id, dst_id, type, created_at AS atMs FROM task_links WHERE src_id = :id',
     { id: taskId }
   );
 }
@@ -114,7 +111,7 @@ export function childrenCount(taskId: number): number {
 export function childLinks(taskId: number): ChildLinkNode[] {
   return db()
     .all(
-      `SELECT l.src_id AS srcId, l.type, l.note, l.created_at AS atMs, t.seq
+      `SELECT l.src_id AS srcId, l.type, l.created_at AS atMs, t.seq
          FROM task_links l JOIN tasks t ON t.id = l.src_id
         WHERE l.dst_id = :id ORDER BY l.created_at, t.seq`,
       { id: taskId }
@@ -143,14 +140,14 @@ export function chainOf(taskId: number): TaskChain {
   // 否则一条坏边能把查询变成无限递归。
   const ancestors = conn
     .all(
-      `WITH RECURSIVE up(id, type, note, depth) AS (
-         SELECT dst_id, type, note, 1 FROM task_links WHERE src_id = :id AND dst_id <> :id
+      `WITH RECURSIVE up(id, type, depth) AS (
+         SELECT dst_id, type, 1 FROM task_links WHERE src_id = :id AND dst_id <> :id
          UNION ALL
-         SELECT l.dst_id, l.type, l.note, up.depth + 1
+         SELECT l.dst_id, l.type, up.depth + 1
            FROM task_links l JOIN up ON l.src_id = up.id
           WHERE l.dst_id <> :id AND up.depth < 64
        )
-       SELECT up.id, up.type, up.note, up.depth, t.seq
+       SELECT up.id, up.type, up.depth, t.seq
          FROM up JOIN tasks t ON t.id = up.id
         ORDER BY up.depth`,
       { id }
@@ -159,14 +156,14 @@ export function chainOf(taskId: number): TaskChain {
   // 后代（所有代）：同样挡回环 + 限深
   const descendants = conn
     .all(
-      `WITH RECURSIVE down(id, type, note, depth) AS (
-         SELECT src_id, type, note, 1 FROM task_links WHERE dst_id = :id AND src_id <> :id
+      `WITH RECURSIVE down(id, type, depth) AS (
+         SELECT src_id, type, 1 FROM task_links WHERE dst_id = :id AND src_id <> :id
          UNION ALL
-         SELECT l.src_id, l.type, l.note, down.depth + 1
+         SELECT l.src_id, l.type, down.depth + 1
            FROM task_links l JOIN down ON l.dst_id = down.id
           WHERE l.src_id <> :id AND down.depth < 64
        )
-       SELECT down.id, down.type, down.note, down.depth, t.seq
+       SELECT down.id, down.type, down.depth, t.seq
          FROM down JOIN tasks t ON t.id = down.id
         ORDER BY down.depth, t.seq`,
       { id }

@@ -16,8 +16,9 @@
 // 对比旧就地重开：同号继续的口径改为"新号接着做"——对外编号不漂移（每个 round
 // 一个编号），验收/评论闭环挂在 task_links 上。
 //
-// 三种派生行为的差异收在 shared/feedback/kinds.ts 的特性表里；本文件只实现
-// 「reopen / comment」共用的那套编排（fork 走 `localtask add --fork-of`）。
+// 两个反馈行为的差异收在 shared/feedback/kinds.ts 的特性表里；本文件是它们**唯一的
+// 服务端实现**。`fork`（分支）不在这里，也不在反馈词汇里——它是 `localtask add --fork-of`
+// 的派生边，属于提交任务一侧，没有反馈正文、没有父任务处置，不该从这条 action 进。
 import { badInput, notFound } from '../../../core/errors.js';
 import { basename } from 'node:path';
 import { resolveTaskKey, topicKeyFor } from '../paths.js';
@@ -36,7 +37,7 @@ import {
   appendFeedback,
   appendAckFeedback,
 } from '../../../shared/feedback/text.js';
-import { parseDerivationKind } from '../../../shared/feedback/kinds.js';
+import { parseFeedbackKind } from '../../../shared/feedback/kinds.js';
 
 /** supersederRef 的出站形状（取代者的绝对地址）。 */
 interface SupersederRef {
@@ -89,7 +90,7 @@ export async function deriveFeedback({
   let curTopic = t;
   let task = t.tasks.find((x: any) => Number(x.id) === want);
   if (!task || task.deletedAt) throw notFound('任务不存在或已删除: #' + want);
-  const kind = parseDerivationKind(rawKind);
+  const kind = parseFeedbackKind(rawKind);
   // cancelled 的两种形态：
   //   · 被 superseded（ext_superseded_by 指着链尖）→ **顺着链走到当前尖**，从尖派生
   //     （二次评论/继续重开是正常流程——反馈落在最新一代上，而不是让死记录复活）

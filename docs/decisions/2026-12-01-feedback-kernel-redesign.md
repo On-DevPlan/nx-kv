@@ -10,7 +10,7 @@
 
 三条资产值得直接采纳：
 
-1. **行为分类学**：`reopen` / `comment` / `fork` 不是三个入口，而是「父任务如何处置 × 轮次如何递进 × 正文如何成形」三组正交属性的三个典型组合。
+1. **行为分类学**：`reopen` / `comment` 不是两个入口，而是「父任务如何处置 × 轮次如何递进 × 正文如何成形」三组正交属性的两个组合。**`fork` 不属此列**：它由 `localtask add --fork-of` 写出，是「提交一条新任务、顺手记下来源」，既没有反馈正文（逐字复制父正文），也没有父任务处置（父任务不取消）——它是提交任务的派生边，不是反馈行为（见 §9）。
 2. **抽象形态**：值对象（`TaskRef` / `TaskSnapshot` / `SelectionQuote` / `FeedbackEnvelope`）+ 模板方法（`run()` 锁死步骤顺序，子类只改内容）+ `Record<Kind, Ctor>` 注册表（新增一种派生，编译期就报缺项）。
 3. **正文与交付口径**：信封正文（标题 → 锚定 → 本轮反馈 → 自闭合引用行）+ 交付期「只展开一跳」（父任务只给标题与完成总结，全文让 agent 用 `localtask show` 自己取）。
 
@@ -37,11 +37,11 @@
 
 | 轴 | 取值 | 是否输入 | 现状 |
 |---|---|---|---|
-| A 提交物 | 反馈文本 / 划选原文 / 整篇正文 | 输入 | `feedback` / `quote` / `text` 三个参数，语义重叠 |
-| B 父任务处置 | 取代（supersede）/ 保留（parallel）/ 不动（copy） | 输入（由策略决定） | `kind` 隐含表达 |
-| C 轮次 | +1 / 继承 / 不适用 | **推导** | 散落在 `reopenCount + 1 + 1`、`addTask` 的 `forkRound` 两处 |
-| D 正文字形 | 信封 / 逐字复制 | **推导** | `feedbackHeading` + `feedbackBold` 暴露给契约，调用方可选「旧段名」或「callout」 |
-| E 入口 | CLI 动词 / HTTP / 面板 dock / 划选菜单 / `add --fork-of` | 宿主侧 | 五个入口各写一段拼装逻辑 |
+| A 提交物 | 反馈文本 / 划选原文 / 整篇正文 | 输入 | `feedback` / `quote` / `text` 三个参数，语义重叠。**三项都是「意见」**——反馈域没有「一条待做的新任务」这种提交物 |
+| B 父任务处置 | 取代（supersede）/ 保留（parallel） | 输入（由策略决定） | `kind` 隐含表达 |
+| C 轮次 | +1（反馈域只有这一种） | **推导** | `reopenCount + 1 + 1` 一处；`addTask` 的 `forkRound` 是提交侧的对应物，不属本表 |
+| D 正文字形 | 信封 | **推导** | `feedbackHeading` + `feedbackBold` 暴露给契约，调用方可选「旧段名」或「callout」 |
+| E 入口 | CLI 动词 / HTTP / 面板 dock / 划选菜单 | 宿主侧 | 四个入口各写一段拼装逻辑（`add --fork-of` 不是反馈入口） |
 
 新口径只有 **A、B、落点** 是输入；C 与 D 由 B 的策略派生；E 一律退化为薄适配器。
 
@@ -57,7 +57,7 @@
 ```
 src/modules/feedback/
   domain/
-    kinds.ts            # DerivationKind + KIND_TRAITS（唯一的特性表）
+    kinds.ts            # FeedbackKind + FEEDBACK_TRAITS / LINK_KINDS（唯一的特性表）
     refs.ts             # TaskRef / refKey / isTaskRef
     envelope.ts         # SelectionQuote / FeedbackRef / FeedbackEnvelope
     request.ts          # DerivationRequest（构造期校验的输入值对象）
@@ -65,7 +65,6 @@ src/modules/feedback/
     base.ts             # Derivation 抽象类（run() 模板方法）
     reopen.ts           # ReopenDerivation
     comment.ts          # CommentDerivation
-    fork.ts             # ForkDerivation
     registry.ts         # Record<Kind, Ctor> + derivationOf()
   ports.ts              # TaskGateway / LineageStore / Clock
   derive.ts             # 用例入口 deriveFeedback()（唯一写入口）
@@ -77,7 +76,10 @@ src/modules/feedback/
 ### 3.2 特性表：把「策略」写成数据
 
 ```ts
-export type DerivationKind = 'reopen' | 'comment' | 'fork';
+// 反馈域：两个行为
+export type FeedbackKind = 'reopen' | 'comment';
+// 链边词汇：比反馈词汇宽一位（提交侧的 fork），外加历史别名 'feedback'
+export type LinkKind = FeedbackKind | 'fork';
 
 export interface KindTraits {
   /** 展示名：CLI 帮助、UI 徽标、chain 标签共用 */
@@ -92,18 +94,24 @@ export interface KindTraits {
   countsAsRound: boolean;
 }
 
-export const KIND_TRAITS: Record<DerivationKind, KindTraits> = {
+export const FEEDBACK_TRAITS: Record<FeedbackKind, KindTraits> = {
   reopen:  { label: '反馈', parent: 'supersede', round: 'increment', body: 'envelope', countsAsRound: true },
   comment: { label: '评论', parent: 'keep',      round: 'increment', body: 'envelope', countsAsRound: false },
-  fork:    { label: '分支', parent: 'keep',      round: 'inherit',   body: 'verbatim', countsAsRound: false },
+};
+
+// 链边标签是另一层词汇：fork 与历史别名 feedback 只在这里出现
+export const LINK_LABEL: Record<LinkKind | 'feedback', string> = {
+  reopen: '反馈', comment: '评论', fork: '分支', feedback: '反馈',
 };
 ```
+
+**两层词汇的意义**：`FEEDBACK_TRAITS` 回答「这个反馈行为怎么处置父子关系」，`LINK_LABEL` 只回答「这条边在链上叫什么」。`fork` 与历史别名 `feedback` 只出现在后者——读取方要行为查前者，要标签查后者，两条路径不会互相污染。
 
 **为什么是继承 + 数据双轨，而不是纯继承或纯数据：**
 
 - 步骤顺序是不变量（落意图 → 建任务 → 写边 → 处置父 → 结案），适合模板方法，且子类确实有 `compose()` 的实质差异 → 用继承。
-- 三个正交属性是**横向**的，且可预期会增长（`split` / `retry` / `rewrite`）。若纯继承，每个新 kind 就是一个新类，而所有读取方（CLI 帮助、chain 标签、列表徽标、`childRoundCount` 判据）仍要各自写 `switch` → 用数据表。
-- 关键收益：**读取方不再问「这个 kind 是什么」，只问「这个 kind 的特性是什么」。** 新增一种派生 = 一个子类 + 一行特性登记，没有第三个地方要改。
+- 正交属性是**横向**的，且反馈域内可预期会增长（`retry` / `rewrite` 之类）。若纯继承，每个新行为就是一个新类，而所有读取方（CLI 帮助、chain 标签、列表徽标、`childRoundCount` 判据）仍要各自写 `switch` → 用数据表。
+- 关键收益：**读取方不再问「这个 kind 是什么」，只问「它的特性是什么」。** 新增一个反馈行为 = 一行特性登记，没有第三个地方要改。
 
 ### 3.3 模板方法
 
@@ -149,9 +157,9 @@ export interface DeriveFeedbackInput {
 export async function deriveFeedback(input: DeriveFeedbackInput): Promise<DeriveView>;
 ```
 
-调用链固定为：`action → deriveFeedback → derivationOf(kind).run() → ports`。CLI、HTTP、面板 dock、划选评论、`add --fork-of` 五个入口全部落在这一个函数上。
+调用链固定为：`action → deriveFeedback → 特性表`。CLI `reopen`、`POST /api/localtasks/reopen`、面板 dock、划选评论四个入口全部落在这一个函数上。
 
-**`add --fork-of` 是本次设计顺带能消掉的重复。** 现状 `addTask` 自己算 `forkRound`（`task-ops.ts:147`）、自己解析 `resolveForkRef`、自己决定 `forkKind` 缺省为 `comment`，与 `ForkDerivation` 的语义重复。收口后 `addTask({ forkOf })` 只做转发。
+**`add --fork-of` 不在这条链上，也不该被拉进来。** 它是提交任务（`localtask.add`）的派生边：用户提交的是一条新任务，只是记下「从哪来」。它没有反馈正文（逐字复制），没有父任务处置（父任务不取消），也没有顺链走尖——把它塞进反馈派生只会让反馈继承一堆不属于自己的语义。`addTask` 里那份 `forkRound` 计算因此保留原样，不是重复代码，是另一个域里的同名概念。
 
 ### 3.5 存储：一次重建，此后加 kind 零 DDL
 
@@ -184,7 +192,7 @@ if (!(kind in KIND_TRAITS)) throw badInput(`未知派生类型：${kind}`);
 
 | 分支做法 | 本设计 | 理由 |
 |---|---|---|
-| 行为分类对方（reopen/comment/fork） | **采纳** | 这是分支最大的贡献，且与现有语义一致 |
+| 行为分类对方（reopen/comment/fork） | **部分采纳** | reopen / comment 两条与现有语义一致；fork 被移到提交任务一侧（§9），不并入反馈词汇 |
 | 值对象 + 模板方法 + 注册表 | **采纳** | 顺序不变量有了唯一表达，新 kind 编译期报缺 |
 | 信封正文 + 引用行 | **采纳** | 正文体积与轮次解耦，消灭 O(N²) 拷贝 |
 | 交付期「只展开一跳」 | **采纳** | 父任务给标题 + 完成总结，全文按需 `show` |
@@ -199,7 +207,7 @@ if (!(kind in KIND_TRAITS)) throw badInput(`未知派生类型：${kind}`);
 | 阶段 | 内容 | 行为变化 | 门禁 |
 |---|---|---|---|
 | S1 | 代码搬家：拼装原语进 `src/shared/feedback/`，`reopenTask` 编排进 `lifecycle/feedback.ts`；`reopenTask` 降为一行转发；特性表落地（仅登记，不接读取方） | **零** | 现有 `localtask-reopen.test.mjs` / `ack-nodes.test.mjs` 原样绿 |
-| S2 | 三个策略落地 + 特性表接入读取方（chain 标签、`childRoundCount`、CLI 帮助）；`add --fork-of` 转发到 `ForkDerivation` | 无契约变化 | 新增「策略矩阵」表驱动单测：kind × (父处置/轮次/字形/round计入) |
+| S2 | 两个反馈行为落地 + 特性表接入读取方（chain 标签、`childRoundCount`、CLI 帮助）；把两处「用 `add --fork-of` 实现反馈」的前端路径改走 `postReopen`；`add --fork-of` 保持原样（提交任务侧，不并入） | 无契约变化 | 「策略矩阵」表驱动单测：kind × (父处置/轮次/字形/round计入)；另加「反馈路径不调 add」的静态守卫 |
 | S3 | v25 迁移：`task_links` → `task_derive`（去 CHECK、留 kind、去 round）；`links.ts` 与 `lineage.ts` 合并 | `chain` 标签恢复/保持 | `db-bootstrap` / `db-migrate-*` + 真实 CLI 冒烟 |
 | S4 | 契约收敛：`feedbackHeading` / `feedbackBold` 标记 deprecated（接受但忽略），`attachments` 要么进 schema 要么删参数 | 对调用方无破坏 | `pnpm gen && pnpm gen:dart`，指纹复核 |
 
@@ -213,15 +221,17 @@ if (!(kind in KIND_TRAITS)) throw badInput(`未知派生类型：${kind}`);
 ## 6. 风险与未决
 
 1. **`kind` 无 CHECK 后，脏数据的守卫从数据库转移到代码。** 需要在 `appendLineage` 与 `normalizeTask` 两处对未知 kind 做降级（记 warning + 按 `reopen` 处理），并补一条单测钉住。否则 `verify` 全绿而界面标签空白。
-2. **`childRoundCount` 的判据口径要明确。** 现状是「reopen 边数」，改由 `KIND_TRAITS.countsAsRound` 计算后，`fork` 是否计入需要产品确认——按现有语义（fork 继承轮次、不是新一轮）应**不计入**。
-3. **`add --fork-of` 的 `forkKind` 参数是否保留。** 收口到策略表后它变成冗余输入；建议在 S2 保留（兼容脚本），S4 与契约一起谈。
+2. **`childRoundCount` 的判据口径要明确。** 现状是「reopen 边数」，改由 `FEEDBACK_TRAITS.countsAsRound` 计算后，反馈域只剩 reopen 计入、comment 不计入。`fork` 边不是反馈产物，读取方按「非反馈边」跳过即可，不必为它定义轮次语义。
+3. **`add --fork-of` 的 `forkKind` 该不该收窄。** 提交任务写反馈类边（`forkKind: 'reopen'`）在语义上是伪造：父任务不取代、正文不是信封。目前 `addTask` 仍接受 `reopen`，而前端有两条路径正这么用（§9.3）。收窄成「提交侧只写 `fork`」必须与这两处一起改，否则会打断面板反馈。
 4. **S3 的 12-step 重建有一次性风险。** 与 v24 同样的坑：迁移顺序（先 `exec(sql)` 再 `apply()`）决定了建表与删表不能写在同一个 SQL 文件里，必须按 v24 的两段式。迁移前留 `db backup`。
 
 ## 7. 一句话总结
 
-分支把「反馈有几种」想清楚了，却把「反馈属于谁」判断错了；本设计取它的分类与抽象，把归属留在内核，并用「去 CHECK 保列」这一个更小的动作，换掉它整张插件边表。
+分支把「反馈有几种」想清楚了，却把「反馈属于谁」判断错了；本设计取它的分类与抽象，把归属留在内核，并用「去 CHECK 保列」这一个更小的动作，换掉它整张插件边表。同时纠正它的另一处分类错误：**`fork` 不是反馈，是提交任务的派生边。**
 
 ## 8. S1 落地记录（2026-12-01）
+
+> 本节是 S1 落地时的形态，作为历史记录保留。§9 修订后：`KIND_TRAITS` → `FEEDBACK_TRAITS`、`DERIVATION_KINDS` → `FEEDBACK_KINDS`、`parseDerivationKind` → `parseFeedbackKind`、`isDerivationKind` → `isFeedbackKind`；`fork` 已移出特性表，改由 `LINK_KINDS` / `LINK_LABEL` 承载。
 
 ### 落点
 
@@ -249,4 +259,42 @@ S2 引入端口后再建 `src/modules/feedback/`：它只依赖自己声明的 `
 - `attachments` 仍是死参数（schema 里没有，zod 剥掉）；
 - 前端 `buildReopenText` 仍是第二份拼装实现（S2 起服务端拼装后应删）；
 - `KIND_TRAITS` 只被测试消费，未接任何读取方（S2 才接 chain 标签与 `childRoundCount`）。
+
+## 9. 修订：反馈与提交的边界（2026-12-01，S1 之后）
+
+**触发**：一句约束——「反馈其下的所有行为都不涉及提交任务」。核对后确认它成立，而 S1 的特性表恰好违反了它。
+
+### 9.1 撤回：`fork` 不是反馈
+
+S1 把 `fork` 登记进 `KIND_TRAITS`，并把类型定义成「三种反馈行为」。这是照搬参考分支的分类，本仓实际不是这样：
+
+| 事实 | 证据 |
+|---|---|
+| `fork` 只由 `addTask` 写出 | `task-ops.ts` 的 `forkKind` 归一（`reopen` / `fork` / 其余按 `comment`）、`forkTask()` 显式传 `forkKind: 'fork'` |
+| `fork` 没有父任务处置 | `addTask` 只做 `insertTask` + `addLink({type:'fork'})`，不取消、不 supersede 父任务 |
+| `fork` 正文逐字复制 | `forkTask` 传 `text: src.text`，不过任何拼装函数 |
+| `reopen` 入口只认两个值 | `localtask-reopen.ts` 的 `kind` 描述 + `parseFeedbackKind`（其余一律按 reopen） |
+
+顺带暴露 S1 的一处事实错误：表里写 `fork.round = 'inherit'`（继承轮次），而 `addTask` 实际算 `parent.reopenCount + 2`，即 **+1**。一个没有读取方的表项写错了也没人发现——这正是「只登记、不接入」阶段的风险。
+
+### 9.2 词汇分层
+
+- `FEEDBACK_KINDS = ['reopen', 'comment']` → 有行为特性，读 `FEEDBACK_TRAITS`；
+- `LINK_KINDS = ['reopen', 'comment', 'fork']` → `task_links.type` 的取值集合；
+- `LINK_LABEL` 覆盖 `LINK_KINDS + 'feedback'`（历史别名），是链节点词表的唯一定义。
+
+现状仍有两份标签副本：`ui/action-render.ts` 的 `KIND_TAG`、`page/progress/chain-view.tsx` 的 `CHAIN_KIND`（后者还缺 `fork`，会直接裸出英文 kind）——S2 收口到 `LINK_LABEL`。
+
+### 9.3 反向违例：反馈正在走提交任务
+
+S2 原本要做「fork 收口」，方向反了。真正的违例在反方向——**前端有两处用 `localtask add` 实现反馈**：
+
+| 位置 | 写法 | 偏离 |
+|---|---|---|
+| `page/dir/task-feedback.ts` 的 `spawnFeedbackTask` | `addTask({ text, forkOf, forkKind: 'reopen' })` | 正文客户端拼装（`buildReopenText`，与服务端 `appendAckFeedback` 是两份实现）；无顺链走尖；无 `before` / `moved` 回执 |
+| `components/task-panel/task-ops.ts` 的 `acked` 分支（`acked = !!t.completedAt`） | 同上 | 同上；另缺 `project` / `board` 改归属能力 |
+
+这就是「反馈涉及提交任务」唯一实际发生的地方。后果有三：`addTask` 因此必须接受 `forkKind='reopen'`（提交侧伪造反馈边）；面板反馈与 CLI 反馈是两条实现；在已被取代的旧任务上反馈时，新任务会挂到死节点（`deriveFeedback` 会先顺链走到链尖）。
+
+**S2 的净收益因此改写为**：这两处改走 `postReopen`，正文拼装回到服务端，前端 `buildReopenText` 随之可删；`add --fork-of` 不再需要 `reopen` 这个取值。风险点在于附件（`persistAtt`）、doc 落盘（`saveDoc`）、组锚定跳转都在客户端完成，迁移要逐项对位，且必须打真实面板探针——单测覆盖不到这条链路。
 

@@ -37,9 +37,9 @@ const makeCompose = (overrides = {}, deps = {}, seed = {}) => {
   return compose({ plugins, group: 'get', seed, mode: deps.mode ?? 'xml' });
 };
 
-test('get 链：六段（context / attachment / ext / ack / timegoal / getloop），链内按 order 升序', () => {
+test('get 链：七段（context / attachment / rounds / ext / ack / timegoal / getloop），链内按 order 升序', () => {
   const ids = buildPlugins('get').map((p) => p.id);
-  assert.deepEqual(ids, ['context', 'attachment', 'ext', 'ack', 'timegoal', 'getloop']);
+  assert.deepEqual(ids, ['context', 'attachment', 'rounds', 'ext', 'ack', 'timegoal', 'getloop']);
   for (const id of ids) {
     assert.ok(builtinTpl(id).trim(), `${id} 的内置模板不能为空`);
   }

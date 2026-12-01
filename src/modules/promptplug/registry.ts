@@ -18,6 +18,7 @@ import { ContextPlugin } from './plugins/context.js';
 import { ExtPlugin } from './plugins/ext.js';
 import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
+import { RoundsPlugin } from './plugins/rounds.js';
 import { DoneguardPlugin } from './plugins/doneguard.js';
 import { TimecheckPlugin } from './plugins/goalhint.js';
 import { TimegoalPlugin } from './plugins/timecheck.js';
@@ -32,6 +33,7 @@ type PluginCtor = new (template: string, deps?: any) => AnyPromptPlugin;
 export const PLUGIN_CLASSES: readonly PluginCtor[] = [
   ContextPlugin,
   AttachmentPlugin,
+  RoundsPlugin,
   TimegoalPlugin,
   TimecheckPlugin,
   DoneguardPlugin,

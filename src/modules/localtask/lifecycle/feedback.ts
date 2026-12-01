@@ -8,9 +8,8 @@
 //
 //   · 旧任务定格：done 保持 done；claimed/pending → cancelled + ext_superseded_by
 //     （旧的执行历史不该被抹掉——它记录的是"那一轮实际发生了什么"）
-//   · 新任务：round = 旧.round + 1；正文 = **骨架（原始需求等）+ 上轮总结 + 本轮反馈**，
-//     历史轮次块折叠成一行 `<nxkv.reopen id=… round=… />` 引用（见下面 newText 段）。
-//     状态 pending，立即可领
+//   · 新任务：round = 旧.round + 1；正文 = **标题行（原题 + 反馈第 N 轮）+ 本轮反馈**，
+//     历史不复制（见下面 newText 段）。状态 pending，立即可领
 //   · task_links(src=新, dst=旧, type=reopen|comment) 是链的唯一来源（history[] 下线）
 //   · 落点：默认同主题；带 moveTo 就直接落在目标主题（派生不需要先建后搬）
 //
@@ -36,9 +35,9 @@ import {
   FEEDBACK_HEADING,
   PLAIN_FEEDBACK_HEADING,
   appendFeedback,
-  appendAckFeedback,
-  compactBodyForNextRound,
+  feedbackRoundBody,
 } from '../../../shared/feedback/text.js';
+import { docTitleFromMd } from '../../../shared/doc-title.js';
 import { parseFeedbackKind } from '../../../shared/feedback/kinds.js';
 import { nextRound, roundOfReopenCount } from '../../../core/db/task-round.js';
 
@@ -46,6 +45,18 @@ import { nextRound, roundOfReopenCount } from '../../../core/db/task-round.js';
 interface SupersederRef {
   key: string;
   seq: number;
+}
+
+/**
+ * 任务标题（反馈轮标题的「原题」）：正文首行 `# 标题` 优先（`docTitleFromMd` 口径），
+ * 否则退到首个非空行——与面板 `titleFromMd` 的「首行也行」口径对齐。
+ * 已带的「反馈第 N 轮」后缀由 `feedbackRoundTitle` 负责剥，这里不重复处理。
+ */
+function titleOfBody(text: unknown): string {
+  const raw = String(text ?? '');
+  const h1 = docTitleFromMd(raw);
+  if (h1) return h1;
+  return String(raw.split('\n').map((l) => l.trim()).find(Boolean) || '').replace(/^#+\s*/, '');
 }
 
 /**
@@ -137,14 +148,20 @@ export async function deriveFeedback({
   const body = String(text ?? '').trim();
   const fb = String(feedback ?? '').trim();
 
-  // ── 新任务正文（#74 口径）：显式 text 整篇替换；否则「骨架 + 本轮反馈段」。
+  // ── 新任务正文：显式 text 整篇替换；否则「标题行 + 本轮反馈」。
   //
-  // 反馈不带 text 时，base **不再是旧正文全篇**：历史轮次块折叠成一行 `nxkv.reopen`
-  // 引用（指向刚被反馈的那一轮，即本任务的父），正文从此只有「骨架 + 当前轮」。
-  // 这是「反馈只编排上下文」的落地——历史在 tasks.feedback / task_links.note / 各轮
-  // 任务行里本来就各有一份，正文再抄一遍是第三份副本。
-  // 验收反馈（#144）走轮次 callout；评论 / 「反馈修改」无轮次语义，维持旧段名且不折叠
-  // （评论是并行旁支，一次一跳，正文就该带着父任务的完整上下文）。
+  // 反馈不带 text 时，正文**整篇重建**，不是在旧正文上追加：
+  //
+  //   # <原任务标题> 反馈第 N 轮
+  //
+  //   <本轮反馈正文>
+  //
+  // 判据：反馈域只编排上下文，不产生新活。原始需求、历轮完成总结都在库里各有归属
+  // （原始任务行、各轮 `tasks.feedback`、边的 `note`），正文再抄一份就是第 N 份副本；
+  // 累积式正文还会让交付侧的 reorderRoundsForDelivery 再压一遍（同一件事做两遍，
+  // 第二遍靠正则猜段）。现在正文只写「这一轮改什么」，历史靠交付侧 rounds 段指引自查。
+  //
+  // 评论 / 「反馈修改」无轮次语义，仍走追加（评论是并行旁支，正文该带着父任务上下文）。
   let newText = task.text;
   if (body) {
     // #197：正文无 frontmatter——直接换 markdown，归属在关联里
@@ -154,13 +171,11 @@ export async function deriveFeedback({
       || (kind === 'comment' ? PLAIN_FEEDBACK_HEADING : FEEDBACK_HEADING);
     const useBold = typeof feedbackBold === 'boolean' ? feedbackBold : kind !== 'comment';
     if (heading === FEEDBACK_HEADING) {
-      newText = appendAckFeedback({
-        base: compactBodyForNextRound(task.text, { id: want, key: srcKey, round: parentRound }),
-        ack: task.roundSummary || '',
+      newText = feedbackRoundBody({
+        title: titleOfBody(task.text),
+        round: nextRound(parentRound),
         quote,
         feedback: fb,
-        bold: useBold,
-        round: parentRound,
       });
     } else {
       newText = appendFeedback({

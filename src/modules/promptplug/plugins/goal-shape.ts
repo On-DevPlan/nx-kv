@@ -45,7 +45,11 @@ export const goalShape = z
   .describe('时间目标（任务级或目录级）；没有目标 → null，三段都不输出');
 
 export const taskShape = z
-  .looseObject({ id: z.number().describe('任务号'), text: z.string().describe('任务正文原文') })
+  .looseObject({
+    id: z.number().describe('任务号'),
+    text: z.string().describe('任务正文原文'),
+    round: z.number().optional().describe('第几轮（原始任务 = 1，每次反馈派生 +1）'),
+  })
   .optional()
   .nullable()
   .describe('当前任务（seed，宿主传入）');

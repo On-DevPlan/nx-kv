@@ -17,10 +17,8 @@ import {
   bodyHasAck,
   appendAckFeedback,
   reorderRoundsForDelivery,
-  compactBodyForNextRound,
-  roundRefLine,
-  isRoundRefLine,
-  ROUND_REF_TAG,
+  feedbackRoundTitle,
+  feedbackRoundBody,
   ACK_CALLOUT_TYPE,
   FEEDBACK_CALLOUT_TYPE,
   parseCalloutHead,
@@ -281,56 +279,31 @@ test('reorderRoundsForDelivery：单轮无历史段；历史摘要截断到 60 �
   assert.ok(out.includes('> 新总结'), '最新轮原文保留');
 });
 
-// ─── 前轮引用（正文 = 当前轮次 + XML 引用）─────────────────────────────
-test('roundRefLine：引用行带 id/key/round 可寻址；缺的属性不写；能被 isRoundRefLine 认回', () => {
-  assert.equal(ROUND_REF_TAG, 'nxkv.reopen');
-  assert.equal(roundRefLine({ id: 12, key: 'k1', round: 2 }), '<nxkv.reopen id="12" key="k1" round="2" />');
-  assert.equal(roundRefLine({}), '<nxkv.reopen />');
-  assert.equal(roundRefLine({ id: 0, round: 0 }), '<nxkv.reopen />', 'id/round 为 0 视为没有');
-  assert.equal(isRoundRefLine('<nxkv.reopen id="1" />'), true);
-  assert.equal(isRoundRefLine('  <nxkv.reopen round="3" />  '), true);
-  assert.equal(isRoundRefLine('<nxkv.plugin.a.b>x</nxkv.plugin.a.b>'), false);
-  assert.equal(isRoundRefLine('普通一行'), false);
+// ─── 反馈轮正文（标题行 + 本轮反馈，不累积历史）──────────────────────
+test('feedbackRoundTitle：原题 + 反馈第 N 轮；原题空也不出双空格', () => {
+  assert.equal(feedbackRoundTitle('把滚动改成瞬时', 2), '把滚动改成瞬时 反馈第 2 轮');
+  assert.equal(feedbackRoundTitle('原题 反馈第 2 轮', 3), '原题 反馈第 3 轮', '不叠加');
+  assert.equal(feedbackRoundTitle('', 4), '反馈第 4 轮');
+  assert.equal(feedbackRoundTitle('原题'), '原题 反馈第 1 轮', '轮次缺省按 1');
 });
 
-test('compactBodyForNextRound：丢历史轮次块，留骨架，补父轮引用', () => {
-  const body = [
-    '# 原任务',
-    '原始需求。',
-    '> [!NOTE] 第 1 轮 · 完成总结\n> 做完了 A',
-    '> [!WARNING] 第 1 轮 · 验收反馈\n> **再改 B**',
-  ].join('\n\n');
-  const out = compactBodyForNextRound(body, { id: 7, key: 'kk', round: 1 });
-  assert.ok(out.includes('原始需求。'), '骨架保留');
-  assert.ok(!out.includes('做完了 A'), '历史总结不进下一轮正文');
-  assert.ok(!out.includes('再改 B'), '历史反馈不进下一轮正文');
-  assert.ok(out.includes('<nxkv.reopen id="7" key="kk" round="1" />'), '折叠成一行引用');
+test('feedbackRoundBody：两块——标题行 + 反馈正文；有锚定时夹在中间；不加粗', () => {
+  assert.equal(
+    feedbackRoundBody({ title: '把滚动改成瞬时', round: 3, feedback: '移动端还是抖' }),
+    '# 把滚动改成瞬时 反馈第 3 轮\n\n移动端还是抖\n',
+  );
+  // 锚定是**本轮反馈的一部分**（用户选中了哪段），保留；但不进 callout、不加粗
+  assert.equal(
+    feedbackRoundBody({ title: 'T', round: 2, quote: '选中这句', feedback: '改这里' }),
+    '# T 反馈第 2 轮\n\n> 锚定：\n> 选中这句\n\n改这里\n',
+  );
+  assert.ok(!feedbackRoundBody({ title: 'T', round: 2, feedback: '两行\n反馈' }).includes('**'));
+  assert.equal(feedbackRoundBody({}), '');
 });
 
-test('compactBodyForNextRound：同一引用不重复追加；空正文 → 空串；旧段名不折叠', () => {
-  const once = compactBodyForNextRound('# T\n\n正文', { id: 3, round: 1 });
-  const twice = compactBodyForNextRound(once, { id: 3, round: 1 });
-  assert.equal(twice.split('<nxkv.reopen').length, 2, '只有一行引用');
-  assert.equal(compactBodyForNextRound('', { id: 3 }), '');
-  // 旧段名（#144 前）：段名与内容在切块后是两块，按块删会吃掉内容 → 整体不动
-  const legacy = `${ACK_SUMMARY_HEADING}\n\n旧的总结\n\n${FEEDBACK_HEADING}\n\n旧的反馈`;
-  const kept = compactBodyForNextRound(legacy, { id: 5 });
-  assert.ok(kept.includes('旧的总结') && kept.includes('旧的反馈'), '旧格式原样保留');
-});
-
-test('组合：折叠 + 追加 + 交付重排 → 提示词里只剩骨架、引用行与当前轮', () => {
-  const body2 = appendAckFeedback({ base: '# T\n\n原始需求', ack: '做完 A', feedback: '改 B', round: 1 });
-  const body3 = appendAckFeedback({
-    base: compactBodyForNextRound(body2, { id: 7, key: 'k', round: 1 }),
-    ack: '做完 B',
-    feedback: '改 C',
-    round: 2,
-  });
-  assert.ok(body3.includes('> [!WARNING] 第 2 轮 · 验收反馈'));
-  assert.ok(!body3.includes('改 B'), '上一轮反馈不再整篇复制');
-  assert.ok(!body3.includes('做完 A'), '上上轮总结不再整篇复制');
-  const prompt = reorderRoundsForDelivery(body3);
-  assert.ok(prompt.includes('改 C') && prompt.includes('做完 B'), '当前轮完整');
-  assert.ok(prompt.includes('<nxkv.reopen id="7"'), '引用行随交付一起给出');
-  assert.ok(!prompt.includes('改 B'), '交付侧也不再有历史轮的复制');
+test('feedbackRoundBody 与交付重排：正文已无轮次块，原样交出（不靠正则再压一遍）', () => {
+  const body = feedbackRoundBody({ title: '原题', round: 5, feedback: '第五次' });
+  const out = reorderRoundsForDelivery(body);
+  assert.equal(out, body, '无 callout → 重排是恒等');
+  assert.ok(!out.includes('[!NOTE]') && !out.includes('[!WARNING]'));
 });

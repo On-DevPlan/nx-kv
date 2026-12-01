@@ -23,6 +23,7 @@ import type { GetTaskBlock } from '../plugin/gettask.js';
 export const DELIVERY_SEGMENTS: SegmentMeta[] = [
   { id: 'context', label: '组 / 项目上下文（模板）', traceId: 'delivery' },
   { id: 'attachment', label: '附件段（清单 / 本地路径）', traceId: 'attach' },
+  { id: 'rounds', label: '轮次上下文（第几轮 / 历史自查）', traceId: 'rounds' },
   { id: 'timegoal', label: '时间目标启动（介绍 / 每轮怎么做）', traceId: 'goal' },
   { id: 'doneguard', label: '完成门禁提示（timegoal）', traceId: 'doneguard' },
   { id: 'ext', label: '待领取队列（ext）', traceId: 'ext' },
@@ -152,7 +153,14 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
 
   const flat = flatParamsOf(params);
   const seedCtx: Record<string, any> = {
-    task: task ? { id: task.id, text: reorderRoundsForDelivery(String(task.text || '')) } : null,
+    task: task
+      ? {
+          id: task.id,
+          text: reorderRoundsForDelivery(String(task.text || '')),
+          // 轮次交给 rounds 段：第 1 轮（原始任务）不出段，反馈派生的轮次说明历史去哪查
+          ...(Number(task.round) > 0 ? { round: Number(task.round) } : {}),
+        }
+      : null,
     goal: goal ?? null,
     source: host.source || '',
     summary: host.summary || '',

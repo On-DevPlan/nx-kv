@@ -20,6 +20,7 @@ import { AttachmentPlugin } from './plugins/attachment.js';
 import { ExtPlugin } from './plugins/ext.js';
 import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
+import { RoundsPlugin } from './plugins/rounds.js';
 import { DoneguardPlugin } from './plugins/doneguard.js';
 import { TimecheckPlugin } from './plugins/goalhint.js';
 import { TimegoalPlugin } from './plugins/timecheck.js';
@@ -74,6 +75,7 @@ export function buildPlugins(
       return [
         new ContextPlugin(text('context'), { groupCtx: d.groupCtx }),
         new AttachmentPlugin(text('attachment'), { attach: d.attach }),
+        new RoundsPlugin(text('rounds')),
         new ExtPlugin(text('ext'), { queueInfo: d.queueInfo }),
         new AckPlugin(text('ack')),
         new TimegoalPlugin(text('timegoal')),

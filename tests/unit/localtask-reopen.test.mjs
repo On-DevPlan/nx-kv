@@ -114,43 +114,40 @@ test('comment 二次评论：两条**并行**旁支（都挂原任务下，各�
   assert.ok(kidIds.includes(Number(first.id)) && kidIds.includes(Number(second.id)), '两评论是同级子节点');
 });
 
-test('reopen 不带 text：#144 起写轮次 callout（反馈逐行加粗；无总结时只有反馈块）', async () => {
+test('reopen 不带 text：正文 = 标题行（原题 + 反馈第 N 轮）+ 本轮反馈，不夹 callout', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
   const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '重做意见\n第二行' });
-  assert.ok(res.task.text.includes('> [!WARNING] 第 1 轮 · 验收反馈'));
-  assert.ok(res.task.text.includes('> **重做意见**'));
-  assert.ok(res.task.text.includes('> **第二行**'));
-  assert.ok(!res.task.text.includes('[!NOTE]'), '没有总结就不追加空总结块');
+  assert.equal(res.task.text, '# 原任务 反馈第 2 轮\n\n重做意见\n第二行\n');
+  assert.ok(!res.task.text.includes('[!'), '正文不含 callout');
+  assert.ok(!res.task.text.includes('**'), '整段都是反馈，不再逐行加粗');
 });
 
-test('reopen 多轮：正文只留当前轮，历史轮次折叠成 nxkv.reopen 引用行', async () => {
-  const { svc, id } = await seedTask('# 原任务\n\n原始需求。');
+test('reopen 多轮：每轮正文只有自己的反馈，历史不进正文（也不再叠轮次后缀）', async () => {
+  const { svc, id } = await seedTask('# 把滚动改成瞬时\n\n原始需求：不要平滑滚动。');
   const r2 = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '第一次反馈' });
+  assert.equal(r2.task.text, '# 把滚动改成瞬时 反馈第 2 轮\n\n第一次反馈\n');
   const r3 = await svc.reopenTask({ cwd: CWD, id: r2.task.id, kind: 'reopen', feedback: '第二次反馈' });
-  const t = r3.task.text;
-  assert.ok(t.includes('原始需求。'), '骨架（原始需求）保留');
-  assert.ok(t.includes('> **第二次反馈**'), '当前轮反馈在');
-  assert.ok(!t.includes('第一次反馈'), '上一轮反馈不再整篇复制进正文');
-  assert.ok(!t.includes('第 1 轮'), '上一轮 callout 已被折叠');
-  const ref = `<nxkv.reopen id="${r2.task.id}" key="${topicKeyFor(CWD)}" round="2" />`;
-  assert.ok(t.includes(ref), `历史轮次折叠成一行引用：\n${t}`);
-  // 再走一轮：引用行累积（每轮一行），正文仍不含更早的轮次内容
+  assert.equal(r3.task.text, '# 把滚动改成瞬时 反馈第 3 轮\n\n第二次反馈\n', '标题不叠「反馈第 2 轮 反馈第 3 轮」');
+  assert.ok(!r3.task.text.includes('第一次反馈'), '上一轮反馈不复制');
+  assert.ok(!r3.task.text.includes('原始需求'), '原始需求不在新一轮正文（在 #' + id + ' 那一行）');
+  // 第 4 轮同样只有两块，长度不随轮次增长
   const r4 = await svc.reopenTask({ cwd: CWD, id: r3.task.id, kind: 'reopen', feedback: '第三次反馈' });
-  const t4 = r4.task.text;
-  assert.ok(t4.includes(`id="${r2.task.id}"`) && t4.includes(`id="${r3.task.id}"`), '引用行按轮累积');
-  assert.ok(!t4.includes('第二次反馈') && !t4.includes('第一次反馈'));
-  assert.ok(t4.includes('> **第三次反馈**'));
+  assert.equal(r4.task.text, '# 把滚动改成瞬时 反馈第 4 轮\n\n第三次反馈\n');
 });
 
-test('reopen done 任务不带 text：顺带补本轮完成总结 callout（与面板同一份口径）', async () => {
-  const { svc, id } = await seedTask('# 原任务\n\n正文。');
+test('reopen：父正文没有 # 标题时退到首个非空行当原题（与面板 titleFromMd 同口径）', async () => {
+  const { svc, id } = await seedTask('把滚动改成瞬时\n\n详细需求在后面。');
+  const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '再改一次' });
+  assert.equal(res.task.text, '# 把滚动改成瞬时 反馈第 2 轮\n\n再改一次\n');
+});
+
+test('reopen done 任务：总结不进正文（落在父行的 roundSummary，正文只留本轮反馈）', async () => {  const { svc, id } = await seedTask('# 原任务\n\n正文。');
   await svc.claimFirstPending(topicKeyFor(CWD), '测试领取'); // done 门禁要求先领取
   await svc.completeTask({ cwd: CWD, id, summary: '已把平滑滚动改成瞬时定位' });
   const res = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '还是卡顿' });
-  assert.ok(res.task.text.includes('> [!NOTE] 第 1 轮 · 完成总结'), 'done 的总结落进 callout');
-  assert.ok(res.task.text.includes('> 已把平滑滚动改成瞬时定位'));
-  assert.ok(res.task.text.includes('> [!WARNING] 第 1 轮 · 验收反馈'));
-  assert.ok(res.task.text.includes('> **还是卡顿**'));
+  assert.equal(res.task.text, '# 原任务 反馈第 2 轮\n\n还是卡顿\n');
+  assert.ok(!res.task.text.includes('已把平滑滚动改成瞬时定位'), '总结不在正文，agent 按 rounds 段指引自查');
+  assert.equal(res.before.roundSummary, '已把平滑滚动改成瞬时定位', '回执里仍带父轮总结');
 });
 
 test('feedbackHeading / feedbackBold 覆盖默认段名与加粗口径', async () => {

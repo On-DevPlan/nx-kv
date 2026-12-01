@@ -43,7 +43,7 @@ export interface KindTraits {
   parent: 'supersede' | 'keep';
   /** 轮次：新一轮（+1）。两种反馈行为都是新一轮——评论也是一条独立的任务行。 */
   round: 'increment' | 'inherit';
-  /** 正文字形：信封（当前轮 + 一行 `<nxkv.reopen>` 父轮引用）/ 逐字复制（fork）。 */
+  /** 正文字形：信封（只写本轮：标题行 + 本轮反馈）/ 逐字复制（fork）。 */
   body: 'envelope' | 'verbatim';
   /** 是否计入 childRoundCount（「本条已被下一轮取代」的判据）。 */
   countsAsRound: boolean;

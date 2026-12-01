@@ -54,7 +54,7 @@ void main() {
 
 Map<String, Object?> _ok(Object? data) => {'ok': true, 'data': data};
 
-class _FakeHost extends NxKvHost {
+base class _FakeHost extends NxKvHost {
   @override
   String get label => '测试机';
 

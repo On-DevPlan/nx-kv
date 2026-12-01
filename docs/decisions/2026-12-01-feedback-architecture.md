@@ -130,7 +130,7 @@ round INTEGER NOT NULL DEFAULT 1
 | V2 八处轮次换算 | 归一到 `core/db/task-round.ts` 的四个函数 |
 | V3 三套「已取代」判据 | v23 给搬队列独立 type，`childRoundCount` 与 `superseded_by` 恢复一致 |
 | V4 `reopen` 承载两义 | 同上，`relocateTask` 改写 `move` |
-| V5 `forkKind` 两个口径 | `chainLite` 不再吞 `fork`/`move`（改用 `isKnownLinkKind`），与 `nodeOf` 同为「原始 type 字符串」 |
+| V5 `forkKind` 两个口径 | `chainLite` 不再吞 `fork`/`move`（改用 `isLinkKind`），与 `nodeOf` 同为「原始 type 字符串」 |
 | V6 正文两份实现 | reopen 的全部入口（`spawnFeedbackTask`、`runFeedbackTask` 的 acked 分支）改走服务端；客户端拼装只剩「本地有未保存编辑 / 附件插入」的评论分支（服务端拿不到这些输入） |
 | V7 两条反馈入口 | 同上：不再有 `addTask({forkKind:'reopen'})` |
 | V8 三套链渲染 | 共享 `LINK_LABEL`，保留三份渲染实现（载体不同） |
@@ -140,4 +140,34 @@ round INTEGER NOT NULL DEFAULT 1
 1. **客户端拼装仍存在一处**：`submitCommentInPlace` 在 `dirty || 附件 || 插入` 时用 `buildReopenText`。这不是重复实现——它内部复用 `shared/feedback/text.ts` 的 `appendFeedback`/`appendAckFeedback`，差异在 **base 来源**（客户端有服务端看不到的未保存内容）。
 2. **`fork` 的 round 是 +1**：`round` 定义为「链上第几楼」，不是「第几轮反馈」。分支确实加深了一层链。
 3. **三套渲染不合并**：输出载体不同，共享词表已足够。
-4. **`feedback` 别名不清洗**：存量行保留，读取方靠 `LEGACY_LINK_KINDS` 兜底；不做数据改写（改写会让「历史形状」这个事实消失）。
+4. **旧段名正文不追溯改写**：`## 上一轮完成总结` / `## 验收反馈` 形态的存量正文原样保留（读取方只读兼容，不做批量重写）；`task_links.type` 里的 `feedback` 别名则已在 v24 迁移中并入 `reopen`。
+
+## 8. 正文字形：信封（2026-12-01 第二步）
+
+判据：**反馈域只编排上下文，不产生新活**。所以一轮的正文该是「这一轮的执行者需要看到的东西」，
+而不是把历轮整篇复制一遍。历史在库里本来就各有归属：
+
+| 历史 | 唯一存储 |
+|---|---|
+| 第 k 轮完成总结 | 该任务行 `tasks.feedback`（`roundSummary`） |
+| 第 k 轮验收反馈 | `task_links.note` |
+| 第 k 轮完整正文 | 该任务行自己的 `tasks.text` |
+
+正文再抄一份就是第三份副本。`FEEDBACK_TRAITS[kind].body = 'envelope'` 早就这么声明了，现在实现才跟上：
+
+```
+骨架（原始需求 / frontmatter / 手工补充）
+<nxkv.reopen id="12" key="…" round="1" />     ← 每折叠一轮留一行，可 `localtask show --id 12 --key …`
+<nxkv.reopen id="13" key="…" round="2" />
+> [!NOTE] 第 3 轮 · 完成总结                      ← 上一轮做到哪（父行 roundSummary）
+> [!WARNING] 第 3 轮 · 验收反馈                    ← 本轮要改什么
+```
+
+- 写入侧：`deriveFeedback` 用 `compactBodyForNextRound()` 生成底稿——丢历史轮次块、保留骨架与已有引用行、
+  补一行父轮引用；轮次号显式取父行的 `round`，不再靠正文里数 callout 反推。
+- 交付侧：`reorderRoundsForDelivery()` 不用改——正文里已只有一组轮次块，它顺手把「反馈在前、总结在后」摆好。
+- 无损：被折叠的内容在父行的 `text` / `roundSummary` 和边的 `note` 里都还在；链视图照旧可回溯。
+- 只折叠 callout 形态。`## 上一轮完成总结` 那批正文的段名与内容在切块后是两块，按块删会吃掉用户内容，宁可留着不压缩。
+
+**已知后果**：页内「ack 定位轨」（`extractAckNodes`）在长任务页上不再有多轮节点——正文短了，
+跨轮导航回到链视图。这是权衡，不是遗漏。

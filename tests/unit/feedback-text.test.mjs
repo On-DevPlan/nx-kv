@@ -17,6 +17,10 @@ import {
   bodyHasAck,
   appendAckFeedback,
   reorderRoundsForDelivery,
+  compactBodyForNextRound,
+  roundRefLine,
+  isRoundRefLine,
+  ROUND_REF_TAG,
   ACK_CALLOUT_TYPE,
   FEEDBACK_CALLOUT_TYPE,
   parseCalloutHead,
@@ -275,4 +279,58 @@ test('reorderRoundsForDelivery：单轮无历史段；历史摘要截断到 60 �
   assert.ok(!out.includes(long), '历史长文不再全文出现');
   assert.ok(out.includes(`总结「${'x'.repeat(60)}…」`), '历史摘要截到 60 字');
   assert.ok(out.includes('> 新总结'), '最新轮原文保留');
+});
+
+// ─── 前轮引用（正文 = 当前轮次 + XML 引用）─────────────────────────────
+test('roundRefLine：引用行带 id/key/round 可寻址；缺的属性不写；能被 isRoundRefLine 认回', () => {
+  assert.equal(ROUND_REF_TAG, 'nxkv.reopen');
+  assert.equal(roundRefLine({ id: 12, key: 'k1', round: 2 }), '<nxkv.reopen id="12" key="k1" round="2" />');
+  assert.equal(roundRefLine({}), '<nxkv.reopen />');
+  assert.equal(roundRefLine({ id: 0, round: 0 }), '<nxkv.reopen />', 'id/round 为 0 视为没有');
+  assert.equal(isRoundRefLine('<nxkv.reopen id="1" />'), true);
+  assert.equal(isRoundRefLine('  <nxkv.reopen round="3" />  '), true);
+  assert.equal(isRoundRefLine('<nxkv.plugin.a.b>x</nxkv.plugin.a.b>'), false);
+  assert.equal(isRoundRefLine('普通一行'), false);
+});
+
+test('compactBodyForNextRound：丢历史轮次块，留骨架，补父轮引用', () => {
+  const body = [
+    '# 原任务',
+    '原始需求。',
+    '> [!NOTE] 第 1 轮 · 完成总结\n> 做完了 A',
+    '> [!WARNING] 第 1 轮 · 验收反馈\n> **再改 B**',
+  ].join('\n\n');
+  const out = compactBodyForNextRound(body, { id: 7, key: 'kk', round: 1 });
+  assert.ok(out.includes('原始需求。'), '骨架保留');
+  assert.ok(!out.includes('做完了 A'), '历史总结不进下一轮正文');
+  assert.ok(!out.includes('再改 B'), '历史反馈不进下一轮正文');
+  assert.ok(out.includes('<nxkv.reopen id="7" key="kk" round="1" />'), '折叠成一行引用');
+});
+
+test('compactBodyForNextRound：同一引用不重复追加；空正文 → 空串；旧段名不折叠', () => {
+  const once = compactBodyForNextRound('# T\n\n正文', { id: 3, round: 1 });
+  const twice = compactBodyForNextRound(once, { id: 3, round: 1 });
+  assert.equal(twice.split('<nxkv.reopen').length, 2, '只有一行引用');
+  assert.equal(compactBodyForNextRound('', { id: 3 }), '');
+  // 旧段名（#144 前）：段名与内容在切块后是两块，按块删会吃掉内容 → 整体不动
+  const legacy = `${ACK_SUMMARY_HEADING}\n\n旧的总结\n\n${FEEDBACK_HEADING}\n\n旧的反馈`;
+  const kept = compactBodyForNextRound(legacy, { id: 5 });
+  assert.ok(kept.includes('旧的总结') && kept.includes('旧的反馈'), '旧格式原样保留');
+});
+
+test('组合：折叠 + 追加 + 交付重排 → 提示词里只剩骨架、引用行与当前轮', () => {
+  const body2 = appendAckFeedback({ base: '# T\n\n原始需求', ack: '做完 A', feedback: '改 B', round: 1 });
+  const body3 = appendAckFeedback({
+    base: compactBodyForNextRound(body2, { id: 7, key: 'k', round: 1 }),
+    ack: '做完 B',
+    feedback: '改 C',
+    round: 2,
+  });
+  assert.ok(body3.includes('> [!WARNING] 第 2 轮 · 验收反馈'));
+  assert.ok(!body3.includes('改 B'), '上一轮反馈不再整篇复制');
+  assert.ok(!body3.includes('做完 A'), '上上轮总结不再整篇复制');
+  const prompt = reorderRoundsForDelivery(body3);
+  assert.ok(prompt.includes('改 C') && prompt.includes('做完 B'), '当前轮完整');
+  assert.ok(prompt.includes('<nxkv.reopen id="7"'), '引用行随交付一起给出');
+  assert.ok(!prompt.includes('改 B'), '交付侧也不再有历史轮的复制');
 });

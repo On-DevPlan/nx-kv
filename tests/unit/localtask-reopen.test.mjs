@@ -123,6 +123,25 @@ test('reopen 不带 text：#144 起写轮次 callout（反馈逐行加粗；无�
   assert.ok(!res.task.text.includes('[!NOTE]'), '没有总结就不追加空总结块');
 });
 
+test('reopen 多轮：正文只留当前轮，历史轮次折叠成 nxkv.reopen 引用行', async () => {
+  const { svc, id } = await seedTask('# 原任务\n\n原始需求。');
+  const r2 = await svc.reopenTask({ cwd: CWD, id, kind: 'reopen', feedback: '第一次反馈' });
+  const r3 = await svc.reopenTask({ cwd: CWD, id: r2.task.id, kind: 'reopen', feedback: '第二次反馈' });
+  const t = r3.task.text;
+  assert.ok(t.includes('原始需求。'), '骨架（原始需求）保留');
+  assert.ok(t.includes('> **第二次反馈**'), '当前轮反馈在');
+  assert.ok(!t.includes('第一次反馈'), '上一轮反馈不再整篇复制进正文');
+  assert.ok(!t.includes('第 1 轮'), '上一轮 callout 已被折叠');
+  const ref = `<nxkv.reopen id="${r2.task.id}" key="${topicKeyFor(CWD)}" round="2" />`;
+  assert.ok(t.includes(ref), `历史轮次折叠成一行引用：\n${t}`);
+  // 再走一轮：引用行累积（每轮一行），正文仍不含更早的轮次内容
+  const r4 = await svc.reopenTask({ cwd: CWD, id: r3.task.id, kind: 'reopen', feedback: '第三次反馈' });
+  const t4 = r4.task.text;
+  assert.ok(t4.includes(`id="${r2.task.id}"`) && t4.includes(`id="${r3.task.id}"`), '引用行按轮累积');
+  assert.ok(!t4.includes('第二次反馈') && !t4.includes('第一次反馈'));
+  assert.ok(t4.includes('> **第三次反馈**'));
+});
+
 test('reopen done 任务不带 text：顺带补本轮完成总结 callout（与面板同一份口径）', async () => {
   const { svc, id } = await seedTask('# 原任务\n\n正文。');
   await svc.claimFirstPending(topicKeyFor(CWD), '测试领取'); // done 门禁要求先领取

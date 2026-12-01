@@ -188,6 +188,80 @@ export function feedbackCalloutSection({ round, quote, feedback, bold = false }:
   return `> [!${FEEDBACK_CALLOUT_TYPE}] ${feedbackCalloutTitle(round)}\n${calloutBody(inner)}`;
 }
 
+// ─── 前轮引用（正文 = 当前轮次 + XML 引用）────────────────────────────
+//
+// 判据（2026-12-01）：反馈域只编排上下文，正文该是**当前这一轮**该看到的东西；
+// 更早的轮次不必整篇复制进来。历史已经在库里各有归属——
+//   · 第 k 轮完成总结 → 该任务行的 `tasks.feedback`（roundSummary）
+//   · 第 k 轮验收反馈 → `task_links.note`（边上那条）
+//   · 第 k 轮完整正文 → 该任务行自己
+// 于是正文里再抄一份就是第三份副本。改为留**一行引用**指向那一轮的任务：
+//
+//   <nxkv.reopen id="12" key="4e2ce773f9ba3043" round="1" />
+//
+// 标签沿既有 `nxkv.plugin.<id>.<tag>` 的命名口径；`id` + `key` 正好是
+// `localtask show --id <n> --key <k>` 的寻址参数，agent 据此可自行展开。
+// 引用行是**纯文本行**（不是块），面板 md 渲染器会原样转义显示，不会被吃掉。
+
+/** 前轮引用的 XML 标签名 */
+export const ROUND_REF_TAG = 'nxkv.reopen';
+
+/** 一条前轮引用（够寻址即可） */
+export interface RoundRef {
+  id?: number | string;
+  key?: string;
+  round?: number;
+}
+
+const ROUND_REF_RE = /^<nxkv\.reopen\b[^>]*\/?>$/;
+
+/** 引用行：`<nxkv.reopen id="12" key="k" round="1" />`（缺的属性不写） */
+export function roundRefLine({ id, key, round }: RoundRef = {}): string {
+  const attrs: string[] = [];
+  if (Number(id) > 0) attrs.push(`id="${String(id)}"`);
+  if (key) attrs.push(`key="${String(key)}"`);
+  if (Number(round) > 0) attrs.push(`round="${Number(round)}"`);
+  return `<${ROUND_REF_TAG}${attrs.length ? ` ${attrs.join(' ')}` : ''} />`;
+}
+
+/** 一行是不是前轮引用 */
+export function isRoundRefLine(line: unknown): boolean {
+  return ROUND_REF_RE.test(String(line ?? '').trim());
+}
+
+/** 一个块是不是「轮次块」：callout 且语义角色明确、标题带轮次号（v144+ 形态） */
+function isRoundBlock(block: unknown): boolean {
+  const head = parseCalloutHead(String(block ?? '').split('\n')[0]);
+  if (!head || !head.round || !calloutRoleOf(head)) return false;
+  return true;
+}
+
+/**
+ * 生成下一轮正文的**底稿**：保留骨架块（原始需求 / frontmatter / 手工补充 /
+ * 已有的引用行），丢掉历史轮次块——它们已经被引用行代表，内容在各自任务行里。
+ * `ref` 是「刚被反馈的那一轮」（即新任务的父）的引用行参数。
+ *
+ * 只在没有显式 `text` 的反馈路径上用（`deriveFeedback`）。历史轮次块一旦折叠，
+ * 再写新轮次时就不会重新长回来：底稿里已无轮次块，正文长度按「骨架 + 一轮 + 每轮一行」封顶。
+ *
+ * 只认 callout 形态；更早的 `## 上一轮完成总结` 段名（#144 前）不动——那批正文的段名
+ * 与内容块是分离的，按块删会吃掉用户内容，宁可留着不压缩。
+ */
+export function compactBodyForNextRound(body: unknown, ref?: RoundRef | null): string {
+  const text = String(body ?? '');
+  if (!text.trim()) return '';
+  const kept: string[] = [];
+  for (const raw of text.split(/\n{2,}/)) {
+    const b = String(raw ?? '').trim();
+    if (!b) continue;
+    if (isRoundBlock(b)) continue;
+    kept.push(b);
+  }
+  const line = ref ? roundRefLine(ref) : '';
+  if (line && !kept.some((b) => b.split('\n').some((l) => l.trim() === line))) kept.push(line);
+  return kept.length ? `${kept.join('\n\n')}\n` : '';
+}
+
 /** 正文里已有多少轮 ack：旧段名各算一轮；callout 以类型判角色，标题带轮次号时取最大号（防手工删段后编号回退） */
 export function countAckRounds(base: unknown): number {
   const text = String(base ?? '');

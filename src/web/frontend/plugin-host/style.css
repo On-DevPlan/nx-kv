@@ -40,11 +40,15 @@
 .plugin-vis-move{display:flex;gap:2px}
 .plugin-vis-off{font-size:10.5px;color:var(--danger,#B42318)}
 
-.plugin-page-host{min-width:0}
+/* 插件页的自动布局框架（#228）：宿主给插件一个**铺满容器**的盒子——
+   宽 = 容器宽，高 = 容器高（内容在页内滚）。
+   插件页根元素写 flex:1 + min-height:0 + overflow:auto 就自动对齐容器的上下左右，
+   不用各自猜视口高度（db 页原来写 calc(100vh - 150px)，容器一换尺寸就对不上）。 */
+.plugin-page-host{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden}
 /* 全屏（插件在 pages[pageId].fullscreen 声明）：固定覆盖整个工作区视口，组件不卸载、状态不丢 */
 .plugin-page-host.is-fs-capable{position:relative;padding-bottom:42px}
 .plugin-page-host.is-fullscreen{
-  position:fixed;inset:0;z-index:70;overflow:auto;
+  position:fixed;inset:0;z-index:70;overflow:hidden;
   background:var(--paper,#fff);padding-bottom:42px;
 }
 .plugin-fs-toggle{

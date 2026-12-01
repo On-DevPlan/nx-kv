@@ -16,12 +16,14 @@
 | `comment` | 反馈 | `localtask.reopen --kind comment` | **保留**（并行旁支） | +1 | 不计 | 评论 |
 | `fork` | 提交 | `localtask add --fork-of` | **不动**（正文逐字复制） | +1 | 不计 | 分支 |
 | `move` | 提交 | `localtask update --project`（`relocateTask`） | **定格**（cancelled + `ext_move_from`） | **不变** | 不计 | 搬队列 |
-| `feedback` | 历史别名 | 无（只读兼容） | — | — | 不计 | 反馈 |
 
 两条边界：
 
 - **反馈 ≠ 所有派生。** 反馈的共同形态是「对着一条已交付任务提意见」，只有 reopen / comment；fork 与 move 是提交侧顺手记下的来源边。
 - **`reopen` 与 `move` 必须分开。** 两者共用 type 时，「这条是否已有下一轮」有三个矛盾答案（见 v23 文档）。
+
+> 历史别名 `feedback` 已在 **v24 删除**（并入 `reopen`）：零写入方、存量实测 0 行，
+> 留着它只是让每个读取方多背一句映射。词表现在与 CHECK 逐值相等。
 
 ## 3. 四层职责
 
@@ -31,11 +33,11 @@
 
 | 导出 | 用途 |
 |---|---|
-| `LINK_KINDS` / `LINK_LABEL` / `LEGACY_LINK_KINDS` | `task_links.type` 全集与标签（**唯一词表**） |
+| `LINK_KINDS` / `LINK_LABEL` | `task_links.type` 全集与标签（**唯一词表**，与 CHECK 逐值相等） |
 | `FEEDBACK_KINDS` / `FEEDBACK_TRAITS` | 反馈行为及其正交特性（父处置 / 轮次 / 字形 / 计轮） |
 | `ROUND_LINK_KINDS` | **计入 childRoundCount 的类型集**（目前只有 `reopen`），被仓储层拼进 SQL |
 | `parseFeedbackKind` | `localtask.reopen` 的 kind 归一（只有 `comment` 是特例） |
-| `isLinkKind` / `isKnownLinkKind` / `linkLabelOf` | 窄化与标签查询（脏值不炸读取方） |
+| `isLinkKind` / `linkLabelOf` | 窄化与标签查询（脏值不炸读取方） |
 
 消费方：`repo/links.ts`（写入校验）、`tasks.ts`（SQL 判据）、`ui/action-render.ts`（CLI 标签）、`page/progress/chain-view.tsx`（面板标签）、`lifecycle/task-view.ts`（forkKind 投影）。
 
@@ -68,13 +70,13 @@
 
 ## 4. 表结构终态
 
-### task_links（v23）
+### task_links（v24）
 
 ```sql
 CREATE TABLE task_links (
   src_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,  -- 派生出的新任务
   dst_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,  -- 来源任务
-  type       TEXT    NOT NULL CHECK (type IN ('comment','reopen','feedback','fork','move')),
+  type       TEXT    NOT NULL CHECK (type IN ('comment','reopen','fork','move')),
   note       TEXT    NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   PRIMARY KEY (src_id, dst_id, type),
@@ -106,7 +108,8 @@ round INTEGER NOT NULL DEFAULT 1
 }
 ```
 
-> `tasks.feedback` / `feedback_at` 是**正文列**（旧反馈文本），与 `task_links.type='feedback'` 无关，两者不共用语义。
+> `tasks.feedback` / `feedback_at` 是**正文列**（旧反馈文本），与边的 `type` 无关。
+> v24 之前两者都叫 `feedback`（边类型是别名），最容易看错的一处，现已只剩正文列。
 
 ## 5. 写入方清单（全仓仅四处）
 

@@ -13,15 +13,15 @@
 // 列表页的"这条派生了几个"用 childrenCount（走 ix_task_links_children）。
 import { db, txw } from './open.js';
 import { badInput, notFound } from '../../../../core/errors.js';
-import { LINK_KINDS, LEGACY_LINK_KINDS } from '../../../../shared/feedback/kinds.js';
+import { LINK_KINDS } from '../../../../shared/feedback/kinds.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 
 /**
  * 合法的派生类型（与 schema CHECK 同口径，写前校验给可读报错）。
  * 从 `shared/feedback/kinds.ts` 派生，不再手写第二份列表。
- * 含历史别名 `feedback`：旧库里的存量行仍要被读出来。
+ * v24 起与 CHECK 逐值相等——没有历史别名要额外放行了。
  */
-export const LINK_TYPES: readonly string[] = Object.freeze([...LINK_KINDS, ...LEGACY_LINK_KINDS]);
+export const LINK_TYPES: readonly string[] = Object.freeze([...LINK_KINDS]);
 
 /** 直接子任务节点（childLinks 行形状：srcId 指向子任务 tasks.id）。 */
 export interface ChildLinkNode {

@@ -1,6 +1,6 @@
 // 派生边的词汇表：**唯一的分类真相**。
 //
-// 先读边界：`task_links.type` 有四种**现行**取值，它们分属两个语义域——
+// 先读边界：`task_links.type` 有四种取值，它们分属两个语义域——
 //
 //   反馈域（用户对着一条已交付的任务提意见，入口 `localtask.reopen`）
 //     · reopen  —— 验收反馈：派生新一轮，父任务被取代（done 保持 done，其余 cancelled）
@@ -20,21 +20,20 @@
 //   `ext_superseded_by` 为空（顺链走尖不认它）、链标签显示「反馈」（搬队列没有反馈）。
 //   一个字符串表达两件事，读取方就只能靠 note 文本互相猜 —— 而 note 是自由文本。
 //
-// 三层词汇，别混：
+// 两层词汇，别混：
 //   · `FEEDBACK_KINDS`（reopen / comment）→ 有行为特性，读 `FEEDBACK_TRAITS`；
-//   · `LINK_KINDS`（+ fork / move）→ `task_links.type` 的全部现行取值；
-//   · `LEGACY_LINK_KINDS`（feedback）→ 历史别名，只读兼容，不再写入。
+//   · `LINK_KINDS`（+ fork / move）→ `task_links.type` 的全部取值。
+//
+// 历史的 `feedback` 别名已在 v24 删除：零写入方、存量 0 行，迁移时并入 `reopen`。
+// 留着它等于让每个读取方都多背一份「还有一个值也要映射成反馈」。
 //
 // 纯函数、零依赖：服务端、CLI 渲染、前端面板共用这一份。
 
 /** 反馈行为（`localtask.reopen` 的取值集合）。 */
 export type FeedbackKind = 'reopen' | 'comment';
 
-/** `task_links.type` 的全部**现行**取值。 */
+/** `task_links.type` 的全部取值。 */
 export type LinkKind = FeedbackKind | 'fork' | 'move';
-
-/** `feedback` 是 `reopen` 的历史别名：v14 之前两类入口各写一个值，只读兼容。 */
-export type LegacyLinkKind = 'feedback';
 
 /** 一种反馈行为的特性。字段互相正交，组合起来才是行为。 */
 export interface KindTraits {
@@ -55,7 +54,7 @@ export interface KindTraits {
  *   1. `parent` 与 `countsAsRound` 不一致时，链尖判定与列表徽标会分叉；
  *   2. `body: 'verbatim'` 的组合会让正文里的引用行轮次与任务行轮次不符
  *      ——反馈域不该出现这种组合（提交侧的 fork 才是逐字复制）；
- *   3. 新增行为要同步 `task_links` 的 CHECK（见 v23.sql）与 UI 词表。
+ *   3. 新增行为要同步 `task_links` 的 CHECK（见 v24.sql）与 UI 词表。
  */
 export const FEEDBACK_TRAITS: Record<FeedbackKind, KindTraits> = {
   reopen: { label: '反馈', parent: 'supersede', round: 'increment', body: 'envelope', countsAsRound: true },
@@ -65,23 +64,19 @@ export const FEEDBACK_TRAITS: Record<FeedbackKind, KindTraits> = {
 /** 全部反馈行为（顺序稳定，供注册表 / 帮助文本遍历）。 */
 export const FEEDBACK_KINDS: readonly FeedbackKind[] = ['reopen', 'comment'];
 
-/** `task_links.type` 的全部现行取值——含提交侧的 fork / move，不含历史别名。 */
+/** `task_links.type` 的全部取值——含提交侧的 fork / move。 */
 export const LINK_KINDS: readonly LinkKind[] = ['reopen', 'comment', 'fork', 'move'];
 
-/** 历史别名（只读兼容）：`feedback` 曾与 `reopen` 并存，v14 起不再写入。 */
-export const LEGACY_LINK_KINDS: readonly LegacyLinkKind[] = ['feedback'];
-
 /**
- * 链节点标签：覆盖 `task_links.type` 的**全部**取值（现行 + 历史别名）。
+ * 链节点标签：覆盖 `task_links.type` 的**全部**取值。
  * 这是 CLI `localtask chain`、面板链视图、Markdown 链图的唯一词表——
  * 别在渲染层再写一份 `Record<string, string>`。
  */
-export const LINK_LABEL: Record<LinkKind | LegacyLinkKind, string> = {
+export const LINK_LABEL: Record<LinkKind, string> = {
   reopen: '反馈',
   comment: '评论',
   fork: '分支',
   move: '搬队列',
-  feedback: '反馈',
 };
 
 /**
@@ -103,17 +98,12 @@ export function isFeedbackKind(raw: unknown): raw is FeedbackKind {
   return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, raw);
 }
 
-/** 窄化：任意字符串是不是一个现行 `task_links.type`。 */
+/** 窄化：任意字符串是不是一个 `task_links.type`。 */
 export function isLinkKind(raw: unknown): raw is LinkKind {
   return typeof raw === 'string' && (LINK_KINDS as readonly string[]).includes(raw);
 }
 
-/** 窄化：任意字符串是不是一个**可识别**的边类型（现行 + 历史别名）。 */
-export function isKnownLinkKind(raw: unknown): raw is LinkKind | LegacyLinkKind {
-  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(LINK_LABEL, raw);
-}
-
-/** 特性查询：未知（含 fork / move / feedback 以外的脏值）退回 reopen，脏数据不炸读取方。 */
+/** 特性查询：未知（含 fork / move 与脏值）退回 reopen，脏数据不炸读取方。 */
 export function traitsOf(kind: unknown): KindTraits {
   return isFeedbackKind(kind) ? FEEDBACK_TRAITS[kind] : FEEDBACK_TRAITS.reopen;
 }

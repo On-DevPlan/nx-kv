@@ -1,13 +1,14 @@
 // 派生边词汇表：锁住「有几种边、各自什么语义、与数据库 CHECK 是否对齐」。
 //
-// 锁五件事：
+// 锁六件事：
 //   ① 反馈域**只有** reopen / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
 //   ② 两条既有语义不被悄悄改掉：reopen 取代父任务且计轮次、comment 保留父任务且不计轮次；
-//   ③ `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK 完全一致；
-//      历史别名 `feedback` 只存在于 LINK_LABEL，不回到 LINK_KINDS；
-//   ④ `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
+//   ③ `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK **完全相等**
+//      —— v24 删掉历史别名 feedback 后，两侧不该再有任何差额；
+//   ④ `feedback` 彻底不可识别：不是现行取值、没有标签、写入必被 CHECK 拒；
+//   ⑤ `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
 //      搬队列（move）与分支（fork）绝不能混进来；
-//   ⑤ `localtask.reopen` 的词汇面只有 reopen / comment，未知值一律按 reopen 处理。
+//   ⑥ `localtask.reopen` 的词汇面只有 reopen / comment，未知值一律按 reopen 处理。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -16,10 +17,8 @@ import {
   FEEDBACK_TRAITS,
   LINK_KINDS,
   LINK_LABEL,
-  LEGACY_LINK_KINDS,
   ROUND_LINK_KINDS,
   isFeedbackKind,
-  isKnownLinkKind,
   isLinkKind,
   linkLabelOf,
   parseFeedbackKind,
@@ -50,26 +49,31 @@ test('反馈域只有 reopen / comment，fork 与 move 都不在其中', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, 'move'), false);
 });
 
-test('LINK_KINDS 与最新的 task_links CHECK 完全一致（双向）', () => {
+test('LINK_KINDS 与最新的 task_links CHECK 完全相等（双向、无差额）', () => {
   const { file, kinds: dbKinds } = latestTaskLinksCheck();
   for (const k of LINK_KINDS) {
     assert.ok(dbKinds.includes(k), `LINK_KINDS 里的 ${k} 不在 ${file} 的 CHECK 里，写入会被数据库拒绝`);
   }
   for (const k of dbKinds) {
-    assert.ok(
-      LINK_KINDS.includes(k) || LEGACY_LINK_KINDS.includes(k),
-      `${file} 的 CHECK 允许 ${k}，但词汇表里没有它——读取方会拿到裸串`
-    );
+    assert.ok(LINK_KINDS.includes(k), `${file} 的 CHECK 允许 ${k}，但词汇表里没有它——读取方会拿到裸串`);
   }
   assert.deepEqual(
-    dbKinds.filter((k) => !LINK_KINDS.includes(k)),
-    [...LEGACY_LINK_KINDS],
-    'CHECK 里多出来的只能是历史别名 feedback'
+    [...dbKinds].sort(),
+    [...LINK_KINDS].sort(),
+    `${file} 的 CHECK 与 LINK_KINDS 必须逐值相等（v24 起没有历史别名）`
   );
   // 标签必须覆盖所有链边取值——CLI chain、面板链视图、Markdown 链图共用这一份。
-  for (const k of [...LINK_KINDS, ...LEGACY_LINK_KINDS]) {
+  for (const k of LINK_KINDS) {
     assert.ok(LINK_LABEL[k] && LINK_LABEL[k].trim(), `LINK_LABEL 漏了 ${k}`);
   }
+});
+
+test('feedback 已彻底删除：不可识别、无标签、不在任何词表里', () => {
+  assert.equal(isLinkKind('feedback'), false, 'feedback 在 v24 并入 reopen，不再是取值');
+  assert.equal(isFeedbackKind('feedback'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(LINK_LABEL, 'feedback'), false, '词表里不该再有这一格');
+  assert.equal(linkLabelOf('feedback'), 'feedback', '未知值原样返回（迁移后不该再出现，出现即脏数据）');
+  assert.deepEqual([...LINK_KINDS].filter((k) => k === 'feedback'), []);
 });
 
 test('只有 reopen 计入轮次：move 与 fork 不得混进 childRoundCount 判据', () => {
@@ -107,19 +111,18 @@ test('反馈接口的词汇面：只有 comment 是特例，其余按 reopen 容
   assert.equal(parseFeedbackKind('reopen'), 'reopen');
   assert.equal(parseFeedbackKind('fork'), 'reopen', 'fork 不从 reopen 入口进');
   assert.equal(parseFeedbackKind('move'), 'reopen', 'move 不从 reopen 入口进');
+  assert.equal(parseFeedbackKind('feedback'), 'reopen', '已删除的别名从入口进来也只是普通反馈');
   assert.equal(parseFeedbackKind(undefined), 'reopen');
   assert.equal(parseFeedbackKind(''), 'reopen');
   assert.equal(parseFeedbackKind('COMMENT'), 'reopen', '大小写不敏感会放行拼错的入参');
 });
 
-test('窄化与标签查询：现行 / 历史 / 脏值三档', () => {
+test('窄化与标签查询：现行 / 脏值两档', () => {
   assert.equal(isLinkKind('move'), true);
-  assert.equal(isLinkKind('feedback'), false, 'feedback 是历史别名，不是现行取值');
-  assert.equal(isKnownLinkKind('feedback'), true);
-  assert.equal(isKnownLinkKind('move'), true);
-  assert.equal(isKnownLinkKind('nope'), false);
+  assert.equal(isLinkKind('fork'), true);
+  assert.equal(isLinkKind('nope'), false);
   assert.equal(linkLabelOf('move'), '搬队列');
-  assert.equal(linkLabelOf('feedback'), '反馈');
+  assert.equal(linkLabelOf('fork'), '分支');
   assert.equal(linkLabelOf('nope'), 'nope', '未知值原样返回，渲染层不该崩');
   assert.equal(linkLabelOf(null), '');
 });

@@ -62,7 +62,10 @@
 //   一个 type 时，「这条任务是否已有下一轮」有三个互相矛盾的判据：childRoundCount
 //   按 reopen 入边计数（把搬队列算成一轮）、supersededBy 为空（不认它）、链标签显示
 //   「反馈」。存量 reopen 边按「双向 ext_move_from + 无 ext_superseded_by」回填成 move。
-export const CURRENT_SCHEMA_VERSION = 23;
+// v24（2026-12-01）：task_links.type 删除历史别名 `feedback`（并入 `reopen`）。它与
+//   reopen 本就是同一件事（对着已交付任务提意见、派生新一轮），只是 v14 之前两个入口
+//   各写一个值；并路之后零写入方，却让每个读取方多背一句映射。存量 0 行，回填即合并。
+export const CURRENT_SCHEMA_VERSION = 24;
 
 /**
  * 运行时最低 Node 版本。

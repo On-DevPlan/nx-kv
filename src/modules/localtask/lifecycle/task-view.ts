@@ -9,7 +9,7 @@ import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
-import { isKnownLinkKind } from '../../../shared/feedback/kinds.js';
+import { isLinkKind } from '../../../shared/feedback/kinds.js';
 import { roundOfReopenCount, sameRound } from '../../../core/db/task-round.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
@@ -421,7 +421,7 @@ function chainLite(topic: any, t: any): Record<string, any> {
     // 原始边类型，**不翻译也不吞值**：v23 之前这里只放行 reopen/comment，
     // 导致 fork / move 的节点在两个投影口径下取值不同（链图显示裸串）。
     // 脏值仍被过滤（认不出的种类按空处理），标签由渲染层查 LINK_LABEL。
-    forkKind: isKnownLinkKind(t.forkKind) ? String(t.forkKind) : '',
+    forkKind: isLinkKind(t.forkKind) ? String(t.forkKind) : '',
     forkOf: String(t.forkOf ?? ''),
     createdAt: String(t.createdAt ?? ''),
     excerpt: firstLine.replace(/^#+\s*/, '').slice(0, 100),

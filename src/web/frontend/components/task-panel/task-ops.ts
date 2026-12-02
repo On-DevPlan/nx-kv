@@ -267,7 +267,7 @@ export interface PlanGroup {
   ids: Array<number | string>;
 }
 
-/** 草稿态切换（pending ↔ plan；plan 不进 get/wait 队列）。组页按成员队列分组，提示只报一次。 */
+/** 草稿态切换（pending ↔ plan；plan 不进 get 队列）。组页按成员队列分组，提示只报一次。 */
 export async function runPlanSwitch(
   deps: TaskOpsDeps,
   groups: PlanGroup[],

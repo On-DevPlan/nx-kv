@@ -18,8 +18,8 @@
 // repos 在模块互依禁列里 → 动态 import（与 localtask→timegoal 探针同一惯例）。
 // sanitizeGetLoop 已下沉 core/config.ts（repos 与 claim 共用），本文件只留读取。
 
-/** 阻塞窗口默认 10 分钟（上限仍受 wait 的 600s 夹制）。#230 起循环文案唯一真相在 getloop 插件类。 */
-export const GET_LOOP_DEFAULT_MINUTES = 10; // 阻塞窗口默认 10 分钟（上限仍受 wait 的 600s 夹制）
+/** 阻塞窗口默认 10 分钟（上限仍受 get --timeout 的 600s 夹制）。#230 起循环文案唯一真相在 getloop 插件类。 */
+export const GET_LOOP_DEFAULT_MINUTES = 10;
 
 /** getLoopForCwd 返回的项目级配置形态（#182 起没有 template：文案归全局区块）。 */
 export interface GetLoopState {

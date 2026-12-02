@@ -27,7 +27,7 @@ export class LocaltaskPreviewAction extends ActionBase<typeof input> {
     id: 'localtask.preview',
     cli: ['localtask', 'preview'],
     http: ['POST', '/api/localtasks/preview'],
-    summary: '预览一条任务在 get/wait 时的交付提示词（只读：不领取、不写盘、不启动计时、不为附件发网）；草稿用 --text 直接预览',
+    summary: '预览一条任务领取时（get，含 --timeout 阻塞）的交付提示词（只读：不领取、不写盘、不启动计时、不为附件发网）；草稿用 --text 直接预览',
     input,
     render: renderPreview,
   })

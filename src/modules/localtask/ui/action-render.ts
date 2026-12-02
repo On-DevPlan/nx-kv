@@ -141,8 +141,8 @@ export function renderChain(d: RenderInput): string {
   return lines.join('\n');
 }
 
-// wait 的人读输出：成功给任务（注明来自本地队列还是全局共享池），超时明确提示「本轮结束」
-export function renderWait(r: RenderInput): string {
+// get（含 --timeout 阻塞窗口）的人读输出：成功给任务（注明来自本地队列还是全局共享池），超时明确提示「本轮结束」
+export function renderGet(r: RenderInput): string {
   if (r.status === 'timeout') {
     // 两种"取消"要分清楚：时间目标到点（预算用完，agent 该收尾写总结了）
     // vs 用户在面板点了「关闭等待」。
@@ -186,7 +186,7 @@ export function renderPreview(d: RenderInput): string {
 
 // cancel 的人读输出：等待中→已关闭（主题与任务保留）；非等待中→无操作；全局→不可关闭
 export function renderCancel(d: RenderInput): string {
-  if (d.cancelled) return `已关闭主题「${d.name}」的等待：阻塞中的 wait 立即收尾，主题与任务保留。`;
+  if (d.cancelled) return `已关闭主题「${d.name}」的等待：阻塞中的 get（--timeout）立即收尾，主题与任务保留。`;
   if (d.reason === 'global_not_waitable') return '全局主题是共享任务池（不是等待源），无从关闭。';
   if (d.reason === 'not_waiting') return `主题「${d.name || d.key}」不在等待中，无需关闭。`;
   return '已关闭。';

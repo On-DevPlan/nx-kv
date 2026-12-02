@@ -97,7 +97,7 @@ export function requestCancel(key: string): boolean {
 }
 
 /**
- * wait 端轮询：是否被请求关闭；取到即清标记（只生效一次）。
+ * get 阻塞端轮询：是否被请求关闭；取到即清标记（只生效一次）。
  * @returns {boolean}
  */
 export function consumeCancelRequest(key: string): boolean {

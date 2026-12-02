@@ -1148,7 +1148,7 @@
           "action": {
             "id": "localtask.add",
             "module": "localtask",
-            "summary": "向某主题（工作目录）的队列回填一条任务（正文可多行 markdown；--file <文件|-> 从文件/标准输入读，长文本不必靠引号硬拼；有 wait 在等则即时投递，否则排队）；--duration 给任务带时间目标（领取即计时，完成前必须 check）；--board/--project 让任务落库归属（组队列 + 仓库队列两条 topic 关联，正文不写任何头），并落进该项目的队列",
+            "summary": "向某主题（工作目录）的队列回填一条任务（正文可多行 markdown；--file <文件|-> 从文件/标准输入读，长文本不必靠引号硬拼；有阻塞中的 get（--timeout）在等则即时投递，否则排队）；--duration 给任务带时间目标（领取即计时，完成前必须 check）；--board/--project 让任务落库归属（组队列 + 仓库队列两条 topic 关联，正文不写任何头），并落进该项目的队列",
             "usage": "localtask add",
             "http": "POST /api/localtasks"
           },
@@ -1238,7 +1238,7 @@
           "action": {
             "id": "localtask.cancel",
             "module": "localtask",
-            "summary": "关闭某主题的等待：阻塞中的 wait 立即收尾（与超时同一出口，带 cancelled 标记；不删主题与任务）",
+            "summary": "关闭某主题的等待：阻塞中的 get（--timeout）立即收尾（与超时同一出口，带 cancelled 标记；不删主题与任务）",
             "usage": "localtask cancel",
             "http": "POST /api/localtasks/cancel"
           },
@@ -1388,7 +1388,7 @@
           "action": {
             "id": "localtask.plan",
             "module": "localtask",
-            "summary": "临时草稿态：plan 不进队列（get/wait 都领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换",
+            "summary": "临时草稿态：plan 不进队列（get 领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换",
             "usage": "localtask plan",
             "http": "PATCH /api/localtasks/plan"
           },
@@ -1403,7 +1403,7 @@
           "action": {
             "id": "localtask.presence",
             "module": "localtask",
-            "summary": "探测主面板上当前打开的「实时任务」标签数（活动 SSE 连接数；用于 wait 不重复开页）",
+            "summary": "探测主面板上当前打开的「实时任务」标签数（活动 SSE 连接数；用于 get --timeout 阻塞不重复开页）",
             "usage": "localtask presence",
             "http": "GET /api/localtasks/presence"
           },
@@ -1667,7 +1667,7 @@
           "action": {
             "id": "localtask.preview",
             "module": "claim",
-            "summary": "预览一条任务在 get/wait 时的交付提示词（只读：不领取、不写盘、不启动计时、不为附件发网）；草稿用 --text 直接预览",
+            "summary": "预览一条任务领取时（get，含 --timeout 阻塞）的交付提示词（只读：不领取、不写盘、不启动计时、不为附件发网）；草稿用 --text 直接预览",
             "usage": "localtask preview",
             "http": "POST /api/localtasks/preview"
           },

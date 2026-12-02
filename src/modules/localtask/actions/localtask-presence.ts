@@ -17,7 +17,7 @@ export class LocaltaskPresenceAction extends ActionBase<typeof input> {
     id: 'localtask.presence',
     cli: ['localtask', 'presence'],
     http: ['GET', '/api/localtasks/presence'],
-    summary: '探测主面板上当前打开的「实时任务」标签数（活动 SSE 连接数；用于 wait 不重复开页）',
+    summary: '探测主面板上当前打开的「实时任务」标签数（活动 SSE 连接数；用于 get --timeout 阻塞不重复开页）',
     input,
     render: (d: any) =>
       `主面板当前有 ${d.clients} 个活动标签` +

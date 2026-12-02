@@ -20,7 +20,7 @@ export class LocaltaskCancelAction extends ActionBase<typeof input> {
     id: 'localtask.cancel',
     cli: ['localtask', 'cancel'],
     http: ['POST', '/api/localtasks/cancel'],
-    summary: '关闭某主题的等待：阻塞中的 wait 立即收尾（与超时同一出口，带 cancelled 标记；不删主题与任务）',
+    summary: '关闭某主题的等待：阻塞中的 get（--timeout）立即收尾（与超时同一出口，带 cancelled 标记；不删主题与任务）',
     input,
     render: renderCancel,
   })

@@ -21,7 +21,7 @@ export class LocaltaskPlanAction extends ActionBase<typeof input> {
     id: 'localtask.plan',
     cli: ['localtask', 'plan'],
     http: ['PATCH', '/api/localtasks/plan'],
-    summary: '临时草稿态：plan 不进队列（get/wait 都领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换',
+    summary: '临时草稿态：plan 不进队列（get 领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换',
     input,
     render: (d: any) =>
       d.changed

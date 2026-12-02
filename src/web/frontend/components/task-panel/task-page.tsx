@@ -453,7 +453,7 @@ export default function TaskPage({
               titles={{
                 new: '按默认模板新建一页（▾ 选模板）',
                 import: '把一个 .md 文件导入成任务',
-                plan: '选中任务后：待领取 ↔ 草稿（草稿不进 get/wait 队列；行尾 ⋯ 菜单也能单条切换）',
+                plan: '选中任务后：待领取 ↔ 草稿（草稿不进 get 队列；行尾 ⋯ 菜单也能单条切换）',
                 ...toolActs.titles,
               }}
               disabled={toolActs.disabled}

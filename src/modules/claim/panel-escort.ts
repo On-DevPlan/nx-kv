@@ -1,9 +1,9 @@
-// claim/panel-escort.ts —— wait 阻塞期间的**面板随行**（从 wait.js 整体迁入）。
+// claim/panel-escort.ts —— get --timeout 阻塞期间的**面板随行**（从原 wait.js 整体迁入）。
 //
 // 职责单一：这里的代码全部是「帮用户把面板窗口伺候好」——确保主面板在跑、
 // 算深链、探测活动标签、必要时重开窗口（带节流/冷却/上限的防风暴）。
 // 队列语义（领取/唤醒/登记/交付）仍在 wait.js；两边只通过 escortPanel 的
-// 返回值 { stop() } 相接。失败一律降级，绝不抛错中断 wait。
+// 返回值 { stop() } 相接。失败一律降级，绝不抛错中断阻塞。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_PORT } from '../../core/paths.js';

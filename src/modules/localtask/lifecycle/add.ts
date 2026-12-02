@@ -3,7 +3,7 @@
 // 边界（与 claim/get.js 同一条分工：localtask = 队列本体 + 派任务编排）：
 // 队列读写、落盘、唤醒注册表都在 localtask/service.js；这里只做**编排**——
 // 落点与 frontmatter 的统一解析 → 任务级 timegoal 声明归一 → 委托 service.addTask
-// 入队（有 wait 在等则即时投递）。
+// 入队（有阻塞中的 get --timeout 在等则即时投递）。
 //
 // 为什么要有这一个模块：派任务的**落点判定只此一份实现**。此前它内联在
 // localtask.add 的 action run 里，面板提交又自己判了一遍（四路分支），远程导入

@@ -1,5 +1,5 @@
 name: nx_kv_client
-description: nx-kv contract client (fd448a2275a89e27) - generated, zero deps.
+description: nx-kv contract client (2f60da627630973b) - generated, zero deps.
 version: 0.78.2
 publish_to: none
 environment:

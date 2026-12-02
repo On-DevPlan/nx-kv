@@ -1,8 +1,8 @@
 // （#54 自 service.js 拆出）等待态生命周期：setWaiting（含毫秒精度截止时刻）/
 // clearWaiting（绝不重建已删主题）/ 用户点「关闭等待」（cancelWait，只翻标记）/
-// wait 端取消标记消费（consumeCancelRequest）。
+// get 阻塞端取消标记消费（consumeCancelRequest）。
 //
-// T03：等待态进 topic_presence 表（schema P0-4 的落地）—— wait 进程被 SIGKILL 时
+// T03：等待态进 topic_presence 表（schema P0-4 的落地）—— 阻塞进程被 SIGKILL 时
 // finally 不会执行，waiting:true 会永久残留；独立成表后残留只污染这张小表，
 // 整表清空即可，不会让队列本身看起来像有人在等。
 import { resolveTopicKey } from './paths.js';
@@ -44,9 +44,9 @@ export interface CancelWaitResult {
 }
 
 /**
- * 用户在面板点「关闭」：关掉某主题的等待，让**阻塞中的 wait 立即收尾**。
+ * 用户在面板点「关闭」：关掉某主题的等待，让**阻塞中的 get（--timeout）立即收尾**。
  *
- * 只翻 cancelRequested 标记——wait 端每 0.5s 轮询到就结束本轮（返回
+ * 只翻 cancelRequested 标记——get 阻塞端每 0.5s 轮询到就结束本轮（返回
  * status:"timeout" + cancelled:true，与超时同一条出口，agent 照常收尾）。
  * **不删主题、不删任务、不动队列**：等待可以取消，历史照留。
  *

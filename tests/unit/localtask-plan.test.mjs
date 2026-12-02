@@ -117,7 +117,7 @@ test('#126 plan 不进队列：get 领不到，pending 转回后又能领', asyn
     // 队列里没有 pending → 领活返回 timeout（plan 不被领走）
     const { getTask } = await import('../../src/modules/claim/get.js');
     const r = await getTask({ cwd, open: false, instant: true });
-    assert.equal(r.status, 'timeout', '草稿绝不能进入 get/wait 的队列');
+    assert.equal(r.status, 'timeout', '草稿绝不能进入 get 的队列');
 
     const repeat = await svc.setPlanStatus({ cwd, id: added.task.id, to: 'plan' });
     assert.equal(repeat.changed, false, '重复切换是幂等的');

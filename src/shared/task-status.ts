@@ -26,7 +26,7 @@ export const TASK_STATUS = Object.freeze({
   CLAIMED: 'claimed',
   DONE: 'done',
   CANCELLED: 'cancelled',
-  /** #126：临时草稿态——存在库里，但绝不进队列、不被 get/wait 领取 */
+  /** #126：临时草稿态——存在库里，但绝不进队列、不被 get 领取 */
   PLAN: 'plan',
 } as const);
 

@@ -1,11 +1,11 @@
 // 「关闭等待」测试：面板上「等待中」勋章旁的「关闭」按钮做什么。
 //
-// 语义（重要）：关闭**只关等待**——让阻塞中的 wait 立即收尾，走与超时同一条出口
+// 语义（重要）：关闭**只关等待**——让阻塞中的 get（--timeout）立即收尾，走与超时同一条出口
 // （status:"timeout" + cancelled:true），agent 照常结束本轮；**不删主题、不删任务**。
 // 覆盖三件事：
 //   1. 非等待中的主题点关闭 = 无操作（不报错、不动数据）；
-//   2. 阻塞中的 wait 被关闭时会**立即**返回（远快于 timeoutMs），且等待态复位、任务保留；
-//   3. 关闭标记只生效一次：不会误杀下一轮 wait（setWaiting 会清掉残留标记）。
+//   2. 阻塞中的 get 被关闭时会**立即**返回（远快于 timeoutMs），且等待态复位、任务保留；
+//   3. 关闭标记只生效一次：不会误杀下一轮阻塞（setWaiting 会清掉残留标记）。
 //
 // 存储一律指向临时文件（NX_KV_LOCALTASK_STORE），绝不写脏用户目录。
 import { test } from 'node:test';
@@ -52,7 +52,7 @@ test('cancelWait：主题不在等待中时是无操作（cancelled:false，不�
   assert.equal(d.topics[0].waiting, false);
 });
 
-test('cancelWait：阻塞中的 wait 立即收尾（timeout + cancelled），等待态复位、任务保留', async () => {
+test('cancelWait：阻塞中的 get 立即收尾（timeout + cancelled），等待态复位、任务保留', async () => {
   await reset();
   await svc.addTask({ cwd: dir, text: '历史任务' });
   await svc.claimFirstPending(key); // 领走，让队列空出来 → wait 才会真阻塞

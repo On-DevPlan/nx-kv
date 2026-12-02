@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.78.2",
-  "hash": "fd448a2275a89e27",
+  "hash": "2f60da627630973b",
   "actions": [
     {
       "id": "board.list",
@@ -411,7 +411,7 @@
           }
         ]
       },
-      "summary": "向某主题（工作目录）的队列回填一条任务（正文可多行 markdown；--file <文件|-> 从文件/标准输入读，长文本不必靠引号硬拼；有 wait 在等则即时投递，否则排队）；--duration 给任务带时间目标（领取即计时，完成前必须 check）；--board/--project 让任务落库归属（组队列 + 仓库队列两条 topic 关联，正文不写任何头），并落进该项目的队列"
+      "summary": "向某主题（工作目录）的队列回填一条任务（正文可多行 markdown；--file <文件|-> 从文件/标准输入读，长文本不必靠引号硬拼；有阻塞中的 get（--timeout）在等则即时投递，否则排队）；--duration 给任务带时间目标（领取即计时，完成前必须 check）；--board/--project 让任务落库归属（组队列 + 仓库队列两条 topic 关联，正文不写任何头），并落进该项目的队列"
     },
     {
       "id": "localtask.boardtasks",

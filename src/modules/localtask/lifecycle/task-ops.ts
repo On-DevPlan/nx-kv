@@ -79,7 +79,7 @@ export async function getTask({ cwd: rawCwd, key: rawKey, id }: TaskAddress = {}
 
 /**
  * 向某主题（工作目录）的队列回填任务（#190 起只有目录队列，没有全局共享池）。
- * 若本进程正有 wait 在等该主题 → 直接投递并唤醒；否则入队堆积。
+ * 若本进程正有阻塞中的 get（--timeout）在等该主题 → 直接投递并唤醒；否则入队堆积。
  */
 export async function addTask({
   cwd: rawCwd,

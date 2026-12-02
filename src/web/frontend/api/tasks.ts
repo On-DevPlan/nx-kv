@@ -88,7 +88,7 @@ export function addTask(body: AddTaskBody): Promise<any> {
 
 /**
  * #126：在 pending ↔ plan 之间切换一条任务（PATCH /api/localtasks/plan）。
- * plan 是不进队列的临时草稿，get/wait 都领不到；转回 pending 才重新排队。
+ * plan 是不进队列的临时草稿，get 领不到；转回 pending 才重新排队。
  */
 export function setPlanStatus(body: TaskScope & { id: number; to?: 'plan' | 'pending'; fixed?: boolean }): Promise<any> {
   return api('/api/localtasks/plan', { method: 'PATCH', body });

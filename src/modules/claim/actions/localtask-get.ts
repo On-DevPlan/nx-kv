@@ -13,9 +13,8 @@
 import { action } from '../../../runtime/action-decorator.js';
 import { z } from 'zod';
 import { ActionBase, type ActionInput, type ActionRunMeta } from '../../../runtime/action-base.js';
-import { renderWait as _renderWait } from '../../localtask/ui/action-render.js';
+import { renderGet } from '../../localtask/ui/action-render.js';
 import { claimView } from '../../localtask/ui/contract-views.js';
-const renderWait: any = _renderWait;
 
 /** localtask.get（领取）的入参契约（CLI 与 HTTP 共用同一份）。 */
 const input = z.object({
@@ -33,7 +32,7 @@ export class LocaltaskGetAction extends ActionBase<typeof input> {
     summary: '领取任务：有任务立即领（含任务级 timegoal 的 check 指令）；没任务默认立即返回 timeout，项目开启「持续 get」后自动唤起阻塞窗口等人回填',
     input,
     output: claimView,
-    render: renderWait,
+    render: renderGet,
   })
   override async run(ctx: ActionInput<this['_input']>, meta: ActionRunMeta = {}) {
 

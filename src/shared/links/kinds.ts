@@ -1,29 +1,14 @@
 // 派生边的**词表**：`task_links.type` 的全部取值与它们的展示名。
 //
-// 这个文件现在是**投影**，不是真相：每种边类型都有一个模型类（见同目录 `base.ts` 与四个子类），
-// 词汇、标签、特性、轮次判据全部从注册表派生。以前这里是手写常量表，加一种类型
-// 要同时改 vocabulary / traits / CHECK / 渲染表四处，任何一处漏了就出现「链上显示
-// 裸串」或「轮次算错」（v23 的 move 冒充 reopen 就是漏改的后果）。
+// 这个文件是注册表（`index.ts`）的**投影**，不是真相：词汇、标签、特性全部从模型
+// 派生，加一种类型只改注册表，不回这里手写（漏改会出「链上显示裸串」或「轮次算错」）。
 //
 // 两个语义域（判据：反馈只编排上下文，不产生新活）：
-//
-//   反馈域（入口 `localtask.reopen`）
-//     · reopen  —— 验收反馈：派生新一轮，父任务被取代（done 保持 done）
-//     · comment —— 划选评论：并行旁支，父任务照旧活着
-//
-//   提交域（入口 `localtask add --fork-of` / `localtask update --project`）
-//     · fork    —— 分支：复制父正文另起一条并行任务
-//     · move    —— 搬队列：同一轮换归属，父任务定格
-//
-// 这两组是**语义分类**，不是类层级：只有反馈域有中间层（`FeedbackModel`），
-// 因为只有它有分派点（`modelOf(kind).plan()` 只被 `deriveFeedback` 调用）。
-// 提交侧两个类型直接继承 `LinkModel`，详见 `./base.ts` 头部。
-//
-// 历史的 `feedback` 别名已在 v24 删除；v25 起 `task_links` 不再有 `note` 列
-// （反馈正文在子任务正文里，边的 note 是第三份副本）。
-//
-// 零依赖：只 import 同目录下的 model/（纯计算，不碰 node: / db），
-// 服务端、CLI 渲染、前端面板共用同一份。
+//   反馈域（入口 `localtask.reopen`）：reopen 验收反馈（派生下一轮）/ comment 划选评论（并行旁支）
+//   提交域（入口 `localtask add --fork-of` / `localtask update --project`）：
+//     fork 分支（复制父正文另起一条）/ move 搬队列（同一轮换归属）
+// 分类是**语义分类**，不是类层级：只有反馈域有中间层（`FeedbackModel`），见 base.ts 头注。
+// 历史的 `feedback` 别名（v24）与边的 `note` 列（v25）已删除。
 import {
   FEEDBACK_MODELS,
   FeedbackModel,
@@ -56,10 +41,8 @@ export const LINK_KINDS: readonly LinkKind[] = LINK_MODELS.map((m) => m.type as 
 export const LINK_LABEL = Object.fromEntries(LINK_MODELS.map((m) => [m.type, m.label])) as Record<LinkKind, string>;
 
 /**
- * 反馈特性表（`reopen` / `comment` 两行）。
- *
- * 字段互相正交，组合起来才是行为——真正的行为在模型类里，这里只是它的只读投影：
- * 需要「做什么」用 `modelOf(kind).plan()`，只需要「叫什么」才读这张表。
+ * 反馈特性表（`reopen` / `comment` 两行）。字段互相正交，组合起来才是行为——
+ * 这里只是模型的只读投影：要「做什么」用 `modelOf(kind).plan()`，只需要「叫什么」才读这张表。
  */
 export const FEEDBACK_TRAITS = Object.fromEntries(
   FEEDBACK_MODELS.map((m) => [m.type, m.traits]),
@@ -67,10 +50,8 @@ export const FEEDBACK_TRAITS = Object.fromEntries(
 
 /**
  * 计入 `childRoundCount` 的边类型（= 「派生出了下一轮」的判据）。
- *
- * 由模型自身的 `countsRound` 派生：只有 reopen 为真（comment / fork 是旁支新活，
- * move 是同一轮换队列）。此常量被仓储层拼进 SQL，让判据由数据表达，
- * 而不是在每处查询里重复 `type = 'reopen'`。
+ * 由模型自身的 `countsRound` 派生（目前只有 reopen）。此常量被仓储层拼进 SQL，
+ * 让判据由数据表达，而不是在每处查询里重复 `type = 'reopen'`。
  */
 export const ROUND_LINK_KINDS: readonly LinkKind[] = LINK_MODELS
   .filter((m) => m.countsRound)
@@ -92,15 +73,9 @@ export function isLinkKind(raw: unknown): raw is LinkKind {
 }
 
 /**
- * 反馈特性查询：**只查反馈域**。
- *
- * 非反馈值（`fork` / `move` / 脏串）一律退回 reopen——这是这张表的既有契约：
- * 它回答的是「这个反馈行为有什么特性」，不是「这条边是什么」。要问后者用
- * `findModel(kind)` 或 `linkLabelOf(kind)`。
- *
- * 域判定用 `instanceof FeedbackModel`，不用 `domain` 字段：那个字段只有
- * `'feedback' | 'submit'` 两个值、只有一个消费方（就是这里），等价于一个
- * 布尔判断却要四处在子类里声明。继承关系本身就是判据（见 ./base.ts 头部）。
+ * 反馈特性查询：**只查反馈域**。非反馈值（`fork` / `move` / 脏串）一律退回 reopen——
+ * 它回答的是「这个反馈行为有什么特性」，不是「这条边是什么」（后者用 `findModel`）。
+ * 域判定用 `instanceof FeedbackModel`，继承关系本身就是判据（见 base.ts 头注）。
  */
 export function traitsOf(kind: unknown): KindTraits {
   const m = findModel(kind);

@@ -1,14 +1,8 @@
 // 验收反馈（reopen）：对着已交付的任务提意见，派生下一轮。
-//
-// 行为全貌：
-//   · 轮次 +1（第 N 轮 → 第 N+1 轮）
-//   · 父任务未完成则被取代（cancelled + superseded_by）；done 保持 done（基类 plan 处理）
-//   · 正文 = 标题行（原题 + 反馈第 N 轮）+ 本轮反馈——**不带历史**
-//   · 计入 childRoundCount（「本条已被下一轮取代」的判据）
-//
-// 正文为什么只有两块：反馈域只编排上下文。原始需求在父任务行、历轮总结在各自
-// 行的 `tasks.feedback`、历轮正文在各自行——正文再抄一份就是第 N 份副本，
-// 交付侧还得靠正则压回去。历史怎么查由交付侧 rounds 段负责。
+// 轮次 +1；父任务未完成则被取代（cancelled + superseded_by；done 保持 done，基类 plan 处理）；
+// 计入 childRoundCount（「本条已被下一轮取代」的判据）。
+// 正文 = 标题行（原题 + 反馈第 N 轮）+ 本轮反馈，**不带历史**——反馈域只编排上下文，
+// 原始需求在父任务行、历轮总结在各自 `tasks.feedback`，正文再抄就是第 N 份副本。
 import { FeedbackModel, type DeriveInput } from './base.js';
 import { FEEDBACK_HEADING, appendFeedback, feedbackRoundBody } from './primitives.js';
 
@@ -27,7 +21,7 @@ export class ReopenFeedback extends FeedbackModel {
     if (!fb) return String(input.parent?.text ?? '');
 
     const heading = String(input.heading ?? '').trim() || FEEDBACK_HEADING;
-    // 自定义段名（历史兼容：面板可传 `## 反馈修改`）→ 回到「追加一段」的口径。
+    // 自定义段名（历史兼容：面板可传 `## 反馈修改`）→ 回到「追加一段」的口径：
     // 段名本身就是「在后面加一块」的语义，与轮次正文（整篇重建）不是一回事。
     if (heading !== FEEDBACK_HEADING) {
       return appendFeedback({

@@ -1,15 +1,11 @@
-// 派生边模型注册表：**类型 → 类实例**的唯一映射，词表从它派生。
+// 派生边模型注册表：**类型 → 类实例**的唯一映射，词表（kinds.ts）从它派生。
 //
-// 加一种派生行为的正确姿势（以前要改 4 处：词汇表 + 特性表 + CHECK + 渲染表）：
-//   1. 在 model/ 下写一个子类（反馈域继承 FeedbackModel，提交侧直接继承 LinkModel）；
-//   2. 在下面的 LINK_MODELS 里加一个实例；
+// 加一种派生行为只改 3 处：
+//   1. 写一个子类（反馈域继承 FeedbackModel，提交侧直接继承 LinkModel）；
+//   2. 在 LINK_MODELS 里加一个实例；
 //   3. 迁移脚本放宽 `task_links.type` 的 CHECK。
-// kinds.ts 的 `LINK_KINDS` / `LINK_LABEL` / `FEEDBACK_KINDS` / `ROUND_LINK_KINDS`
-// 全部从这份注册表生成，不再有第二份需要同步。
-//
-// 反馈域的名单**不手写**：`FEEDBACK_MODELS` 由 `instanceof FeedbackModel` 过滤得出，
-// 所以「继承了谁」与「注册在哪一半」不可能不一致。提交侧没有对应的那一半——它没有
-// 分派点（见 base.ts 头部），fork / move 只是注册表里的两个类型。
+// 反馈域名单不手写：`FEEDBACK_MODELS` 由 `instanceof FeedbackModel` 过滤得出，
+// 「继承了谁」与「属于反馈域」是同一个事实。提交侧没有分派点（见 base.ts 头注）。
 import { FeedbackModel, LinkModel } from './base.js';
 import { ReopenFeedback } from './reopen.js';
 import { CommentFeedback } from './comment.js';

@@ -1,15 +1,7 @@
-// 评论 / 反馈回写的正文拼装原语 —— 服务端与面板共用同一份（#79）。
-//
-// 为什么要有这一份：段名（## 反馈修改 / ## 验收反馈 / ## 上一轮完成总结）、
-// 锚定引用格式（> 锚定：）、逐行加粗口径，此前只在面板 modules/board/reopen-text
-// 有一份；服务端要把反馈**追加**到盘上正文（#79：面板会话 doc 可能过期，拿旧正文
-// 拼回去就是「评论一次丢一次」），两处各写一套，段名与格式迟早分叉——收口到这里。
-//
-// 纯函数、零依赖：node 单测直接 import，vite 打包进前端，服务端 src/modules 共用。
-//
-// 2026-12-01 结构调整：**正文拼装原语已下沉到同目录 `primitives.ts`**（模型子类的
-// buildBody 要用它们，而 shared 层只允许同目录相对引用）。本文件保留原路径与全部
-// 导出名，内部改为再导出——既有调用方（前端、单测、交付侧）一行都不用改。
+// 评论 / 反馈回写的正文拼装——服务端与面板共用同一份（#79）。
+// 段名、锚定引用格式、加粗口径的实现在同目录 `primitives.ts`（与模型 buildBody 共用，
+// 见 base.ts 头注）；本文件保留原路径与全部导出名，内部再导出——既有调用方一行不用改。
+// 另含：轮次 callout（#144）与交付侧上下文重排（#157）。纯函数、零依赖。
 
 export {
   ACK_SUMMARY_HEADING,
@@ -29,8 +21,7 @@ import { ACK_SUMMARY_HEADING, boldFeedback, quoteBlock } from './primitives.js';
 
 // ─── 轮次 callout（#144 反馈功能优化）────────────────────────────────
 //
-// 旧段名「## 上一轮完成总结」在多轮正文里说不清是**哪**一轮（每对段都叫上一轮）；
-// 改成带轮次号的 callout 块（#144：层级一眼看清）：
+// 旧段名「## 上一轮完成总结」在多轮正文里说不清是**哪**一轮，改成带轮次号的 callout：
 //
 //   > [!NOTE] 第 1 轮 · 完成总结
 //   > ack 内容……
@@ -38,9 +29,8 @@ import { ACK_SUMMARY_HEADING, boldFeedback, quoteBlock } from './primitives.js';
 //   > [!WARNING] 第 1 轮 · 验收反馈
 //   > **反馈内容……**
 //
-// 面板 md 渲染器（modules/md/md-parse）认 `[!TYPE]` 标记渲染成醒目色块；
-// 纯文本（CLI / agent 读正文）也自然可读。旧段名的历史正文仍被交付侧重排认得
-// ——只增不改，老任务页不受影响。
+// 面板 md 渲染器（modules/md/md-parse）认 `[!TYPE]` 渲染色块；纯文本（CLI / agent）
+// 也自然可读。旧段名的历史正文仍被交付侧重排认得——只增不改，老任务页不受影响。
 
 /** 完成总结 callout 类型 */
 export const ACK_CALLOUT_TYPE = 'NOTE';
@@ -49,11 +39,9 @@ export const FEEDBACK_CALLOUT_TYPE = 'WARNING';
 
 // ─── 语义判据统一（#混用治理）─────────────────────────────────────────
 //
-// 此前重排 / 定位轨 / 去重都靠**标题文本**（完成总结 / 验收反馈）判定语义，
-// callout 的 `[!NOTE]` / `[!WARNING]` 只是给渲染器看的装饰。于是「琥珀色警告
-// 块在结构上被当成上轮总结」这类分叉无人能拦。现在收口到一处：
-//   类型为主判据（NOTE=完成总结 / WARNING=验收反馈），标题文本只在类型不认识
-//   时回退（兼容自定义类型与历史手工正文）。视觉色块与结构语义由同一常量决定。
+// callout 的语义角色以**类型**为主判据（NOTE=完成总结 / WARNING=验收反馈），
+// 标题文本只在类型不认识时回退（兼容自定义类型与历史手工正文）——
+// 视觉色块与结构语义由同一常量决定，不会被「写着 WARNING 却是完成总结」带偏。
 
 /** 一轮 callout 的语义角色：summary=上轮完成总结 / feedback=验收反馈 */
 export type CalloutRole = 'summary' | 'feedback';
@@ -105,8 +93,7 @@ export function calloutRoleOf(head: CalloutHead | null | undefined): CalloutRole
 
 /**
  * 类型与标题语义是否冲突（守卫用）：正常正文恒为 false。
- * 冲突时 calloutRoleOf 以类型为准——渲染色块与结构语义保持一致，
- * 不会被「写着 WARNING 却是完成总结」这类正文悄悄带偏。
+ * 冲突时 calloutRoleOf 以类型为准——渲染色块与结构语义保持一致。
  */
 export function calloutTypeTitleConflict(head: CalloutHead | null | undefined): boolean {
   if (!head) return false;
@@ -210,15 +197,13 @@ export function appendAckFeedback({ base, ack, quote, feedback, bold = true, rou
 
 // ─── 交付侧上下文重排（#157「倒序聚焦 + 历史精简」）──────────────────
 //
-// 正文里的轮次 callout 按时间**正序**追加在末尾——agent 收到的提示词里最新
-// 一轮的验收反馈被压在最底，而 LLM 对首尾内容的注意力最高；历史轮次的总结
-// 保留全文占大量 token 且干扰当前决策。交付渲染时重排为：
-//
-//   1. 任务骨架（frontmatter + 原始需求等非轮次内容，保持原位）
-//   2. 最新一轮**完整内容**：验收反馈（当前要改什么）→ 完成总结（上轮做到哪）
-//   3. 历史轮次各一行摘要（反馈「…」；总结「…」——仅供追溯）
-//
-// 纯函数、零依赖；无轮次段时原样返回（老任务 / 单轮任务零影响）。
+// 正文里的轮次 callout 按时间正序追加在末尾——agent 收到的提示词里最新一轮的
+// 验收反馈被压在最底，而 LLM 对首尾内容的注意力最高；历史轮次全文还占 token。
+// 交付渲染时重排为：
+//   1. 任务骨架（非轮次内容，保持原位）
+//   2. 最新一轮完整内容：验收反馈（当前要改什么）→ 完成总结（上轮做到哪）
+//   3. 历史轮次各一行摘要（仅供追溯）
+// 无轮次段时原样返回（老任务 / 单轮任务零影响）。
 
 const truncLine = (s: unknown, n = 60): string => {
   const t = String(s || '').trim();

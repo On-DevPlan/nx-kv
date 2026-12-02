@@ -1,25 +1,11 @@
-// node:sqlite 的唯一引用点（全项目只此一处）。
+// node:sqlite 的唯一引用点（全项目只此一处）：API 仍是 experimental，只在这里碰它，
+// 升级时改一个文件即可。
 //
-// 为什么收在一处：`node:sqlite` 仍是 experimental，API 有改动史
-// （v26.11 `DatabaseSync` → `Database`；v26.10 `undefined` 绑定行为变化）。
-// 只在这里碰它，升级时改一个文件即可。
-//
-// ── 三个实测坑，全在这个文件里解决 ────────────────────────────────────
-//
-// 1. **每次 import 都往 stderr 打 ExperimentalWarning**，会污染冒烟测试里对
-//    stdout+stderr 的文案断言。→ `import './quiet.js'` **必须排在 node:sqlite 之前**
-//    （ESM 依赖按 import 声明顺序求值）。
-//
-// 2. **行对象是 null 原型**（`Object.getPrototypeOf(row) === null`）→
-//    `assert.deepEqual(row, {a:1})` 失败。→ 出站一律 `{...row}`。
-//
-// 3. **`undefined` 不能绑定**（22.x 抛 `Provided value cannot be bound`；
-//    真正的隐式 null 是 26.10 才有的），`boolean` 同样不能绑定。→ 入站统一
-//    `bindValue()`：`undefined → null`、`boolean → 0|1`、`Date → ms`、`bigint → number`。
-//
-// 另一个约束：`PRAGMA journal_mode / foreign_keys / busy_timeout / synchronous`
-// 是**连接级**设置，每个连接都要设（SQLite 的 foreign_keys 默认**关**，漏了它
-// 所有 REFERENCES 都不会生效，而且不报错）。这些在 openRaw 里一次设好。
+// 三个实测坑（细节见各实现处）：
+// 1. 每次 import 都往 stderr 打 ExperimentalWarning，污染冒烟测试的文案断言
+//    → `import './quiet.js'` 必须排在 node:sqlite 之前。
+// 2. 行对象是 null 原型，assert.deepEqual 会失败 → 出站一律 `{...row}`。
+// 3. `undefined` / `boolean` 不能绑定 → 入站统一走 bindValue()。
 import './quiet.js';
 import * as nodeSqlite from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
@@ -129,13 +115,11 @@ function sleepMsSync(ms: number): void {
 /**
  * 把库切到 WAL（**文件级持久设置**，切一次之后每个连接都受益）。
  *
- * 为什么不能简单 `exec('PRAGMA journal_mode = WAL')`：切换需要短暂的排它锁，
- * **两个进程同时首启**时会互相撞 —— 一方拿到锁正在切，另一方会收到
- * `SQLITE_BUSY: database is locked`。而 WAL 是持久属性，另一方切换成功后本连接
- * 本来就无所谓，所以这里的策略是「重试几次，还是忙就算（不当作错误）」。
- *
- * 不这么做的现场症状：两个 `db migrate` 并发时，慢的那个直接报
- * "存储忙，请重试"，看上去像迁移失败，其实库好好的。
+ * 不能简单 `exec('PRAGMA journal_mode = WAL')`：切换需要短暂的排它锁，**两个进程
+ * 同时首启**时会互相撞——一方拿到锁正在切，另一方收到 `SQLITE_BUSY: database is
+ * locked`。WAL 是持久属性，另一方切换成功后本连接本来就无所谓，所以策略是
+ * 「重试几次，还是忙就算（不当作错误）」。否则两个 `db migrate` 并发时，慢的那个
+ * 会报 "存储忙，请重试"，看上去像迁移失败，其实库好好的。
  */
 function enableWal(api: DbApi): void {
   for (let i = 0; i < 4; i++) {
@@ -153,10 +137,9 @@ function enableWal(api: DbApi): void {
 
 // ── 残留 -shm 自愈（Windows 实测）──────────────────────────────────────
 //
-// 现场：上一进程没走 sqlite3_close 就退出，留下 `-shm`（`-wal` 为 0 字节）；
-// 新进程以读写方式打开时，SQLite 在恢复 wal-index 阶段要 truncate 这个 shm，
-// 却拿到 `disk I/O error`（扩展码 1546 = SQLITE_IOERR_TRUNCATE，偶发 5386 =
-// SQLITE_IOERR_SHMMAP）。库本身与 WAL 都是好的——把 shm 改名后立刻能打开。
+// 上一进程未 close 就退出留下 `-shm`（`-wal` 为 0 字节），新进程读写打开时 SQLite
+// 恢复 wal-index 要 truncate 它，却拿到 `disk I/O error`（扩展码 1546 = TRUNCATE，
+// 偶发 5386 = SHMMAP）。库与 WAL 都是好的——把 shm 改名后立刻能打开。
 //
 // 策略（**只改名、不删除、只重试一次**）：
 //   - shm 与 0 字节 wal 一律改名为 `<file>.stale-<时间戳>` 留档；wal 有内容时一个字节不碰
@@ -224,8 +207,7 @@ export function quarantineStaleShm(dbPath: string, atMs: number = Date.now()): s
 /**
  * 打开失败时尝试一次自愈。
  *
- * **rename 即活性探针**：活进程持有 shm 时 Windows 会拒绝改名（EBUSY / EACCES），
- * 这里把改名失败当成「不是残留、有人在用」→ 返回 null，绝不继续动刀。
+ * 改名失败即视为「不是残留、有人在用」→ 返回 null，绝不继续动刀。
  * @returns {string[]|null} null = 不适用（不是 shm 残留 / 有活进程持有）；数组 = 已改名并应重试
  */
 export function healStaleShmOnce(dbPath: string, err: any): string[] | null {

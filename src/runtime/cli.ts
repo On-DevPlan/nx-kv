@@ -1,12 +1,7 @@
 // 通用 CLI 运行器：解析 argv → 匹配 action → 校验 → 执行 → 渲染。
 //
-// 改造前这里是一个 400 行的 switch，每条命令要在 BOOL_FLAGS / helpText / case /
-// renderXxx 四处重复登记。现在命令表、help 文本、参数校验全部由 action 声明派生，
-// 新增命令只需在所属模块的 actions 里加一条（或按模板形态写一个 @action 装饰类）。
-//
-// **双通道**：业务 action 走 @action 装饰的 zod 契约（zod-bridge：归一化 + zod 校验）；
-// legacy flags 表契约只服务 runtime 内建命令（serve / help / version）。
-// token 扫描一层两通道共用（`--` / `---` 的语义只有一份），只在「归一化 + 校验」处分叉。
+// 双通道：业务 action 走 @action 装饰的 zod 契约（归一化 + zod 校验）；legacy flags
+// 表契约只服务 runtime 内建命令。token 扫描两层共用，只在「归一化 + 校验」处分叉。
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { APP_NAME, DEFAULT_PORT } from '../core/paths.js';
@@ -34,11 +29,8 @@ const VERSION: string = JSON.parse(
 
 // ---- 平台命令：不属于任何功能域，不参与 action 表 ----
 // 用与 action 相同的形状声明，好让参数解析与 help 生成保持同一套逻辑。
-//
-// `routes` 已迁入 system 模块（它消费的命令表来自 core 的快照格子，不再依赖本文件）。
-// serve / help / version 暂留这里：help 与 version 要看注册表与命令表全集（模块
-// import runtime 会成环），serve 要挂 localtask 的面板占位——迁入 platform 模块
-// 列入后续阶段（见 plan/174 的偏离表）。
+// serve / help / version 留在此处：它们要看注册表与命令表全集（模块 import runtime 会成环），
+// serve 还要挂 localtask 的面板占位（迁入 platform 的计划见 plan/174 偏离表）。
 const BUILTINS: AnyAction[] = [
   {
     id: 'serve',
@@ -48,8 +40,8 @@ const BUILTINS: AnyAction[] = [
       port: { type: 'number', default: DEFAULT_PORT },
       'no-open': { type: 'boolean' },
       // --auto-exit：面板（web）全关且无等待中的主题时，serve 自动退出。
-      // 用户手动 `nx-kv serve` 默认不带该标志，面板不会自己跑掉；
-      // wait 临时拉起 serve 时会加 --no-open --auto-exit，用完即让位。
+      // 用户手动 `nx-kv serve` 默认不带该标志；wait 临时拉起 serve 时会加
+      // --no-open --auto-exit，用完即让位。
       'auto-exit': { type: 'boolean', hint: '面板关闭后空闲自释放（wait 临时拉起实例专用）' },
       // 宽限期：连续多久无面板活动后才允许释放（与 --auto-exit 配合使用）
       idle: { type: 'number', hint: '空闲宽限期（秒；与 --auto-exit 配合，默认 120）' },
@@ -127,9 +119,9 @@ export function xmlInstructionOf(data: unknown): string | null {
 /**
  * #130：交付类命令（get / preview）用 --json 时，给 stderr 的提醒语。
  *
- * 交付的 instruction 是引擎**封装好的 context 原文**（提示词块 + 类 XML 区块 + 回执位），
- * 不是给程序解析的数据。JSON 会把换行转义成 \n，agent 再拿 JSON 解析器去"读"它，
- * 看到的只是一坨转义串——精心封装的上下文等于丢了。所以提醒：按原文读用默认输出 / --xml。
+ * 交付的 instruction 是引擎**封装好的 context 原文**，不是给程序解析的数据。JSON 会把
+ * 换行转义成 \n，agent 再拿 JSON 解析器去"读"它，看到的只是一坨转义串——精心封装的
+ * 上下文等于丢了。所以提醒：按原文读用默认输出 / --xml。
  * 只对**有 instruction 字段**的交付数据说；普通查询命令不该多嘴。
  */
 export function deliveryJsonHint(data: unknown): string | null {
@@ -141,9 +133,8 @@ export function deliveryJsonHint(data: unknown): string | null {
 }
 
 // 匹配命令：把声明路径与 argv 前缀逐 token 比较，选最长匹配。
-//
 // 逐 token 比较（而非只取「开头连续的非 flag token」）是必需的——有些命令路径
-// 本身就含 flag，例如 `skill install --list` 是「列出内置包」而非「安装」。
+// 本身就含 flag（`skill install --list` 是「列出内置包」而非「安装」）。
 // 最长优先则让 ['skill','central','add'] 压过 ['skill','central']，子命令与别名因此共存。
 export function resolveCommand(argv: string[]): { cmd: AnyAction; path: string[]; rest: string[] } | null {
   let best: { cmd: AnyAction; path: string[]; len: number } | null = null;
@@ -160,18 +151,14 @@ export function resolveCommand(argv: string[]): { cmd: AnyAction; path: string[]
 
 // 「像 flag」的 token：-- 后跟字母/数字才算。
 // `---` 开头的是**正文**（markdown frontmatter / 分隔线），`--` 是「后面全是位置参数」
-// 的约定——两者都不是 flag。任务正文以 frontmatter 开头时（`localtask add "---
-// board: …"`）正需要这条，否则会被当成未知参数报错。
+// 的约定——两者都不是 flag（任务正文以 frontmatter 开头时正需要这条）。
 function looksLikeFlag(tok: unknown): boolean {
   return /^--[A-Za-z0-9]/.test(String(tok ?? ''));
 }
 
 // 解析剩余 token。布尔 flag 不吞下一个 token —— 否则 `skill install --force demo`
 // 会把 force 解析成字符串 'demo'，而 demo 本该是位置参数。
-// 任务文本带空格时给 `--ref` 加引号（见 spec.ts 关于 rest flag 的说明）。
-//
-// 双通道共用这一层：bools 由调用方按通道算好传入（legacy 来自 flags 表，
-// zod 来自 fields 的 kind）。保留 (rest, cmd) 兼容签名供单测直接调用。
+// 双通道共用这一层：bools 由调用方按通道算好传入。
 export function parseRest(
   rest: readonly string[],
   cmd: AnyAction | { flags?: AnyAction['flags'] },
@@ -311,9 +298,7 @@ async function emit(cmd: AnyAction, data: unknown, json: boolean, ctx: unknown, 
 
   if (json) {
     if (data === undefined) return;
-    // #130：交付类命令（get / preview）的 instruction 是**引擎封装的 context 原文**——
-    // JSON 会把换行转义成 \n，agent 若再拿 JSON 解析器去"读"它，看到的是一坨转义串，
-    // 精心封装的提示词/上下文就等于丢了。这里往 stderr 给一句提醒（stdout 仍是纯 JSON）。
+    // #130：instruction 是 context 原文，JSON 转义会毁掉它——往 stderr 提醒一句（理由见 deliveryJsonHint）。
     const hint = deliveryJsonHint(data);
     if (hint) process.stderr.write(hint);
     console.log(JSON.stringify(data, null, 2));
@@ -329,7 +314,7 @@ async function emit(cmd: AnyAction, data: unknown, json: boolean, ctx: unknown, 
 }
 
 // 失败一律 exit 1；--json 下输出可解析的错误对象。
-// 注意 error 保持字符串（历史契约），code 是新增字段——agent 可据此分支，
+// error 保持字符串（历史契约），code 是可供 agent 分支的附加字段——
 // 老消费方按字符串匹配「用法:」「未设置」「不存在」仍然可用。
 function fail(err: unknown, json: boolean): void {
   const p = toErrorPayload(err);
@@ -354,7 +339,6 @@ async function cmdServe(ctx: ServeCtx): Promise<void> {
   const { openBrowser } = await import('../core/open.js');
   const { autoOpenEnabled, resolvePortConflict, describeOccupant } = await import('../core/serve-port.js');
   const host = '127.0.0.1';
-  // 跨域放行策略：缺省放行全部；--allow-origin 传具体来源则只放行它们。
   const allowOrigin = ctx['allow-origin'];
   const port = ctx.port || DEFAULT_PORT;
   const autoExit = !!ctx['auto-exit'];
@@ -362,12 +346,8 @@ async function cmdServe(ctx: ServeCtx): Promise<void> {
   const canOpen = autoOpenEnabled(ctx['no-open']);
 
   // 活动观测钩子：每个进来的请求（静态或 /api）都回调一次，供空闲自释放判活。
-  // 不参与响应，异常必须吞掉。
-  //
-  // ⚠️ 这里以前是空函数 —— 于是看门狗的 noteActivity() 从来没被调用过：
-  // 空闲时长是从**进程启动**算起的，用户正用着面板也会在 10 分钟后被自动释放。
-  // 看门狗要等 server 起好才创建，所以这里用一个可变的 holder，让 onRequest
-  // 始终指向当前的 noteActivity。
+  // 不参与响应，异常必须吞掉。看门狗要等 server 起好才创建，
+  // 所以用可变 holder，让 onRequest 始终指向当前的 noteActivity。
   let noteActivity = () => {};
   const onRequest = () => {
     try {
@@ -375,8 +355,7 @@ async function cmdServe(ctx: ServeCtx): Promise<void> {
     } catch {
       /* 观测失败不影响响应 */
     }
-    // 记录「面板最近有请求」：SSE 只挂在本地任务页，用户切到别的页时
-    // presence 会误判面板已关闭（结构审计发现的真缺口）。
+    // 记录「面板最近有请求」：SSE 只挂在本地任务页，切到别的页时 presence 会误判面板已关闭。
     try {
       notePanelRequest();
     } catch {
@@ -458,8 +437,7 @@ async function cmdServe(ctx: ServeCtx): Promise<void> {
   // 启动空闲看门狗（仅 --auto-exit 模式）
   if (autoExit) {
     const guard = startPanelIdleGuard({ server: server!, idleSec: ctx.idle });
-    // 接上活动钩子：此后每个面板请求都会刷新「最后一次活动时间」，
-    // 空闲时长终于反映**真实使用**而不是进程启动时间。
+    // 接上活动钩子：此后每个面板请求都会刷新「最后一次活动时间」。
     noteActivity = guard.noteActivity;
   }
 }
@@ -480,7 +458,7 @@ export class CliApp {
 
     const hit = resolveCommand(rest);
 
-    // 无参数、或只有全局 flag：显示帮助（与历史行为一致，退出码 0）
+    // 无参数、或只有全局 flag：显示帮助（退出码 0）
     if (!hit) {
       if (!rest.length) {
         console.log(renderHelp(helpEntries(this.commands, undefined), '', VERSION));

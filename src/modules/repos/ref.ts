@@ -1,10 +1,8 @@
 // 参考仓库（type=ref）service：克隆、登记、绑定、同步、检查。
 //
-// **定位**：mmx-research-gitclone 的整体吸纳（2026-10-27）。以前参考仓库散落在各项目的
-// `.claude/repo/` 下、用文本清单（.claude/www/git.remote）登记——副本分散、换机同步麻烦、
-// 与分组毫无关联。现在参考仓库与开发仓库同住中心清单（type 区分），clone 落到用户自设的
-// gitRepoRoot（**刻意不默认任何路径**——用户必须显式指一个非 C 盘目录），绑定关系挂在
-// linked 上（指向开发仓库或看板），导出导入走 transfer.js 的 v2 布局（remote 为 key）。
+// 参考仓库与开发仓库同住中心清单（type 区分），clone 落到用户自设的 gitRepoRoot
+// （**刻意不默认任何路径**——用户必须显式指一个非 C 盘目录），绑定关系挂在 linked 上
+// （指向开发仓库或看板），导出导入走 transfer.js 的 v2 布局（remote 为 key）。
 //
 // 本文件不含传输层概念；git 的实际调用都在 git.js。
 import { basename, join, resolve } from 'node:path';
@@ -32,7 +30,7 @@ export async function requireRepoRoot(): Promise<string> {
 
 /**
  * clone 目标目录：URL 基名；已存在且 origin key 不同 → 追加 -<hash6> 保证确定性不撞车。
- * 同名同源（目录已在，origin key 相同）→ null：调用方按「已 clone 过」处理。
+ * 同名同源 → null：调用方按「已 clone 过」处理。
  */
 async function destFor(root: string, url: string): Promise<string | null> {
   const base = service.dirnameFromRemote(url);
@@ -103,8 +101,6 @@ export type CloneRefResult = RepoEntry & {
 /**
  * 克隆并登记参考仓库。
  *   url     远程地址（唯一 key）
- *   board   看板 id（可同时给多个，数组）——顺手挂归属
- *   bind    绑定的开发仓库（id/路径/名称，可多个，数组）
  *   noBind  关掉 autoBind（CLI 上在开发仓库目录里跑时默认绑当前目录的仓库）
  */
 export async function cloneRef({ url, name, desc, notes, board, bind, depth = 1, noBind }: CloneRefInput = {}): Promise<CloneRefResult> {
@@ -113,7 +109,6 @@ export async function cloneRef({ url, name, desc, notes, board, bind, depth = 1,
   const root = await requireRepoRoot();
   await fsp.mkdir(root, { recursive: true });
 
-  // 已登记同源 → 不重复 clone，直接说明
   const s0 = await service.loadStore();
   const rkey = service.normalizeRemoteKey(remote);
   const known = s0.repos.find((x) => service.normalizeRemoteKey(x.remote || '') === rkey);
@@ -183,7 +178,7 @@ export async function registerRef({ path, remote, name, desc, notes }: RegisterR
 }
 
 // mutateStore 的 fn 是同步的——所以绑定里的目标解析用同步变体（store 已在手）。
-// 目标一律解析成 **key**（身份），不再用随机 id。
+// 目标一律解析成 **key**（身份）。
 export function repoKeyInside(s: Store, idOrKey: unknown): string | null {
   const raw = String(idOrKey || '').trim();
   if (!raw) return null;
@@ -223,10 +218,7 @@ interface RefLink {
   note: string;
 }
 
-/**
- * 仓库身上的**直接**参考绑定（仓库级，存在 dev.ext.ext_linked 里）。
- * 这类绑定不经过组、也不继承：组级与仓库级是两条并列的关系。
- */
+/** 仓库身上的**直接**参考绑定（仓库级，dev.ext.ext_linked）——不经过组、也不继承。 */
 function directLinksOfRepo(s: Store, repo: RepoEntry): RefLink[] {
   const byKey = new Map<string, RepoEntry>(
     s.repos.filter((r) => (r.type || 'dev') === 'ref').map((r): [string, RepoEntry] => [service.deriveKey(r), r])
@@ -304,9 +296,7 @@ export interface BindTargetInput {
  * 绑定/摘除：ref → 组 与/或 ref → 单个开发仓库。两类绑定**并存、互不折算**：
  *   --board b   写组级绑定（group_refs），组内仓库共享
  *   --repo x    写仓库级绑定（dev.ext.ext_linked），只有这个仓库拥有
- * 两个都给 = 同时建立两条关系；同一个 ref 在同一个仓库上既是组员级又是仓库级时，
- * 两处都会保留（它们表达的是不同来源的关系，读取侧分开展示）。
- * note（绑定描述）跟各自的绑定走。
+ * 同一个 ref 在同一个仓库上既是组员级又是仓库级时，两处都会保留（不同来源的关系，读取侧分开展示）。
  * 摘除用 remove + 维度（--repo x 只摘仓库级；--board x 只摘组级；都不带 = 全部摘除）。
  */
 export async function bindTarget({ id, key, repo, board, remove }: BindTargetInput = {}): Promise<BindTargetResult> {
@@ -432,11 +422,9 @@ export interface RefsOfRepoResult {
 }
 
 /**
- * 「这个本地仓库有哪些参考仓库」：两类来源**并列**给出，互不折算。
+ * 「这个本地仓库有哪些参考仓库」：两类来源**并列**给出，互不折算（组级见 bindTarget 的说明）。
  *   direct  直接绑在这个仓库上的参考（仓库级，dev.ext.ext_linked）
  *   boards  它所属组绑定的参考（组级，group_refs，组内共享）
- * 同一个 ref 同时出现在两处是合法的（两条关系都真实存在），读取侧不合并。
- * 返回 { repo, direct: [...], boards: [{id,key,name,desc,refRepos:[...]}] }
  */
 export async function refReposOfRepo(idOrPathOrName: unknown): Promise<RefsOfRepoResult> {
   const s = await service.loadStore();
@@ -465,7 +453,7 @@ export async function refReposOfRepo(idOrPathOrName: unknown): Promise<RefsOfRep
     refRepos: linksOfBoard(s, b).map(({ ref, note }) => ({ ...projectRef(ref), note })),
   }));
 
-  // 仓库级直接绑定：与组无关，永远原样回显（组级结果不覆盖它）
+  // 仓库级直接绑定：永远原样回显，组级结果不覆盖它
   const direct = directLinksOfRepo(s, repo).map(({ ref, note }) => ({ ...projectRef(ref), note }));
 
   return {

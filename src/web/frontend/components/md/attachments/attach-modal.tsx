@@ -1,12 +1,8 @@
 // 「添加附件」弹窗（任务/文档共用）。
-//
-// 交互口径（2026-11-08 附件区需求）：
-//   · 点「添加附件」先开这个弹窗，不直接弹系统文件框；
-//   · 拖拽（落点高亮）/ 点击多选 / 粘贴 都进**待确认清单**，确认后才提交；
-//   · 支持添加 URL 与内部引用（任务侧选同主题任务、文档侧选 ref）；
-//   · 逐项提交，失败只标红该项可重试，不整批失败；
-//   · 提交走 `localtask attach --no-embed` / `docs attach --no-embed`，
-//     前端不拼正文（关系表是附件清单的权威）。
+// 交互口径：拖拽 / 点击多选 / 粘贴都先进**待确认清单**，确认后逐项提交；
+// 支持 URL 与内部引用（任务 / ref / 仓库）。
+// 提交走 `localtask attach --no-embed` / `docs attach --no-embed`，
+// 前端不拼正文（关系表是附件清单的权威）。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, ComponentType, ReactNode } from 'react';
 import { Modal } from '../../popup/index.jsx';
@@ -154,7 +150,7 @@ export default function AttachModal({
   useEffect(() => {
     if (!open || docOptions || !allow.ref) return;
     let alive = true;
-    // v7：ref 是 DB 实体，列表只给 desc / 标题与 refId——不展示任何 .md 路径。
+    // ref 是 DB 实体：列表只给 desc / 标题与 refId，不展示任何 .md 路径。
     api<{ docs?: Array<DocOption & { docId?: string; refId?: string; desc?: string }> }>('/api/docs').then((r) => {
       if (!alive) return;
       const list = (r.docs || []).map((d) => {
@@ -226,9 +222,9 @@ export default function AttachModal({
   };
 
   /**
-   * 本地文件夹（#133）：浏览器拿不到目录的**绝对路径**（File API 只给相对路径），
-   * 所以这里让用户直接填路径——服务端按它登记一个路径指针（kind=folder），
-   * 目录内容不入库，交付时把绝对路径给 agent 去列目录。
+   * 本地文件夹（#133）：File API 拿不到目录的绝对路径，用户直接填；
+   * 服务端按它登记路径指针（kind=folder），目录内容不入库，
+   * 交付时把绝对路径给 agent 去列目录。
    */
   const addFolder = () => {
     const raw = String(folderVal || '').trim().replace(/^["']+|["']+$/g, '');
@@ -336,8 +332,7 @@ export default function AttachModal({
   };
 
   const taskList = useMemo(() => {
-    // #183：任务搜索与 topic 页共用 modules/board/task-search.ts 的同一份引擎
-    // （空格分词 AND / 通配 / 编号前缀），弹窗不再自己写 includes。
+    // #183：任务搜索与 topic 页共用 modules/board/task-search.ts 同一份引擎（空格分词 AND / 通配 / 编号前缀）。
     const pool = taskOptions.filter((t) => String(t.id) !== String(hostId));
     return filterTasks(pool, taskSearch).slice(0, 12);
   }, [taskOptions, taskSearch, hostId]);

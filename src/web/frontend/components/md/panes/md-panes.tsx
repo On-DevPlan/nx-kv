@@ -1,21 +1,11 @@
 // MD 工作台的多面板组件入口（对外 import 面不变：MdPanes / ModeSeg 再导出）。
-//
 // 本文件只保留**结构钉测试锚定**的部分（tests/unit/md-editor-pro-gaps、
 // md-view-selection-backspace、md-title-height 直接对本文件源码做断言）：
 //   TitleArea      标题输入（ResizeObserver 跟宽重算，#94）
 //   LivePreview    块编辑器外壳：跨块选区删除 / Delete 并块 / IME 守卫 / 复选框点击
 //   SourceEditor   源码编辑器外壳：IME 守卫 / textarea 拖放（#118）
-// 其余按职责拆到同目录兄弟文件：
-//   md-panes-root.jsx    MdPanes（模式分发+文档级快捷键）与 ModeSeg
-//   live-block.jsx       LiveBlock 单块渲染
-//   slash-menu.jsx       斜杠菜单组件与键盘助手
-//   use-slash-menu.js    两个编辑器共用的斜杠菜单状态 hook
-//   find-bar.jsx         查找条
-//   status-bar.jsx       源码底栏
-//   use-live-preview.js  LivePreview 容器 hook（状态/查找/斜杠/@ 附件/编辑器 API）
-//   use-source-editor.js SourceEditor 容器 hook
-//   md-panes-keys.js     块编辑器按键子动作（Enter 拆块 / Backspace / Shift+Enter / ↑↓）
-//   md-panes-helpers.js  共享小助手（块渲染、快捷键表、拖放 hook）
+// 其余按职责拆到同目录兄弟文件（md-panes-root / live-block / slash-menu / find-bar /
+// status-bar / use-live-preview / use-source-editor / md-panes-keys）。
 import {
   useCallback,
   useEffect,
@@ -79,18 +69,11 @@ interface TitleAreaProps {
   onEnter?: () => void;
 }
 
-// 标题输入：自动增高 textarea —— input 不能软换行，长标题会横向溢出（UIUX E1）。
-// 标题在语义上仍是单条逻辑行：Enter 不产生换行，把焦点交给正文。
-//
-// **高度必须跟着宽度一起重算**（2026-11-08 #94 验收反馈「title下有一大段空白」）：
-// fit() 读 scrollHeight，而 scrollHeight 是**当前宽度**下折行的结果——面板
-// 刚打开、布局尚未定宽时，标题会按极窄宽度折成七八行，scrollHeight 暴涨到
-// 几百 px（实测窄容器 316px、用户现场 271px）。此后宽度恢复正常、标题只占
-// 一行，高度却再也降不回去（fit 只在 value 变化时跑，宽度变化不触发）——
-// 标题下方就留着一大段空白。
-//
-// 修法：ResizeObserver 观察自身宽度，宽度一变就重算高度（宽度是唯一会让
-// scrollHeight 变化的外部因素；文字变化由 value 依赖覆盖）。
+// 标题输入：自动增高 textarea —— input 不能软换行，长标题会横向溢出（UIUX E1）；
+// 语义上仍是单条逻辑行：Enter 不换行，把焦点交给正文。
+// **高度必须跟着宽度一起重算**（#94）：scrollHeight 是当前宽度下折行的结果，
+// 布局未定宽时会暴涨且宽度恢复后降不回去（fit 只在 value 变化时跑），
+// 故用 ResizeObserver 观察自身宽度（文字变化由 value 依赖覆盖）。
 function TitleArea({ value, onTitle, placeholder, className, onFocus, onEnter }: TitleAreaProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
@@ -101,9 +84,7 @@ function TitleArea({ value, onTitle, placeholder, className, onFocus, onEnter }:
       el.style.height = `${el.scrollHeight}px`;
     };
     fit();
-    // 宽度变了要重算：面板拖宽/拖窄、布局首次定宽、浮窗开合都会改宽度。
-    // 观察自身盒子（含 padding）比监听 window resize 准——窗口没变、面板变了
-    // 同样要重算。
+    // 观察自身盒子（含 padding）比监听 window resize 准——窗口没变、面板宽变（拖拽/首次定宽/浮窗开合）同样要重算。
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => fit());
@@ -175,12 +156,9 @@ function LivePreview({
   const drag = useBlockDrag(moveBlock);
 
   // ── 跨块选区（#124）：块粒度的「统一删除」────────────────────────────
-  // 视图块是渲染好的 HTML，选区字符偏移无法精确映射回各块源码（markdown
-  // 标记在渲染时被剥掉）——沿用本编辑器一贯的保守口径（#98 同源）：**升到
-  // 块级映射**。选区两端落在不同视图块上 → 触到的整段块 [lo, hi] 就是操作
-  // 单元：删除 = 整段移除（浮层按钮与 Backspace/Delete 走同一实现）；
-  // 复制 = 整段源码（task.jsx 侧拼好入剪贴板）。单块内选区仍是 #98 的
-  // 字符级 indexOf 映射，行为不变。
+  // 视图块是渲染好的 HTML，选区字符偏移映射不回源码（markdown 标记渲染时
+  // 被剥掉）——按 #98 的保守口径升到块级：选区两端落在不同视图块 → 触到的
+  // 整段块 [lo, hi] 就是操作单元（删除 = 整段移除，复制 = 整段源码）。
   const removeBlockRange = useCallback((lo: number, hi: number) => {
     if (!Number.isInteger(lo) || !Number.isInteger(hi)) return false;
     if (lo < 0 || hi < lo || hi >= blocks.length) return false;
@@ -188,7 +166,7 @@ function LivePreview({
     next.splice(lo, hi - lo + 1);
     commit(next);
     // 删完落焦到接缝块（原 lo 位置，越界夹回末块），光标在块首——与单块
-    // 删除的落点语义一致（删完可以接着打字）；op 走历史栈，Ctrl+Z 可撤销。
+    // 删除的落点语义一致；op 走历史栈，Ctrl+Z 可撤销。
     const fi = Math.min(lo, Math.max(0, next.length - 1));
     pendingSelRef.current = { index: fi, start: 0, end: 0 };
     setFocus(fi);
@@ -203,13 +181,10 @@ function LivePreview({
     },
   }), [apiBase, removeBlockRange]);
 
-  // document 捕获：预览态划选后按 Backspace/Delete —— 把选中文字删掉（#98）。
-  // 视图块是渲染好的 HTML，选区落在不可编辑内容上，浏览器默认对 Backspace
-  // 无动于衷（编辑态 textarea 原生行为本来就对，这里只补视图态这一块）。
-  // 单块选区按字符级映射（选区文本在块源码里 indexOf 定位；跨 markdown 标记
-  // 时 indexOf 不中 → 保守放弃，不做错位改写）；跨块选区升到块级（#124，
-  // removeBlockRange：触到的整段块全移除）。
-  // 删除后进编辑态、光标落接缝（op 走历史栈，Ctrl+Z 可撤）。
+  // document 捕获：预览态划选后按 Backspace/Delete —— 删掉选中文字（#98）。
+  // 视图块是渲染好的 HTML，选区落在不可编辑内容上，浏览器对 Backspace 默认无动于衷
+  // （编辑态原生行为已正确，这里只补视图态）。单块选区按字符级映射（indexOf 定位；
+  // 跨 markdown 标记不中 → 保守放弃，不做错位改写）；删除后进编辑态、光标落接缝。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Backspace' && e.key !== 'Delete') return;
@@ -228,9 +203,7 @@ function LivePreview({
       if (!blockA || !articleRef.current?.contains(blockA)) return;
       const i = Number(blockA.getAttribute('data-i'));
       if (!Number.isInteger(i) || i < 0 || i >= blocks.length) return;
-      // 跨块选区（#124）：两端落在不同视图块 → 块粒度统一删除。字符级映射
-      // 跨块做不到（渲染 HTML 的选区偏移映射不回源码），按 #98 的保守口径
-      // 升到块级；浮层上的「删除选区」按钮走同一实现（editorApi.deleteBlockRange）。
+      // 跨块选区（#124）：两端落在不同视图块 → 块粒度统一删除。
       const blockF = elOf(sel.focusNode)?.closest?.('.mdw-lp-block');
       if (blockF && blockF !== blockA && articleRef.current?.contains(blockF)) {
         const iff = Number(blockF.getAttribute('data-i'));

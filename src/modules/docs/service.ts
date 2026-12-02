@@ -1,14 +1,11 @@
 // 文档模块的业务逻辑：CRUD + 外部写回 + 直接 ref 的归属。
 //
-// 「自有文档的正文权威在 DB」——v6 起正文只存 `ref_bodies`；v8 起 ref 没有 rel，
-// 身份就是 refs.id，界面与 API 一律用 `ref:<id>` 寻址。
-// `repo knowledge` 在 repos 模块（它属于 repo.* 命令族），聚合逻辑在 knowledge.ts。
+// 自有文档正文权威在 DB（只存 ref_bodies）；ref 身份就是 refs.id，界面与 API 一律用 `ref:<id>` 寻址。
+// `repo knowledge` 在 repos 模块（属于 repo.* 命令族），聚合逻辑在 knowledge.ts。
 //
 // ─── 读写口径 ──────────────────────────────────────────────────────────
 //   ref:  文档库条目（自有 / 外部镜像）——可读可写可删，不落盘（外部写回来源文件）
-//   path: 外部（Obsidian vault / 任意登记目录）——登记在册即可写：
-//         读侧要求路径在绑定闭包内；写侧再校验一次（闭包 + .md + 非目录）。
-//         删除仍不给外部：删除是可恢复性最差的操作，让它回来源做。
+//   path: 外部（Obsidian vault / 任意登记目录）——登记在册即可写：读侧要求路径在绑定闭包内，写侧再校验一次（闭包 + .md + 非目录）；删除仍不给外部（可恢复性最差，让它回来源做）。
 import * as paths from './paths.js';
 import * as store from './store.js';
 import { summaryFromMd } from './seed.js';
@@ -52,11 +49,11 @@ export interface DocSummary {
   docId: string;
   /** refs.id（ref 的稳定地址） */
   refId: string;
-  /** 短描述（v7）：列表主标签 */
+  /** 短描述：列表主标签 */
   desc: string;
   /** 正文首行摘要（没有 `# 标题` 时的显示名兜底） */
   summary: string;
-  /** 正文标题 → desc → 摘要 → locator 末段 → refId（不展示任何路径） */
+  /** 显示名（口径见 brief.ts 的 refTitleOf） */
   name: string;
   title: string;
   size: number;
@@ -101,7 +98,7 @@ export interface DocGetResult {
   path?: string;
   title?: string;
   summary?: string;
-  /** 短描述（v7） */
+  /** 短描述 */
   desc?: string;
   /** 这篇 ref 的归属（ref_bindings；一个 ref 可挂多处） */
   bindings?: RefBindingView[];
@@ -121,7 +118,7 @@ export interface DocWriteCtx {
   ref?: unknown;
   body?: unknown;
   bodyFile?: unknown;
-  /** v7：短描述（可单独更新，不碰正文） */
+  /** 短描述（可单独更新，不碰正文） */
   desc?: unknown;
 }
 
@@ -130,7 +127,7 @@ export interface DocWriteResult {
   docId: string;
   refId?: string;
   path?: string;
-  /** 短描述（v7） */
+  /** 短描述 */
   desc?: string;
   bytes: number;
   summary?: string | null;
@@ -139,14 +136,9 @@ export interface DocWriteResult {
 
 // ─── 查 ────────────────────────────────────────────────────────────────
 
-// 树索引（零副作用——agent/前端拿它当双链解析的数据源）
-//
-// #218：main 的文档列表必须能分页——此前一次把全库文档（还要逐篇读正文算标题/摘要）
-// 塞给前端，「全部显示」既没有上限也吃内存。分页参数：
-//   · offset / limit：limit 缺省 = 不分页（CLI、双链索引等老调用保持原语义）；
-//   · q：关键词（名称/标题/描述/摘要），与前端原来的过滤口径一致。
-// 注意：扫描仍然是 O(全库)——先把 summaries 建出来才知道每篇叫什么、命中不命中；
-// 这里首先解决的是**传输与渲染无上限**。真正的 SQL 下推等 refs 列上补了 name 再说。
+// 纯读：agent/前端拿它当双链解析的数据源。
+// #218 分页：limit 缺省 = 不分页（老调用保持原语义）；q 按名称/标题/描述/摘要过滤。
+// 扫描 O(全库)（先建 summaries 才知道每篇叫什么）；SQL 下推待 refs 补 name 列。
 export async function listDocs({
   external,
   q,
@@ -155,12 +147,9 @@ export async function listDocs({
 }: { external?: boolean; q?: string; offset?: number; limit?: number } = {}): Promise<ListDocsResult> {
   const docs: DocSummary[] = [];
   for (const f of await store.listOwnDocs({ includeEmpty: true })) {
-    // #168：标题口径 = 正文**首行**的 `# 标题`（与文档页/附件清单同一口径）
     const body = f.hasBody ? String(f.body ?? '') : '';
     const title = f.hasBody ? docTitleFromMd(body) : '';
     const summary = body ? summaryFromMd(body) : '';
-    // 显示名一条链：正文标题 → desc → 摘要 → 外部文件名 → refId。
-    // v8 没有路径名了——没有摘要兜底，旧文档会全叫「未命名文档」。
     const name = refTitleOf(
       { body, desc: f.desc, locator: f.locator, origin: f.origin },
       f.id
@@ -365,7 +354,6 @@ export async function updateDoc(ctx: DocWriteCtx, opts?: { transport?: string } 
     }
     return { ...out, refId: hit.refId };
   }
-  // 自有 ref
   if (body === null) {
     const saved = await store.setOwnDocDesc(hit.refId, desc);
     const state = await store.ownDocState(hit.refId);
@@ -393,22 +381,17 @@ export async function removeDoc({ ref }: { ref?: unknown } = {}): Promise<{ docI
   if (!hit) throw badInput('请给 refId（ref_…）');
   if (hit.externalPath) throw blocked('外部绑定是只读引用，不能在这里删除');
   const refId = await store.removeOwnDoc(hit.refId);
-  // #132：删了文档就把宿主 ext 里指着它的引用摘掉——否则「项目介绍」看着有、
-  // 实际读不到正文（参考仓库尤其明显：它们的主篇/补充篇也走同一套 ext）。
+  // #132：删了文档就把宿主 ext 里指着它的引用摘掉——否则「项目介绍」看着有、实际读不到正文。
   await scrubHosts(new Set([refId]));
   await syncRefIndex().catch(() => null);
   return { docId: paths.ownDocId(refId), refId };
 }
 
-// ─── 直接 ref（v7）：desc + 归属，不涉及任何文件 / 路径 ────────────────
+// ─── 直接 ref：desc + 归属，不涉及任何文件 / 路径 ────────────────────
 
 /**
- * 组定位（id / 冻结 key / 派生 key / 名称）——#119。
- *
- * 组的身份是**冻结 key**（新建时按当时的名字算，之后改名不漂）。历史数据的 key
- * 有的是 `group/<name>`、有的是 `board/<name>`；而 boardKeyOf(name) 永远给
- * `board/<name>`。createRef 以前只比 id / 派生 key / 名字，于是拿 `group/nx` 这种
- * 冻结 key 来建组文档就会「组不存在」——先比 b.key 再比派生值。
+ * 组定位（id / 冻结 key / 派生 key / 名称）——#119。组的身份是**冻结 key**（改名不漂）；
+ * 必须先比 b.key 再比派生值（boardKeyOf 永远给 board/<name>），否则拿冻结 key 定位会误判「组不存在」。
  */
 function findBoardLoose(s: any, locator: unknown, keyOf: (name: unknown) => string): any {
   const raw = String(locator || '').trim();
@@ -447,10 +430,8 @@ export interface CreateRefResult {
 }
 
 /**
- * 新建一个直接 ref：`refs` 行 + 空正文 + 一条归属。
- *
- * 口径（v8）：ref 是 DB 实体，身份就是 refs.id；没有 rel / 路径 / 文件名。
- * 归属同时写进宿主 ext（doc/docLinks/repoDocs）与 ref_bindings 索引。
+ * 新建一个直接 ref：`refs` 行 + 空正文 + 一条归属；归属同时写进宿主 ext
+ * （doc/docLinks/repoDocs）与 ref_bindings 索引。
  */
 export async function createRef({ desc, owner = 'repo', repo: repoLocator, group: groupLocator }: CreateRefInput = {}): Promise<CreateRefResult> {
   const type = String(owner || 'repo') as RefOwnerType;
@@ -520,9 +501,7 @@ export interface UnbindRefInput {
   group?: unknown;
 }
 
-/**
- * 解绑一条 ref 的归属（不删 ref、不删正文）：同时摘宿主 ext 与索引。
- */
+/** 解绑一条 ref 的归属（不删 ref、不删正文）：同时摘宿主 ext 与索引。 */
 export async function unbindRef({ ref, type, repo, group }: UnbindRefInput = {}): Promise<{ refId: string; removed: number; orphan: boolean }> {
   const hit = resolveRefIdInput(ref);
   if (!hit) throw badInput('请给 refId（ref_…）');
@@ -566,9 +545,8 @@ export async function unbindRef({ ref, type, repo, group }: UnbindRefInput = {})
 // ─── 出参整形 ──────────────────────────────────────────────────────────
 
 function outOwn(refId: string, body: string, kind: DocKind = 'normal'): DocGetResult {
-  // #168：标题 = 正文**首行**的 `# 标题`（不是「任意位置的首个 # 行」——
-  // 那样正文中间插一行 ## 就会改标题；也不是「首个非空行」——那会让正文
-  // 第一行顶替标题）。与前端 shared/doc-title.js 同一口径。
+  // #168：标题 = 正文**首行**的 `# 标题`（不是任意位置的首个 # 行，也不是首个非空行），
+  // 与前端 shared/doc-title.js 同一口径。
   return {
     docId: paths.ownDocId(refId),
     refId,
@@ -588,7 +566,6 @@ function outExternal(abs: string, body: string): DocGetResult {
     title: docTitleFromMd(body),
     summary: summaryFromMd(body),
     body,
-    // 登记在册的外部文档 = 用户的文档集，允许就地写回来源文件（写侧另过闭包校验）
     writable: true,
     external: true,
     kind: 'external',

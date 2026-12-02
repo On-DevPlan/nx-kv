@@ -1,7 +1,7 @@
 // 工作区面板定位与清场：找面板、认区域 tabset、单面板位清场、tabset 属性读写。
 //
-// 区域定位统一命名（2026-11-04 #33）：sidebar / maincontent / rightSidebar / float，
-// 面板 → 落点的策略表在 ./areas.js；这里只负责「在活模型里找到那个落点」。
+// 区域定位统一命名（#33）：sidebar / maincontent / rightSidebar / float；
+// 面板 → 落点的策略表在 ./areas.js，这里只负责在活模型里找到那个落点。
 import { Actions, DockLocation } from 'flexlayout-react';
 import type { ITabSetAttributes, Model, Node, TabNode, TabSetNode } from 'flexlayout-react';
 import type { PanelConfig, PanelSpec } from '../types.js';
@@ -15,10 +15,9 @@ const dockOf = (name: string): DockLocation =>
 type TabSetLike = TabSetNode & { getSelectedTab?(): TabNode | null };
 
 /**
- * config 的**序无关**签名（#86 实测坑）：openPage 拼的 config 键序和
- * panelSpecOfRoute 生成的不一定一致（{task,groupId} vs {groupId,task}），
- * JSON.stringify 对键序敏感——同一页签被裂成两块（去重失效，双页签）。
- * 键排序后拼平；undefined 字段跳过（旧 JSON 行为里 undefined ≡ 缺省）。
+ * config 的**序无关**签名（#86 实测坑）：JSON.stringify 对键序敏感，
+ * openPage 拼的 config 与 panelSpecOfRoute 生成的键序可能不同，
+ * 同一页签会被裂成两块。键排序后拼平；undefined 字段跳过。
  */
 export function configSig(config?: PanelConfig | null): string {
   const c = config || {};
@@ -76,8 +75,7 @@ export function findComponentPanel(model: Model | null | undefined, component: s
  * 主内容区**当前**面板的规格（component / name / config）。
  *
  * 主区是单面板位（新的进来旧的出去，#33）——评论 / 反馈这类临时页会把当前
- * 面板顶掉；关掉临时页时用它把原面板**放回去**，否则主区空掉、只剩侧边栏
- * （#106 验收反馈）。
+ * 面板顶掉；关掉临时页时用它把原面板**放回去**，否则主区空掉、只剩侧边栏（#106）。
  */
 export function currentMainPanel(model: Model | null | undefined): PanelSpec | null {
   if (!model) return null;
@@ -103,8 +101,7 @@ function hasComponent(tabset: TabSetNode, components: string[]): boolean {
  * 开面板的落点。
  *
  * **不能落进侧栏自己的 tabset**——侧栏是一个「面板」，它所在的面板组是给它用的；
- * 从侧栏开别的面板，页签应该进**工作区**，否则工作区会开在侧栏旁边，
- * 侧栏那一组还会越攒越多。
+ * 从侧栏开别的面板，页签应该进**工作区**，否则工作区会开在侧栏旁边。
  */
 export function activeTabsetId(model: Model, exclude: string[] = []): string | undefined {
   const ts = model.getActiveTabset() || model.getFirstTabSet();
@@ -144,7 +141,7 @@ export const MAIN_AREA_COMPONENTS = ['dir', 'page', 'group', 'repos', 'doc', 'da
  *
  * 不只认 id=ts_right：FlexLayout 的 fromJson 会丢**空 tabset**——全新会话
  * （localStorage 无存盘）走 initialLayoutJson() 直接 fromJson，ts_right 还没出生
- * 就没了（2026-11-07 探针实锤）。此时第一块右栏面板会 dock 出一个临时 tabset，
+ * 就没了。此时第一块右栏面板会 dock 出一个临时 tabset，
  * 这里按**内容**（装着 progress/refs）认回它，关闭/收起/清场才都有靶子。
  */
 export function rightTabsetId(model: Model | null | undefined): string | null {
@@ -177,7 +174,7 @@ const RIGHT_WEIGHT_CLOSED = 0;
 export function setRightSidebarVisible(model: Model | null | undefined, visible: boolean): boolean {
   const id = rightTabsetId(model);
   if (!id) return false;
-  // 页签并存（槽位 rail.panel，2026-11-30）：ts_right 开页签条——
+  // 页签并存（槽位 rail.panel）：ts_right 开页签条——
   // 进程与插件面板共存互切；老布局存盘里的 enableTabStrip:false 在这里被翻正。
   return setTabsetAttrs(model, id, {
     weight: visible ? RIGHT_WEIGHT_OPEN : RIGHT_WEIGHT_CLOSED,
@@ -185,10 +182,7 @@ export function setRightSidebarVisible(model: Model | null | undefined, visible:
   });
 }
 
-/**
- * 关掉右侧栏里的进程面板（并收起右侧栏）。
- * 验收：右 sidebar 要能关——以前进程常驻、没有关闭入口。
- */
+/** 关掉右侧栏里的进程面板（并收起右侧栏）。 */
 export function closeRightSidebar(model: Model | null | undefined) {
   if (!model) return;
   const victims: string[] = [];
@@ -199,12 +193,6 @@ export function closeRightSidebar(model: Model | null | undefined) {
   for (const id of victims) model.doAction(Actions.deleteTab(id));
   setRightSidebarVisible(model, false);
 }
-
-/**
- * 右侧栏（槽位 rail.panel，2026-11-30 起页签并存）：
- * ts_right 开页签条，进程与插件面板共存互切——旧「单面板位开新清旧」语义退役，
- * clearRightPanels 一并删除（open.ts 两个调用点与 syncProgressPanel 同批改造）。
- */
 
 /**
  * 关掉右侧栏里的某块面板（refs 等非进程面板用）：
@@ -228,9 +216,8 @@ export function closeRightPanelOf(model: Model | null | undefined, component: st
 /**
  * 主内容区切到某目录/任务时，若右侧进程面板已开，同步它的 dirKey/task——
  * 否则会一直显示「上一个任务」所属目录的进程（#33 验收反馈）。
- * #86：主区切到**组锚定页**（config.groupId）时进程跟着切组模式
- * （config.groupKey）——「进程跟着主区走」对组任务同样成立；不传 groupId
- * 维持目录/全局模式。已关的进程面板不会因此被拉出来（无 tab 早退）。
+ * #86：主区切到**组锚定页**（config.groupId）时进程跟着切组模式（config.groupKey）；
+ * 不传 groupId 维持目录/全局模式。已关的进程面板不会因此被拉出来（无 tab 早退）。
  */
 export function syncProgressPanel(
   model: Model | null | undefined,
@@ -254,8 +241,7 @@ export function syncProgressPanel(
  *
  * 为什么由这里推、而不是面板自己读路由：主区的 dirKey 在组锚定页其实是 boardId，
  * 「这条任务物理上落在哪个成员队列」只有 rows + boards 能答——而那是页面层的知识。
- * 所以同步只推**主区那份 config**（dirKey/groupId + task），解析交给面板
- * （与 progress 面板同一分工：这里推 groupKey，面板自己解析组内成员）。
+ * 所以同步只推**主区那份 config**（dirKey/groupId + task），解析交给面板。
  *
  * 面板没开着就直接返回：用户不想看链时不该被强制打开。
  */
@@ -300,10 +286,9 @@ export function clearMainPanels(model: Model | null | undefined, keepId: string 
     if (tsId === 'ts_sidebar' || (rightTs && tsId === rightTs)) return;
     // 浮窗在 subLayout 里，父 tabset 不在主布局——用窗口 id 判断。
     // ⚠️ 只认 'float'：新 flexlayout 里**主窗页签**的 getWindowId() 也返回真值
-    // （主 layout 自己的 GUID）——旧写法 `if (node.getWindowId())` 把主区页签
-    // 全判成浮窗，clearMainPanels 变空转，主区单面板位失效、页签越堆越多
-    //（#86 探针实测：组页 ↔ 任务页来回点，隐藏页签成堆）。popoutTab 开的
-    // 浮窗窗口 id 恒为 'float'（openFloatingPanel 传入）。
+    // （主 layout 自己的 GUID），写成 `if (node.getWindowId())` 会把主区页签
+    // 全判成浮窗，clearMainPanels 变空转、主区单面板位失效（#86）。
+    // popoutTab 开的浮窗窗口 id 恒为 'float'（openFloatingPanel 传入）。
     if (typeof tab.getWindowId === 'function' && tab.getWindowId() === 'float') return;
     victims.push(tab.getId());
   });
@@ -336,10 +321,9 @@ export function dockPanel(model: Model | null | undefined, tabId: string, locati
 /**
  * 确保某块面板**停在右侧栏**（#115）。
  *
- * 为什么需要：面板位置是 localStorage 里记住的——老布局可能把文档列表（refs）存成
- * 主内容区的一块，于是「查看详情」只会 selectTab，它就继续占着正文区域（用户看到的
- * 「列表取代了 landing 页」）。这里做一次**自愈**：发现它不在右侧 tabset 就搬过去；
- * 右侧 tabset 还没有（老布局）就先 dock 到根行右缘，让 FlexLayout 现建一个。
+ * 面板位置是 localStorage 里记住的，老布局可能把文档列表（refs）存成主内容区的一块，
+ * 于是「查看详情」只 selectTab，它继续占着正文区域。这里做一次**自愈**：
+ * 发现它不在右侧 tabset 就搬过去；右侧 tabset 还没有就先 dock 到根行右缘。
  * @returns 是否真的搬了
  */
 export function ensureInRightArea(model: Model | null | undefined, tabId: string | null | undefined): boolean {
@@ -370,10 +354,8 @@ export function closePanel(model: Model | null | undefined, tabId: string | null
 
 // ─── 清空当前面板组 ─────────────────────────────────────────────
 //
-// 页签条右端的「清空」按钮：一次关掉**本组**的全部可关页签。
-// 只作用于按钮所在的 tabset——别的组、浮窗、边界栏一概不碰；
-// 目录这类钉死页签（enableClose:false）天然不在「可关」之列，侧栏组
-// 因为没有可关页签，连按钮都不出现。
+// 页签条右端的「清空」按钮：一次关掉**本组**的全部可关页签——别的组、浮窗、
+// 边界栏一概不碰；目录这类钉死页签（enableClose:false）不在「可关」之列。
 
 /** 本组里实际会关掉的页签数（按钮角标/确认框口径，与 clearTabset 一致） */
 export function countClearable(model: Model | null | undefined, tabset: TabSetNode | null | undefined): number {
@@ -392,11 +374,9 @@ function inMainLayout(model: Model | null | undefined, node: Node): boolean {
 /**
  * 清空一个面板组：关掉该组里全部**可关**页签（钉死的目录页签不动）。
  *
- * 兜底「开始」页：如果清完**主布局里一个内容页签都不剩**（侧栏不算——
- * 不能让主区剩「侧栏 + 一片白」，后续开面板还会挤进侧栏组），就先在原组里
- * 放一块「开始」页再删，清完仍是一个可用落点。
- * 全部走 Actions（doAction）：可逐步撤销，清空后的空组由 change 监听里的
- * 剪枝自动收走（连最后一组都清掉时，兜底页让该组始终非空、不会被剪）。
+ * 兜底「开始」页：如果清完**主布局里一个内容页签都不剩**（侧栏不算——不能让主区
+ * 剩「侧栏 + 一片白」，后续开面板还会挤进侧栏组），就先在原组里放一块「开始」页
+ * 再删，清完仍是一个可用落点。全部走 Actions（doAction）：可逐步撤销。
  *
  * @returns {number} 关掉的页签数
  */

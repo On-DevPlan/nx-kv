@@ -12,10 +12,8 @@ import {
 } from './data.js';
 import { matchRepoKey, autoRepoKey } from '../repo-match.js';
 // ── 一次性迁移用的最小 frontmatter 读/剥（#197 起任务正文不再有 --- 头）──
-// 这段逻辑**冻结在本文件**：迁移/导入是处理历史数据的唯一入口，跑完即退役；
-// 运行时（服务层/前端）已无任何 frontmatter 读/剥（shared/frontmatter.ts 已删除）。
-// 与历史版本 shared/frontmatter.ts 同口径；不要再抽公共模块——那会让「已删除的
-// frontmatter」在代码里长期存在。
+// 冻结在本文件：迁移/导入是处理历史数据的唯一入口，跑完即退役。
+// 不要抽公共模块——那会让「已删除的 frontmatter」在代码里长期存在。
 const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const FM_KV_RE = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/;
 function parseFrontmatter(src: unknown): Record<string, string> {
@@ -127,8 +125,7 @@ export function importTopicsAndTasks(
     const key = topicKeyOf(cwd, '');
     let row = byNewKey.get(key);
     if (row) {
-      // 两条 legacy 队列算出同一个 key = 同一个 (cwd, group)。按新口径它们本就是
-      // 一条队列 → 合并（旧口径下同名目录共用一条队列正是被修掉的 bug）。
+      // 两条 legacy 队列算出同一个 key = 同一个 (cwd, group)：按新口径它们本就是一条队列 → 合并。
       report.warnings.push({ what: 'topic', why: '与另一条 legacy 队列同 (cwd, group)，已合并', legacyKey, key });
     } else {
       const ext: Record<string, any> = { ext_legacy_key: legacyKey };
@@ -294,8 +291,7 @@ function insertTask(db: DbApi, { row, legacyKey, task, atMs, report }: InsertTas
   if (task.archivedAt) ext.ext_archived_at = stringOrNull(task.archivedAt);
   if (task.archivedReason) ext.ext_archived_reason = String(task.archivedReason);
   if (task.supersededBy !== undefined && task.supersededBy !== '') ext.ext_superseded_by = task.supersededBy;
-  // history[] 整体丢弃（旧"同一条任务内的编辑记录"这个概念随派生模型一起消失）；
-  // 非空时存 ext 取证，本机实测 1 条且为 []。
+  // history[] 整体丢弃（旧「同一条任务内的编辑记录」概念已消失）；非空时存 ext 取证。
   if (Array.isArray(task.history) && task.history.length) {
     ext.ext_legacy_history = task.history;
     report.discarded.push({ what: 'task.history', key: legacyKey, id: seq, count: task.history.length });
@@ -340,8 +336,7 @@ function insertTask(db: DbApi, { row, legacyKey, task, atMs, report }: InsertTas
     report.warnings.push({ what: 'task.roundSummary', why: `状态 ${mapped.status} 但有非空 roundSummary，已存 ext`, key: legacyKey, id: seq });
   }
 
-  // #197：正文里的 board/project 在本步转成库内关联（组 topic + 剥正文头），
-  // 导入直接产出 v17 结构，不再依赖导入后再跑一次归一。
+  // #197：正文里的 board/project 在本步转成库内关联（组 topic + 剥正文头），导入即产出 v17 结构。
   const fmFm = fmOf(body);
   let groupTopicId: number | null = null;
   const boardId = String(fmFm.board || '').trim();

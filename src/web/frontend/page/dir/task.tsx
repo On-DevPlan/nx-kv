@@ -40,7 +40,7 @@ import { useDock } from './task-dock.js';
 import { openPanel } from '../../workspace.js';
 import { useGoal } from './task-goal.js';
 import { useChain } from './task-chain.js';
-import { useAnchorJump, useBodyBlocks } from './task-anchor.js';
+import { useAnchorJump, useAnchorMarks, useBodyBlocks } from './task-anchor.js';
 import { useSelMenu } from './task-sel-menu.js';
 import { useTaskActions } from './task-actions.js';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
@@ -158,6 +158,25 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const articleRef = useRef<HTMLDivElement | null>(null);
   // 正文块索引（PM 内核挂载用：持久块 ID 回到编辑器 → 评论锚能精确命中）
   const blocks = useBodyBlocks({ task, topicKey });
+  // 原文里被评论的文字（反向标记）：虚线下划线 + 点击跳到那条评论
+  const anchorMarks = useAnchorMarks({ task, topicKey, body: doc?.body ?? '' });
+  // 旧编辑器（?kernel=legacy）的标记走 DOM class：块级（PM 由装饰管，这里不冲突）
+  useEffect(() => {
+    const root = articleRef.current;
+    if (!root) return undefined;
+    root.querySelectorAll('.mdw-lp-block.is-anchored-block').forEach((el) => {
+      el.classList.remove('is-anchored-block');
+      el.removeAttribute('data-cid');
+    });
+    if (!anchorMarks.length) return undefined;
+    for (const m of anchorMarks) {
+      const el = root.querySelector(`.mdw-lp-block[data-i="${m.seq}"]`);
+      if (!el) continue;
+      el.classList.add('is-anchored-block');
+      el.setAttribute('data-cid', String(m.cid));
+    }
+    return undefined;
+  }, [anchorMarks, doc?.body]);
   const reviewBarRef = useRef<HTMLDivElement | null>(null);
   const editorApiRef = useRef<EditorApi | null>(null);
   const histRef = useRef<Map<string, HistorySnapshot>>(new Map());
@@ -460,6 +479,13 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           previewHtml={previewHtml}
           onTitle={onTitle}
           onBody={onBody}
+          anchorMarks={anchorMarks}
+          onAnchorClick={(cid) => {
+            if (!app.openPage) return;
+            const name = `#${cid}`;
+            if (groupAnchored) app.openPage({ groupId, task: String(cid), name });
+            else app.openPage({ dirKey: topicKey, task: String(cid), name });
+          }}
           attachments={refAtts.length ? [...doc.attachments, ...refAtts] : doc.attachments}
           docKey={id}
           editorApiRef={editorApiRef}

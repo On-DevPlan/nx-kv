@@ -12,16 +12,21 @@ import type { MdPanesProps } from '../panes/md-panes-root.jsx';
 import type { EditorApi } from '../panes/md-panes-helpers.js';
 import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import PmEditor, { pmKernelEnabled } from './pm-editor.jsx';
+import type { AnchorMark } from './pm-editor.jsx';
 
 export interface PmEditorHostProps extends MdPanesProps {
   /** 文档是否可写（只读文档一律走旧渲染视图，不进 PM 编辑器）。 */
   writable: boolean;
   /** 服务端现行块索引（docs get 的 blocks）：PM 挂载时把持久块 ID 挂回节点 */
   savedIndex?: BlockIndexRow[];
+  /** 原文里被评论的文字（虚线下划线标记 + 点击回那条评论） */
+  anchorMarks?: AnchorMark[];
+  /** 点到被评论的文字 → 跳到那条评论 */
+  onAnchorClick?: (cid: number) => void;
 }
 
 const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEditorHost(
-  { writable, savedIndex, ...rest },
+  { writable, savedIndex, anchorMarks, onAnchorClick, ...rest },
   ref,
 ) {
   if (pmKernelEnabled() && writable) {
@@ -37,6 +42,8 @@ const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEd
         onTextSel={rest.onTextSel ?? undefined}
         onFiles={rest.onFiles ?? undefined}
         rootRef={ref as RefObject<HTMLDivElement | null> | undefined}
+        anchorMarks={anchorMarks}
+        onAnchorClick={onAnchorClick}
       />
     );
   }

@@ -352,3 +352,21 @@
 .mdw-fmt-menu-item:disabled:hover{background:none}
 /* 旧版窄屏会把侧栏改挂块右上角（压着输入框，反馈 #249 拿掉）：
    现在左留白全断点保 52px（见 .mdw-lp-sheet 与 panels.css 容器查询），侧栏恒挂左侧。 */
+
+/* 原文里的评论标记（反向）：被评论的那段文字虚线下划线，点击跳到那条评论。
+   PM 走装饰（区间级 is-anchored / 块级 is-anchored-block），旧编辑器走 DOM class（块级）。
+   text-decoration 会传给块内的行内文字——整块标记也能精确「划」在文字上。 */
+.is-anchored{
+  text-decoration:underline dashed;
+  text-decoration-color:var(--mdw-accent,#2F6F5E);
+  text-underline-offset:4px;
+  cursor:pointer;
+}
+.is-anchored:hover{background:rgba(47,111,94,.08)}
+.is-anchored-block{
+  text-decoration:underline dashed;
+  text-decoration-color:var(--mdw-accent,#2F6F5E);
+  text-underline-offset:4px;
+  cursor:pointer;
+}
+.is-anchored-block:hover{background:rgba(47,111,94,.06)}

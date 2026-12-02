@@ -11,6 +11,7 @@ import type { RefObject } from 'react';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { Plugin, PluginKey } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
+import type { Node as PmNode } from 'prosemirror-model';
 import type { EditorState as EditorStateT } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { keymap } from 'prosemirror-keymap';
@@ -72,8 +73,7 @@ function flashPlugin(): Plugin {
 
 /**
  * 块 ID 守护：顶层块缺 id 补发、重复 id（自复制粘贴）换新；块内打字不动 id。
- */
-function blockIdsPlugin(): Plugin {
+ */function blockIdsPlugin(): Plugin {
   return new Plugin({
     appendTransaction(transactions, _oldState, newState) {
       if (!transactions.some((tr) => tr.docChanged)) return null;
@@ -143,6 +143,90 @@ function bodyOffsetOf(view: EditorView): number {
   return result;
 }
 
+/** 被评论文字的标记（反向：原文 → 那条评论）。 */
+export interface AnchorMark {
+  /** 命中块的持久块 ID */
+  blockId: string;
+  /** 块序号（块内偏移用） */
+  seq: number;
+  /** 块内起止偏移（源文本口径） */
+  start: number;
+  end: number;
+  /** 评论任务编号（点击跳到那条评论） */
+  cid: number;
+  /** 块源文本长度：与渲染文本等长时偏移能精确对位 */
+  srcLen: number;
+}
+
+const anchorMarksKey = new PluginKey<AnchorMark[]>('nxkv-anchor-marks');
+
+/** 块内第 n 个字符的文档位置（落在文本节点里；越界则贴块尾）。 */
+function posAtChar(node: PmNode, nodeOffset: number, charOffset: number): number {
+  let acc = 0;
+  let pos: number | null = null;
+  node.descendants((child, childPos) => {
+    if (pos !== null) return false;
+    if (!child.isText) return true;
+    const len = child.text?.length ?? 0;
+    if (acc + len >= charOffset) {
+      pos = nodeOffset + 1 + childPos + (charOffset - acc);
+      return false;
+    }
+    acc += len;
+    return true;
+  });
+  return pos ?? nodeOffset + node.nodeSize - 1;
+}
+
+/**
+ * 原文里的评论标记：被评论的那段文字**虚线下划线** + 可点（点回那条评论）。
+ * 走 PM 装饰：手工加的 class 会被下一次 updateState 冲掉。
+ * 块内有 markdown 语法时源文本与渲染文本长度不等 → 偏移对不上，只标整块。
+ */
+function anchorMarksPlugin(): Plugin {
+  return new Plugin({
+    key: anchorMarksKey,
+    state: {
+      init: () => [] as AnchorMark[],
+      apply(tr, value) {
+        const m = tr.getMeta(anchorMarksKey) as AnchorMark[] | undefined;
+        return m ? m : value;
+      },
+    },
+    props: {
+      decorations(state) {
+        const marks = anchorMarksKey.getState(state) ?? [];
+        if (!marks.length) return null;
+        const decos: Decoration[] = [];
+        state.doc.forEach((node, offset) => {
+          const id = node.attrs?.id as string | undefined;
+          if (!id) return;
+          for (const m of marks) {
+            if (m.blockId !== id) continue;
+            if (node.textContent.length === m.srcLen && m.end > m.start) {
+              const from = posAtChar(node, offset, m.start);
+              const to = posAtChar(node, offset, m.end);
+              if (to > from) {
+                decos.push(
+                  Decoration.inline(from, to, { class: 'is-anchored', 'data-cid': String(m.cid) }),
+                );
+                continue;
+              }
+            }
+            decos.push(
+              Decoration.node(offset, offset + node.nodeSize, {
+                class: 'is-anchored-block',
+                'data-cid': String(m.cid),
+              }),
+            );
+          }
+        });
+        return DecorationSet.create(state.doc, decos);
+      },
+    },
+  });
+}
+
 /** 插件集（工厂：宿主重建 state 时复用同一组实例形状）。 */
 function buildPlugins(): Plugin[] {
   const headingRule = textblockTypeInputRule(
@@ -154,6 +238,7 @@ function buildPlugins(): Plugin[] {
     inputRules({ rules: [headingRule] }),
     blockIdsPlugin(),
     flashPlugin(),
+    anchorMarksPlugin(),
     keymap({
       'Mod-b': (state, dispatch) => toggleMark(mdMark(mdSchema, 'strong'))(state, dispatch),
       'Mod-i': (state, dispatch) => toggleMark(mdMark(mdSchema, 'em'))(state, dispatch),
@@ -217,6 +302,10 @@ export interface PmEditorProps {
   onFiles?: ((files: File[], ctx?: { mode?: string; insertAt?: number }) => void) | null;
   /** 编辑器根节点（页面要它做选区包含判断、锚点定位的 DOM 查询） */
   rootRef?: RefObject<HTMLDivElement | null>;
+  /** 原文里被评论的文字（虚线下划线标记 + 点击回那条评论） */
+  anchorMarks?: AnchorMark[];
+  /** 点到被评论的文字 → 跳到那条评论 */
+  onAnchorClick?: (cid: number) => void;
 }
 
 export default function PmEditor({
@@ -232,6 +321,8 @@ export default function PmEditor({
   onTextSel,
   onFiles,
   rootRef,
+  anchorMarks,
+  onAnchorClick,
 }: PmEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -243,6 +334,8 @@ export default function PmEditor({
   onTextSelRef.current = onTextSel;
   const onFilesRef = useRef(onFiles);
   onFilesRef.current = onFiles;
+  const onAnchorClickRef = useRef(onAnchorClick);
+  onAnchorClickRef.current = onAnchorClick;
   // 内部事务（只改块 id 的 attr）不该触发正文回写——否则页面会被标成「有未保存改动」
   const silentRef = useRef(false);
   // savedIndex 只在挂载/重建（docKey 键控）那一刻取值——页面上索引晚到不影响，
@@ -289,6 +382,13 @@ export default function PmEditor({
         onFilesRef.current?.(files, { mode: 'edit', insertAt: bodyOffsetOf(v) });
         return true;
       },
+      // 点到被评论的文字 → 跳到那条评论（装饰的 data-cid 带着评论任务编号）
+      handleClick: (_v, _pos, event) => {
+        const cid = (event.target as HTMLElement | null)?.closest?.('[data-cid]')?.getAttribute('data-cid');
+        if (!cid) return false;
+        onAnchorClickRef.current?.(Number(cid));
+        return true;
+      },
     });
     viewRef.current = view;
     return () => {
@@ -323,6 +423,17 @@ export default function PmEditor({
     silentRef.current = true;
     view.dispatch(tr);
   }, [savedIndex]);
+
+  // 标记晚到（链 fetch 回来）：把「被评论的那几段」塞进装饰插件。
+  // 只发 meta（不动 doc）——不触发正文回写。
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const tr = view.state.tr;
+    tr.setMeta(anchorMarksKey, Array.isArray(anchorMarks) ? anchorMarks : []);
+    tr.setMeta('addToHistory', false);
+    view.dispatch(tr);
+  }, [anchorMarks]);
 
   // 外部改 body（页面撤销栈 / 加载新 doc）：序列化对比，不同才重建 doc 并保光标
   useEffect(() => {

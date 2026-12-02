@@ -1,19 +1,35 @@
-// 任务页的评论锚能力（P3）：正文块索引 + 「定位」跳转。
+// 任务页的评论锚能力（P3）：正文块索引 + 「定位」跳转 + 原文里的评论标记。
 //
-// 两块都只服务「评论锚」这一条链：
-//   · 块索引 —— PM 内核挂载时把**持久块 ID** 挂回节点（否则锚命中不了）；
-//   · 定位跳转 —— 链面板点评论的「定位」→ 解析锚 → 滚到那块并闪一下。
+// 三块都只服务「评论锚」这一条链：
+//   · 块索引 —— PM 内核挂载时把**持久块 ID**挂回节点（否则锚命中不了）；
+//   · 定位跳转 —— 链面板点评论的「定位」→ 解析锚 → 滚到那块并闪一下；
+//   · 原文标记 —— 反向：本文档里被评论的那段文字标出来（虚线下划线）并可点回那条评论。
 //
 // 单独成文件的原因：task.tsx 被行数门禁盯着（≤600 干净 / >600 需登记），
-// 这两块约 60 行，拆出去页面文件刚好回到宽松区。
+// 这几块约 100 行，拆出去页面文件刚好回到宽松区。
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { liveBodyBlocks } from '../../modules/md/md-parse.js';
 import { onAnchorJump } from '../../modules/md/doc-bus.js';
 import { resolveAnchor } from '../../../../shared/blocks/index.js';
 import type { BlockIndexRow } from '../../../../shared/blocks/index.js';
-import { getTaskBlocks } from './api.js';
+import { getTaskBlocks, getTaskChain } from './api.js';
 import type { EditorApi } from './task-utils.js';
+
+/** 原文里被评论的一段（反向标记）。 */
+export interface AnchorMark {
+  /** 命中块的持久块 ID（PM 节点据此对位） */
+  blockId: string;
+  /** 块序号（块内偏移用；旧编辑器按序号找块） */
+  seq: number;
+  /** 块内起止偏移（源文本口径） */
+  start: number;
+  end: number;
+  /** 评论任务编号（点击跳到那条评论） */
+  cid: number;
+  /** 块源文本长度：与渲染文本等长时偏移能精确对位，否则只标整块 */
+  srcLen: number;
+}
 
 /**
  * 正文块索引（PM 挂载用）：持久块 ID 回到编辑器 → 评论锚能精确命中。
@@ -51,8 +67,7 @@ export function useBodyBlocks({
 /**
  * 评论锚「定位」跳转：解析锚 → 滚到那块并闪一下。
  * 三级降级（命中 / 引文重锚 / 漂移）；闪烁在 PM 走装饰，旧编辑器走 DOM class。
- */
-export function useAnchorJump({
+ */export function useAnchorJump({
   task,
   topicKey,
   body,
@@ -108,4 +123,68 @@ export function useAnchorJump({
       }),
     [body, task, topicKey, editorApiRef, articleRef, toast],
   );
+}
+
+/** 链树里带锚的**后代**节点（评论旁支才有锚；根节点自己的锚指向别的文档，不算）。 */
+function anchoredDescendants(node: any, out: any[] = []): any[] {
+  if (!node) return out;
+  if (Array.isArray(node)) {
+    for (const n of node) anchoredDescendants(n, out);
+    return out;
+  }
+  for (const c of node.children || []) anchoredDescendants(c, out);
+  if (node.anchor) out.push(node);
+  return out;
+}
+
+/**
+ * 原文里的评论标记（反向）：本文档被评论的那几段 → 标记列表。
+ *
+ * 数据来自链（子评论节点带 anchor）+ 块索引（解析锚到块与块内偏移）。
+ * 解析不中的（漂移 / 指向别的文档）直接略过——宁可少标，不标错。
+ */
+export function useAnchorMarks({
+  task,
+  topicKey,
+  body,
+}: {
+  task?: number | string | null;
+  topicKey?: string;
+  body?: string;
+}): AnchorMark[] {
+  const [marks, setMarks] = useState<AnchorMark[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    if (task == null) {
+      setMarks([]);
+      return undefined;
+    }
+    const q = `key=${encodeURIComponent(topicKey || '')}&id=${Number(task)}`;
+    Promise.all([getTaskChain(q), getTaskBlocks(q)])
+      .then(([chain, blk]) => {
+        if (cancelled) return;
+        const texts = liveBodyBlocks(body || '');
+        const out: AnchorMark[] = [];
+        for (const node of anchoredDescendants((chain as any)?.tree)) {
+          const hit = resolveAnchor(node.anchor, blk?.blocks || [], texts);
+          if (!hit.blockId || hit.seq == null) continue;
+          out.push({
+            blockId: hit.blockId,
+            seq: hit.seq,
+            start: hit.range?.start ?? 0,
+            end: hit.range?.end ?? 0,
+            cid: Number(node.id),
+            srcLen: String(texts[hit.seq] ?? '').length,
+          });
+        }
+        setMarks(out);
+      })
+      .catch(() => {
+        if (!cancelled) setMarks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [task, topicKey, body]);
+  return marks;
 }

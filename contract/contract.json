@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.78.2",
-  "hash": "2f60da627630973b",
+  "hash": "a73257275be4e81f",
   "actions": [
     {
       "id": "board.list",
@@ -1042,6 +1042,13 @@
           "positional": false,
           "required": false,
           "hint": "划选原文（comment 时）"
+        },
+        {
+          "name": "anchor",
+          "kind": "raw",
+          "positional": false,
+          "required": false,
+          "hint": "划选锚（comment 时）：{blockId,range,quote}，落进派生任务 ext.ext_anchor，面板「定位」跳转用；结构见 src/shared/blocks/anchor.ts"
         },
         {
           "name": "feedback",

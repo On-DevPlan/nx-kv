@@ -20,10 +20,10 @@ import { TitleArea } from '../panes/md-panes.jsx';
 import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import { diffIndex } from '../../../modules/md/md-edit-ops.js';
 import type { EditorApi } from '../panes/md-panes-helpers.js';
-import { blocksToPmDoc, pmDocToBlocks } from '../../../modules/md/pm/adapter.js';
+import { blockPlainText, blocksToPmDoc, pmDocToBlocks } from '../../../modules/md/pm/adapter.js';
 import { mdMark, mdNode, mdSchema } from '../../../modules/md/pm/schema.js';
-import { newBlockId } from '../../../../../shared/blocks/index.js';
-import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
+import { makeAnchor, newBlockId } from '../../../../../shared/blocks/index.js';
+import type { BlockAnchor, BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import 'prosemirror-view/style/prosemirror.css';
 import './pm.css';
 
@@ -124,6 +124,8 @@ export interface PmEditorProps {
   docKey?: string;
   readOnly?: boolean;
   onEnterTitle?: () => void;
+  /** 服务端现行块索引（docs get / localtask blocks 的 blocks）：挂载时把持久块 ID 挂回节点 */
+  savedIndex?: BlockIndexRow[];
 }
 
 export default function PmEditor({
@@ -135,6 +137,7 @@ export default function PmEditor({
   docKey,
   readOnly = false,
   onEnterTitle,
+  savedIndex,
 }: PmEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -142,12 +145,16 @@ export default function PmEditor({
   const lastEmittedRef = useRef<string | null>(null);
   const onBodyRef = useRef(onBody);
   onBodyRef.current = onBody;
+  // savedIndex 只在挂载/重建（docKey 键控）那一刻取值——页面上索引晚到不影响，
+  // ref 保证它不进 effect 依赖（否则索引一变整个编辑器重建、光标丢失）。
+  const savedIndexRef = useRef<BlockIndexRow[] | undefined>(savedIndex);
+  savedIndexRef.current = savedIndex;
   const plugins = useMemo(buildPlugins, []);
 
   useEffect(() => {
     const mount = containerRef.current;
     if (!mount) return undefined;
-    const doc = blocksToPmDoc(liveBodyBlocks(body));
+    const doc = blocksToPmDoc(liveBodyBlocks(body), mdSchema, savedIndexRef.current);
     const view = new EditorView(mount, {
       state: EditorState.create({ doc, plugins }),
       editable: () => !readOnly,
@@ -177,7 +184,7 @@ export default function PmEditor({
     const mine = joinMdBlocks(pmDocToBlocks(view.state.doc).blocks);
     if (body === mine || body === lastEmittedRef.current) return;
     lastEmittedRef.current = body;
-    const nextDoc = blocksToPmDoc(liveBodyBlocks(body));
+    const nextDoc = blocksToPmDoc(liveBodyBlocks(body), mdSchema, savedIndexRef.current);
     const head = Math.min(view.state.selection.head, nextDoc.content.size - 1);
     // 先换内容，再按**事务后的文档**定位光标（setSelection 的 selection 必须
     // 属于当前 doc —— 用换文档前解析出的位置会抛 RangeError，探针实锤）。
@@ -200,6 +207,33 @@ export default function PmEditor({
         : op === 'code' ? mdMark(mdSchema, 'code')
         : null;
       if (mark) toggleMark(mark)(view.state, view.dispatch);
+    },
+    /**
+     * 划选锚（P3）：当前选区 → 评论锚（blockId + 纯文本空间 range + quote）。
+     * 选区跨块时归入起点所在块（截到块尾）；空选区/无 id 返回 null。
+     * target 由调用方补（只有页面知道这份正文是 task 还是 ref）。
+     */
+    selectionAnchor(): BlockAnchor | null {
+      const view = viewRef.current;
+      if (!view) return null;
+      const { from, to } = view.state.selection;
+      if (from === to) return null;
+      let picked: { off: number; node: typeof view.state.doc.content.firstChild } | null = null;
+      view.state.doc.forEach((node, off) => {
+        if (picked) return;
+        if (from >= off && from < off + node.nodeSize) picked = { off, node };
+      });
+      const hit = picked as { off: number; node: NonNullable<typeof view.state.doc.content.firstChild> } | null;
+      if (!hit) return null;
+      const blockId = String(hit.node.attrs?.id || '');
+      if (!blockId) return null;
+      const plain = blockPlainText(hit.node, hit.off);
+      const a = plain.offsetOf(from);
+      const b = plain.offsetOf(to);
+      const start = Math.min(a, b);
+      const end = Math.max(a, b);
+      if (end <= start) return null;
+      return makeAnchor({ blockId, text: plain.text, start, end });
     },
     /** 页面级撤销栈（PM 模式下外部回写 body）：把 diff 偏移映射回 PM 光标 */
     caretFromDiff(prev: string, next: string) {

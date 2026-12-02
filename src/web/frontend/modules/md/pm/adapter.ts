@@ -122,3 +122,34 @@ export function pmDocToBlocks(doc: PMNode, schema: Schema = mdSchema): { blocks:
   });
   return blocks.length ? { blocks, index } : { blocks: [''], index: [] };
 }
+
+/**
+ * 顶层块的**纯文本空间**（P3 评论锚的 range/quote 口径）：text 节点按字数、
+ * hardBreak 记 1 个换行。与序列化不同（序列化会加转义符）——锚的偏移只在
+ * 纯文本空间里解释，构建（selectionAnchor）与解析（resolveAnchor）同口径即可。
+ *
+ * @param node       顶层块节点
+ * @param blockStart 该块在 doc 里的起始 pos（forEach 的 offset）
+ */
+export function blockPlainText(
+  node: PMNode,
+  blockStart: number,
+): { text: string; offsetOf: (pmPos: number) => number } {
+  const parts: string[] = [];
+  const marks: Array<{ pos: number; off: number }> = [];
+  node.forEach((child, childOff) => {
+    const at = blockStart + 1 + childOff; // +1 越过块入口
+    marks.push({ pos: at, off: parts.join('').length });
+    parts.push(child.type.name === 'hardBreak' ? '\n' : (child.text ?? ''));
+  });
+  const text = parts.join('');
+  const offsetOf = (pmPos: number): number => {
+    let off = 0;
+    for (const m of marks) {
+      if (pmPos >= m.pos) off = m.off + (pmPos - m.pos);
+      else break;
+    }
+    return Math.max(0, Math.min(off, text.length));
+  };
+  return { text, offsetOf };
+}

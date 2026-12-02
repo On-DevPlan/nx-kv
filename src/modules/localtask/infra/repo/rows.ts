@@ -26,6 +26,9 @@ export const EXT = Object.freeze({
   MOVE_FROM: 'ext_move_from',
   HISTORY: 'ext_history',
   FIXED_DRAFT: 'ext_fixed_draft',
+  // 评论锚（P3）：划选评论指到父正文哪一块（blockId + range + quote）。
+  // 结构见 src/shared/blocks/anchor.ts 的 BlockAnchor；面板「定位」跳转靠它。
+  ANCHOR: 'ext_anchor',
 });
 
 /** topics.ext 的键名。 */
@@ -97,6 +100,8 @@ export function rowToTask(row: any): TaskObject {
     childCount: Number(row.childCount ?? 0),
     // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）
     childRoundCount: Number(row.childRoundCount ?? 0),
+    // 评论锚（P3）：划选评论记的块锚（面板「定位」跳转用）
+    anchor: ext[EXT.ANCHOR] ?? undefined,
     migratedTo: ext[EXT.MIGRATED_TO] || null,
     moveFrom: ext[EXT.MOVE_FROM] || null,
     updatedAtMs: Number(row.updatedAtMs ?? 0),
@@ -133,6 +138,8 @@ export interface TaskObject {
   archivedReason: string;
   /** 固定草稿态：plan 任务保存后保持草稿，不自动转 pending */
   fixedDraft: boolean;
+  /** 评论锚（P3）：划选评论记的块锚（面板「定位」跳转用） */
+  anchor?: any;
   claimedFrom: string;
   claimedBy: string;
   claimedByName: string;

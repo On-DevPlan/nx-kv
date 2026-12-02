@@ -24,6 +24,7 @@ import {
   links as linksRepo,
   txw as tx,
 } from '../infra/repo/index.js';
+import { EXT, jsonText, parseExt } from '../infra/repo/rows.js';
 import {
   modelOf,
   parseFeedbackKind,
@@ -80,6 +81,7 @@ export async function deriveFeedback({
   moveTo,
   kind: rawKind,
   quote,
+  anchor,
   feedback,
   feedbackHeading,
   feedbackBold,
@@ -198,6 +200,16 @@ export async function deriveFeedback({
       blocksFollowing: !!task.blocksFollowing,
       createdAt: stampNow(),
     });
+    // 评论锚（P3）：划选评论把「锚在父正文哪一块」记进 ext.ext_anchor——
+    // 面板「定位」跳转的依据（blockId + range + quote）；引文 quote 仍留在
+    // 派生正文里供人读，锚是机器可解析的旁路指针，正文真相不变。
+    if (anchor && typeof anchor === 'object') {
+      const fresh = conn.get('SELECT ext FROM tasks WHERE id = :id', { id: inserted.rowId });
+      conn.run('UPDATE tasks SET ext = :ext WHERE id = :id', {
+        ext: jsonText({ ...parseExt(fresh?.ext), [EXT.ANCHOR]: anchor }),
+        id: inserted.rowId,
+      });
+    }
     // 2. 链：src=新, dst=旧（task_links 是链的唯一来源）
     //
     // 边不存正文：反馈正文在子任务正文里、轮次在 tasks.round 里、总结在父行

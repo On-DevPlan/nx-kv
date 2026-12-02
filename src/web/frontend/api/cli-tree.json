@@ -1200,6 +1200,21 @@
           "children": []
         },
         {
+          "name": "blocks",
+          "path": [
+            "localtask",
+            "blocks"
+          ],
+          "action": {
+            "id": "localtask.blocks",
+            "module": "localtask",
+            "summary": "读一条任务正文的块索引（blockId/指纹/摘要）：评论「定位」跳转与 PM 编辑器挂载 savedIndex 用",
+            "usage": "localtask blocks",
+            "http": "GET /api/localtasks/blocks"
+          },
+          "children": []
+        },
+        {
           "name": "boardtasks",
           "path": [
             "localtask",

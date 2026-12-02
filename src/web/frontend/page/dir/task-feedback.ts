@@ -3,12 +3,13 @@ import { useCallback } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Actions } from 'flexlayout-react';
 import type { Model } from 'flexlayout-react';
-import { findTaskItem, postReopen } from './api.js';
+import { findTaskItem, getTaskBlocks, postReopen } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import { persistAtt } from '../../components/md/attachments/attachments.js';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
-import { titleFromMd } from '../../modules/md/md-parse.js';
+import { titleFromMd, liveBodyBlocks } from '../../modules/md/md-parse.js';
+import { makeAnchor, resolveAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import {
   buildReopenText,
@@ -179,12 +180,33 @@ export function useFeedback({
         };
         text = buildReopenText(reopenArgs);
       }
+      // 评论锚（P3）：引文 → 当前块索引定位（resolveAnchor 的引文兜底路径）。
+      // 拿不到索引 / 引文找不到块时安静退化成 quote-only——评论不因锚失败。
+      let anchor: import('../../../../shared/blocks/index.js').BlockAnchor | undefined;
+      try {
+        const bq = `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
+        const blk = await getTaskBlocks(bq);
+        const texts = liveBodyBlocks(doc?.body || '');
+        const hit = resolveAnchor({ quote: { exact: quoteText } }, blk.blocks, texts);
+        if (hit.blockId && hit.range && hit.seq != null) {
+          anchor = makeAnchor({
+            blockId: hit.blockId,
+            text: texts[hit.seq] || '',
+            start: hit.range.start,
+            end: hit.range.end,
+            target: { kind: 'task', id: String(blk.taskId ?? blk.id) },
+          });
+        }
+      } catch {
+        /* quote-only（旧行为） */
+      }
       const res = await postReopen({
         cwd: topic?.cwd,
         id: Number(task),
         ...(text ? { text } : {}),
         kind: 'comment',
         quote: quoteText,
+        ...(anchor ? { anchor } : {}),
         feedback: fb,
         attachments: (attachments || []).map((a: Attachment) => ({
           id: a.id,

@@ -9,7 +9,7 @@ import VscCrumbs from '../../components/layout/vsc-crumbs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Model } from 'flexlayout-react';
-import { getTaskAttachments, previewTask } from './api.js';
+import { getTaskAttachments, getTaskBlocks, previewTask } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
 import ToolBar from '../../components/md/shell/tool-bar.jsx';
@@ -21,6 +21,8 @@ import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
 import { pushHistory, redoHistory, undoHistory } from '../../modules/md/md-history.js';
+import { onAnchorJump } from '../../modules/md/doc-bus.js';
+import { resolveAnchor } from '../../../../shared/blocks/index.js';
 import {
   liveBodyBlocks,
   titleFromMd,
@@ -180,6 +182,41 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     () => (doc ? renderMarkdownHtml(stripTitleHeading(doc.body), refAtts.length ? refAtts : doc.attachments) : ''),
     [doc, refAtts]
   );
+  // 评论锚定位（P3）：链面板点评论的「定位」→ 解析锚 → 滚到那块并闪一下。
+  // 锚解析三级降级（命中 / 引文重锚 / 漂移）——漂移时给提示，不假装能定位。
+  useEffect(
+    () =>
+      onAnchorJump(async (detail) => {
+        const a = detail.anchor;
+        if (!a) return;
+        try {
+          const q = `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
+          const blk = await getTaskBlocks(q);
+          if (a.target?.id && blk.taskId && String(a.target.id) !== String(blk.taskId)) {
+            toast('这条评论锚在另一条任务上');
+            return;
+          }
+          const texts = liveBodyBlocks(doc?.body || '');
+          const hit = resolveAnchor(a, blk.blocks, texts);
+          if (hit.seq == null) {
+            toast('锚点已漂移：引文在正文里找不到对应段落');
+            return;
+          }
+          const el = articleRef.current?.querySelector(`[data-i="${hit.seq}"]`);
+          if (!el) {
+            toast('找不到锚定段落');
+            return;
+          }
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          el.classList.add('is-anchor-hit');
+          window.setTimeout(() => el.classList.remove('is-anchor-hit'), 1800);
+        } catch (e) {
+          toast(String((e as Error).message || e));
+        }
+      }),
+    [doc?.body, task, topic?.cwd, toast],
+  );
+
   // 验收条 ack：agent 完成总结常带 md（加粗/列表/标题）——按正文同一套渲染，不要当纯文本。
   const ackHtml = useMemo(
     () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),

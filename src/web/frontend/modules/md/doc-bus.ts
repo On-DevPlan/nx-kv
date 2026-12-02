@@ -20,3 +20,34 @@ export function onDocsChanged(fn: () => void): () => void {
   window.addEventListener(DOCS_CHANGED, handler);
   return () => window.removeEventListener(DOCS_CHANGED, handler);
 }
+
+// ─── 评论锚定位（P3）──────────────────────────────────────────────────
+//
+// 链面板点评论的「定位」→ 任务页（持有正文与实时预览）把锚解析成块序 →
+// 滚到那块并闪一下。同页的侧栏 ↔ 主区之间传话，用 window 事件（同上）。
+export const ANCHOR_JUMP = 'nx-kv:anchor-jump';
+
+/** 锚定跳转的载荷。 */
+export interface AnchorJumpDetail {
+  /** 评论锚（blockId + range + quote） */
+  anchor?: {
+    blockId?: string;
+    target?: { kind?: string; id?: string };
+    range?: { start?: number; end?: number };
+    quote?: { exact?: string; prefix?: string; suffix?: string };
+  } | null;
+}
+
+/** 请求把锚定段落滚到视野中央（谁在听谁执行）。 */
+export function requestAnchorJump(detail: AnchorJumpDetail): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ANCHOR_JUMP, { detail }));
+}
+
+/** 订阅锚定跳转请求，返回退订函数。 */
+export function onAnchorJump(fn: (d: AnchorJumpDetail) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (e: Event) => fn((e as CustomEvent<AnchorJumpDetail>).detail || {});
+  window.addEventListener(ANCHOR_JUMP, handler);
+  return () => window.removeEventListener(ANCHOR_JUMP, handler);
+}

@@ -551,6 +551,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           attachments={attList}
           docKey={docId}
           editorApiRef={editorApiRef}
+          savedIndex={doc.blocks}
           onSave={writable ? save : null}
           onUndo={writable ? undo : null}
           onRedo={writable ? redo : null}

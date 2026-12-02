@@ -33,6 +33,11 @@ export function getTaskAttachments(query: string): Promise<any> {
 }
 
 
+/** 任务正文的块索引（GET /api/localtasks/blocks?<q>）：评论「定位」与锚采集用（taskId = tasks.id，锚的权威身份）。 */
+export function getTaskBlocks(query: string): Promise<{ id: number; taskId?: number; blocks: Array<{ seq: number; blockId: string; hash: string; excerpt: string }> }> {
+  return api(`/api/localtasks/blocks?${query}`);
+}
+
 /** 领取预览（POST /api/localtasks/preview；不落任何状态）。 */
 export function previewTask(body: Record<string, unknown>): Promise<any> {
   return api('/api/localtasks/preview', { method: 'POST', body });

@@ -11,14 +11,17 @@ import type { RefObject } from 'react';
 import { MdPanes } from '../panes/md-panes.jsx';
 import type { MdPanesProps } from '../panes/md-panes-root.jsx';
 import type { EditorApi } from '../panes/md-panes-helpers.js';
+import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import PmEditor, { pmKernelEnabled } from './pm-editor.jsx';
 
 export interface PmEditorHostProps extends MdPanesProps {
   /** 文档是否可写（只读文档一律走旧渲染视图，不进 PM 编辑器）。 */
   writable: boolean;
+  /** 服务端现行块索引（docs get 的 blocks）：PM 挂载时把持久块 ID 挂回节点 */
+  savedIndex?: BlockIndexRow[];
 }
 
-export default function PmEditorHost({ writable, ...rest }: PmEditorHostProps) {
+export default function PmEditorHost({ writable, savedIndex, ...rest }: PmEditorHostProps) {
   if (pmKernelEnabled() && writable) {
     return (
       <PmEditor
@@ -28,6 +31,7 @@ export default function PmEditorHost({ writable, ...rest }: PmEditorHostProps) {
         onBody={rest.onBody}
         editorApiRef={rest.editorApiRef as RefObject<EditorApi | null> | null | undefined}
         docKey={rest.docKey}
+        savedIndex={savedIndex}
       />
     );
   }

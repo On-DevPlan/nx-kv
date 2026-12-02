@@ -11,6 +11,7 @@ import { useApp } from '../../app-context.jsx';
 import { getTaskChain } from '../dir/api.js';
 import { findGroupTask } from '../dir/task-utils.js';
 import { linkLabelOf } from '../../../../shared/links/kinds.js';
+import { requestAnchorJump } from '../../modules/md/doc-bus.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
 const STATUS_LAB: Record<string, string> = {
@@ -72,6 +73,16 @@ function ChainRow({ node, depth, onOpen }: RowProps) {
           {node.missing ? ' · 已不在队列' : ''}
         </span>
       </button>
+      {node.anchor && kind === 'comment' ? (
+        <button
+          type="button"
+          className="mdw-chain-locate"
+          title="定位到正文里被评论的那一段"
+          onClick={() => requestAnchorJump({ anchor: node.anchor })}
+        >
+          定位
+        </button>
+      ) : null}
       {kids.length > 0 && (
         <ul className="mdw-chain-kids">
           {kids.map((c) => (

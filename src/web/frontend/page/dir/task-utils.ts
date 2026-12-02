@@ -198,6 +198,13 @@ export interface ChainTreeNode {
   excerpt?: string;
   current?: boolean;
   missing?: boolean;
+  /** 评论锚（P3）：有锚的评论节点才带 → 链面板给「定位」按钮 */
+  anchor?: {
+    blockId?: string;
+    target?: { kind?: string; id?: string };
+    range?: { start?: number; end?: number };
+    quote?: { exact?: string; prefix?: string; suffix?: string };
+  };
   children?: ChainTreeNode[];
 }
 

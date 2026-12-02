@@ -60,6 +60,7 @@ import type {
   LocaltaskAttachAction,
   LocaltaskAttachNoteAction,
   LocaltaskAttachmentsAction,
+  LocaltaskBlocksAction,
   LocaltaskBoardTasksAction,
   LocaltaskCancelAction,
   LocaltaskCancelManyAction,
@@ -310,6 +311,8 @@ export interface ApiClient {
   localtaskAttach(input: z.input<InstanceType<typeof LocaltaskAttachAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskAttachAction>['run']>>>;
 /** 列出某条任务引用的附件（正文里的 ![名](fileId) 嵌入），以及本地是否已有（给 agent 直接读本地文件） */
   localtaskAttachments(input: z.input<InstanceType<typeof LocaltaskAttachmentsAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskAttachmentsAction>['run']>>>;
+/** 读一条任务正文的块索引（blockId/指纹/摘要）：评论「定位」跳转与 PM 编辑器挂载 savedIndex 用 */
+  blocks(input: z.input<InstanceType<typeof LocaltaskBlocksAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskBlocksAction>['run']>>>;
 /** 全部项目组的本组任务（端侧组页 / 侧栏徽标一次拿全）：按库内组队列关联（tasks.group_topic_id）聚合，带归属项目 */
   boardtasks(input?: z.input<InstanceType<typeof LocaltaskBoardTasksAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskBoardTasksAction>['run']>>>;
 /** 批量取消待领取任务（按 --ids，定位到 --cwd 主题或 --key）：只处理 pending，已领取/已完成/已取消跳过；取消为终态，原文留档 */
@@ -974,6 +977,18 @@ export function createApiClient(transport: Transport): ApiClient {
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskAttachmentsAction>['run']>>;
     },
+    // action: localtask.blocks
+    async blocks(input: z.input<InstanceType<typeof LocaltaskBlocksAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskBlocksAction>['_input']>);
+      let path = `/api/localtasks/blocks`;
+      const q = new URLSearchParams();
+      if (inp["id"] !== undefined) q.set("id", String(inp["id"]));
+      if (inp["cwd"] !== undefined) q.set("cwd", String(inp["cwd"]));
+      if (inp["key"] !== undefined) q.set("key", String(inp["key"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskBlocksAction>['run']>>;
+    },
     // action: localtask.boardtasks
     async boardtasks(input?: z.input<InstanceType<typeof LocaltaskBoardTasksAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskBoardTasksAction>['_input']>);
@@ -1107,7 +1122,7 @@ export function createApiClient(transport: Transport): ApiClient {
     async reopen(input: z.input<InstanceType<typeof LocaltaskReopenAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskReopenAction>['_input']>);
       const path = `/api/localtasks/reopen`;
-      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"] };
+      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "anchor": inp["anchor"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskReopenAction>['run']>>;
     },
     // action: localtask.reorder

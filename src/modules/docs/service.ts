@@ -22,6 +22,7 @@ import {
   upsertRefBody,
 } from '../../core/attachmentdb.js';
 import { refIdFor } from '../../core/attachmentdb/ids.js';
+import { listBodyBlocks } from '../../core/attachmentdb/blocks.js';
 import { normalizeKey } from '../../shared/repo-key.js';
 import { randomUUID } from 'node:crypto';
 import type { DocKind } from '../../core/attachmentdb.js';
@@ -111,6 +112,8 @@ export interface DocGetResult {
   /** 条目类别；没有正文时与 reason 一起返回 missing 语义 */
   kind?: DocKind;
   reason?: string;
+  /** 块索引（v26 派生物）：评论「定位」与 PM 编辑器挂载 savedIndex 用（外部镜像为空） */
+  blocks?: Array<{ seq: number; blockId: string; hash: string; excerpt: string }>;
 }
 
 /** doc add / update 的入参（body-file 只给 CLI）。 */
@@ -250,6 +253,9 @@ export async function getDoc({ ref }: { ref?: unknown } = {}): Promise<DocGetRes
         ...outOwn(hit!.refId, state.body ?? '', state.kind),
         desc: state.desc,
         bindings: bindingsOfRef(hit!.refId),
+        // 块索引（v26 派生物）：评论「定位」与 PM 编辑器挂载 savedIndex 用。
+        // 外部镜像没有索引（空数组），不必特判。
+        blocks: listBodyBlocks(getDb(), 'ref', hit!.refId),
       };
     }
     return {

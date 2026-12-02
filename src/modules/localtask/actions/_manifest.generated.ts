@@ -10,6 +10,7 @@ import { LocaltaskAddAction } from './localtask-add.js';
 import { LocaltaskAttachNoteAction } from './localtask-attach-note.js';
 import { LocaltaskAttachAction } from './localtask-attach.js';
 import { LocaltaskAttachmentsAction } from './localtask-attachments.js';
+import { LocaltaskBlocksAction } from './localtask-blocks.js';
 import { LocaltaskBoardTasksAction } from './localtask-boardtasks.js';
 import { LocaltaskCancelManyAction } from './localtask-cancel-many.js';
 import { LocaltaskCancelAction } from './localtask-cancel.js';
@@ -45,6 +46,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   LocaltaskAttachNoteAction,
   LocaltaskAttachAction,
   LocaltaskAttachmentsAction,
+  LocaltaskBlocksAction,
   LocaltaskBoardTasksAction,
   LocaltaskCancelManyAction,
   LocaltaskCancelAction,
@@ -80,6 +82,7 @@ export { LocaltaskAddAction };
 export { LocaltaskAttachNoteAction };
 export { LocaltaskAttachAction };
 export { LocaltaskAttachmentsAction };
+export { LocaltaskBlocksAction };
 export { LocaltaskBoardTasksAction };
 export { LocaltaskCancelManyAction };
 export { LocaltaskCancelAction };

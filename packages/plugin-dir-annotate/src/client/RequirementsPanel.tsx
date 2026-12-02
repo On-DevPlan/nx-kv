@@ -7,6 +7,12 @@
 //
 // 目录 / 文件不靠手输：表单里直接复用插件的 `/api/plugins/tree` 浏览仓库，
 // 列表与树都带筛选，方便快速定位。
+//
+// 交互口径（#224）：**没有「管理模式」**。
+//   · 每条条目自己带「启用 / 停用 · 编辑 · 删除」三个操作，编辑与删除不藏在模式后面；
+//   · 表单是列表上方的一张卡片，标题写清「新增 / 编辑」和正在编辑哪一条，
+//     正在编辑的那条在列表里始终可见（筛选到看不见也不丢），并高亮标出「编辑中」；
+//   · 删除走行内二次确认，不用 window.confirm 打断流程。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PluginClientApi,
@@ -39,52 +45,6 @@ interface FormState {
 
 const EMPTY_FORM: FormState = { id: '', dir: '', title: '', detail: '' };
 
-// 底栏图标：14px 描边，跟随 currentColor（宿主 .btn 的字色）。
-const ICON = {
-  width: 13,
-  height: 13,
-  viewBox: '0 0 16 16',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.6,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-};
-
-function IconPencil() {
-  return (
-    <svg {...ICON} aria-hidden="true">
-      <path d="M11 2.5l2.5 2.5-7 7L4 12.5l.5-2.5 6.5-7.5z" />
-    </svg>
-  );
-}
-
-function IconCheck() {
-  return (
-    <svg {...ICON} aria-hidden="true">
-      <path d="M3.5 8.5l3 3 6-7" />
-    </svg>
-  );
-}
-
-function IconPlus() {
-  return (
-    <svg {...ICON} aria-hidden="true">
-      <path d="M8 3.5v9M3.5 8h9" />
-    </svg>
-  );
-}
-
-function IconScope() {
-  return (
-    <svg {...ICON} width={9} height={9} strokeWidth={1.9} aria-hidden="true">
-      <circle cx="8" cy="8" r="6" />
-      <path d="M8 7.2v3.6M8 5.1v.01" />
-    </svg>
-  );
-}
-
-
 function msgOf(e: unknown): string {
   return String((e as Error)?.message || e);
 }
@@ -115,17 +75,28 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState('');
-  const [managing, setManaging] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
+  /** 行内删除二次确认：记录正在确认删除的条目 id（空 = 没有待确认）。 */
+  const [confirmId, setConfirmId] = useState('');
+
+  const editingId = formOpen ? form.id : '';
 
   const shownEntries = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return entries;
-    return entries.filter((e) => [e.title, e.dir, e.detail].join(' ').toLowerCase().includes(needle));
-  }, [entries, query]);
+    const rows = needle
+      ? entries.filter((e) => [e.title, e.dir, e.detail].join(' ').toLowerCase().includes(needle))
+      : entries;
+    // 正在编辑的那条永远排在最前（紧贴表单）：
+    //   · 筛选把它藏了 → 表单还在改它，人会以为改丢了；
+    //   · 不管有没有筛选 → 它是「我正在动的那条」，应该在第一眼的位置，不该沉在列表末尾。
+    if (!editingId) return rows;
+    const target = entries.find((e) => e.id === editingId);
+    if (!target) return rows;
+    return [target, ...rows.filter((r) => r.id !== editingId)];
+  }, [entries, query, editingId]);
 
   const resetPicker = () => {
     setPickerOpen(false);
@@ -145,9 +116,9 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     setEntries(rows);
     setSelected(ids);
     setQuery('');
-    setManaging(false);
     setFormOpen(false);
     setForm(EMPTY_FORM);
+    setConfirmId('');
     resetPicker();
   };
 
@@ -245,13 +216,14 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   const startAdd = () => {
     setForm(EMPTY_FORM);
     setFormOpen(true);
+    setConfirmId('');
     resetPicker();
   };
 
   const startEdit = (entry: Requirement) => {
-    setManaging(true);
     setForm({ id: entry.id, dir: entry.dir, title: entry.title, detail: entry.detail });
     setFormOpen(true);
+    setConfirmId('');
     resetPicker();
   };
 
@@ -259,13 +231,6 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     setFormOpen(false);
     setForm(EMPTY_FORM);
     resetPicker();
-  };
-
-  // 管理模式开关：编辑 / 删除是仓库级操作，切模式时顺手收起表单，
-  // 避免「填到一半的编辑」和「进入管理模式」两种意图打架。
-  const toggleManage = () => {
-    setManaging((cur) => !cur);
-    closeForm();
   };
 
   const saveEntry = async () => {
@@ -299,14 +264,14 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
 
   const removeEntry = async (id: string) => {
     if (!repoKey || busy) return;
-    if (!window.confirm('删除这条目录要求？已启用它的主题会失去该条（其他条目不受影响）。')) return;
     setBusy(true);
     try {
       const r = (await api.rpc('requirementsRemove', { repoKey, id })) as { entries?: Requirement[] };
       const nextEntries = Array.isArray(r?.entries) ? r.entries : [];
       setEntries(nextEntries);
-      // 删空了就退出管理模式：空态不显示管理栏，留着 true 会让下一条新增直接带出编辑/删除。
-      if (!nextEntries.length) setManaging(false);
+      setConfirmId('');
+      // 删掉的正是正在编辑的那条 → 表单一并收掉，别留一张改空了的表单。
+      if (editingId === id) closeForm();
       setSelected((cur) => {
         const next = new Set(cur);
         next.delete(id);
@@ -340,7 +305,20 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
         e.preventDefault();
         void saveEntry();
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !busy) {
+          e.preventDefault();
+          closeForm();
+        }
+      }}
     >
+      <div className="daq-form-head">
+        <b className="daq-form-title">{form.id ? '编辑目录要求' : '新增目录要求'}</b>
+        <span className="daq-form-target">
+          {form.id ? `正在编辑：${form.title || '（未命名条目）'}` : '路径 / 标题 / 要求正文都填完即可添加'}
+        </span>
+      </div>
+
       <div className="daq-form-row">
         <PathSuggest
           api={api}
@@ -349,6 +327,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
           value={form.dir}
           disabled={busy}
           hidden={pickerOpen}
+          autoFocus={!form.id}
           onChange={(next) => setForm((cur) => ({ ...cur, dir: next }))}
           onPick={pickPath}
           onBrowse={togglePicker}
@@ -386,11 +365,13 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
       ) : null}
 
       <div className="daq-form-acts">
+        <span className="daq-form-note">Esc 取消</span>
+        <span className="daq-spacer" />
         <button type="button" className="btn ghost sm" onClick={closeForm} disabled={busy}>
           取消
         </button>
         <button type="submit" className="btn ghost sm daq-cta" disabled={busy}>
-          {form.id ? '保存修改' : '添加条目'}
+          {busy ? '保存中…' : form.id ? '保存修改' : '添加条目'}
         </button>
       </div>
     </form>
@@ -398,7 +379,8 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
 
   return (
     <div className="daq-panel">
-      {/* 滚动区：头 / 提示 / 表单 / 筛选 / 列表都在这一层里滚 */}
+      {/* 头 / 提示 / 表单 / 筛选 / 列表都在滚动层里；主操作在滚动层之外的底栏，
+          dock 被拖矮时「新增条目」也不会被滚走（沿用并行那条线的口径）。 */}
       <div className="daq-scroll">
         <div className="daq-head">
           <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
@@ -407,7 +389,12 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
             {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
           </span>
           <span className="daq-spacer" />
-          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void init()}>
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={busy || formOpen}
+            onClick={() => void init()}
+          >
             刷新
           </button>
         </div>
@@ -449,46 +436,60 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
                     清除
                   </button>
                 ) : null}
+                {editingId ? <span className="daq-filter-note">筛选只影响列表显示，正在编辑的条目始终保留</span> : null}
               </div>
             ) : null}
 
             <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
               {entries.length === 0 ? (
                 <div className="daq-empty">
-                  这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。
-                  {formOpen ? null : (
-                    <button type="button" className="btn ghost sm daq-cta" onClick={startAdd}>
-                      新增第一条
-                    </button>
-                  )}
+                  这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。用右下角「新增条目」加第一条。
                 </div>
               ) : shownEntries.length === 0 ? (
                 <div className="daq-empty">没有匹配「{query}」的条目。</div>
               ) : (
                 shownEntries.map((entry) => {
                   const enabled = selected.has(entry.id);
+                  const isEditing = editingId === entry.id;
                   return (
-                    <div className={'daq-row' + (enabled ? ' on' : '')} key={entry.id}>
+                    <div
+                      className={'daq-row' + (enabled ? ' on' : '') + (isEditing ? ' editing' : '')}
+                      key={entry.id}
+                    >
                       <div className="daq-main">
-                        <span className="daq-title">{entry.title}</span>
+                        <div className="daq-row-head">
+                          <span className="daq-title">{entry.title}</span>
+                          <span className={`daq-state${enabled ? ' on' : ''}`}>
+                            {enabled ? '已启用' : '未启用'}
+                          </span>
+                          {isEditing ? <span className="daq-state editing">编辑中</span> : null}
+                        </div>
                         <span className="daq-dir">{entry.dir}</span>
                         <span className="daq-detail">{entry.detail}</span>
                       </div>
-                      <span className="daq-side">
-                        <span className={`daq-state${enabled ? ' on' : ''}`}>
-                          {enabled ? '已启用' : '未启用'}
-                        </span>
-                        <span className="daq-row-acts">
-                          {managing ? (
-                            <>
-                              <button type="button" className="btn ghost xs" onClick={() => startEdit(entry)}>
-                                编辑
-                              </button>
-                              <button type="button" className="btn ghost xs" onClick={() => void removeEntry(entry.id)}>
-                                删除
-                              </button>
-                            </>
-                          ) : (
+                      <div className="daq-side">
+                        {confirmId === entry.id ? (
+                          <div className="daq-confirm">
+                            <span className="daq-confirm-text">删除这条？</span>
+                            <button
+                              type="button"
+                              className="btn ghost xs danger"
+                              disabled={busy}
+                              onClick={() => void removeEntry(entry.id)}
+                            >
+                              {busy ? '删除中…' : '确认删除'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost xs"
+                              disabled={busy}
+                              onClick={() => setConfirmId('')}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="daq-row-acts">
                             <button
                               type="button"
                               className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
@@ -497,9 +498,25 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
                             >
                               {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
                             </button>
-                          )}
-                        </span>
-                      </span>
+                            <button
+                              type="button"
+                              className="btn ghost xs"
+                              disabled={busy}
+                              onClick={() => startEdit(entry)}
+                            >
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost xs danger daq-del"
+                              disabled={busy}
+                              onClick={() => setConfirmId(entry.id)}
+                            >
+                              删除
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -509,30 +526,18 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
         )}
       </div>
 
-      {/* 动作栏在滚动区之外：dock 拖浅时也不会被滚走，且主操作只有一个。 */}
-      {repoKey && entries.length > 0 ? (
+      {/* 底栏：唯一主操作，固定在滚动层之外（#220 的口径：同一动作只摆一个 CTA） */}
+      {repoKey ? (
         <div className="daq-foot">
+          <span className="daq-hint">新增 / 编辑 / 删除影响该仓库的所有主题。</span>
+          <span className="daq-spacer" />
           <button
             type="button"
-            className={`btn ghost daq-mode${managing ? ' on' : ''}`}
-            onClick={toggleManage}
-            title={managing ? '退出管理：只保留启用 / 停用' : '进入管理：可编辑 / 删除本仓库的条目'}
+            className="btn ghost sm daq-cta"
+            disabled={busy || formOpen}
+            onClick={startAdd}
           >
-            {managing ? <IconCheck /> : <IconPencil />}
-            {managing ? '完成管理' : '管理条目'}
-          </button>
-          {/* 说明原来是一整句夹在两个按钮之间，现在收进 title；用 visibility 切换保证右侧按钮不位移 */}
-          <span
-            className={`daq-scope${managing ? ' on' : ''}`}
-            title="仓库级：新增 / 编辑 / 删除会影响该仓库的所有主题（不只是当前主题）"
-          >
-            <IconScope />
-            仓库级
-          </span>
-          <span className="daq-spacer" />
-          <button type="button" className="btn daq-primary" disabled={busy} onClick={startAdd}>
-            <IconPlus />
-            新增条目
+            + 新增条目
           </button>
         </div>
       ) : null}

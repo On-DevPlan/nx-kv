@@ -13,6 +13,8 @@ interface Props {
   disabled?: boolean;
   /** 完整文件树打开时先收起小看板，避免两层浮层重叠。 */
   hidden?: boolean;
+  /** 新增表单打开时把光标直接落在路径输入上，少一次点击。 */
+  autoFocus?: boolean;
   onChange: (next: string) => void;
   onPick: (path: string, title?: string) => void;
   onBrowse: () => void;
@@ -41,6 +43,7 @@ export default function PathSuggest({
   value,
   disabled = false,
   hidden = false,
+  autoFocus = false,
   onChange,
   onPick,
   onBrowse,
@@ -107,8 +110,13 @@ export default function PathSuggest({
         value={value}
         maxLength={500}
         disabled={disabled}
+        autoFocus={autoFocus}
         placeholder="目录或文件（输入即筛选，如 docs、src/index.ts）"
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          // 聚焦不弹小看板：新增表单打开时光标已经在框里，一弹就把表单盖住了。
+          // 真正开始输入再弹（下面 onChange 里 setOpen(true)）。
+          setOpen(false);
+        }}
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         onChange={(e) => {
           onChange(e.target.value);

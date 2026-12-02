@@ -12,7 +12,7 @@
 // #188 用户口径：默认铺 8 条，尾部「…还有 N 条」**点一次只多加载 10 条**（继续点继续加载），
 // 不再一次铺开全部——队列很长时一次全展开照样把侧栏灌满。
 // 另有「收起」把窗口还原到 8 条。
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../toast/index.jsx';
 import { taskLabel } from './model.js';
@@ -24,7 +24,7 @@ import { statusTone, statusShort } from '../status-tag/model.js';
 import { sortTasksForDisplay, isGroupTask } from '../../modules/board/board-view.js';
 import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
 import { taskPreviewOf } from '../layout/vsc-crumbs-model.js';
-import type { LocalTask } from '../../types.js';
+import type { AppRoute, LocalTask } from '../../types.js';
 
 // 任务行的单字状态徽标（侧栏太窄，只放一个字）：等=待领取 / 跑=进行中 / 完=已完成 / 档=收口。
 // 文案与配色的映射走 components/status-tag/model.js（#121 全应用唯一口径：
@@ -42,11 +42,13 @@ const SIDE_TASK_STEP = 10;
 /** TaskChildren 入参。 */
 export interface TaskChildrenProps {
   row: SideRow;
+  /** 当前路由（#227）：用来标出「中间页正在编辑哪条任务」。 */
+  route?: Partial<AppRoute>;
   onNavigate?: (hash: string) => void;
   refreshLocal?: () => Promise<void>;
 }
 
-export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChildrenProps) {
+export default function TaskChildren({ row, route, onNavigate, refreshLocal }: TaskChildrenProps) {
   const toast = useToast();
   // 仓库行：多个 topic 的 tasks 汇总；组行：model 已按「本组任务」口径（frontmatter.board）算好，直接铺
   // （#85：组任务归组页管；#190 全局池行已删除）
@@ -72,6 +74,38 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
   const hoverPreview = hoverTask ? taskPreviewOf(hoverTask) : null;
   const shown = tasks.slice(0, limit);
   const rest = tasks.length - shown.length;
+
+  // ── #227：两件事 ──────────────────────────────────────────────
+  // ① 当前中间页打开的是哪条任务：一屏几十条任务，不标出来根本看不出在编辑哪条。
+  //    路由里的 key 与上面的 base 用同一个来源，key 才对得上。
+  const routeTask = String(route?.task || '');
+  const currentTaskId =
+    routeTask &&
+    (isBoard
+      ? route?.view === 'group' && route?.key === String(row.id || '')
+      : route?.view === 'dir' && route?.key === String(row.topicKey || row.key))
+      ? routeTask
+      : '';
+  // ② 点一下要立刻有反馈：点击先乐观点亮（pendingId），路由跟上后由 currentTaskId 接管。
+  //    1.5s 内路由没跟上就撤掉——点了没反应不能一直亮着骗人。
+  const [pendingId, setPendingId] = useState('');
+  const pendingTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (pendingTimer.current) window.clearTimeout(pendingTimer.current);
+    },
+    [],
+  );
+  const openTask = (id: string) => {
+    setPendingId(id);
+    if (pendingTimer.current) window.clearTimeout(pendingTimer.current);
+    pendingTimer.current = window.setTimeout(() => {
+      setPendingId((cur) => (cur === id ? '' : cur));
+    }, 1500);
+    onNavigate?.(`${base}?task=${encodeURIComponent(id)}`);
+  };
+  // 待点击的那条优先：切过去的过程中不能两条同时亮着。
+  const activeId = pendingId || currentTaskId;
   // 侧栏「新建页」与目录页主按钮同口径：走本 topic 配置的默认入口（面板入口也会直接打开）；
   // 没有可用入口时就地落一条 plan 草稿（真实实体），再打开编辑页。
   const openNewPage = async () => {
@@ -112,27 +146,32 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
   };
   return (
     <>
-      {shown.map((t) => (
-        <button
-          key={`${row.topicKey || row.key}:t:${t.id}`}
-          type="button"
-          className="trow child task-child"
-          onMouseEnter={(e) => hp.open('task:' + String(t.id), e.currentTarget)}
-          onMouseLeave={hp.end}
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigate?.(`${base}?task=${encodeURIComponent(String(t.id))}`);
-          }}
-        >
-          {/* #106：这里原本是统一的 list 图标——子行按类型只有 task 一种，图标没有
-              信息量；换成任务编号（序列号）能一眼看出队列规模与位置。 */}
-          <span className="gico num" aria-hidden="true">#{t.id}</span>
-          <span className="nm">{taskLabel(t)}</span>
-          <span className={`cnt ${statusTone(t)}`}>
-            {statusShort(t)}
-          </span>
-        </button>
-      ))}
+      {shown.map((t) => {
+        const isCurrent = activeId === String(t.id);
+        return (
+          <button
+            key={`${row.topicKey || row.key}:t:${t.id}`}
+            type="button"
+            className={'trow child task-child' + (isCurrent ? ' is-current' : '')}
+            aria-current={isCurrent ? 'true' : undefined}
+            title={isCurrent ? '中间页正在编辑这条任务' : undefined}
+            onMouseEnter={(e) => hp.open('task:' + String(t.id), e.currentTarget)}
+            onMouseLeave={hp.end}
+            onClick={(e) => {
+              e.stopPropagation();
+              openTask(String(t.id));
+            }}
+          >
+            {/* #106：这里原本是统一的 list 图标——子行按类型只有 task 一种，图标没有
+                信息量；换成任务编号（序列号）能一眼看出队列规模与位置。 */}
+            <span className="gico num" aria-hidden="true">#{t.id}</span>
+            <span className="nm">{taskLabel(t)}</span>
+            <span className={`cnt ${statusTone(t)}`}>
+              {statusShort(t)}
+            </span>
+          </button>
+        );
+      })}
       {/* 「…还有 N 条」：点一次只多加载 10 条（#188），不一次铺开全部 */}
       {rest > 0 && (
         <button
@@ -201,7 +240,7 @@ export default function TaskChildren({ row, onNavigate, refreshLocal }: TaskChil
           onLeave={hp.close}
           onOpen={() => {
             hp.close();
-            onNavigate?.(`${base}?task=${encodeURIComponent(String(hoverTask.id))}`);
+            openTask(String(hoverTask.id));
           }}
         />
       ) : null}

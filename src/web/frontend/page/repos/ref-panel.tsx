@@ -1,7 +1,6 @@
 // 参考仓库面板（独立弹窗，宽表）：克隆 / 绑定 / 同步 / 检查 / 存储根。
 //
 // 与开发仓库分表——主表只放 dev，行内「参考」列显示绑定关系。
-// 每行：状态徽标 / 名称+描述 / 远程地址 / 绑定 chips / 操作。
 // 绑定两类并存、互不折算：组级（group_refs，组内共享）与仓库级（只绑这一个仓库）。
 // 绑定一律选项式（「绑定」弹窗里勾选），不手填字符串。
 // 做成弹窗：它是「隔一阵来维护一次」的东西，平铺会把开发仓库主表顶到两屏之外。
@@ -16,7 +15,6 @@ import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import { IconEdit, IconOpen, IconSync, IconTrash } from './icons.jsx';
 import type { BoardRecord, RefBackLink, RefCheckMap, RepoRecord, ReposReload } from './repo-table.js';
 
-/** /api/setting 里本面板用到的两项（存储根）。 */
 /** 克隆提交体：绑定走选项式（bind=开发仓库 id，board=看板 id）。 */
 interface CloneBody {
   url: string;
@@ -86,7 +84,6 @@ export default function RefPanel({
       depth: parseInt(cloneForm.depth, 10) || 1,
       'no-bind': true, // 面板没有 cwd 语义，自动绑定只在 CLI（在开发仓库目录里跑）有意义
     };
-    // 选项式绑定：勾选了哪些 dev 仓库 / 看板，就绑哪些（不填字符串）
     const repoBinds = devRepos.filter((d) => cloneTargets['repo:' + d.id]).map((d) => d.id);
     const boardBinds = boardList.filter((b) => cloneTargets['board:' + b.id]).map((b) => b.id);
     if (repoBinds.length) body.bind = repoBinds;
@@ -106,8 +103,7 @@ export default function RefPanel({
     await reload.refCheck();
   });
 
-  // 绑定管理弹窗：参考仓库 ↔ 组 / 单个开发仓库（两类并存，互不折算）。
-  // 勾选 = 建立该维度绑定，取消 = 摘除；保存时对比差异。
+  // 绑定管理弹窗：勾选 = 建立该维度绑定，取消 = 摘除；保存时对比差异。
   const boardKeyOf = (b: BoardRecord) => b.key || `board/${b.name}`;
   const openBind = (r: RepoRecord) => {
     const sel: Record<string, boolean> = {};
@@ -162,7 +158,7 @@ export default function RefPanel({
           <Button small onClick={() => { setCloneTargets({}); setCloneOpen(true); }}>克隆参考仓库</Button>
           <Button small onClick={syncAll}>同步全部</Button>
           <Button small onClick={reload.refCheck}>检查</Button>
-          {/* #114：「导入导出」与页头工具条同一入口，重复的那颗删掉。 */}
+          {/* #114：导入导出与页头工具条同一入口，这里不再放第二颗。 */}
           <Button small onClick={() => {
             setRootsForm({ gitRepoRoot: settingInfo?.gitRepoRoot || '', gitDevRoot: settingInfo?.gitDevRoot || '' });
             setRootsOpen(true);
@@ -236,8 +232,7 @@ export default function RefPanel({
                                     <b>组</b>
                                     <span className="rp-link-chip-name">{l.board.name}</span>
                                   </button>
-                                  {/* #134：组级描述的编辑入口整块删除——描述是这篇参考
-                                      在文档列表里的一篇文档（见「文档列表」入口）。 */}
+                                  {/* #134：描述是这篇参考在文档列表里的一篇文档，编辑入口在那边。 */}
                                   <button className="rp-link-chip-x" title="从本组摘除（不影响其它组、也不动仓库级绑定）"
                                     onClick={() => onUnbind(r, l.board.id)}>×</button>
                                 </span>

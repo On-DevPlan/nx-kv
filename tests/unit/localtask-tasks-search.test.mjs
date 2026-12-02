@@ -62,7 +62,6 @@ test('--limit 取最新 N 条（createdAt 倒序；冲突以最新为准）', as
   await seedThree();
   const d = await tasksFor({ cwd: CWD, limit: 2 });
   assert.equal(d.tasks.length, 2);
-  // 时间倒序：第一条的 createdAt >= 第二条
   const [a, b] = d.tasks;
   assert.ok(String(a.createdAt) >= String(b.createdAt), '按时间倒序');
   // 与全量对照：这两条就是全量里最新的两条
@@ -77,7 +76,6 @@ test('--limit 取最新 N 条（createdAt 倒序；冲突以最新为准）', as
 test('--q + --limit 组合：命中集合里取最新 N 条', async () => {
   mkdirSync(CWD, { recursive: true });
   const svc = await import('../../src/modules/localtask/service.js');
-  // 三条都带同一关键词
   for (const t of ['# 轮询 A', '# 轮询 B', '# 轮询 C']) {
     await svc.addTask({ cwd: CWD, text: `${t}\n\n用轮询方式处理。` });
   }

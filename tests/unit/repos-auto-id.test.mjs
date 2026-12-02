@@ -1,13 +1,9 @@
 // #299 回归：仓库行的本机主键（ext.ext_legacy_id）不能有空格。
 //
 // 场景：队列登记在没有对应仓库的目录上时，localtask 侧会自动补一行 repo
-// （ensureTopic → resolveRepoKey）。这一行的主键以前没写（ext 落的是 '{}'），
+// （ensureTopic → resolveRepoKey）。这一行的主键没写（ext 落的是 '{}'），
 // 面板拿到的 id 是空串 → 「删除登记」变成 DELETE /api/repos/ → 路由匹配不上，
 // 用户只看到「接口不存在」，行永远删不掉。
-//
-// 两件事各自钉一条：
-//   1. 自动登记路径现在会写主键（写入方修复）；
-//   2. 历史空格由 v22 的 backfillRepoIds 补上，且可重复执行（迁移修复）。
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

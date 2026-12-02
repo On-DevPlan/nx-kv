@@ -1,6 +1,4 @@
 // doc 页的 API 收口：页面组件只消费这里的函数，不直接调 api()（模板约定）。
-//
-// 只搬调用不改语义：路径 / 方法 / body / 编码方式与收口前逐字一致。
 import { api } from '../../api/client.js';
 
 /** docs 索引条目清单（GET /api/docs/index 的返回）。 */
@@ -38,12 +36,12 @@ export function docAttachments(docId: string): Promise<any> {
   return api(`/api/docs/attachments?ref=${encodeURIComponent(docId)}`);
 }
 
-/** 文档条目（GET /api/docs/item?ref=… 的返回；原定义在页面里，收口时搬到这里）。 */
+/** 文档条目（GET /api/docs/item?ref=… 的返回）。 */
 export interface DocItem {
   body?: string;
   title?: string;
   summary?: string;
-  /** 短描述（v7）：列表 / 页头主标签 */
+  /** 短描述：列表 / 页头主标签 */
   desc?: string;
   /** refs.id（ref 的稳定地址） */
   refId?: string;

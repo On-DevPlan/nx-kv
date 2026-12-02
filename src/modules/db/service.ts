@@ -97,7 +97,6 @@ export async function status(): Promise<StatusShape> {
   const path = dbPath();
   const existed = fileHasContent(path);
   if (existed) {
-    // 只读打开：能看版本、能看行数，但不会建表/升级/导入
     const db: any = openStore({ readOnly: true, importLegacyData: false });
     return shapeStatus(db, path, { existed });
   }
@@ -141,7 +140,7 @@ function shapeStatus(db: any, path: string, { existed }: { existed: boolean }): 
 export async function migrate({ dryRun = false, apply = false }: { dryRun?: boolean; apply?: boolean } = {}): Promise<MigrateShape> {
   const path = dbPath();
   const existed = fileHasContent(path);
-  void apply; // 默认行为就是执行；--apply 只是让脚本显式声明意图（两者等价）
+  void apply; // 仅为消掉 lint；语义见上方 JSDoc
 
   const db: any = openStore({ importLegacyData: true, dryRun });
   const result: any = getBootstrapResult() || { action: 'none', report: null };

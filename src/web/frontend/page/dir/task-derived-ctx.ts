@@ -65,8 +65,8 @@ export function pretaskScopeOf(input: {
 }
 
 export function useDerivedCtx({ doc, beside, topicKey, topic, task, app }: UseDerivedCtxArgs) {
-  // 工作组语义：**草稿的结构化字段**（#197 起不再读写正文 frontmatter）——
-  // 组面板「新增任务」创建的草稿带 boardKey/projectKey，提交按 projectKey 路由。
+  // 工作组语义：**草稿的结构化字段**——组面板「新增任务」创建的草稿带
+  // boardKey/projectKey，提交按 projectKey 路由。
   const docFm = useMemo<DocFm>(
     () => (doc
       ? { board: doc.boardKey || '', project: doc.projectKey || '', parent: doc.parentTask || '', parentDir: doc.parentDir || '' }

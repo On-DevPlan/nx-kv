@@ -20,8 +20,7 @@ import type { Attachment } from '../attachments/attach-common.js';
 import type { EditorApi } from '../panes/md-panes-helpers.js';
 import '../../../modules/md/style.css';
 
-// 附件区（#278）：直接放在面板内——不再有展开/收起的 dock 与绿色激活底
-// （nxkv.cmpDock*，不与任务页的 nxkv.taskDock* 串台）。
+// 附件区（#278）：直接放在面板内——不用展开/收起的 dock（不与任务页的 nxkv.taskDock* 串台）。
 
 interface ComposePanelProps {
   token: string;
@@ -46,14 +45,14 @@ export default function ComposePanel({
   const toast = useToast();
   const [body, setBody] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  // 隐藏文件 input：右上「＋」添加文件走它（附件直接进附件区，不再经过 dock）
+  // 隐藏文件 input：右上「＋」添加文件走它（附件直接进附件区）
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const editorApiRef = useRef<EditorApi | null>(null);
   const isFeedback = mode === 'feedback';
   // 撤销栈（#156）：composer 自己一份——MdPanes 的按键拦截会吃掉 Ctrl+Z 再调
   // onUndo；不接历史的话原生撤销也一起被拦死（「编辑器无法撤回」的根因）。
-  // md-history 仍是 JS 模块：快照形状由它自己管（title/body）
+  // md-history 是 JS 模块：快照形状由它自己管（title/body）
   const histRef = useRef<Map<string, any>>(new Map());
   const histId = 'compose-' + token;
 
@@ -149,9 +148,8 @@ export default function ComposePanel({
           {isFeedback ? '提交反馈' : '提交评论'}
         </button>
       </div>
-      {/* 引用段（#105）：引用不是头部一行小字，而是**页面里的一段引用**——
-          评论 = 被评论的那段话；反馈 = 之前的引用（上轮总结，没有就退回原任务正文）。
-          #107：引用区**可点**——点在右侧并排打开原文，方便对照。 */}
+      {/* 引用段（#105）：引用是**页面里的一段引用**——评论 = 被评论的那段话；
+          反馈 = 上轮总结（没有就退回原任务正文）。#107：引用区**可点**，点在右侧并排打开原文。 */}
       {isFeedback ? (
         <div className="cmp-quote-wrap">
           <div className="cmp-quote-cap">
@@ -207,7 +205,7 @@ export default function ComposePanel({
         />
       </div>
 
-      {/* ─── 附件区（#278）：直接放在面板里——去掉展开/收起开关与绿色激活底 ─── */}
+      {/* ─── 附件区（#278）：直接放在面板里 ─── */}
       <div className="cmp-attach">
         {attachments.length ? (
           <AttachBar

@@ -1,20 +1,15 @@
-// repos 域仓储的连接管理（打开 / reset / 事务入口）。
+// repos 域仓储的连接管理（打开 / reset / 事务入口）。与 localtask/repo/open.js 同一模式。
 //
-// 与 localtask/repo/open.js 同一模式（T03 定下的形状）：
+// **repo 的每个公开函数都经这里的 db()/txw() 拿连接** —— 自动打开库（必要时建表/
+// 迁移/导入 legacy JSON）；reset 后的第一次读写也正常（reset = 关连接 + 删库文件，
+// 顺序错一步就是 Windows EBUSY 或读到旧库）。
 //
-// **repo 的每个公开函数都经这里的 db()/txw() 拿连接** —— 自动打开库（必要时
-// 建表/迁移/导入 legacy JSON）。reset 后的第一次读写也正常（SQLite 时代
-// reset 是「关连接 + 删库文件」，顺序错一步就是 Windows EBUSY 或读到旧库）。
+// 环境约定：NX_KV_DB = 库文件路径（core/paths 的全局约定，最优先）；NX_KV_REPOS_STORE
+// 映射为 `<dir>/nxkv.db`，legacy JSON 导入也以 `<dir>` 为 home —— 约 20 个既有测试
+// 文件靠它隔离。
 //
-// 测试与多实例的环境约定（与 JSON 时代同一批变量，语义顺延）：
-//   NX_KV_DB                库文件路径（core/paths 的全局约定，最优先）
-//   NX_KV_REPOS_STORE       JSON 时代指向 `<dir>/repos.json`；现在映射为
-//                           `<dir>/nxkv.db`，legacy JSON 导入也以 `<dir>` 为
-//                           home —— 约 20 个既有测试文件靠它隔离
-//
-// 为什么与 localtask 共用同一个进程级单例（core/db 的 singleton）：库只有
-// 一个（nxkv.db），两条 open 路径解析出同一个文件时必须复用同一条连接，
-// 否则就是自己跟自己抢 SQLITE_BUSY。
+// 与 localtask 共用进程级单例（core/db 的 singleton）：库只有一个（nxkv.db），两条
+// open 路径解析出同一个文件时必须复用同一条连接，否则就是自己跟自己抢 SQLITE_BUSY。
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openStore, getDb, closeDb, isStoreOpen, tx } from '../../../core/db/index.js';

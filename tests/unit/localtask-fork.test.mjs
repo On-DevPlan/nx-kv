@@ -2,7 +2,7 @@
 //
 //   pending → consumed（已领取）→（完成）→ 就地回 pending（history 留档）
 //
-// 不再新建 md / 归档取代（#59 旧口径仅保留对已 archived 行的拒绝）。
+// #59：旧口径仅保留「对已 archived 行的拒绝」。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
@@ -188,14 +188,13 @@ test('搬队列：带链任务（R1→R2）搬后链完整，全局 id 不变', 
   await localtask.completeTask({ cwd: cwdA, id: r1.task.id, summary: 'R1 完成' });
   const r2 = await localtask.reopenTask({ cwd: cwdA, id: r1.task.id, text: 'R2' });
 
-  // R2 搬到 B 队列
   const upd = await localtask.updateTask({ cwd: cwdA, id: r2.id, moveTo: { cwd: cwdB } });
   assert.equal(upd.moved, true);
 
   // 链完整性：全局 id 不变（单条 UPDATE 保留 id，task_links/task_deps 自动跟随）
   const { db: dbFn } = await import('../../src/modules/localtask/infra/repo/index.js');
   const bid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdB).key, { cwd: cwdB }).id;
-  // 搬队列的链：type='move'（v25 起边不再带 note —— 用 type 定位，别依赖文本）
+  // 搬队列的链：type='move'（用 type 定位，别依赖文本）
   const moveLink = dbFn().get(
     "SELECT src_id, dst_id FROM task_links WHERE type = 'move' ORDER BY created_at DESC LIMIT 1"
   );

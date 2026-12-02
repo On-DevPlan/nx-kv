@@ -65,7 +65,7 @@ export interface DocState {
   body: string;
   attachments: Attachment[];
   mode?: string;
-  /** #197：草稿归属与锚点（结构化字段，正文不再有 frontmatter） */
+  /** #197：草稿归属与锚点 */
   boardKey?: string;
   projectKey?: string;
   parentTask?: string;

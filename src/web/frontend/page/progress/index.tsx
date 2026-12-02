@@ -1,16 +1,10 @@
 // 任务进程面板 —— 工作区里的**独立面板**（可拖到任意一边、可浮出、可单独关掉）。
-//
 // 每张卡片左侧带复选框：多选后批量删除（软删除，CLI localtask task restore 可恢复）。
 // 点卡片 → 在工作区里开一个 MD 页签（不是切内部 tab）。
 //
-// 组模式（任务 #56，口径 #72 收紧）：config.groupKey 指向项目组（board）时，进程按
-// **组**聚合——成员项目队列里的任务全收（非成员队列里「组发布」的旧任务兜底收录），
-// 卡片带项目 tag，顶部一组筛选 chips 按**项目**过滤，统计随筛选范围走。
-//
-// #245 任务链合并进进程列表：
-//   · 显示**全部任务**（#172 的「旧轮次折叠」下线——反馈链是树，不是要藏的直线）
-//   · 卡片 hover 浮出「更多」icon → 下拉两项：只展示当前任务的任务链 / 删除
-//   · 链视图按 taskChain.tree 渲染**树状节点**（祖先路径 + 分叉子树），点节点开任务页
+// 组模式（任务 #56，口径 #72）：config.groupKey 指向项目组（board）时，进程按**组**聚合——
+// 成员项目队列里的任务全收（非成员队列里「组发布」的旧任务兜底收录），卡片带项目
+// tag，顶部筛选 chips 按**项目**过滤，统计随筛选范围走。
 import { useEffect, useMemo, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { removeTasks, restoreTask } from './api.js';
@@ -86,11 +80,6 @@ function elapsedOf(card: ProgressCard, now: number) {
   return fmtElapsed(now - start);
 }
 
-// 搜索匹配在 modules/md/progress-search.js（纯函数、可单测）：#127 编号等值 +
-// 标题模糊；#129 验收反馈补成——纯数字还吃编号前缀（12 → #120-#129）与标题
-// 逐位通配（12 ≡ 1*2），带 * 的按段匹配。
-
-
 export default function ProgressPanel({
   dirKey, task: focusTask, rows = [], refreshLocal, model, onOpenTask, onClosePage,
   group = null,
@@ -111,9 +100,8 @@ export default function ProgressPanel({
   const allRows = (rows || []) as TopicRow[];
   const topic = useMemo(() => allRows.find((r) => r.key === dirKey) || null, [allRows, dirKey]);
 
-  // #85 两种走向：目录/全局模式是**项目走向**——组任务归组页管（组模式另一条
-  // 分支整组口径收成员队列，不受此影响）。#245：进程列表显示**全部任务**
-  //（#172 的「旧轮次折叠」下线）——反馈链是树，「只看一条链」走 hover 菜单的树视图。
+  // #85 目录/全局模式是**项目走向**——组任务归组页管。#245：进程列表显示**全部任务**
+  //（#172 的「旧轮次折叠」下线——反馈链是树）。
   const liveTasks = useMemo(
     () => (topic?.tasks || []).filter((t) => !t.deletedAt && !isGroupTask(t)),
     [topic],
@@ -128,10 +116,9 @@ export default function ProgressPanel({
     return () => clearInterval(t);
   }, []);
 
-  // ─── 组模式聚合（任务 #56；口径 #72 = 整个项目组）─────────────────────────
-  // 整组口径：任务**所在队列**是本组成员 → 全收（不要求正文带 board 标记）；
-  // 项目归属优先按成员名（队列即项目）。每张卡带 topicKey/topicCwd（点开、删除
-  // 要按任务**所在队列**寻址）与项目名（筛选用）。#245：不再按链尖折叠。
+  // ─── 组模式聚合（口径 #72 = 整个项目组）───────────────────────────────
+  // 任务**所在队列**是本组成员 → 全收（不要求正文带 board 标记）；项目归属优先按成员名。
+  // 每张卡带 topicKey/topicCwd（点开、删除按任务**所在队列**寻址）与项目名（筛选用）。
   const groupCards = useMemo<ProgressCard[]>(() => {
     if (!group) return [];
     const ids = [group.id, group.key, group.name].filter(Boolean);
@@ -180,9 +167,8 @@ export default function ProgressPanel({
     );
   }, [group, allRows]);
 
-  // 项目筛选（组模式）：'' = 全部；值为 projectName。会话内状态不持久化（筛选是
-  // 临时视角，切组后自动回落「全部」）。搜索（#127）：按编号或标题过滤卡片；
-  // 两者统计/列表/全选随筛选范围走——面板上看到的基数就是操作的基数。
+  // 项目筛选（组模式）：'' = 全部；值为 projectName，不持久化（切组后自动回落「全部」）。
+  // 统计/列表/全选随筛选范围走——面板上看到的基数就是操作的基数。
   const [projFilter, setProjFilter] = useState('');
   const [q, setQ] = useState('');
 
@@ -207,8 +193,8 @@ export default function ProgressPanel({
           return groupCards.filter((c) => !active || c.projectName === active);
         })()
       : liveTasks.map<ProgressCard>((t) => taskToProgress(t)).sort(sortCards);
-    // #127/#129 搜索：编号（等值 + 前缀）与标题（模糊 + 逐位通配）——规则见
-    // modules/md/progress-search.js；空串不筛
+    // 搜索（#127/#129）：编号（等值 + 前缀）与标题（模糊 + 逐位通配），规则见
+    // modules/md/progress-search.js
     const qs = q.trim().toLowerCase();
     if (!qs) return base;
     return base.filter((c) => hitQuery(c, qs));
@@ -225,11 +211,10 @@ export default function ProgressPanel({
     });
   }, [cards, group]);
 
-  // 统计只留三个**真实**状态：进行中 / 等待 / 已完成（#60 曾用「阶段序号」算假进度）。
+  // 统计只留三个**真实**状态：进行中 / 等待 / 已完成。
   const running = cards.filter((c) => c.status === 'run').length;
   const waiting = cards.filter((c) => c.status === 'wait').length;
   const done = cards.filter((c) => c.status === 'done').length;
-  // 真实进度 = 已完成 / 总数
   const donePct = cards.length ? Math.round((done * 100) / cards.length) : 0;
 
   const allPicked = cards.length > 0 && picked.size === cards.length;
@@ -320,9 +305,7 @@ export default function ProgressPanel({
   };
 
   // ─── 卡片 hover「更多」下拉 ───────────────────────────────────────────
-  // 2026-12-01：任务链从这里移出——右栏有了常驻的「任务链」面板，同一件事不再
-  // 有两个入口（进程页里那个是弹窗的替代品，现在弹窗和它都没了）。
-  // 下拉只剩「删除」。
+  // 下拉只剩「删除」——任务链已在右栏有常驻面板，这里不再重复入口。
   const menu = useMenu();
   const [menuCard, setMenuCard] = useState<ProgressCard | null>(null);
   // 单条删除（下拉「删除」项）：#208 不确认——直接软删 + 撤回弹窗；
@@ -524,8 +507,7 @@ export default function ProgressPanel({
                         </div>
                         <div className="sub">{c.detail}</div>
                       </div>
-                      {/* 任务编号（#127）：卡片右侧 #id——用户口径「楼数」= #xxx 这个
-                          编号（#122 曾按重开轮次渲染「N楼」，反馈不对已改） */}
+                      {/* 任务编号（#127）：用户口径「楼数」= #xxx 这个编号 */}
                       <span
                         className="mdw-tcard-num"
                         title={`任务编号 #${c.taskId ?? c.id}`}
@@ -540,7 +522,7 @@ export default function ProgressPanel({
                       </span>
                     </div>
                   </button>
-                  {/* #245：hover 浮出「更多」→ 下拉（任务链 / 删除） */}
+                  {/* #245：hover 浮出「更多」→ 下拉（删除） */}
                   <button
                     type="button"
                     className="mdw-tcard-more"

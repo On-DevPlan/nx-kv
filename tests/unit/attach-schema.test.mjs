@@ -1,12 +1,10 @@
 // attachment 插件的 schema 契约（#152 补全）：**schema 必须与 ctxItemOf 的真实形状一致**。
 //
-// 为什么值得单独一个测试文件：
-//   - 这段 schema 是变量目录（`GET /api/prompt/registry` 的 fields）的唯一来源。
-//     曾经写成 `z.array(z.looseObject({}))` —— 校验形同虚设、目录里一个附件字段都没有，
-//     模板作者只能靠翻源码猜 `{{file.localPath}}` 存不存在。
-//   - 附件有 6 种 kind，形状各不相同（file / url / task / ref / folder / repo）。
-//     这里逐个 kind 拿**真实变换产物**（attachTemplateCtx）去校验，顺带钉住「kind 决定形状」：
-//     未知 kind、kind 与字段不自洽都必须报错，而不是被宽松对象吞掉。
+// 这段 schema 是变量目录（`GET /api/prompt/registry` 的 fields）的唯一来源：写成宽松对象
+// 校验形同虚设，目录里一个附件字段都没有，模板作者只能靠翻源码猜 `{{file.localPath}}` 存不存在。
+// 附件有 6 种 kind（file / url / task / ref / folder / repo），形状各不相同：这里逐个 kind
+// 拿**真实变换产物**（attachTemplateCtx）去校验，钉住「kind 决定形状」——未知 kind、
+// kind 与字段不自洽都必须报错，而不是被宽松对象吞掉。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

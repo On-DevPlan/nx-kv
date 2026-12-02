@@ -1,21 +1,13 @@
 // 应用壳 v2 —— FlexLayout 工作区。
 //
-// **没有顶栏**：全局动作（布局撤销重做 / 设置）全部集中在侧边栏头部——
-// 侧边栏是工作区里的一块面板，可拖拽可浮出，动作跟着它走；收起成窄轨时
-// 仍保留设置入口（见 sidebar/panel）。面板的打开一律走侧栏树 / 路由 / 页内动作，
-// 不设「凭空开面板」的抽屉入口。
-//
-// **面板是一等公民**：目录、目录工作台、项目组、仓库管理、云端总览……都是工作区里的
-// 一块面板，可拖拽、可拆分、可拖出成浮窗；布局存 localStorage，重开还在。
-//
-// 路由与「选中的面板」互为镜像：
-//   路由变化 → 打开/聚焦对应面板；选中面板变化 → 地址跟着走（replaceState）。
+// **没有顶栏**：全局动作集中在侧边栏头部；面板的打开一律走侧栏树 / 路由 / 页内动作。
+// **面板是一等公民**：目录、目录工作台、项目组、仓库管理等都是工作区里的一块面板，
+// 可拖拽、可拆分、可拖出成浮窗；布局存 localStorage，重开还在。
+// 路由与「选中的面板」互为镜像（路由变化 → 打开/聚焦对应面板；选中面板变化 → 地址跟着走），
 // 所以深链 = 一屏：把地址发给别人，对方看到的布局与你一致。
 //
-// hash 路由：
-//   #/dir/<key>  目录详情    #/group/<id> 项目组    #/repos 仓库管理
-//   #/plugin/<id>/<page>  插件自管理页面（左下角条目进入）
-//   （经典看板 #/localtask 已下线；wait 深链改落 #/dir/<key>）
+// hash 路由：#/dir/<key> 目录详情 · #/group/<id> 项目组 · #/repos 仓库管理
+//   #/plugin/<id>/<page> 插件自管理页面；wait 深链改落 #/dir/<key>
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { Layout, Actions, DockLocation, defaultKeyMap } from 'flexlayout-react';
@@ -61,8 +53,8 @@ import 'flexlayout-react/style/light.css';
 
 /**
  * float 布局对象：flexlayout 内部的 Layout 类，**包里的 .d.ts 没有导出**
- * （Model.getLayouts 也未声明）。这里只声明我们真正用到的三个口子，
- * 术语与库内部一致；库升级时若改了这三个方法，类型检查会先炸在编译期。
+ * （Model.getLayouts 也未声明）。这里只声明真正用到的三个口子，术语与库内部一致；
+ * 库升级时若改了这三个方法，类型检查会先炸在编译期。
  */
 interface FloatLayoutLike {
   getType(): string;
@@ -70,7 +62,7 @@ interface FloatLayoutLike {
   visitNodes(fn: (node: Node) => void): void;
 }
 
-/** Model + 未声明的 getLayouts（见上）。 */
+/** Model + 未声明的 getLayouts。 */
 type ModelWithLayouts = Model & { getLayouts(): Map<string, FloatLayoutLike> };
 
 // hash → 路由对象。带 query 的 #/dir/<key>?task=… 是**某一页**的深链（页签面板）。
@@ -88,9 +80,8 @@ function routeFromHash(): AppRoute {
     return { view: 'group', key: decodeURIComponent(path.slice(6)), task };
   }
   // 文档页（#88）：#/doc?ref=<docId>[&repo=<repoKey>|&board=<boardId>&name=<组名>]
-  // docId 是 `ref:` / `path:` 前缀寻址，**不要**整体 encodeURIComponent——
-  // 面板 config 要能逐字复现（openPanel 按 component+config 去重），
-  // 编码方式一变就裂成两个面板。只编码冒号后的路径段。
+  // docId 是 `ref:` / `path:` 前缀寻址，**不要**整体 encodeURIComponent——面板 config
+  // 要能逐字复现（openPanel 按 component+config 去重）。只编码冒号后的路径段。
   if (path === 'doc') {
     const ref = qs.get('ref') || '';
     const repo = qs.get('repo') || '';
@@ -160,10 +151,10 @@ export default function App() {
   usePluginUiLoader();
   const layoutRef = useRef<ILayoutApi | null>(null);
 
-  // 工作区模型（布局的唯一真源）。布局撤销/重做已整体下线（#96）：
-  // useUndo 的逐动作全量快照在没有撤销入口后只剩开销，模型管理回退普通 state。
+  // 工作区模型（布局的唯一真源）。布局撤销/重做已下线（#96）：逐动作全量快照
+  // 没有撤销入口后只剩开销，模型管理回退普通 state。
   const [model, setModel] = useState<Model | null>(() => loadModel());
-  // 调试探针句柄：自动化测试需要模型级观测/驱动（拖拽链路、float 布局等无法从 DOM 反查）。
+  // 调试探针句柄：自动化测试需要模型级观测/驱动（拖拽链路、float 布局等无法从 DOM 反查），
   // 只读暴露；生产环境多一个 window 属性无副作用。
   useEffect(() => {
     if (model) {
@@ -171,8 +162,7 @@ export default function App() {
     }
   }, [model]);
 
-  // 读盘恢复的浮窗也要在挂载后回流一次（挂载时跑一次就够，之后每次打开由
-  // openFloatingPanel 自己排期）。入场动画已改成纯淡入（不改尺寸、不污染量测），
+  // 读盘恢复的浮窗挂载后要回流一次（之后每次打开由 openFloatingPanel 自己排期）。
   // 这一拍正常是空转；留着兜「矩形被量歪」与「内部页签按旧 bounds 排布」两种老毛病
   // （见 workspace/float-rect.ts 的模块注释）。
   useEffect(() => {
@@ -199,11 +189,9 @@ export default function App() {
 
   const onNavigate = useCallback((hash: string) => {
     if (location.hash !== hash) location.hash = hash;
-    // 地址变了要**立刻**把路由状态跟上。hashchange 是异步派发的，中间隔着一个
-    // 渲染周期；这一拍里任何数据刷新（例如「先建队列再跳」跳完接着刷新队列）
-    // 都会让「路由 → 面板」effect 按**旧路由**再跑一次 openPanel，而它触发的
-    // onModelChange 会把地址改回旧值 —— 实测：项目组里点没有队列的目录，
-    // 队列建好了、hash 也写了，两拍后又被弹回 #/group/…。
+    // 地址变了要**立刻**把路由状态跟上：hashchange 是异步派发的，中间隔着一个渲染周期，
+    // 这一拍里任何数据刷新都会让「路由 → 面板」effect 按**旧路由**再跑一次 openPanel，
+    // 其触发的 onModelChange 会把地址改回旧值 —— 实测两拍后又被弹回旧路由。
     setRoute((prev) => {
       const next = routeFromHash();
       // 全字段比较（见 route-eq.ts）：少比 mode/id 会让模板视图内的跳转被判成「没变」
@@ -226,12 +214,8 @@ export default function App() {
   }, [refreshLocal]);
 
   // ─── 仓库与看板：侧栏的**唯一数据源** ───
-  //
-  // 两份清单**各自成败**（#194）：原先是 `Promise.all` + 一次 setState，任一份失败
-  // （某个仓库目录读盘报错让 /api/repos 500、慢盘上扫 31 个仓库的 git 超时……）
-  // 两半一起被丢弃，repoData 退回初始空值 → 侧栏树整块消失变空白；此后新建项目组
-  // 虽然建成功，刷新仍走这条注定失败的路径，树始终是空的。
-  // 现在成功的一半立刻生效，失败的一半保留旧值——树最少「不倒退」。
+  // 两份清单**各自成败**（#194）：任一份失败就两半一起丢弃，repoData 退回初始空值 →
+  // 侧栏树整块消失。成功的一半立刻生效、失败的一半保留旧值——树最少「不倒退」。
   const [repoData, setRepoData] = useState<RepoData>({ repos: [], boards: [] });
   const refreshRepos = useCallback(async () => {
     const [rRes, bRes] = await Promise.allSettled([
@@ -281,9 +265,9 @@ export default function App() {
 
   // ─── 布局落盘 + 空壳自愈：模型变了就存；变化后顺手删掉空 tabset ───
   // 浮窗（float）路径会在原位留一个无标题、无关闭按钮的空 tabset（库不 tidy），
-  // 表现为「一块删不掉的空白面板」。在 onAfterAction 里兜底剪掉。
-  // 剪枝的 doAction 会嵌套再触发一次 change（被 pruningRef 挡住）——
-  // 所以剪完必须**在本轮内**接着 saveModel，不能指望下一轮（否则剪掉的壳永远不落盘）。
+  // 表现为「一块删不掉的空白面板」，在 onAfterAction 里兜底剪掉。
+  // 剪枝的 doAction 会嵌套再触发一次 change（被 pruningRef 挡住）——所以剪完必须
+  // **在本轮内**接着 saveModel，否则剪掉的壳永远不落盘。
   // DELETE_TABSET 不进撤销历史：剪空壳不是用户操作，不该占一步「撤销」。
   const pruningRef = useRef(false);
   useEffect(() => {
@@ -305,11 +289,11 @@ export default function App() {
   }, [model]);
 
   // ─── 浮窗关闭：× 放窗口头右上角 ───
-  // 库把页签的关闭按钮画在页签内——浮窗里那一行就落在标题「设置 ×」后面，看着像页面里的×，
-  // 反直觉。这里在浮窗头部注入一颗关闭按钮，关闭浮窗里的当前页签
-  // （单页签浮窗随之整体消失）；页签条里那颗由 style-v2.css 隐藏，避免出现两个×。
-  // 浮窗头部不再有「迁回主布局」「弹出到浏览器窗口」（#91：用户不需要在浮窗头上挑
-  // 落点；迁回可拖手柄到面板边缘，弹出被 tabEnablePopout=false 关闭）。
+  // 库把页签的关闭按钮画在页签内，浮窗里看着像页面里的 ×，反直觉；这里在浮窗头部
+  // 注入一颗关闭按钮，关闭浮窗里的当前页签（单页签浮窗随之整体消失），页签条里那颗
+  // 由 style-v2.css 隐藏，避免出现两个 ×。
+  // 浮窗头部不再有「迁回主布局」「弹出到浏览器窗口」（#91：迁回可拖手柄到面板边缘，
+  // 弹出被 tabEnablePopout=false 关闭）。
   const closeFloatTab = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
     if (!model) return;
     const m = model as ModelWithLayouts;
@@ -371,8 +355,7 @@ export default function App() {
       : null;
     // 文档页（#88）：面板名用文档末段名**原始**字节——面板名一旦被二次解码/编码，
     // panelSpecOfRoute 与当前面板的 name 就对不上，去重会裂。归属名供面包屑用。
-    // 注意 route.key 是 parse 过的原文（可能是「某 个库」「前端组/a b.md」）：
-    // hash 把 ref 剥出来时 URLSearchParams 已经做过一次解码，这里只管切段。
+    // 注意 route.key 是 parse 过的原文：hash 剥 ref 时 URLSearchParams 已解码过一次，这里只管切段。
     if (route.view === 'doc') {
       const seg = String(route.key || '').replace(/^(ref|path):/, '').split(/[\\/]/).filter(Boolean).pop() || '';
       // `x || []` 在联合数组上会把 find 的回调解成 never，先落到显式类型再查
@@ -394,9 +377,8 @@ export default function App() {
     };
   }, [repoData.boards, repoData.repos, rows, route.view, route.key, route.task, route.repoKey, route.boardKey, route.boardName]);
 
-  // 路由 → 面板：地址指向哪块，就打开/聚焦哪块。
-  // **只跟路由走**（模型用 ref）：模型一变就重跑，会按**旧路由**把面板抢回去
-  // （点任务开页签 → 模型变 → effect 按旧路由重选目录面板 → 页签被顶掉）。
+  // 路由 → 面板：地址指向哪块，就打开/聚焦哪块。**只跟路由走**（模型用 ref）：
+  // 模型一变就重跑，会按**旧路由**把面板抢回去（点任务开页签 → 模型变 → 页签被顶掉）。
   // 路由变化记进历史栈——面板内面包屑「点路径返回」按来处回（见 route-history）
   useEffect(() => {
     pushRoute(location.hash);
@@ -405,9 +387,8 @@ export default function App() {
   const modelRef = useRef<Model | null>(model);
   useEffect(() => { modelRef.current = model; }, [model]);
 
-  // 同理不能跟 specCtx 的**身份**走：rows 每 15s 轮询换一次新数组，
-  // specCtx 就重算一次 → effect 重跑 → 按**旧路由**把用户刚开的页签顶掉
-  // （实测：从目录页点开文档页签，十几秒后文档面板自己没了）。
+  // 同理不能跟 specCtx 的**身份**走：rows 每 15s 轮询换一次新数组 → specCtx 重算
+  // → effect 重跑 → 按**旧路由**把用户刚开的页签顶掉（实测文档面板十几秒后自己没了）。
   // 只在「路由变了」或「面板名变了」时重开 —— 名字没变就别抢焦点。
   const specCtxRef = useRef<SpecCtx>(specCtx);
   useEffect(() => { specCtxRef.current = specCtx; }, [specCtx]);

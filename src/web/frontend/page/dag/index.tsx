@@ -1,15 +1,9 @@
 // 编排面板（可视化 DAG）——目录与项目组共用。
-//
-// 顺序语义：
-//   - 只有有向连线表达先后（blockBy：A→B = B 等 A）
-//   - 未连线 = 无编排序，走各队列默认序
-//   - 拖节点只改摆位，不 reorder
-//
+// 顺序语义：只有有向连线表达先后（blockBy：A→B = B 等 A）；未连线走各队列默认序；
+// 拖节点只改摆位，不 reorder。
 // 组模式（groupId）：一次展示组内全部任务；跨项目边落盘为 "topicKey:id"，对 get 生效。
-//
-// 画布各件按职责拆在同目录：model.js（任务/依赖纯逻辑）、layout.js（几何常量、
-// 默认分栏、摆位持久化）、edges.js（连线端点计算）、node-card.jsx / head-bar.jsx
-// （视图）、use-interactions.js（拖拽/连线的全局指针监听）。
+// 画布各件按职责拆在同目录：model.js（任务/依赖纯逻辑）、layout.js（几何/分栏/摆位）、
+// edges.js（连线端点）、node-card.jsx / head-bar.jsx（视图）、use-interactions.js（拖拽/连线）。
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useApp } from '../../app-context.jsx';
@@ -65,7 +59,7 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
       const boardIds = [board.id, board.key, board.name].filter(Boolean);
       const pendingTasks = (t.tasks || []).filter((task) => {
         if (!isPending(task)) return false;
-        // #197：组归属读库内关联（boardMark），不再解析正文
+        // #197：组归属读库内关联（boardMark）
         const board = String((task as any).boardMark || (task as any).boardKey || '');
         return board && boardIds.includes(board);
       });
@@ -103,7 +97,7 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
         if (filterKey && t.key !== filterKey) continue;
         for (const task of t.tasks || []) {
           if (!isPending(task)) continue;
-          // #197：组归属读库内关联（boardMark），不再解析正文
+          // #197：组归属读库内关联（boardMark）
           const board = String((task as any).boardMark || (task as any).boardKey || '');
           if (!board || !boardIds.includes(board)) continue;
           out.push({
@@ -118,7 +112,7 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
       return out;
     }
     if (!dirTopic) return [];
-    // #85 两种走向：目录模式是项目走向的画布——组任务归组页（组模式分支不受影响）
+    // #85 目录模式是项目走向的画布——组任务归组页
     return (dirTopic.tasks || []).filter((task) => isPending(task) && !isGroupTask(task)).map((task): DagNode => ({
       ...task,
       topicKey: dirTopic.key,
@@ -244,8 +238,7 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
       toastRef.current(`已有该有向边`);
       return false;
     }
-    // 环检测：在可见节点图上沿 blockBy（含跨队列）走——实现下沉 src/shared/graph.js，
-    // 与 mutator.addEdge（wouldCycleAfterLink）同一份 DFS。
+    // 环检测：在可见节点图上沿 blockBy（含跨队列）走——与 mutator.addEdge 同一份 DFS（src/shared/graph.js）。
     const depsOf = (nk: string | number): string[] => {
       const n = byNodeKeyRef.current.get(String(nk));
       if (!n) return [];
@@ -373,8 +366,7 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
 
   const openTask = (n: DagNode) => {
     if (!app.openPage) return;
-    // 组模式（groupId 在场，#86）：节点散在成员队列里，页签锚在**组路由**上，
-    // 不跳进单个项目——成员队列由任务页内部解析。
+    // 组模式（#86）：节点散在成员队列里，页签锚在**组路由**上而非单个项目。
     if (groupId) app.openPage({ groupId, task: String(n.id), name: `#${n.id}` });
     else app.openPage({ dirKey: n.topicKey, task: String(n.id), name: `#${n.id}` });
   };

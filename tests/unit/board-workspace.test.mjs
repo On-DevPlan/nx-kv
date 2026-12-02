@@ -1,10 +1,4 @@
 // board.workspace（#212）：组 → VSCode 多根工作区文件。
-//
-// 钉的语义：
-//   - folders = 组成员的**本地路径**（顺带 name）；占位成员（本机没登记）不进文件、
-//     但会在 missing 里报出来——绝不编造路径；
-//   - includeRefs = 组级参考仓库 + 成员各自绑定的参考仓库，按路径去重；
-//   - fileName 去掉 Windows 非法字符；content 就是可直接落盘的 JSON 全文。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

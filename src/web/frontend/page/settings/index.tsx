@@ -6,17 +6,6 @@
 // 分区（tab）竖排在面板左侧——设置项一多，堆成一根长列就得上下滚；
 // 竖排导航把「有哪几类设置」摊开在一眼可见的位置，点哪看哪（只响应点击，
 // 不随鼠标悬浮切换——避免路过就把正在编辑的页切走）。
-//
-// 收敛了什么（todo「设置面板统一收敛到侧边栏」的落点）：
-//   - 偏好：侧边栏/看板默认收起、隐藏仓库恢复——原在齿轮气泡里
-//   - 工作区：重置布局
-//   - 本机存储：附件根 / 仓库存储根——原散在云端页与仓库页弹窗
-//   - 模板分两块（不混在一起）：任务模板（任务正文骨架，纯文字）与
-//     提示词模板（每区块各自的模板列表 / 启用项；编辑区下方给只读参数速查，语法教程只在 skill / docs）
-//   - 任务工具：timegoal / waitgoal 的用法口径（时长在发布/编辑任务时显式给——CLI --duration 或编辑页「时间目标」栏，无全局默认）
-//   （#145：「项目级设置」整 tab 删除——介绍/图标/持续 get 都与仓库管理页重复，
-//    现统一在 repos 页：行内「更多 → 持续 get」modal、编辑表单图标、查看详情文档集。）
-//   （#150：「任务工具」tab 删除——正文早已不在 bodies 里，点开只剩空白标题页。）
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getSettings, saveSettings, getOrphans, purgeOrphans } from './api.js';
@@ -36,7 +25,6 @@ interface SettingsSection {
   icon: string;
 }
 
-// 分区清单 = 左侧导航 = tab
 const SECTIONS: SettingsSection[] = [
   { id: 'pref', label: '偏好', icon: 'flow' },
   { id: 'work', label: '工作区', icon: 'sidebar' },
@@ -98,10 +86,9 @@ export default function SettingsPanel() {
   const patchPrefs = app.patchPrefs || (() => {});
 
   const [tab, setTab] = useState('pref');
-  // 浮窗内部布局回流已收口到 workspace/open.ts 的 scheduleFloatReflow（#282 第 3 轮）：
-  // 时机必须在入场弹性动画（transform:scale 0.34s）落定之后——动画期间 flexlayout
-  // 量到的是被 scale 扭曲的矩形，早回流（rAF）反而二次烘焙出「内容只占弹窗六成」。
-  // 这里不再自行回流。
+  // 浮窗内部回流交给 workspace/open.ts 的 scheduleFloatReflow（#282）：
+  // 必须在入场弹性动画（transform:scale 0.34s）落定后回流——动画期间 flexlayout 量到的是
+  // 被 scale 扭曲的矩形，早回流（rAF）反而二次烘焙出「内容只占弹窗六成」。这里不再自行回流。
   // /api/setting 的响应（外部数据边界）：字段按后端 schema 读
   const [cfg, setCfg] = useState<Record<string, any> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -170,9 +157,6 @@ export default function SettingsPanel() {
         setBusy(false);
       }
     });
-
-  // （#145：「项目级设置」tab 删除——介绍/图标/持续 get 统一收进仓库管理页，
-  //   这里不再保留 docStateOf / openDoc / bindExternal / unbind。）
 
   // ─── 各分区内容 ──────────────────────────────────────────────────────
   const bodies: Record<string, ReactNode> = {

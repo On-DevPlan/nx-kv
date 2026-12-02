@@ -43,7 +43,7 @@ export function useLivePreview({
   // 用幽灵引导条接住第一次点击（聚焦首块），聚焦后让位给 textarea 占位符
   const emptyDoc = blocks.length === 0 || blocks.every((b) => !String(b).trim());
 
-  // ── 查找：块级匹配 + 命中块高亮 + 滚动定位（阅读态此前无查找能力）──
+  // ── 查找：块级匹配 + 命中块高亮 + 滚动定位 ──
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findIdx, setFindIdx] = useState(0);
@@ -71,7 +71,7 @@ export function useLivePreview({
     if (!m) return; // n 已归一到 [0, total)，这里只是给 noUncheckedIndexedAccess 收口
     const el = articleRef.current?.querySelector(`.mdw-lp-block[data-i="${m.block}"]`);
     // 瞬时定位，不走 smooth：平滑滚动与行号槽的即时同步互相打架，命中行会
-    // 上下浮动、落点不稳（2026-11-03 任务 #7 移除）。
+    // 上下浮动、落点不稳（#7）。
     el?.scrollIntoView?.({ block: 'center' });
   };
   const hitBlock = liveMatches[findIdx]?.block ?? -1;

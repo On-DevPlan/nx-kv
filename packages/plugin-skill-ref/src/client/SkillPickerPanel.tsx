@@ -35,8 +35,6 @@ function msgOf(e: unknown): string {
 export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
   // 任务从创建起就是真实实体：直接按任务号存取。
   const taskKey = String(api.ctx.location?.taskId || '');
-  // 面板初始化只跟着「任务号 / 仓库 / 工作目录」这几个标量走：api 会随任务行刷新重建，
-  // 若把 api 的 identity 放进依赖，每次轮询都会重新拉取、整块闪一下。
   const repoKey = String(api.ctx.repoKey || '');
   const cwd = String(api.ctx.cwd || '');
   const apiRef = useRef(api);
@@ -77,7 +75,8 @@ export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
       return;
     }
     void load();
-    // 只按任务号 / 仓库 / cwd 变化重新拉取；api 的 identity 变化不算（见上）。
+    // 依赖只含任务号 / 仓库 / cwd：api 会随任务行刷新重建，把它的 identity 放进
+    // 依赖会让每次轮询都重新拉取、整块闪一下。
   }, [taskKey, repoKey, cwd]);
 
   const filtered = useMemo(() => {

@@ -105,12 +105,10 @@ export function useTaskActions({
 
   /**
    * 标题 + 正文拼装（提交/贴图同步共用）。
-   * #197：正文只存 markdown——归属在草稿的结构化字段里，这里不碰任何头部块；
-   * 历史正文若还残留 --- 头，顺手剥掉（迁移已清，纯保险）。
+   * #197：正文只存 markdown，不碰任何头部块；历史正文若还残留 --- 头顺手剥掉（纯保险）。
    */
   const composeText = useCallback((title: string, bodyText: string) => {
     const t = (title || '').trim() || '未命名任务';
-    // #197：正文无 frontmatter 头
     let bare = bodyText;
     // 幻影空块清洗（#92）：块编辑器的 ZWSP 空块不落库——落库即「一段莫名空白」，下次打开还在、再编辑又攒一条。
     bare = stripPhantomEmptyLines(bare);
@@ -151,8 +149,7 @@ export function useTaskActions({
     }
     const promotePlan = taskRow?.status === 'plan' && !fixedDraft;
     // 改归属时的寻址**必须落在当前队列**：任务还在旧队列里，后端要先按 cwd 找到它，
-    // 再按正文 project 解析新落点搬家（#190 删除全局池时曾误传目标项目 cwd →
-    // getTask 在目标队列里找不到原任务，表现为 pending 任务改 repo 不生效/报错）。
+    // 再按正文 project 解析新落点搬家（#190：曾误传目标项目 cwd，pending 任务改 repo 不生效）。
     const res = await patchTaskItem({
       cwd: topic?.cwd,
       id: Number(task),
@@ -219,8 +216,7 @@ export function useTaskActions({
     });
   }, [groupAnchored, docFm.project, topic?.cwd, topicKey, groupId, app, refreshLocal, guard, toast]);
 
-  // #208：单条删除去二次确认——直接软删 + 屏幕中央 5 秒撤销窗（回收站也可找回），
-  // 与列表侧 task-ops.runDeleteTask 同口径。
+  // #208：单条删除去二次确认——直接软删 + 5 秒撤销窗（回收站也可找回），与列表侧 task-ops 同口径。
   const delTask = useCallback(async () => {
     if (!doc) return;
     const title = doc.title || `#${task}`;
@@ -235,10 +231,8 @@ export function useTaskActions({
         },
       });
       toast(`已删除「${title}」`);
-      // #191：删除后**不拆面板**——maincontent 永远不会被删除。主布局里的任务页
-      // 就地导航回父级（组页 / 目录页 / 全局），路由 effect 会用 openPanel 换内容，
-      // 面板壳一直活着（原来 deleteTab 会把整块面板删掉，主区直接空掉）；
-      // 浮窗与旁路原文是辅助视图，维持原行为：直接关掉。
+      // #191：删除后**不拆面板**——主布局里的任务页就地导航回父级（组页 / 目录页 / 全局），
+      // 路由 effect 用 openPanel 换内容，面板壳一直活着；浮窗与旁路原文是辅助视图，直接关掉。
       const node = (tabId && (model || app.model || null)?.getNodeById?.(tabId)) as
         | { getConfig?: () => Record<string, unknown>; getWindowId?: () => string }
         | undefined;
@@ -256,10 +250,8 @@ export function useTaskActions({
     });
   }, [doc, task, topic, model, tabId, app, groupAnchored, groupId, topicKey, refreshLocal, guard, toast, undoDelete]);
 
-  // #184：正在跑（claimed）的任务以前在面板上是死路——工具栏连「标为完成」都不渲染，
-  // 只能干等 agent 自己回执。现在 claimed 也能收：用户是最终验收方，agent 稍后的 done
-  // 会命中服务端的幂等分支，不会报错。
-  // 「取消」仍只给待领取：取消是丢弃，误伤正在跑的会话代价更高，留给 agent 侧回执。
+  // #184：claimed 也能收——用户是最终验收方，agent 稍后的 done 命中服务端幂等分支，不报错。
+  // 「取消」仍只给待领取：取消是丢弃，误伤正在跑的会话代价更高。
   const taskStatus = String(taskRow?.status ?? '');
   const canComplete = !!taskRow && (taskStatus === 'pending' || taskStatus === 'claimed');
   const canCancel = !!taskRow && taskStatus === 'pending';
@@ -365,8 +357,8 @@ export function useTaskActions({
   }, [doc, id, task, topic, setDirty, refreshLocal, markDirty, composeText, editorApiRef, toast]);
 
   /**
-   * 「新任务」：与目录页「＋ 新建页」同一口径——先执行本主题的默认 pretask 入口。
-   * 声明了入口页就直接开页（draft 填槽 / panel 自治同一挂载点）；普通草稿按插件正文落库。
+   * 「新任务」：与目录页「＋ 新建页」同一口径——先执行本主题的默认 pretask 入口；
+   * 声明了入口页就直接开页，普通草稿按插件正文落库。
    */
   const newTask = useCallback(() => {
     const navigate = (hash: string) => app.onNavigate?.(hash);

@@ -1,7 +1,6 @@
-// 知识聚合（modules/docs/knowledge.js）的单元测试（v8）。
-//
-// v8 读取规则：宿主 ext 里的 DocRef 只有 refId；自有正文来自 ref_bodies，
-// 外部 ref 按 refs.locator 读盘（目录会展开成一页页文档）；没有约定路径 / 惰性播种。
+// 知识聚合（modules/docs/knowledge.js）的单元测试。
+// 读取规则：宿主 ext 里的 DocRef 只有 refId；自有正文来自 ref_bodies，
+// 外部 ref 按 refs.locator 读盘（目录会展开成一页页文档）。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -48,7 +47,7 @@ async function build() {
   const b = await boards.createBoard({ name: 'nx系列', desc: '本机工具链组合' });
   await boards.assignRepo({ key: a.key, board: b.id });
   await boards.setBoardRepoNote({ key: a.key, board: b.id, note: '组里的任务出入口' });
-  // v4：参考仓库绑在组上（组内共享），note 是组级描述
+  // 参考仓库绑在组上（组内共享），note 是组级描述
   await refService.bindTarget({ id: ref.id, board: [{ id: b.id, note: '契约来源' }] });
 
   // 项目介绍（主篇）：直接 ref + 正文
@@ -92,8 +91,8 @@ test('聚合形状：项目介绍 + 组（介绍/组内描述） + 参考仓库'
 
   assert.equal(k.refRepos.length, 1);
   assert.equal(k.refRepos[0].name, 'reflib');
-  // v13：ref 绑定上的 note 不再持久化——参考仓库条目已无 note 字段；
-  // 组级描述走绑定 ref 文档（build() 里 setBoardRepoNote 落成的 group_repo ref），见上面 bd.note 断言。
+  // ref 绑定上的 note 不持久化（参考仓库条目已无 note 字段）；组级描述走绑定 ref 文档，
+  // 见上面 bd.note 断言（build() 里 setBoardRepoNote 落成的 group_repo ref）。
   assert.equal(k.refRepos[0].note, undefined);
 });
 
@@ -125,7 +124,7 @@ test('组绑定：自有 ref 进全文，外部目录里的 .md 逐篇展开，�
   const missing = links.find((d) => d.missing);
   assert.ok(missing, '不存在的 locator 标 missing');
 
-  // v8：目录 ref 不再单独进 externalDirs（直接按文件展开）
+  // 目录 ref 直接按文件展开，不单独进 externalDirs
   assert.equal(k.boards[0].externalDirs.length, 0);
 });
 

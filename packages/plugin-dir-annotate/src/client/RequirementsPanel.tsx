@@ -1,18 +1,12 @@
 // 任务编辑页底部「目录要求」面板。
 //
-// 数据分两层：
-//   · 条目（目录 / 文件 + 标题 + 要求正文）按仓库保存；
-//   · 本主题启用哪些条目按 topicKey 保存（默认不启用）。
-// 领取时插件自己把启用条目渲染成提示词，全局模板只取 {{prompt}}。
+// 数据分两层：条目（目录 / 文件 + 标题 + 要求正文）按仓库保存；本主题启用哪些
+// 条目按 topicKey 保存（默认不启用）。领取时插件自己把启用条目渲染成提示词，
+// 全局模板只取 {{prompt}}。目录 / 文件不靠手输：表单里复用插件的
+// `/api/plugins/tree` 浏览仓库，列表与树都带筛选。
 //
-// 目录 / 文件不靠手输：表单里直接复用插件的 `/api/plugins/tree` 浏览仓库，
-// 列表与树都带筛选，方便快速定位。
-//
-// 交互口径（#224）：**没有「管理模式」**。
-//   · 每条条目自己带「启用 / 停用 · 编辑 · 删除」三个操作，编辑与删除不藏在模式后面；
-//   · 表单是列表上方的一张卡片，标题写清「新增 / 编辑」和正在编辑哪一条，
-//     正在编辑的那条在列表里始终可见（筛选到看不见也不丢），并高亮标出「编辑中」；
-//   · 删除走行内二次确认，不用 window.confirm 打断流程。
+// 交互口径（#224）：没有「管理模式」，每条条目自带「启用 / 停用 · 编辑 · 删除」；
+// 正在编辑的那条在列表里始终可见（筛选也保留）并高亮「编辑中」；删除走行内二次确认。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PluginClientApi,
@@ -60,8 +54,7 @@ function repoNameOf(context: PluginContextView | null, repoKey: string): string 
 export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   const topicKey = String(api.ctx.topicKey || api.ctx.topic?.key || api.ctx.location?.dirKey || '');
   const initialRepo = String(api.ctx.repoKey || api.ctx.topic?.repoKey || '');
-  // 宿主的任务行每次刷新都是新对象 → api 也会重建；这里始终取最新的 api，
-  // 但初始化只在「主题 / 归属仓库」真正变化时触发——否则轮询刷新会把正在填的表单冲掉。
+  // 宿主的任务行每次刷新都是新对象 → api 也会重建；这里始终取最新的 api。
   const apiRef = useRef(api);
   apiRef.current = api;
 
@@ -89,9 +82,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     const rows = needle
       ? entries.filter((e) => [e.title, e.dir, e.detail].join(' ').toLowerCase().includes(needle))
       : entries;
-    // 正在编辑的那条永远排在最前（紧贴表单）：
-    //   · 筛选把它藏了 → 表单还在改它，人会以为改丢了；
-    //   · 不管有没有筛选 → 它是「我正在动的那条」，应该在第一眼的位置，不该沉在列表末尾。
+    // 正在编辑的那条永远排在最前（紧贴表单）：筛选把它藏了会让人以为改丢了。
     if (!editingId) return rows;
     const target = entries.find((e) => e.id === editingId);
     if (!target) return rows;
@@ -380,7 +371,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   return (
     <div className="daq-panel">
       {/* 头 / 提示 / 表单 / 筛选 / 列表都在滚动层里；主操作在滚动层之外的底栏，
-          dock 被拖矮时「新增条目」也不会被滚走（沿用并行那条线的口径）。 */}
+          dock 被拖矮时「新增条目」也不会被滚走。 */}
       <div className="daq-scroll">
         <div className="daq-head">
           <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>

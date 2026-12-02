@@ -1,50 +1,19 @@
 // 指令模板渲染 —— Handlebars 4.x 的薄封装（core 层）。
 //
-// 选型（为什么是 Handlebars）：
-//   - 同步渲染：`compile()` 返回的模板函数是纯同步的，get 的交付链路不需要
-//     async 渲染（Nunjucks 的 API 偏异步、要包一层 Promise，EJS 干脆是「模板即
-//     JS」，安全与可读性都差）；
-//   - 原生 `{{#if}}` / `{{#each}}`（含 `{{else}}`、`{{@first}}`），成员 / 文档 /
-//     附件清单这类列表不需要任何自定义 helper；
-//   - `noEscape` 可关掉 HTML 转义（提示词是给 agent 读的纯文本，绝不能把 `&`、
-//     `<`、`"` 变成实体）；
-//   - 零运行时依赖、体积可控（4.7.x 只带 4 个内部包），ESM 下 `import Handlebars
-//     from 'handlebars'` 直接可用；
-//   - 维护活跃（CVE 有持续跟进），且 4.7 默认禁止原型链取值。
-//
-// 语法（只允许这一套，不维护新旧两套）：
-//   取值    {{task.id}} / {{repo.intro}} / {{group.peers.0.name}} …
-//   条件    {{#if repo}}…{{else}}…{{/if}}
-//   循环    {{#each group.peers}}…{{/each}}（循环内直接用 {{name}} 等字段）
-//
-// 旧语法**已废弃**（不兼容、不自动改写）：
-//   - `{{#repo}}…{{/repo}}` / `{{#group}}…{{/group}}` 等旧闸门——不再覆盖
-//     `blockHelperMissing`，也不再把它映射成「真值条件」；
-//   - `{{group.peers}}` / `{{repo.docs}}` / `{{attach.list}}` 这类旧纯文本占位符；
-//   - `{{attach.sync}}` / `{{attach.syncText}}` / `{{attach.syncSummary}}` 旧别名（云端同步已删除）、
-//     `{{block.content}}` 旧包装。
-//   这些写法在保存校验时直接拒绝，运行期遇到也按坏模板回落内置模板（见下），
-//   不会悄悄按旧语义生效。
-//
-// 失败行为（明确约定，不静默）：
-//   - 保存模板时先 `validateTemplate()` 编译校验，语法错误**拒绝保存**（见
-//     localtask/repo/settings），让用户当场看到错在哪；
-//   - 渲染时若仍遇到坏模板（老版本存进去的 / 直接改库的），由调用方回落该区块
-//     的**内置模板**并把告警写进 `renderWarnings`（见 promptplug/compose.ts）。
-//     选择回落而不是阻断领取：一条坏模板不该让整个队列停摆，但问题必须在
-//     CLI 返回载荷 / 面板预览里可见。
-//
-// 单遍渲染不变：插入值（task.text / goal.prompt 等）是**数据**，Handlebars 只把
-// 它们写进输出缓冲，不会回头再解析，所以正文里的 `{{...}}` 逐字保留。
-//
-// 时间格式化（formatDuration / formatGoalTiming）与 timegoal 的 fmtDur /
-// renderCheck 措辞对齐——core 不能 import 模块，故本地实现。
+// 选 Handlebars：同步渲染、原生 #if/#each、noEscape 可关 HTML 转义（提示词是给
+// agent 读的纯文本，绝不能把 &、<、" 变成实体）、零重依赖。
+// 语法只允许这一套：取值 {{task.id}}、条件 {{#if}}…{{else}}…{{/if}}、循环 {{#each}}；
+// 旧闸门 / 旧占位符 / 旧别名一律不兼容、不自动改写——保存校验直接拒绝，运行期
+// 遇到由调用方回落该区块内置模板并写 renderWarnings（一条坏模板不该让整个队列
+// 停摆，但问题必须在返回载荷 / 预览里可见）。
+// 单遍渲染不变：插入值是数据，正文里的 {{...}} 逐字保留。
+// 时间格式化与 timegoal 的 fmtDur / renderCheck 措辞对齐——core 不能 import 模块，故本地实现。
 import Handlebars from 'handlebars';
 
 // 独立环境：不改全局 Handlebars 实例，避免与其它潜在用法互相污染。
 const HB = Handlebars.create();
-// 关掉库内日志：原型链取值被拒时会按 error 级打印一条提示，那会污染 CLI 的
-// JSON 输出；我们自己的渲染告警走 renderWarnings（结构化、可控）。
+// 关掉库内日志：原型链取值被拒时会打 error 级提示，那会污染 CLI 的 JSON 输出；
+// 我们自己的渲染告警走 renderWarnings（结构化、可控）。
 // （@types/handlebars 把 logger.level 标成 number，运行期收字符串，这里按实际 API 走。）
 (HB.logger as unknown as { level: string }).level = 'silent';
 
@@ -54,12 +23,11 @@ const cache = new Map<string, HandlebarsTemplateDelegate>();
 
 // ---- 模板 helper（#90）----------------------------------------------------------
 //
-// 为什么自带一套而不是引 handlebars-helpers：那套 100+ helper 拖一堆依赖（还带
-// lodash），而这里只需要「比较 / 逻辑 / 数值 / 串 / 时间」五小类；命名仍沿用社区
-// 习惯（eq/ne/gt/gte/lt/lte/between、and/or/not、add/sub/mul/div/mod、round/
-// floor/ceil、clamp、includes/length/default），写模板的人不用记新方言。
+// 自带一套而不引 handlebars-helpers：那套 100+ helper 拖一堆依赖（还带 lodash），
+// 这里只需要「比较 / 逻辑 / 数值 / 串 / 时间」五小类；命名仍沿用社区习惯，写模板
+// 的人不用记新方言。
 //
-// 三条边界约定（本文件头即口径）：
+// 三条边界约定：
 //   1. **绝不抛错**——任何 helper 出问题都只影响它自己那一小段输出，不拖垮整份渲染；
 //   2. **数值失败可见**——数值类拿不到有限数时输出 `NaN`（模板里一眼能看见），
 //      比较类拿不到数一律 `false`（条件分支安全地走 else）；
@@ -254,10 +222,8 @@ for (const [name, fn] of Object.entries(HELPER_DEFS)) {
 }
 
 
-// 旧语法识别（不兼容、不迁移）：
-//   - 旧闸门 `{{#repo}}` / `{{#group}}` / `{{#attachSync}}` / `{{#goalCheck}}` 等：
-//     只允许 `{{#if}}` / `{{#each}}` 两种块。
-//   - 旧纯文本占位符（服务端曾拼好的多行字符串 / 旧同步摘要 / 旧包装内容）。
+// 旧语法识别（不兼容、不迁移）：只允许 `{{#if}}` / `{{#each}}` 两种块；旧纯文本
+// 占位符（服务端曾拼好的多行字符串 / 旧同步摘要 / 旧包装内容）一并拒绝。
 const ALLOWED_BLOCKS = new Set(['if', 'each']);
 const LEGACY_PLACEHOLDERS = new Set([
   'group.peers',

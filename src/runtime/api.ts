@@ -1,13 +1,10 @@
-// HTTP 路由层：路由表由 action.http 编译而来，与 CLI 同源。
-//
-// 这里没有手写路由 —— 每条路由都来自某个模块的 action 声明，
+// HTTP 路由层：路由表由 action.http 编译而来，与 CLI 同源——没有手写路由，
 // 所以「面板上有按钮、CLI 里没命令」在结构上不可能发生。
-// ApiRouter 在构造期把注册表的 actions 编译成排好序的路由表，
-// handle() 是 server 的 /api/* 入口——一次编译，常驻复用。
+// ApiRouter 在构造期把注册表的 actions 编译成排好序的路由表；handle() 是
+// server 的 /api/* 入口——一次编译，常驻复用。
 //
 // **双通道**：业务 action 走 fields + normalizeCliValue + parseZodInput；
-// legacy flags 表契约只服务 runtime 内建命令。路由匹配 / stream 透传 / 错误信封
-// 两通道完全一致。
+// legacy flags 表契约只服务 runtime 内建命令。路由匹配 / stream 透传 / 错误信封两通道一致。
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { compileRoute, applySpec, usageOf, type AnyAction } from './spec.js';
 import { normalizeCliValue, parseZodInput } from './zod-bridge.js';
@@ -22,11 +19,9 @@ interface RouteEntry {
 }
 
 // 逐段比较两条模式，决定谁该先匹配：**字面量段优先于参数段**，段数多的优先。
-//
-// 为什么要排序而不是按声明顺序：`GET /api/repos/status` 与 `GET /api/repos/:id`
-// 都能匹配 `/api/repos/status`，谁先声明谁赢。一旦有人调整 actions 顺序，
-// 前者就会被后者抢走——这种 bug 只在运行时、且只在特定路径上出现，极难排查。
-// 排序后，声明顺序不再影响匹配结果。
+// 必须排序而不是按声明顺序：`GET /api/repos/status` 与 `GET /api/repos/:id` 都能
+// 匹配 `/api/repos/status`，谁先声明谁赢——一旦有人调整 actions 顺序，这种 bug
+// 只在运行时、只在特定路径上出现，极难排查。排序后声明顺序不再影响匹配结果。
 function routeSpecificity([, pattern]: readonly [string, string]): string[] {
   return pattern.split('/').filter(Boolean);
 }
@@ -91,11 +86,9 @@ export class ApiRouter {
 
       try {
         const action = route.action;
-        // 这里不再按 Origin 拒绝写请求（任务 #57）。
-        // 原先那道校验比对 Origin 主机名是不是 127.0.0.1——但浏览器对 POST 一律带
-        // Origin（哪怕同源），于是走内网穿透从手机访问时 Origin 是隧道域名，
-        // 自己面板的同源写请求被判成跨站 → 403，任务提交不了。
-        // 跨域改由标准 CORS 头处理（预检 + allow-origin），见 runtime/cors.ts。
+        // 这里不再按 Origin 拒绝写请求（任务 #57）：原先比对 Origin 主机名是不是
+        // 127.0.0.1，但浏览器对 POST 一律带 Origin，走内网穿透从手机访问时 Origin
+        // 是隧道域名，同源写请求被判成跨站 → 403。跨域改由标准 CORS 头处理（runtime/cors.ts）。
 
         const raw: Record<string, unknown> = {};
         route.keys.forEach((k, i) => {

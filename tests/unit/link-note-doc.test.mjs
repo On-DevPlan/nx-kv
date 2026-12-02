@@ -1,12 +1,10 @@
 // #134 · 绑定描述（组 ↔ 参考仓库 / 开发仓库 ↔ 参考仓库）= 参考仓库上的一篇文档。
 //
-// 口径（#137 改过定位方式）：
+// 口径：
 //   · 描述**完全归档**到右侧栏的文档列表（参考仓库的文档集）；
 //   · **desc 就在 ref 上**：同一条关系 = 该仓库文档列表里 desc 等于
 //     「在组「<组名>」里参考什么」的那一篇 —— 重复写只是改内容，不新增；
 //   · 留空 = 清除（删掉那篇文档）。
-//   （早先靠 `ref_bindings.tag = link-note:<关系 key>` 定位，那是把「分类标签」
-//     这个无效概念当成了定位器；v12 已把 tag 整个删掉。）
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync } from 'node:fs';

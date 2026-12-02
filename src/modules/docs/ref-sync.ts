@@ -1,6 +1,6 @@
 // 文档绑定 → refs / ref_bindings 的**整表重建**。
 //
-// v8 口径：宿主 ext（`repo.doc` / `repo.docLinks` / `board.doc` / `board.docLinks` /
+// 宿主 ext（`repo.doc` / `repo.docLinks` / `board.doc` / `board.docLinks` /
 // `board.repoDocs`）是**语义权威**，每条都是 DocRef{ref}（refId）；ref_bindings
 // 是索引层，供文档检索、归属查询、孤儿清单使用。本文件是索引层的唯一写入方：
 // 一个事务内按 ext 重写整张表（幂等），收尾时按「有无绑定」重算 orphan。

@@ -1,29 +1,9 @@
 // 行形状适配：SQLite 行（epoch ms + ext JSON）⇄ 视图用的 JSON 形态对象。
 //
-// 与 localtask/repo/rows.js 同一思路：T05 只换存储不动行为。service/boards/
-// ref/transfer 与 docs 域（经 repos-bridge）消费的都是 JSON 形态的 store
-// （`{repos:[...], boards:[...]}`，字符串时间戳、r_xxx/b_xxx id、docLinks…），
-// 让 repo 统一在边界上做行↔对象转换，调用方与断言一行不用改。
-//
-// 字段映射（旧 JSON 字段 ↔ 列），新 schema 没有列的落 ext（G4/G5 的裁决）：
-//   repo.id          → ext.ext_legacy_id          （r_xxx，本机行主键的取证）
-//   repo.desc        → repos.description
-//   repo.notes       → ext.ext_notes              （与 description 是两个字段）
-//   repo.icon        → ext.ext_icon
-//   repo.remotes[]   → ext.ext_remotes            （remote 是归一化主键来源）
-//   repo.keyCustom   → ext.ext_key_custom
-//   repo.keyUpdatedAt→ ext.ext_key_updated_at
-//   repo.linked[]    → ext.ext_linked             （ref↔repo/board 关系；import 只
-//                                               留了 kind='ref'，旧键名 ext_linked_refs 兼容读）
-//   repo.getLoop     → ext.ext_getloop
-//   repo.doc/.docLinks → ext.ext_doc / ext.ext_doc_links
-//   repo.type(dev/ref) → ext.ext_legacy_type        （列 type 只二分 repo/group）
-//   repo.addedAt/.updatedAt（ISO UTC）→ created_at / updated_at（epoch ms）
-//   board.id         → ext.ext_legacy_id           （b_xxx）
-//   board.repoKeys[] → repo_group_members 行（真实成员）+ ext.ext_placeholders（占位）
-//   board.repoHints  → ext.ext_repo_hints
-//   board.doc/.docLinks/.repoDocs → ext.ext_doc / ext_doc_links / ext_repo_docs
-//   board 的 key      → repos.key（冻结的 group/<slug>；JSON 形态多带一个 key 字段）
+// repo 域消费的都是 JSON 形态的 store（`{repos:[...], boards:[...]}`，字符串时间戳、
+// r_xxx/b_xxx id、docLinks…），repo 统一在边界上做行↔对象转换，调用方与断言一行不用改。
+// 字段映射：新 schema 没有列的字段落 ext（键名见 REPO_EXT / GROUP_EXT）；
+// 列 type 只二分 repo/group，dev/ref 存 ext.ext_legacy_type。
 //
 // **组的成员身份规则**：repo_group_members 两端都是 repos.key 外键，
 // 「本地未拥有」的占位成员进不了表（FK 拒绝）→ 落 ext.ext_placeholders，
@@ -72,7 +52,7 @@ export interface RepoEntry {
   doc?: any;
   /** 项目介绍文档集（多篇） */
   docLinks?: any[];
-  /** 标签已废除（2026-10-24）：旧数据残留字段，读时丢弃 */
+  /** 标签已废除：旧数据残留字段，读时丢弃 */
   tags?: unknown;
   /** 迁移前老结构：随机 id 成员（迁移时被清掉） */
   repoIds?: string[];
@@ -98,7 +78,7 @@ export interface BoardEntry {
   repoDocs?: Record<string, any>;
   doc?: any;
   docLinks?: any[];
-  /** 组级参考仓库（v4：组内共享） */
+  /** 组级参考仓库（组内共享） */
   refs?: BoardRefEntry[];
   /** 迁移前老结构：随机 id 成员（迁移时被清掉） */
   repoIds?: string[];
@@ -124,7 +104,7 @@ export const REPO_EXT = Object.freeze({
   KEY_CUSTOM: 'ext_key_custom',
   KEY_UPDATED_AT: 'ext_key_updated_at',
   LINKED: 'ext_linked',
-  /** T01 导入器写的旧键名（只留 kind='ref'）；读时兜底，写一律用 LINKED。 */
+  /** 导入器写的旧键名（只留 kind='ref'）；读时兜底，写一律用 LINKED。 */
   LINKED_REFS: 'ext_linked_refs',
   GETLOOP: 'ext_getloop',
   DOC: 'ext_doc',
@@ -211,7 +191,7 @@ export function repoRowToStore(row: Row): RepoEntry {
  *
  * 成员顺序 = repo_group_members.position 与 ext_placeholders.pos 合并排序
  * （真实成员的 position 是「上次落盘时它在数组里的下标」，含占位）。
- * `refs` 来自 v4 的 group_refs：组内所有仓库共享，没有仓库级绑定。
+ * `refs` 来自 group_refs：组内所有仓库共享，没有仓库级绑定。
  */
 export function groupRowToStore(row: Row, allMembers: Row[], allGroupRefs: Row[] = []): BoardEntry {
   const ext = parseExt(row.ext);
@@ -229,8 +209,7 @@ export function groupRowToStore(row: Row, allMembers: Row[], allGroupRefs: Row[]
 
   const out: BoardEntry = {
     id: String(ext[GROUP_EXT.LEGACY_ID] || ''),
-    // 看板在 JSON 时代没有 key 字段（一律 boardKeyOf(name) 现算）；库化后 key 冻结
-    // 落库，这里带上它 —— 定位与导出用冻结 key，改名后依然正确。
+    // 看板的 key：库化后冻结落库 —— 定位与导出用冻结 key，改名后依然正确。
     key: String(row.key || ''),
     name: String(row.name || ''),
     desc: String(row.description || ''),

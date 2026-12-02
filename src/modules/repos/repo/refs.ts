@@ -1,13 +1,12 @@
 // refs / ref_bindings 的窄仓储：文档索引层（T05 起才有写入方）。
 //
-// refs 是**全新**的索引层，磁盘上从来没有过 refs.json。行 = 「有身份、
-// 内容在库外的东西」：locator 是稳定标识（docs 树相对路径 / 外部绝对路径）。
+// 行 = 「有身份、内容在库外的东西」：locator 是稳定标识（docs 树相对路径 / 外部绝对路径）。
 // ref_bindings 一行 = 某个宿主列表里的一项（type: repo / group / group_repo）。
 //
-// 与 ext 里 DocRef（r.doc / b.docLinks…）的分工：ext 是「宿主身上挂了哪些
-// 覆盖」（JSON 形态契约，docs 域直接消费）；这张表是「索引与孤儿清单」——
-// 未被任何宿主绑定的 .md 在这里 state='orphan'，面板能列出它们。
-// 绑定命令（repo bind-topics）落库前先跑 rebuildRefIndex 把索引补齐。
+// 与 ext 里 DocRef（r.doc / b.docLinks…）的分工：ext 是「宿主身上挂了哪些覆盖」
+// （JSON 形态契约，docs 域直接消费）；这张表是「索引与孤儿清单」——未被任何宿主
+// 绑定的 .md 在这里 state='orphan'，面板能列出它们。绑定命令（repo bind-topics）
+// 落库前先跑 rebuildRefIndex 把索引补齐。
 import { db } from './open.js';
 import { refIdOf } from '../../../core/db/import-json.js';
 import type { DbApi, Row } from '../../../core/db/driver.js';
@@ -112,5 +111,3 @@ export function listBindingsOfHost(conn: DbApi, { repoKey, groupKey = null }: { 
     { repo: String(repoKey || ''), group: groupKey == null ? null : String(groupKey) }
   );
 }
-
-// ─── ref_bindings ─────────────────────────────────────────────────────

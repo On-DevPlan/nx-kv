@@ -1,8 +1,6 @@
 // 文件系统原语：存在性判定、内容摘要、目录树遍历与逐文件差异。
-// 零业务语义——skill 同步（两侧目录比较）与内置包安装（包内目录比较）共用同一套。
-//
-// 从 services/skills 下沉而来：这些函数被 bundled 跨模块使用，
-// 原本造成 service 之间的横向依赖，属于通用能力。
+// 零业务语义——skill 同步（两侧目录比较）与内置包安装（包内目录比较）共用同一套；
+// 被 bundled 跨模块使用，故下沉到 core，避免 service 之间的横向依赖。
 import { join } from 'node:path';
 import fsp from 'node:fs/promises';
 import { createHash } from 'node:crypto';

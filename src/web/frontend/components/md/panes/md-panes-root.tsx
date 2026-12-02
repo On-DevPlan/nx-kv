@@ -66,11 +66,9 @@ export const MdPanes = forwardRef<HTMLElement, MdPanesProps>(function MdPanes(
   const localRootRef = useRef<HTMLElement | null>(null);
   const rootRef = asRefObject(articleRef) ?? localRootRef;
 
-  // 文档级快捷键集中接管（window 捕获阶段）：
-  // 受控 textarea 的原生 undo 栈会被程序化改写冲掉，且原生撤销与我们的
-  // 历史栈会互相打架——统一在这里拦截，编辑器区的按键行为才稳定可预期。
-  // 保存另设节流闸门：按住 Ctrl+S 的自动重复已在 docComboOf 里滤掉，
-  // 这里再兜一层连击（同一次按压可能被多个监听者转发）。
+  // 文档级快捷键集中接管（window 捕获阶段）：受控 textarea 的原生 undo 栈会被
+  // 程序化改写冲掉，且原生撤销与自定义历史栈会互相打架，统一在这里拦截。
+  // 保存另设节流闸门：按住 Ctrl+S 的自动重复已在 docComboOf 里滤掉，这里再兜一层连击。
   const saveGateRef = useRef(createComboGate());
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -140,14 +138,13 @@ export const MdPanes = forwardRef<HTMLElement, MdPanesProps>(function MdPanes(
   }
 
   // 只读文档（外部绑定）：没有模式可切，直接渲染阅读视图。
-  // 「阅读」不再是用户可选模式（#47 撤掉），只作为不可写文档的兜底呈现。
+  // 「阅读」只是不可写文档的兜底呈现，不是用户可选模式（#47）。
   if (!onBody && !onTitle) {
     return (
       <div className="mdw-split mode-read">
         <div className="mdw-pane mdw-preview">
           <div className="mdw-reader">
-            {/* 阅读态此前不渲染标题，与 live/源码两态断裂；题头与正文同轴同宽。
-                正文自带 `# 标题` 时不再画外部题头——文档的 body 本来就含首行标题，
+            {/* 题头与正文同轴同宽。正文自带 `# 标题` 时不再画外部题头——文档的 body 本来就含首行标题，
                 两个都画就是同一行字出现两次（阅读态看起来像渲染 bug）。 */}
             {title && !bodyHasH1(body) ? (
               <h1 className="mdw-reader-title">{title}</h1>

@@ -2,13 +2,9 @@
 //
 // 以组面板的行结构为准：拖把 →（多选框）→ #id →（项目 tag）→ 标题 →
 // 时间目标 / 闸门 / 锁定 →（创建/领取时间）→ 状态药丸 →（行尾操作）。
-// 状态一律走 StatusTag（#121 全应用唯一口径：蓝=进行中 / 绿=已完成 /
-// 浅灰=待领取 / 灰虚线=收口）——组页旧「已领取一律蓝」、dir 页单字徽标
-// （等/跑/完/档）都收口到这一个组件。
-//
-// 整行可点开任务（div role=button，键盘可达）；行内多选框 / 操作按钮
-// stopPropagation，点它们不触发开任务。拖拽视觉类复用 rp-proj-row
-// 的 dragging / drop-before / drop-after（styles-v2/dag.css）。
+// 状态一律走 StatusTag（#121 全应用唯一口径）。整行可点开任务（div role=button，
+// 键盘可达）；行内多选框 / 操作按钮 stopPropagation，点它们不触发开任务。
+// 拖拽视觉类复用 rp-proj-row 的 dragging / drop-before / drop-after（styles-v2/dag.css）。
 import { useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { Icon } from '../icons.jsx';
 import StatusTag from '../status-tag/index.jsx';
@@ -85,24 +81,7 @@ export function shortTime(v: unknown): string {
   return day && time ? `${day.slice(5)} ${time}` : s.slice(0, 16);
 }
 
-/**
- * 一行任务。
- * @param {object} props
- * @param {object} props.t 任务行（id/text/status/timegoal/blocksFollowing/ready/blockBy/consumedAt/createdAt…）
- * @param {string} [props.projectTag] 归属项目名（组面板用；目录页不传）
- * @param {string} [props.projectTitle] 项目 tag 的悬浮提示（缺省用 projectTag）
- * @param {boolean} [props.selectable] 行首多选框（批量操作）
- * @param {boolean} [props.picked] 当前是否已选中
- * @param {Function} [props.onTogglePick] (id) => void
- * @param {boolean} [props.draggable] 显示可用的拖动排序把手
- * @param {object|null} [props.dragHandlers] { onDragStart,onDragOver,onDragLeave,onDrop,onDragEnd }
- * @param {object} [props.dragVisual] { dragging:boolean, drop:null|'before'|'after' }
- * @param {Function} [props.onOpen] 点击行（开任务）
- * @param {boolean} [props.showTimes] 行内显示 创建→领取 时间（目录页）
- * @param {Array} [props.downs] 闸门挡住的下游任务 id（tooltip 展示）
- * @param {boolean} [props.history] 历史行（弱化透明度；状态药丸显示真实状态）
- * @param {React.ReactNode} [props.ops] 行尾操作（菜单 / 反馈 / 删除；容器已 stopPropagation）
- */
+/** 一行任务。入参语义见 TaskRowProps（接口注释逐字段说明）。 */
 export default function TaskRow({
   t,
   projectTag = '',

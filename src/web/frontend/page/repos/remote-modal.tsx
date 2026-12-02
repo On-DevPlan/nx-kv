@@ -1,6 +1,5 @@
 // 对齐 remote 弹窗：key 是本地身份，remote 是协作的标准单位——两者要对齐，
 // 但对齐方向由人定（自动的 SSH 优先只是默认值）。数据面来自 git remote -v。
-// 这里给出「列候选 / 人工换一条 / 查存在性」。
 import { useCallback, useEffect, useState } from 'react';
 import { checkRemote, listRemotes, pickRemote, type CheckState, type RemoteInfo } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
@@ -8,9 +7,7 @@ import { Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';
 import type { RepoRecord } from './repo-table.js';
 
-/** 一条 git remote 候选（数据面来自 git remote -v）。 */
-/** /api/repos/remote/list 的出站形状。 */
-/** 存在性检查的本地状态（checking 是提交中的临时态）。 */
+/** 对齐 remote 弹窗。 */
 export default function RemoteModal({ repo, onClose, onSaved }: {
   repo: RepoRecord;
   onClose: () => void;
@@ -19,9 +16,9 @@ export default function RemoteModal({ repo, onClose, onSaved }: {
   const guard = useGuard();
   const toast = useToast();
   const [info, setInfo] = useState<RemoteInfo | null>(null); // { key, name, current, remotes:[…] }
-  const [check, setCheck] = useState<CheckState | null>(null); // { url, status, detail }
+  const [check, setCheck] = useState<CheckState | null>(null); // { url, status, detail }；checking 是提交中的临时态
 
-  // 候选加载失败 = 打不开弹窗（与旧行为一致：只 toast，不出现空弹窗）
+  // 候选加载失败 = 打不开弹窗：只 toast，不出现空弹窗
   const load = useCallback(async () => {
     try {
       const d = await listRemotes(repo.key);
@@ -43,8 +40,7 @@ export default function RemoteModal({ repo, onClose, onSaved }: {
     await onSaved();
   });
 
-  // 存在性检查：git ls-remote 要几秒，期间不给任何反馈会像「点了没反应」。
-  // 错误直接写进弹窗（check.detail），不靠 toast —— toast 会一闪而过。
+  // git ls-remote 要几秒，期间必须有过程反馈；错误写进弹窗（check.detail），toast 会一闪而过。
   const checkOne = async (url: string) => {
     const key = info ? info.key : '';
     if (!key) {

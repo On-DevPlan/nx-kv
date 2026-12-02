@@ -7,7 +7,7 @@ import {
   decodeDocRef,
 } from '../../src/web/frontend/route-map.js';
 
-// #88 修正：文档编辑页是 **maincontent** 里的 DocPanel，不再是弹窗里的第二态。
+// #88：文档编辑页是 **maincontent** 里的 DocPanel。
 // 这一组钉死 doc 面板的「路由 ↔ 面板」恒等式：config 与地址必须逐字互逆
 // （openPanel 按 component+config 去重，多一个字段/换一种编码都会裂出重复面板）。
 

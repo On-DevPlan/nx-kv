@@ -1,10 +1,7 @@
 // 段模板编辑器（#161）：出厂 builtin + 用户条目的多模板管理。
-//
-// #152 曾把这里改成纯只读（正文进代码）；#161 用户要回编辑能力，但真相结构不变：
-//   - builtin 正文仍在插件类里（代码即出厂真相），不可改、只可「复制为新模板」；
-//   - 用户条目存 template-store（#238 起落 settings 表，一段一个键 `prompt.tpl.<段>`），保存前走后端白名单校验（坏模板进不来）；
+//   - builtin 正文在插件类里（代码即出厂真相），不可改，只可「复制为新模板」；
+//   - 用户条目存 template-store（#238 起落 settings 表，键 `prompt.tpl.<段>`），保存前走后端白名单校验；
 //   - 启用哪条自己挑（activeId），装配时 factory 把启用正文传给插件构造。
-//
 // 交互模型：editId（正在看的模板）与 activeId（该段当前生效的模板）分离——
 // 看 builtin 时显示出厂正文，可复制为用户条目；看用户条目时可改可存可删可启用。
 import { useEffect, useState } from 'react';
@@ -48,7 +45,7 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
     setEditId(activeId);
   }, [segment, activeId]);
 
-  // editId / 段变化 → 同步编辑框内容（依赖 seg 对象引用：只在刷新后变，不打断打字）
+  // editId / 段变化 → 同步编辑框内容
   useEffect(() => {
     if (editId === 'builtin') {
       setEditName('系统内置');

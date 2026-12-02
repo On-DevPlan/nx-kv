@@ -1,9 +1,8 @@
-// 孤儿 ref 到期清理（v11）：
+// 孤儿 ref 到期清理：
 //   · 孤儿 = 没有任何 ref_bindings 归属；解绑即写 orphan_since，重建索引不刷新；
 //   · 到期只软删「空正文」孤儿（deleted_at），ref_bodies 保留；
 //   · 有正文的到期孤儿只进清单（skippedWithBody），不自动删；
-//   · ref_gc_log 留痕可回查；TTL 读设置（默认 3 天）；
-//   · v10→v11 存量孤儿按升级时刻起算。
+//   · ref_gc_log 留痕可回查；TTL 读设置（默认 3 天）；存量孤儿按升级时刻起算。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync } from 'node:fs';
@@ -14,9 +13,8 @@ import { CURRENT_SCHEMA_VERSION } from '../../src/core/db/version.js';
 
 // **必须在 import 任何 src 模块之前**把 home 指到临时目录：
 // core/paths.ts 的 APP_DIR 是 import 期算的模块常量，一旦它记成真实 ~/.nx-kv，
-// 后续任何「无 path 的 openStore()」（addRepo → repos/repo/open 的懒打开）都会
-// 带真实 appDir 去 bootstrap，把本机文档扫成 refs 灌进临时库——表现为
-// 「空库里凭空多 11 条孤儿」（2026-11-16 实锤，本机 docs 树 11 篇）。
+// 后续「无 path 的 openStore()」（addRepo 等懒打开路径）就会带真实 appDir 去
+// bootstrap，把本机文档扫成 refs 灌进临时库——表现为「空库里凭空多出孤儿」。
 const BOOT = mkdtempSync(join(tmpdir(), 'nxkv-orphan-boot-'));
 mkdirSync(join(BOOT, 'home'), { recursive: true });
 process.env.NX_KV_HOME = join(BOOT, 'home');
@@ -39,8 +37,6 @@ const row = (sql, params) => getDb().get(sql, params);
 /** 临时库 + 把 config 的「无 path 打开」也钉在同一份临时库上，避免落到真实 ~/.nx-kv。 */
 async function newStore(opts) {
   const s = await createTestStore(opts);
-  // 无 path 的 openStore()（config 读设置会走）靠 NX_KV_DB 指到临时库；
-  // 备份额 / 附件根也钉在临时 home，避免任何写路径落到真实 ~/.nx-kv。
   process.env.NX_KV_DB = s.dbPath;
   process.env.NX_KV_HOME = s.appDir;
   process.env.NX_KV_BACKUPS = join(s.appDir, 'backups');

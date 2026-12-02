@@ -1,6 +1,6 @@
 // 通用 UI 件：点击复制、错误边界、diff 渲染。
 //
-// 弹窗与轻提示已收敛到专用目录（2026-11-04 任务 #30 弹窗组件收敛）：
+// 弹窗与轻提示已收敛到专用目录（任务 #30）：
 //   toast  → components/toast/（ToastProvider / useToast / useGuard）
 //   弹层   → components/popup/（Modal / useDialog / PopMenu / RowMenu / useDismiss）
 // 这里只留与弹层无关的展示件。

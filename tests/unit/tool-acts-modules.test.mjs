@@ -30,8 +30,7 @@ test('group default: bar has new/import/progress/addMember/orch/plan/more; refs 
   // #251：与 dir 页同一套工具区（任务页模板统一接管 new/import/plan），
   // 组页只多一颗「添加成员」
   assert.deepEqual(bar, ['new', 'import', 'progress', 'addMember', 'orch', 'plan', 'more']);
-  // #180：两页都去掉了「已删除任务」入口；#250：getloop 进更多（与 dir 页对齐，
-  // 组粒度先选成员项目再开配置弹窗）
+  // #180：去掉了「已删除任务」入口；#250：getloop 进更多（组粒度先选成员项目再开配置弹窗）
   assert.deepEqual(more, ['refs', 'getloop', 'trash']);
   // 老布局里没有 getloop → normalizeLayout 自动补上（否则老用户看不到入口）。
   // #208：补回项排在**尾部**（输入里已有的 trash 不会被重排）→ 序是 refs,trash,getloop。

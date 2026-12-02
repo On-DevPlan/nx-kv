@@ -1,9 +1,5 @@
-// （#54 自 service.js 拆出）任务的删/批量删/恢复/排序：软删除（deletedAt + trashIndex）
-// 与 purge 彻底摘除两套词汇；reorder 只在 pending 子序列内换位。
-//
-// T03：写入走 repo.tasks / repo.topics 的窄方法。**顺序（优先级）不在 seq 里** ——
-// seq 是对外编号、不可变（trg_tasks_identity 锁死），拖动排序改的是
-// topics.ext.ext_task_order（JSON 数组序的等价物，见 repo/topics.js 顶部说明）。
+// 任务的删/批量删/恢复/排序：软删除（deletedAt + trashIndex）与 purge 彻底摘除两套词汇。
+// 写入走 repo.tasks / repo.topics 的窄方法。
 import { badInput, notFound as notFoundImpl } from '../../../core/errors.js';
 import { normalizeCwd, resolveTaskKey } from '../paths.js';
 import { openLocaltaskStore as openStore, topics as topicsRepo, tasks as tasksRepo, txw as tx } from '../infra/repo/index.js';
@@ -66,10 +62,10 @@ export async function removeTask({ cwd: rawCwd, key: rawKey, id, purge = false }
     });
     return { status: 'ok', purged: true, key, cwd: t.cwd || cwd, name: t.name, removed: normalizeTask(task) };
   }
-  // 软删除：行留在原地，只打一个 deletedAt 标记。
+  // 软删除：行留在原地，只打一个 deletedAt 标记；行不摘出去 → 编号不会被复用
+  // （deleted_at 只把行挡在派发之外）。
   // 为什么不是直接删：删除是最容易让人后悔的一步，而"恢复"只要一条命令。
   // 词汇与同仓的 timegoal 对齐（那边是 archivedAt + 保留期 + purge）。
-  // 行不摘出去 → 编号不会被复用 ✓（deleted_at 只是把行挡在派发之外）
   const next = tx(() => {
     const out = tasksRepo.updateTask(topicId, want, {
       deletedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
@@ -119,7 +115,6 @@ export async function removeTasks({ cwd: rawCwd, key: rawKey, ids, purge = false
         continue;
       }
       if (purge) {
-        // 彻底清除：行真的摘出去（不可恢复）。与 removeTask 同一套词汇。
         tasksRepo.purgeTask(topicId!, want);
         removed.push({ ...normalizeTask(cur.task), purged: true });
         continue;
@@ -213,9 +208,8 @@ export async function cancelTasks({ cwd: rawCwd, key: rawKey, ids }: CancelClose
 /**
  * 批量收口「还没结束」的任务（面板「标为完成 / 取消」用）：**不要求先领取**。
  *
- * 场景一（原意）：有的任务在队列里等着被领，但其实用户已经自己干完了（或决定不做）。
- * 场景二（#184）：任务已经被 agent 领走、正在跑，用户在面板上想自己拍板收掉——
- *               以前 claimed 一律跳过，等于面板上「正在跑的任务」没有任何收口入口。
+ * pending（等在队列里没人领、用户自己已做完）与 claimed（agent 正在跑、用户在面板直接拍板）
+ * 都可收口——#184：正在跑的任务也要有收口入口。
  * - status=done：写完成总结与完成时刻
  * - status=cancelled：只改状态（与 cancelTasks 同口径，原文留档）
  * 已完成、已取消、已删除、已迁移都跳过（终态幂等：重复点不会改写历史）。
@@ -328,9 +322,8 @@ export interface ReorderTasksInput {
 }
 
 // 调整**待领取**任务的优先级：把 #id 移动到 #beforeId 之前或 #afterId 之后。
-// 领取顺序 = ext_task_order 里 pending 子序列的先后（claimFirstPending 取第一条可领），
-// 故只在 pending 之间换位；已领取（历史）任务固定、不可移动。
-// **seq 不动**：它是对外编号（trg_tasks_identity 锁死）；这里只改顺序单子。
+// 领取顺序 = ext_task_order 里 pending 子序列的先后，故只在 pending 之间换位；已领取（历史）任务固定。
+// **seq 不动**：它是对外编号（trg_tasks_identity 锁死），这里只改顺序单子。
 export async function reorderTasks({ cwd: rawCwd, key: rawKey, id, beforeId, afterId }: ReorderTasksInput = {}): Promise<Record<string, any>> {
   const key = resolveTaskKey({ key: rawKey, cwd: rawCwd });
   const dragId = Number(id);

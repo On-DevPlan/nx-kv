@@ -1,13 +1,12 @@
 // 任务编排编辑器（DAG 节点视角）：闸门 + 上游依赖（我等谁）+ 下游任务（谁等我）。
-// 全部走已有 API（PATCH /api/localtasks/item）：
-//   - 闸门 / 上游 → 改本任务（gate、blockBy）
-//   - 下游 → 按「勾选 = 对方 blockBy 加我、取消 = 移除」逐条改对方任务的 blockBy
+// 全部走已有 API（PATCH /api/localtasks/item）：闸门 / 上游 → 改本任务（gate、blockBy）；
+// 下游 → 按「勾选 = 对方 blockBy 加我、取消 = 移除」逐条改对方任务的 blockBy。
 // 环检测在客户端做（core/workflow/readiness.normalizeBlockBy 只排除自身，不查环）：
 // 会成环的勾选项直接禁用，保存组合必然无环。
 // 闸门开着时下游被自动覆盖（挡住队列里全部后续待领取任务），下游表禁用不落盘；
-// **闸门不能声明上游**：快照里闸门的隐含边（gate→后续）与「上游→闸门」成环，
-// mutator.addEdge 会拒（fail-open 后投影回写还会清掉 blockBy）——这是引擎约束，
-// UI 与其对齐：开闸门即清空并禁用上游段。
+// **闸门不能声明上游**：闸门的隐含边（gate→后续）与「上游→闸门」成环，mutator.addEdge
+// 会拒（fail-open 后投影回写还会清掉 blockBy）——引擎约束，UI 与其对齐：开闸门即清空
+// 并禁用上游段。
 import { useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Modal as ModalRaw } from '../popup/index.jsx';
@@ -52,13 +51,6 @@ interface DagEditorProps {
   onSave: (patches: DagPatch[]) => Promise<unknown>;
 }
 
-/**
- * @param {object} p
- * @param {object} p.task        被编排的任务（pending）
- * @param {object[]} p.tasks     主题里全部待领取任务（队列序，含 task 自身）
- * @param {Function} p.onClose
- * @param {Function} p.onSave    (patches: Array<{id, gate?, blockBy?}>) => Promise；失败抛错（容器已 toast）
- */
 export default function DagEditor({ task, tasks, onClose, onSave }: DagEditorProps) {
   const idOf = (t: LocalTask): number => Number(t.id);
   const myId = idOf(task);
@@ -84,7 +76,7 @@ export default function DagEditor({ task, tasks, onClose, onSave }: DagEditorPro
   // 环判定（与 mutator.addEdge 的 wouldCreateCycle 同口径：加边 u→v 成环 ⟺ v ⇝ u）：
   //   上游候选 c（加边 c→me）：c ⇝ me ⟺ reaches(c, me, deps)（沿 c 的依赖闭包找我）
   //   下游候选 y（加边 me→y）：y ⇝ me ⟺ reaches(me, y, deps)（沿**我自己的**依赖闭包找 y——
-  //   注意方向：此前写成 reaches(y, me, deps) 走的是 y 的闭包，漏判「我已依赖 y」的 2 节点环）
+  //   注意方向：写成 reaches(y, me, deps) 会走 y 的闭包，漏判「我已依赖 y」的 2 节点环）
   const upBlocked = (c: LocalTask) => gate || (!ups.has(idOf(c)) && reaches(idOf(c), myId, deps));
   const downBlocked = (y: LocalTask) => !downs.has(idOf(y)) && reaches(myId, idOf(y), deps);
 

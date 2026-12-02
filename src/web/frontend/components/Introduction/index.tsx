@@ -1,12 +1,8 @@
 // 简介组件（项目 / 项目组统一）：一行**文字超链接** + 「查看详情」入口。
-//
-// 页面不内嵌渲染正文，补充文档也不再以 tag/chip 外显（任务「简介文档优化」）——
-// 点「查看详情」打开**右侧栏的文档列表**（panel component:'refs'）：主篇 / 目录补充 /
-// 登记的 reference / 组内描述都在那一块里，行内的 ＃ 改标签、× 摘除、头部 ＋ 补充也在那儿。
-// 点某一行 → 在**主内容区**打开该文档（DocPanel 负责编辑 / 保存 / 更多）。
-//
-// #186：以前这份列表是 DocsModal（模态弹窗），与「更多 → 查看列表」的右侧栏重复。
-// 用户要求「查看列表统一只要右侧边栏，不要 modal 弹窗」→ 弹窗下线，这里只负责开门。
+// 页面不内嵌渲染正文，补充文档也不外显为 tag/chip——「查看详情」打开**右侧栏的文档列表**
+// （panel component:'refs'）：主篇 / 目录补充 / 登记的 reference / 组内描述都在那一块里，
+// 行内的 ＃ 改标签、× 摘除、头部 ＋ 补充也在那儿。点某一行 → 在**主内容区**打开该文档
+// （DocPanel 负责编辑 / 保存 / 更多）。
 import { useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { useToast } from '../toast/index.jsx';
@@ -38,7 +34,7 @@ export default function Introduction({ kind, owner, model }: IntroductionProps) 
   const pathLabel = mainEntry?.label || '文档库';
   const extrasCount = links.filter((l) => !l.main).length;
 
-  // 「查看详情」= 打开右侧栏文档列表（同一块面板在任意宿主复用；config 可序列化 → 按 config 去重）
+  // 打开右侧栏文档列表（同一块面板在任意宿主复用；config 可序列化 → 按 config 去重）
   const openList = () => {
     const m = model || app.model;
     if (!m) return;

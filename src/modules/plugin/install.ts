@@ -1,9 +1,7 @@
 // 外部插件安装 / 卸载：`nx-kv plugin add <目录|npm 包|GitHub 地址>`。
 //
-// 这里只负责「把插件包放到本机并登记」：
-//   · 目录：直接用（缺 dist 且声明了 build 时按需构建）；
-//   · npm：npm install --prefix $NX_KV_HOME/plugins <spec>，再从 node_modules 找 nxkv 包；
-//   · git：git clone --depth 1 到 $NX_KV_HOME/plugins/repos/<name>，按需 npm install + build。
+// 这里只负责「把插件包放到本机并登记」：目录直接用；npm 装到 $NX_KV_HOME/plugins；
+// git 浅克隆到 $NX_KV_HOME/plugins/repos/<name>。
 //
 // 安全边界：只允许 CLI 调用（action http:null）；安装/构建第三方代码属于本机可信操作。
 // 加载器不关心来源，只读登记表里的绝对目录（见 external.ts）。

@@ -1,17 +1,10 @@
-// goals/taskgoal.ts —— 任务级 timegoal 工具链。
+// goals/taskgoal.ts —— 任务级 timegoal 工具链。与目录级 timegoal（timegoal.js）同一棵存储、
+// 同一套状态机，只是寻址不同——目录级与目录一对一，任务级与**单条任务**一对一
+// （key = task:<topicKey>:<taskId>）。
 //
-// 与目录级 timegoal（timegoal.js）的关系：同一棵存储（timegoals.json）、同一套
-// 状态机（evalTimegoal/autoRecycle/日志/保留期），只是寻址不同——目录级与目录一对一，
-// 任务级与**单条任务**一对一（key = task:<topicKey>:<taskId>）。
-//
-// 流程（todo.md「任务工具」的 timegoal 规格）：
-//   1. 发布：`localtask add "./index.js" --duration 2h [--goal-prompt "./index.js"]`
-//      → 任务记录带 timegoal 声明 { duration, prompt }（时长人类写法，领取时才解析）
-//   2. 领取：交付时刻（buildTaskDelivery）调 ensureTaskGoal → **领取即起表**
-//      （起点 = consumedAt），并把 check 指令作为 goal.prompt 固化
-//   3. 推进：agent 每轮 `timegoal check --task <goalKey> --summary`
-//   4. 完成：`localtask done --id ...` —— **未到时间拒绝标记完成**，提示派
-//      sub agent 重新提出新的需求；到点自动记录最终 check
+// 流程：`localtask add --duration 2h` 发布（时长存人类写法原文，领取时才解析）→ 领取即起表
+// （起点 = consumedAt）→ agent 每轮 `timegoal check --task <goalKey> --summary` → `localtask done`
+// 未到时间拒绝标记完成，到点自动记录最终 check。
 //
 // 本文件不依赖 localtask（纯 timegoal 存储 + core），localtask 反过来引用这里。
 import { badInput } from '../../../core/errors.js';
@@ -74,9 +67,8 @@ export async function ensureTaskGoal(p: EnsureTaskGoalParams = {}): Promise<Reco
     return null;
   }
   const goalKey = taskGoalKey(topicKey, taskId);
-  // #161：出厂指令正文搬进 timecheck 段模板（所见即所得，设置页可编辑）。
-  // goals.prompt 只存**用户自定义**（timegoal set/update --prompt）——落库出厂
-  // 原文会让「段模板编辑」对这些行永远失效（段模板被 goal.check 双层遮住）。
+  // #161：出厂指令正文在 timecheck 段模板（所见即所得，设置页可编辑）；goals.prompt 只存
+  // **用户自定义**——落库出厂原文会让「段模板编辑」对这些行永远失效（被 goal.check 双层遮住）。
   const promptTemplate = '';
   const r = await startTaskGoal({
     topicKey,
@@ -104,8 +96,7 @@ export async function ensureTaskGoal(p: EnsureTaskGoalParams = {}): Promise<Reco
   return {
     name: g.name,
     deadline: g.deadline,
-    // #161：只有**用户自定义**的 prompt 才进 goal.check（出厂正文在 timecheck 段模板里，
-    // 设置页编辑即生效）；每轮 check 会按当下 ctx 重新渲染（任务 #87）。
+    // #161：只有**用户自定义**的 prompt 才进 goal.check；每轮 check 按当下 ctx 重渲（任务 #87）。
     prompt: renderCustomGoalPrompt(ctx, g.prompt),
     promptTemplate: customGoalPromptOf(g.prompt),
     goalKey: g.key || goalKey,
@@ -129,9 +120,7 @@ export interface PreviewTaskGoalParams {
 }
 
 /**
- * 预览用的 goal 上下文（**零副作用**：不起表、不写盘）。
- *
- * 「预览 get 提示词」必须与真实领取**逐字一致**，否则预览就没有意义：
+ * 预览用的 goal 上下文（**零副作用**：不起表、不写盘）。预览必须与真实领取**逐字一致**：
  *   - 已经起过表 → 回显固化后的 prompt（领取时写死在 goal 里的那份原文）；
  *   - 还没起表（pending 任务）→ 按声明现算（= 领取那一刻会固化的同一份文本）。
  */

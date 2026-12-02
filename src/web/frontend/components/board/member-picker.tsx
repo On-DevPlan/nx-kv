@@ -1,15 +1,9 @@
 // 成员选择器：项目组面板里的「添加成员」就地弹窗（组面板、仓库页共用）。
-//
-// 一份列表给两种条目：
-//   项目行   —— 本机登记的开发仓库；按钮 = 加入 / 移出本组
-//   项目组行 —— 别的项目组；按钮 = 并入（把这组的项目一并加进本组）
-//
-// **界面自己说明自己**：条目自带「属于哪些组 / 这组有多少成员 / 是不是本组成员」，
-// 不写解释性段落（产品靠 UI 告知，不靠说明文字）。搜索框按名称 / 路径 / 描述 /
-// 所属组名过滤两类条目——组名也能搜（搜「fr」能翻出 fr 组里的项目）。
-//
-// 归属是**复制**不是移动：一个项目可以同时在多个组里（仓库页的既有语义）。
-// 所以「并入」= 把另一个组的项目加进本组，别的组不受影响。
+// 一份列表给两种条目：项目行（本机登记仓库，按钮 = 加入/移出本组）、
+// 项目组行（别的组，按钮 = 并入——把这组的项目一并加进本组）。
+// 界面自己说明自己：条目自带「属于哪些组 / 这组有多少成员 / 是不是本组成员」，
+// 不写解释性段落。搜索按名称 / 路径 / 描述 / 所属组名过滤两类条目。
+// 归属是**复制**不是移动：一个项目可同时在多个组，并入不动别的组。
 import { useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { useToast } from '../toast/index.jsx';
@@ -55,13 +49,6 @@ const parentPath = (r: RepoRecord): string => {
   return segs.join('/');
 };
 
-/**
- * @param board   目标组（{id,name,desc,key,repos[]}）
- * @param boards  全部项目组
- * @param repos   全部登记仓库
- * @param onClose 关闭
- * @param onChanged 归属变更后回调（父级刷新数据）
- */
 export default function MemberPicker({ board, boards = [], repos = [], onClose, onChanged }: MemberPickerProps) {
   const toast = useToast();
   const [q, setQ] = useState('');

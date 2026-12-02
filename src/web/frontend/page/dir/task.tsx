@@ -1,8 +1,7 @@
 // MD 页签面板 —— 一个 MD 页 = 工作区里的一等页签。
 //
-// 面板化之后，原来的「工作台内部页签栏」没了：开哪几页、在哪开、能不能并排，
-// 都由工作区布局管（可拖拽 / 可拆分 / 可浮出）。这个面板只管**一页的内容**：
-// 编辑、保存/提交、附件、撤销重做、划选浮条。
+// 开哪几页、在哪开、能不能并排都由工作区布局管（可拖拽 / 可拆分 / 可浮出）；
+// 这个面板只管**一页的内容**：编辑、保存/提交、附件、撤销重做、划选浮条。
 //
 // 文档内容存在会话内存（doc-store.js），页签身份在 FlexLayout 模型里——
 // 两者分工明确：布局归布局，内容归内容。
@@ -61,7 +60,7 @@ import type { DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState 
 interface PagePanelProps {
   dirKey?: string;
   groupId?: string;
-  /** 任务号（路由 ?task=N）。**声明为必填是历史契约**：面板 config 是外部边界，
+  /** 任务号（路由 ?task=N）。**声明为必填是外部边界契约**：面板 config 来自外部，
      缺省时由 panels.tsx 的 `any` 流进来（与旧 JS 完全一致），内部按「查不到这条任务」处理。 */
   task: string;
   beside?: boolean;
@@ -78,8 +77,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const refreshLocal = app.refreshLocal;
 
   // 组锚定页（#86）：dirKey 缺席、groupId 在场——路由是 #/group/<boardId>?task=N，
-  // 这条任务物理上落在哪个成员队列，在这里搜出来（优先 boardMark 指向本组的候选，
-  // 与组页「本组任务」同口径）。队列数据（rows 轮询）到位前解析为空，随后自然补上。
+  // 这条任务物理上落在哪个成员队列，在这里搜出来（优先 boardMark 指向本组的候选）。
+  // 队列数据（rows 轮询）到位前解析为空，随后自然补上。
   const groupAnchored = !!(groupId && !dirKey);
   const groupResolved = useMemo<GroupResolved | null>(
     () => (groupAnchored ? findGroupTask(rows, (app.repoData && app.repoData.boards) || [], groupId, task) : null),
@@ -116,9 +115,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     repo: pretaskScope.repoKey,
     group: pretaskScope.groupKey,
   });
-  // 「＋ 新建页」的默认入口：#286 口径 + #300 —— 只有本主题**显式配置**才启动入口，
-  // 未配置 = 空白任务页。回落链（首个草稿 / 第一个入口）早该在 #286 删掉，编辑页漏了，
-  // 表现就是「首页新建页对、编辑页新建页却跑起插件第一个 action」。
+  // 「＋ 新建页」的默认入口（#286 口径 + #300）：只有本主题**显式配置**才启动入口，
+  // 未配置 = 空白任务页；不允许回落链（否则编辑页新建会跑起插件第一个 action）。
   const defaultEntry = defaultEntryOf(entryState);
 
   const taskRow = useMemo<LocalTask | null>(
@@ -129,7 +127,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   // doc-store 的快照形状尚未类型化（useDocs 被推断成 {}）：按契约收口为 docId → 文档
   const docs = useDocs() as Record<string, DocState | undefined>;
   const doc = docs[id] || null;
-  // #47：撤掉「阅读」模式——老草稿里存过的 preview 一律按实时预览处理，只有 edit 是源码态
+  // #47：老草稿里存过的 preview 一律按实时预览处理，只有 edit 是源码态
   const editorMode = doc && doc.mode === 'edit' ? 'edit' : 'split';
 
   // ─── 钩子状态 ───
@@ -323,8 +321,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
         blockRange = [Math.min(na, nf), Math.max(na, nf)];
       }
     }
-    // 锚定**选区末行**（松手处）：跨块/跨行划选以前按整段选区的包围盒居中偏下，
-    // 浮层落在离手很远的地方（#92「划线跨行不丝滑」）
+    // 锚定**选区末行**（松手处）：按整段选区的包围盒居中会让浮层落在离手很远的地方
+    // （#92「划线跨行不丝滑」）
     const range = sel.getRangeAt(0);
     const rects = range.getClientRects();
     const last = rects[rects.length - 1] ?? range.getBoundingClientRect();

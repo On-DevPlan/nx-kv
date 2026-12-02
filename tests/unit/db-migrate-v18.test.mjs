@@ -1,7 +1,6 @@
 // v18 迁移：恢复「带待领任务的软删队列」（幽灵队列修复）。
 //
-// 场景：历史版本的 prune 曾软删带任务的队列（tasks 保留），任务后来变回
-// pending——任何 cwd 都领不到。v18 把这类队列恢复（deleted_at = NULL）；
+// prune 曾软删带 pending 任务的队列，任务任何 cwd 都领不到（幽灵队列）；v18 恢复这类队列（deleted_at = NULL），
 // 只挂 done/cancelled 的软删队列**不动**（已完成任务挂死队列只是历史记录）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

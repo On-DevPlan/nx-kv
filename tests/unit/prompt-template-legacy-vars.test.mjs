@@ -1,5 +1,5 @@
 // #183：旧提示词模板（引用已删除的 group.note）不升级会拖垮整条提示词链。
-// 回归：读时惰性迁移 + 装配前兜底，模板功能不再「完全不可用」。
+// 回归：读时惰性迁移 + 装配前兜底。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';

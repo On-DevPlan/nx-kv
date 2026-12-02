@@ -1,7 +1,7 @@
-// refs / ref_bindings 阶段：refs 磁盘上从来没有过 JSON 数据源，初值从两处重建 ——
+// refs / ref_bindings 阶段：refs 无 JSON 数据源，初值从两处重建 ——
 //   1. `repos.json` 的 DocRef（doc / docLinks / repoDocs）
 //   2. `docs/` 树扫描（未被任何 DocRef 指到的 → state='orphan'）
-// `ref_relations` 本轮留空。
+// `ref_relations` 留空。
 import { existsSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { groupKeyOf } from '../../keys.js';
@@ -45,9 +45,8 @@ export function listDocFiles(docsDir: string): string[] {
 
 /**
  * 索引层初值重建。另外按**约定路径**把"仓库介绍 / 组介绍 / 组内成员说明"绑到宿主上
- * （`repo/<key>.md`、`board/<slug>.md`、`group/<slug>/<key>.md`，以及它们的
- *  目录主篇 `<dir>/index.md`）。约定路径是 docs 模块读文档时的回落顺序，
- * 迁移时按同一顺序探一次，绑定关系才不会丢。
+ * （`repo/<key>.md`、`board/<slug>.md`、`group/<slug>/<key>.md`，以及它们的目录主篇 `<dir>/index.md`）。
+ * 约定路径是 docs 模块读文档时的回落顺序，迁移时按同一顺序探一次，绑定关系才不会丢。
  */
 export function importRefs(
   db: DbApi,
@@ -121,11 +120,11 @@ export function importRefs(
     const out: DocRefEntry[] = [];
     const pushRef = (ref: any): void => {
       if (!ref || typeof ref !== 'object') return;
-      // 旧 JSON 里的键名就叫 rel（v6 之前的字段名）；读出来一律当 **locator** 用。
+      // 旧 JSON 里的键名就叫 rel；读出来一律当 **locator** 用。
       const legacyPath = String(ref.rel || '').trim();
       const path = String(ref.path || '').trim();
       if (legacyPath) out.push({ locator: legacyPath, type: 'md', extPath: '' });
-      // v2 起 refs 只装文档：外部 .md 绝对路径也是文档，type 统一为 md。
+      // refs 只装文档：外部 .md 绝对路径也是文档，type 统一为 md。
       else if (path) out.push({ locator: path, type: 'md', extPath: path });
     };
     pushRef(host && host.doc);

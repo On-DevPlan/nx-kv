@@ -1,12 +1,10 @@
-// 状态跃迁表 + repo 语义写函数的收敛护栏（2026-11-19）。
+// 状态跃迁表 + repo 语义写函数的收敛护栏。
 //
-// 背景：全仓所有 `SET status` 已收敛到 repo/tasks.ts 一个文件，但通用
-// updateTask 的 colMap 曾留有 status 口子——5 处业务调用绕过带守卫的语义函数
-// 直写状态。本文件锁住两层：
+// 全仓 `SET status` 已收敛到 repo/tasks.ts，但通用 updateTask 的 colMap 留有 status 口子，
+// 业务调用可能绕过带守卫的语义函数直写状态。本文件锁住两层：
 //   ① 表层：TASK_TRANSITIONS 覆盖全部状态、终态无出边、canTransition 正反判定；
-//   ② 库层：updateTask({ status }) 是静默 no-op（状态不能再绕守卫直写）；
-//      tombstoneAsCancelled / switchPlanStatus / alignClaimedFromSnapshot
-//      三个语义函数的守卫行为与跃迁表逐条对齐。
+//   ② 库层：updateTask({ status }) 是静默 no-op；tombstoneAsCancelled /
+//      switchPlanStatus / alignClaimedFromSnapshot 的守卫行为与跃迁表逐条对齐。
 //
 // 存储指向临时文件（NX_KV_LOCALTASK_STORE），绝不写用户目录。
 import { test } from 'node:test';

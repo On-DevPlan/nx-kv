@@ -77,7 +77,7 @@ test('filterTasks 保序 + 空列表安全', () => {
   assert.equal(hitTaskQuery(null, 'x'), false);
 });
 
-// ── contextOf（#248）：搜索命中上下文窗口 ──
+// contextOf（#248）：搜索命中上下文窗口
 
 const WIDE = task(248, [
   FM,
@@ -124,7 +124,7 @@ test('contextOf：多词 AND 取最早命中行；通配词行内判定', () => 
   assert.equal(wild.hitLineNo, 3);
 });
 
-// ── #192：展开全文——超大 radius 返回正文全部行（保持命中高亮位置）──
+// #192：展开全文——超大 radius 返回正文全部行（保持命中高亮位置）
 test('contextOf：超大 radius 展开全文，正文每行都在、命中行号不变', () => {
   const full = contextOf(WIDE, '目标词', Number.MAX_SAFE_INTEGER);
   assert.ok(full);
@@ -139,7 +139,6 @@ test('contextOf：超大 radius 展开全文，正文每行都在、命中行号
   assert.equal(contextOf(WIDE, '目标词').lines.length, 21);
 });
 
-// ════ task-search.test.mjs（#200 合并入本文件）════
 const TASKS = [
   { id: 1, text: '---\nboard: b_demo\nproject: github.com/a/x\n---\n# 侧边栏分页\n\n把分页做成分段式。' },
   { id: 2, text: '---\nboard: b_demo\n---\n# 搜索框改造\n\n加通配 a*b 与编号前缀。' },

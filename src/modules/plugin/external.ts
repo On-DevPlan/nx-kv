@@ -1,15 +1,11 @@
 // 外部插件：注册表（settings 表 `app.externalPlugins`）+ 目录发现。
 //
-// 外部插件不随 nx-kv 包分发：用户通过 `nx-kv plugin add <目录|npm|git>` 登记，
-// 宿主启动 / 请求插件列表时按登记目录加载（server）并从该目录提供 client 资产。
+// 外部插件不随 nx-kv 包分发：登记后，宿主启动 / 请求插件列表时按登记目录加载（server）
+// 并从该目录提供 client 资产。
 //
-// 发现来源（全部只读）：
-//   1. settings 注册表（plugin add 写入）；
-//   2. NX_KV_PLUGIN_DIRS（开发调试；path.delimiter 分隔，每项可以是插件目录或父目录）；
-//   3. $NX_KV_HOME/plugins（npm install --prefix 的安装根、git clone 的 repos/、直接放置的包目录）。
-//
-// 只认 package.json 里带 nxkv.api + nxkv.server 的包；目录按 realpath 去重，
-// 内置插件优先（由 registry 合并时处理 id 冲突）。
+// 发现来源（全部只读）：settings 注册表、NX_KV_PLUGIN_DIRS（开发调试）、$NX_KV_HOME/plugins
+// （npm 安装根 / git repos/ / 直接放置的包目录）。只认 package.json 里带 nxkv.api +
+// nxkv.server 的包；目录按 realpath 去重，内置插件优先（registry 合并时仲裁）。
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { APP_DIR } from '../../core/paths.js';
@@ -124,7 +120,7 @@ function scanPluginRoot(root: string, source: string): Array<{ dir: string; sour
     }
   };
 
-  // 直接在插件根下的单个包（package.json 带 nxkv）
+  // 直接放在插件根下的包目录
   for (const dir of listDirs(root)) {
     if (readPluginManifest(dir)) push(dir, source);
   }

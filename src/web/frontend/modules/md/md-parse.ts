@@ -1,7 +1,6 @@
-// MD 面板同构入口：对外口径（import 面）不变——实现按职责拆到
-//   md-render.js  渲染器（markdown → HTML、标题锚点、目录抽取）
-//   md-blocks.js  块模型（split/join、空块编码、附件片段插入）
-// 本文件只留「任务语义」部分：标题/文件名、出厂模板、进度卡映射，以及
+// MD 面板同构入口：对外口径（import 面）不变——实现按职责拆到 md-render.js（渲染器：
+// markdown → HTML、标题锚点、目录抽取）与 md-blocks.js（块模型：split/join、空块编码、
+// 附件片段插入）；本文件只留「任务语义」部分：标题/文件名、出厂模板、进度卡映射，以及
 // frontmatter 三件套的同构再导出。
 //
 // 任务 frontmatter（工作组语义）**共用模块内同一份实现**：CLI（node）与面板（浏览器）
@@ -47,17 +46,13 @@ export function slugName(title?: string | null): string {
   return base.endsWith('.md') ? base : `${base}.md`;
 }
 
-// #137：这里曾经有一份「新建任务骨架」的出厂文本（NEW_TEMPLATE / NEW_TEMPLATE_VALUES），
-// 与后端 seed 的出厂骨架同构。现在**只有一份内置**：新建任务模板「ref 生成」
-// （后端 packages/plugin-task-template 的 NEWTASK_REF_BODY）——前端不再自带第二份副本，
-// 否则两处出厂文本迟早漂移。面板没有可用模板时从空稿开始（用户自己写问题）。
+// 新建任务模板**只有一份内置**（后端 packages/plugin-task-template 的 NEWTASK_REF_BODY）——
+// 前端不再自带第二份副本（#137），否则两处出厂文本迟早漂移。面板没有可用模板时从空稿开始。
 
 /**
  * 把 localtask 状态映射到并发进程卡。
  *
- * 三种状态（与用户口径一致）：**待领取 / 执行中 / 已完成回填**。曾经还有一套
- * 「接收 → 解析 → 执行 → 验证 → 回填」的五段流水线（阶段芯片 + 按阶段序号算的
- * 假百分比），那是推断出来的、不是真实进度——面板上让人莫名其妙，已删掉（任务 #60）。
+ * 三种状态（与用户口径一致）：**待领取 / 执行中 / 已完成回填**。
  *
  * 两条容易搞错的判据：
  *   - 「已领取」看 `status === 'claimed' / 'done'`（或有领取时刻），**不看 `t.from`**——

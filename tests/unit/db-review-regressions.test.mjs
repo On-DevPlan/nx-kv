@@ -1,12 +1,4 @@
 // SQLite 重构 review 的回归测试：把「schema 画了约束、仓储却没落到」的几条路径钉住。
-//
-// 覆盖：
-//   1. 多队列下 task_deps 存全局 tasks.id（blockBy 视图仍是主题内 seq）
-//   2. topic 时间戳（SELECT * 蛇形列名 → camelCase 别名的坑）
-//   3. 主题软删 + ensureTopic 恢复（保留任务）
-//   4. 看板保存不能把组行删掉重建（ref_bindings 的级联删除）
-//   5. 旧 timegoal.duration 字符串 → 秒
-//   6. 双进程并发 add 不撞 UNIQUE(repo_topic_id, seq)
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -108,7 +100,7 @@ test('看板保存：组行不删后重建，ref_bindings 不被级联清掉', a
     { repo: r.key, group: group.key }
   );
 
-  // 任意一次 repos 写都会走 mutateStore → persistStore（旧实现会把组行删掉重建）
+  // 任意一次 repos 写都会走 mutateStore → persistStore（组行不能被删后重建）
   await reposService.addRepo({ path: B, name: 'beta', key: 'local/beta' });
 
   const binding = conn.get("SELECT * FROM ref_bindings WHERE ref_id = 'ref_review'");

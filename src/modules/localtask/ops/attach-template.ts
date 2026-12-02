@@ -1,8 +1,5 @@
 // localtask/attach-template.ts —— 交付 instruction〔附件〕段的模板 ctx 与渲染。
-//
-// 输出由模板渲染（内置 DEFAULT_ATTACH_TEMPLATE 或配置模板），保证「配置模板」与
-// 「内置默认」走同一份 ctx、同一套口径；渲染失败时用最朴素的逐条文本兜底
-// （fail-open：附件路径必须到达 agent，模板写错不许吞掉附件信息）。
+// 模板渲染失败一律 fail-open 兜底，附件信息不许被吞。
 import { renderInstruction } from '../../../core/instruction-template.js';
 import { isImageName } from '../../../core/filekind.js';
 import { hostOfUrl, kindLabelOf, ORIGIN_LABEL, sizeTextOf, STATUS_LABEL } from './attach-resource.js';
@@ -249,10 +246,8 @@ function ctxItemOf(a: any): any {
   const content = String(a.docContent || '');
   const truncated = !!a.docTruncated;
   const ref = { refId, title, desc, readCmd, content, truncated };
-  // 文档资料绑定（role='doc'，#162）：读到了全文 → usage 指向「文档原文」段；
-  // 没读到（fail-open）→ 退回普通取用命令，不假装内容存在。
-  // 外部 md 未登记附件时必须说清楚「为什么没有正文」并给登记命令，
-  // 否则用户会以为文档本身是空的（2026-11 收口口径）。
+  // 文档资料绑定（role='doc'，#162）：读到全文 → usage 指向「文档原文」段；
+  // 没读到（fail-open）→ 说清楚「为什么没有正文」并给登记/读取命令，不假装内容存在。
   let usage = String(a.usage || '');
   if (a.role === 'doc') {
     usage = content
@@ -307,7 +302,7 @@ export function attachTemplateCtx(attachments: unknown): Record<string, any> {
       // #184：内部资源（任务 / 文档 / 仓库）数量——模板据此决定是否输出「必须访问」段
       mandatoryCount: items.filter((a) => a.mandatory).length,
       hasMandatory: items.some((a) => a.mandatory),
-      // 结构化数组：模板用循环组织清单，不再由服务端拼多行字符串。
+      // 结构化数组：模板用循环组织清单。
       list: items,
     },
   };
@@ -347,7 +342,7 @@ export function attachmentInstruction(attachments: unknown): string {
 }
 
 /**
- * 〔附件〕段渲染（任务 #82 模板化；v4 起走 Handlebars）：
+ * 〔附件〕段渲染（#82 模板化，Handlebars 语法）：
  *   - 配置了模板（attachment 区块当前生效模板）→ 模板渲染。ctx：{{task.id}}/{{task.text}}、
  *     {{attach.count}} / {{attach.inlineCount}} / {{attach.areaCount}}、
  *     `{{#each attach.list}}`（按 kind 分支的结构化清单，含各类型子对象）；

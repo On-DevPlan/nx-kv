@@ -1,14 +1,11 @@
 // localtask/update.ts —— 「改任务」的编排：改正文 + **改归属项目即搬家**。
 //
-// 派任务（add.js 的 submitTask）有一条铁律：**归属决定落点**——`--project X` 的任务
-// 落进 X 的登记路径队列。但这条规则此前只在提交那一刻生效：用户提交后发现归属填错、
-// 把正文里的 project 改掉再保存，正文是改了，队列没动——任务还挂在旧项目队列里，
-// 旧项目的 agent 照旧领走，新项目的 agent 永远看不见（任务 #43「重新修改提交无效」）。
+// 铁律：**归属决定落点**——`--project X` 的任务落进 X 的登记路径队列。
+// 该规则此前只在提交那一刻生效：提交后改正文里的 project 再保存，正文改了、队列没动，
+// 任务仍挂在旧项目队列（任务 #43「重新修改提交无效」）。
 //
-// 本模块把同一条铁律补到**改任务 / 重开**上：编辑后的 effective project 变了 →
-// 任务搬进新项目的登记路径队列（service 的 moveTo），frontmatter 的介绍引用一并刷新。
-// 落点解析与 add.js 共用同一份实现（board-target.resolveGroupTarget + group-store），
-// 不另起炉灶。
+// 本模块把同一条铁律补到**改任务 / 重开**上：显式归属参数（#197）指向的项目变了 →
+// 任务搬进新项目的登记路径队列（service 的 moveTo）。落点解析与 add.js 共用同一份实现。
 import { badInput } from '../../../core/errors.js';
 import { resolveGroupTarget } from '../ops/board-target.js';
 import * as service from '../service.js';

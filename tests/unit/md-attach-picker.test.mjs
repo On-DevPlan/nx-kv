@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { atTriggerAt, embedForAttachment, padEmbed } from '../../src/web/frontend/modules/md/attach-mention.js';
 
 // #108：md 编辑器里打 @ 唤起附件选择面板。
-// 这里覆盖两个纯函数：触发点判定（atTriggerAt）与引用语法生成（embedForAttachment）。
 
 const fakeTa = (value, selectionStart, selectionEnd = selectionStart) => ({ value, selectionStart, selectionEnd });
 

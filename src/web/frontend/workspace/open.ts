@@ -107,8 +107,7 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
   // FlexLayout 的页签名只接受 string：null 归一成 undefined（行为同旧代码的缺省）
   const name = spec.name ?? undefined;
   if (!model) return { tabId: null, reused: false };
-  // 落点由**策略表**决定（./areas.js）：sidebar / maincontent /
-  // rightSidebar / float —— 以前散在调用点各处特判。
+  // 落点由**策略表**决定（./areas.js）：sidebar / maincontent / rightSidebar / float。
   const area = spec.area || areaOf(component);
 
   const existing = findOpenPanel(model, component, config);
@@ -137,7 +136,7 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
   // 否则会堆多份，或一直钉着上一个目录的进程（#33）。
   if (area === AREA.RIGHT && isSingleton(component)) {
     // 页签并存（槽位 rail.panel）：同款复用聚焦 + config 跟新，**不再清掉**别的右栏页签——
-    // ts_right 有页签条了，进程/插件面板共存互切，清场语义随单面板位一起退役。
+    // ts_right 有页签条了，进程/插件面板共存互切。
     const any = findComponentPanel(model, component);
     if (any) {
       model.doAction(Actions.updateNodeAttributes(any.getId(), { config }));
@@ -154,10 +153,9 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
   // 主内容区：**单面板位**——没有页签了，新的进来旧的出去（#33）。
   if (area === AREA.MAIN) {
     // 顺序不能反：先把新页签落进**还没清**的 tabset，再清旧内容（keepId 留住新页签）。
-    // 先清后落会把唯一 tabset 清空——FlexLayout 自动删空 tabset，addTab 没地方落、
-    // 静默丢失，主区一片空白（#86 探针实测）。
-    // 浮窗流路（_float，openFloatingPanel 借道主区再 popout）不清场：设置这类面板
-    // 浮在内容上，主区清空了 popout 一走 tabset 就空、被自动删，主区从此打不开面板。
+    // 先清后落会清空唯一 tabset——FlexLayout 自动删空 tabset，addTab 没地方落、静默丢失（#86）。
+    // 浮窗流路（_float，openFloatingPanel 借道主区再 popout）不清场：popout 一走主区
+    // tabset 就空、被自动删，主区从此打不开面板。
     const mainTs = mainTabsetId(model);
     if (!mainTs) return { tabId: null, reused: false };
     model.doAction(Actions.addTab(
@@ -177,9 +175,8 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
     return { tabId: created ? created.getId() : null, reused: false };
   }
 
-  // 右侧栏：插件页签等非单例面板（槽位 rail.panel）——**页签并存**：
-  // 不再 clearRightPanels 清场，新页签 addTab 进 ts_right（选中），与进程面板共存互切；
-  // 同款已在最前面的 findOpenPanel 分支复用聚焦。
+  // 右侧栏：插件页签等非单例面板（槽位 rail.panel）——**页签并存**：新页签 addTab 进
+  // ts_right（选中），与进程面板共存互切；同款已在上面的 findOpenPanel 分支复用聚焦。
   if (area === AREA.RIGHT) {
     const rightTs = rightTabsetId(model);
     if (rightTs) {
@@ -194,14 +191,11 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
       const created = findOpenPanel(model, component, config);
       return { tabId: created ? created.getId() : null, reused: false };
     }
-    // ts_right 缺失（fromJson 丢空 tabset，见 rightTabsetId 注）：
-    // 把第一块右栏面板 dock 到**根行右缘**——FlexLayout 会为它现建 tabset，
-    // 随后 rightTabsetId 按内容认回它；setRightSidebarVisible 把落点归一成
-    // 16% 宽并压掉页签条（enableTabStrip:false）。
-    // 根行要用 getRootRow()——flexlayout 0.11 的 Model 没有 getRoot()，
-    // 以前写 `model.getRoot ? model.getRoot() : null` 恒为 null，这个分支
-    // 整段死代码，首次开右栏永远掉进下面的兜底：dock 进 ts_main 右缘，
-    // 页签条和乱宽度全冒出来（2026-11-07 #91 探针实锤）。
+    // ts_right 缺失（fromJson 丢空 tabset，见 rightTabsetId 注）：把第一块右栏面板
+    // dock 到**根行右缘**——FlexLayout 会为它现建 tabset，随后 rightTabsetId 按内容
+    // 认回它；setRightSidebarVisible 把落点归一成 16% 宽并压掉页签条（enableTabStrip:false）。
+    // 根行要用 getRootRow()——flexlayout 0.11 的 Model 没有 getRoot()，写 getRoot() 恒为 null，
+    // 这个分支会整段变死代码（#91）。
     const root = model.getRootRow ? model.getRootRow() : null;
     if (root) {
       model.doAction(Actions.addTab(
@@ -235,26 +229,20 @@ export function openPanel(model: Model | null | undefined, spec: OpenPanelSpec):
 /**
  * 开一个**浮动面板**（float）：先按普通面板加进工作区，再 popoutTab 成浮动窗。
  *
- * 设置面板用这个形态：设置是「临时开一块、看完就关」的东西，
- * 长期挤在工作区里占位不合适；浮动窗可拖走、可叠放、关掉不带走布局。
- * 已开着同一个面板时不重复开，只把它选中（findOpenPanel 遍历所有布局，浮窗也算）。
+ * 设置面板用这个形态：「临时开一块、看完就关」，浮动窗可拖走、可叠放、关掉不带走布局。
+ * 已开着同一个面板时不重复开，只把它选中。
  *
  * ⚠️ 内层 openPanel 必须**显式给 area**（AREA.MAIN）：否则 areaOf(component) 又判成
- * FLOAT → 又调回 openFloatingPanel → 无限递归（首次打开设置面板直接爆栈，
- * 2026-11-04 #41 实测发现；老布局因为已存着设置浮窗、走 existing 早退而侥幸没踩到）。
+ * FLOAT → 无限递归（#41）。
  */
 export function openFloatingPanel(model: Model | null | undefined, spec: OpenPanelSpec): OpenPanelResult {
   if (!model) return { tabId: null, reused: false };
   const rt = model as ModelRuntime;
   // 整条链（落页签 → 弹出成浮窗 → 挪矩形）**一个 group**，撤销只回退一步（#93）。
-  //
-  // 为什么自己拼而不复用 openPanel：openPanel 内部 model.doAction(addTab) 是
-  // **独立一次** doAction——撤销栈会记两步，用户连点几次撤销才把浮窗关掉
-  // （实测：点一次撤销浮窗还在，第二次才消失）。库的 applyGroup 内部走
-  // applyAction、不触发 change 监听器上的 onBeforeAction，所以整段只占一步。
-  //
-  // popoutTab 需要 tabId，而 tabId 是 addTab 执行后才有的——所以**先自己发一个
-  // tab id**（tab 的 id 是普通属性，可自带），三个 action 就能一次性排好。
+  // 自己拼而不复用 openPanel：后者内部 model.doAction(addTab) 是独立一次 doAction，
+  // 撤销栈会记两步；库的 applyGroup 走 applyAction、不触发 onBeforeAction，整段只占一步。
+  // popoutTab 需要 tabId，而 tabId 是 addTab 执行后才有的——所以**先自己发一个 tab id**
+  // （tab 的 id 是普通属性，可自带），三个 action 就能一次性排好。
   const existing = findOpenPanel(model, spec.component, spec.config || {});
   if (existing) {
     model.doAction(Actions.selectTab(existing.getId()));
@@ -286,9 +274,8 @@ export function openFloatingPanel(model: Model | null | undefined, spec: OpenPan
   for (const [, layout] of rt.getLayouts()) {
     if (layout.getType() !== 'float') continue;
     // 用库自己的 moveFloat 动作改矩形：直接 setRect 不会被浮窗组件读到
-    // （浮窗样式在渲染时读 layout.getRect()，但只有 moveFloat 会触发重绘）。
-    // 初始矩形 = 页签所在容器的内容区（≈主工作区，不含侧栏）——在它里面居中，
-    // 浮窗就不会盖住侧栏。
+    // （浮窗样式渲染时读 layout.getRect()，但只有 moveFloat 会触发重绘）。
+    // 初始矩形 = 页签所在容器的内容区（≈主工作区，不含侧栏），在它里面居中。
     const host = layout.getRect();
     const rect = new Rect(
       Math.round(host.x + (host.width - width) / 2),
@@ -297,9 +284,7 @@ export function openFloatingPanel(model: Model | null | undefined, spec: OpenPan
       height
     );
     // 首帧渲染前直接 setRect（不走 action）：flexlayout 给新建浮窗的缺省矩形是
-    // 「主区的一半」（applyClosePopout 的缺省），先渲染再 moveFloat 会有
-    // 「先显示小的、然后才适应面板大小」的可见跳变（#280 第 2 轮反馈）。
-    // 浮窗此刻还没渲染，模型内存态改矩形即可，首帧就是目标尺寸；
+    // 「主区的一半」，先渲染再 moveFloat 会有「先小后大」的可见跳变（#280）。
     // applyMoveFloat 内部本来也是 layout.setRect(action.data.rect)。
     const mutable = layout as unknown as { setRect?: (r: Rect) => void };
     if (typeof mutable.setRect === 'function') {
@@ -307,15 +292,13 @@ export function openFloatingPanel(model: Model | null | undefined, spec: OpenPan
     } else {
       model.doAction(Actions.moveFloat(layout.getLayoutId(), rect));
     }
-    // 目标矩形登记为权威值：若矩形在挂载早期被量歪（历史上是入场 scale 动画干的，
-    // 见 float-rect.ts），动画落定后按这份值回写，别让打开这一拍就存下缩小版。
+    // 目标矩形登记为权威值：若矩形在挂载早期被量歪（见 float-rect.ts），动画落定后
+    // 按这份值回写，别让打开这一拍就存下缩小版。
     rememberFloatRect(layout.getLayoutId(), rect);
   }
-  // 入场动画落定后补一次回流。现在入场只淡入（styles-v2/shell.css：scale 会污染
-  // getBoundingClientRect 量测，内部容器只占窗口六成），所以这一步**通常什么都不改**，
-  // 留着兜两种情况：① 矩形仍被量歪（将来又加回尺寸类变换）；② 浮窗还没挂载完就被量、
-  // 引擎按旧 bounds 排了内部页签（#275 的「内容只占弹窗上半截」）。
-  // 时机必须「动画结束后」：动画中段的 rAF 重测会二次烘焙（#275 第 1/2 轮就败在这）。
+  // 入场动画落定后补一次回流。现在入场只淡入，这一步**通常什么都不改**，兜两种情况：
+  // ① 矩形仍被量歪；② 浮窗还没挂载完就被量、引擎按旧 bounds 排了内部页签（#275）。
+  // 时机必须「动画结束后」：动画中段的 rAF 重测会二次烘焙（#275）。
   scheduleFloatReflow(model);
   return { tabId, reused: false };
 }
@@ -323,8 +306,7 @@ export function openFloatingPanel(model: Model | null | undefined, spec: OpenPan
 /**
  * 浮窗入场动画落定后的权威回流：动画结束/被打断时补发一次同矩形 moveFloat。
  *
- * 只认 `.flexlayout__float_window` 上的动画事件（面板里别的动画不掺和）；
- * 600ms 兜底兜「动画被全局 CSS 关掉/没跑」的情形。见 openFloatingPanel 内注释。
+ * 只认 `.flexlayout__float_window` 上的动画事件；600ms 兜底兜「动画被全局 CSS 关掉/没跑」。
  */
 export function scheduleFloatReflow(model: Model | null | undefined): void {
   if (!model || typeof document === 'undefined') return;
@@ -359,19 +341,16 @@ export function scheduleFloatReflow(model: Model | null | undefined): void {
  * 尺寸重排内部页签的定位。
  *
  * 为什么需要（#275「设置面板高度塌陷，没有占满整个弹窗区域」）：浮窗刚 popout 出来时
- * 还没挂载，flexlayout 量不到浮窗头高，引擎算出的内部页签定位是按旧 bounds 来的 →
- * 内容区只占上半截（实测内容区 697 高、页签只占 459）。**在面板内容挂载之后**补发
- * 一次同矩形，引擎即按已量好的尺寸重排 → 填满（实测 670/697）。
+ * 还没挂载，flexlayout 量不到浮窗头高，引擎算出的内部页签定位按旧 bounds 来 → 内容区
+ * 只占上半截。**在面板内容挂载之后**补发一次同矩形即可填满。
  *
- * 为什么还要写回矩形（本函数第 2 件事）：只要浮窗身上带着改尺寸的 transform，库的
- * updateRect 就会把 getBoundingClientRect 量到的缩小版写回 layout.rect（历史上就是入场
- * scale 动画干的，现在动画已改成淡入）。写回是为了万一矩形仍被量歪时能自愈：
+ * 为什么还要写回矩形：只要浮窗身上带着改尺寸的 transform，库的 updateRect 就会把
+ * getBoundingClientRect 量到的缩小版写回 layout.rect。写回是为了万一矩形仍被量歪时能自愈：
  *   1. 当前矩形 ≈ 权威矩形被等比缩小（isScaledCopy）→ 写回权威矩形，尺寸与落盘恢复正确；
  *   2. 按权威矩形（或用户已拖成的矩形）moveFloat 一次，让内部页签重排到满幅。
- * 权威矩形登记在 float-rect.ts，打开 / 读盘两个入口写入；用过即失效（避免二次覆盖用户拖拽）。
+ * 权威矩形登记在 float-rect.ts，用过即失效（避免二次覆盖用户拖拽）。
  *
  * 除「被等比缩小」这一种情况外都用**当前矩形**：用户已经拖过窗口时，回流不会把窗口拽回原位。
- * 副作用：多出的 moveFloat 不进用户可见的撤销栈（布局撤销/重做已下线，#96）。
  */
 export function reflowFloatLayouts(model: Model | null | undefined): void {
   if (!model) return;

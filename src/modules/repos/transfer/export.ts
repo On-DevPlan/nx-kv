@@ -1,4 +1,4 @@
-// 布局导出（v4）：仓库 + 分组 + 参考关系 + **自有文档树**，以**全局唯一 key** 为身份映射。
+// 布局导出：仓库 + 分组 + 参考关系 + **自有文档树**，以**全局唯一 key** 为身份映射。
 // 导出物里**不出现任何本地路径**；外部绑定只记引用**不进包**（模型 C 的铁律）。
 import { join, resolve } from 'node:path';
 import fsp from 'node:fs/promises';
@@ -46,15 +46,15 @@ export interface ExportBoardEntry {
   name: string;
   desc: string;
   repos: ExportBoardRepoEntry[];
-  /** 文档绑定（v4）：组介绍覆盖 */
+  /** 文档绑定：组介绍覆盖 */
   doc?: any;
   /** 组级附加文档列表（note 注解跟条目一起走） */
   docLinks?: any[];
-  /** 组内描述覆盖（v4） */
+  /** 组内描述覆盖 */
   repoDocs?: Record<string, any>;
 }
 
-/** 导出布局里被引用的一条 ref（v8：id + locator + desc，没有 rel）。 */
+/** 导出布局里被引用的一条 ref（id + locator + desc，没有 rel）。 */
 export interface ExportRefEntry {
   refId: string;
   origin: string;
@@ -62,7 +62,7 @@ export interface ExportRefEntry {
   desc: string;
 }
 
-/** repoExport 的返回（v8 layout）。 */
+/** repoExport 的返回。 */
 export interface ExportLayout {
   version: number;
   exportedAt: string;
@@ -89,8 +89,7 @@ export async function repoExport({ repoKeys, boardKeys, includeUnassigned = true
   const s: Store = await service.loadStore();
   const warnings: string[] = [];
   // 每行的 key 按行现算（deriveKey 只读行自身）。**不能用行 id 建 Map 索引**：
-  // id 来自 ext.legacy_id，自动登记/新登记的行没有它 → 多行 id 同时是 ''，
-  // Map 互相覆盖会让所有无 id 行拿到同一条 key（#200 发版被 smoke 抓到的真 bug）。
+  // id 来自 ext.legacy_id，新登记的行没有它 → 多行 id 同时为 '' 会互相覆盖（#200）。
   const keyOfRow = deriveKeyOf;
   // 看板用**冻结 key**（库里落库的那个；改名过的组不随名字漂）
   const boardKeyOf = new Map<string, string>(s.boards.map((b): [string, string] => [b.id, service.storedBoardKey(b)]));
@@ -103,7 +102,7 @@ export async function repoExport({ repoKeys, boardKeys, includeUnassigned = true
   const inAnyBoard = new Set(s.boards.flatMap(memberKeysOf));
   const selectedBoards = s.boards.filter((b) => wantBoard(boardKeyOf.get(b.id)!));
   // 选中的仓库 = 直接指定的 + 选中看板的成员 + （可选）未分组仓库。
-  // 用**数组下标**做选中标记：行 id 可能缺省（见上），不能当唯一键。
+  // 用**数组下标**做选中标记：行 id 可能缺省，不能当唯一键。
   const selected = new Set<number>();
   s.repos.forEach((r, idx) => {
     if (wantRepo(keyOfRow(r))) selected.add(idx);
@@ -136,7 +135,7 @@ export async function repoExport({ repoKeys, boardKeys, includeUnassigned = true
       desc: r.desc || '',
       type: r.type || 'dev',
     };
-    // 文档绑定（v8）：主篇 + 补充篇，都是 refId
+    // 文档绑定：主篇 + 补充篇，都是 refId
     const doc = sanitizeDocRef(r.doc);
     if (doc) entry.doc = doc;
     const repoLinks = (Array.isArray(r.docLinks) ? r.docLinks : [])
@@ -164,7 +163,7 @@ export async function repoExport({ repoKeys, boardKeys, includeUnassigned = true
       // 成员按 key 引用（占位成员也在——本地没有的仓库照样导出，导入端会标「本地未拥有」）
       repos: service.boardRepoKeys(b, s).map((k) => ({ key: k })),
     };
-    // 文档绑定（v4）：组介绍覆盖 / 组级附加列表 / 组内描述覆盖
+    // 文档绑定：组介绍覆盖 / 组级附加列表 / 组内描述覆盖
     const bdoc = sanitizeDocRef(b.doc);
     if (bdoc) entry.doc = bdoc;
     // docLinks 条目 = DocRef + 注解（note），注解跟条目一起走（withLinkMeta 统一口径）
@@ -300,7 +299,7 @@ export async function repoExportZip(options: RepoExportOptions = {}): Promise<Bu
       layout.warnings.push(`文档超过 2MB 未打包: ${f.id}`);
       continue;
     }
-    // 正文只从 DB 取（v6 起不再有磁盘副本）；文件名 = refId（没有路径）
+    // 正文只从 DB 取（无磁盘副本）；文件名 = refId（没有路径）
     docEntries.push({ name: 'docs/' + f.id + '.md', data: Buffer.from(f.body ?? '', 'utf8') });
   }
   // zip 内清单进 layout（diff 展示用）

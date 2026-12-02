@@ -1,9 +1,6 @@
 // dir 页的 API 收口：页面组件（index / task-actions / task-feedback / task）只消费
 // 这里的函数，不直接调 api()（模板约定）。
-//
-// 只搬调用不改语义：路径 / 方法 / body 与收口前逐字一致。
-// #251 起任务 CRUD / 批量那一组下沉到 api/tasks.ts（组页与任务页模板共用），
-// 这里 re-export 保持既有 import 面不变。
+// #251 起任务 CRUD / 批量那一组下沉到 api/tasks.ts，这里 re-export 保持既有 import 面不变。
 import { api } from '../../api/client.js';
 import type { TaskMutationResult } from '../../api/tasks.js';
 import type { ChainApi, GoalLogData } from './task-utils.js';

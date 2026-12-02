@@ -127,8 +127,7 @@ export function mapLegacyStatus(task: any): LegacyStatus {
   const summaryRaw = task ? task.roundSummary : undefined;
   const hasSummary = summaryRaw !== undefined && summaryRaw !== null && String(summaryRaw).trim() !== '';
 
-  // 第 0 步：**新词直通**。JSON 里可能已是 pending/claimed/done/cancelled，
-  // 它们不是 legacy 词，原样认领 ——「两条都要认」：旧词按判据映射，新词原样保留。
+  // 第 0 步：**新词直通**。JSON 里可能已是新状态词，原样认领——旧词按判据映射，新词原样保留。
   if (raw === 'claimed' || raw === 'done' || raw === 'cancelled') {
     return { status: raw, unknown: false, archived: raw === 'cancelled', hasSummary };
   }
@@ -148,9 +147,8 @@ export function mapLegacyStatus(task: any): LegacyStatus {
 }
 
 /**
- * 旧 timegoal 的时长写法：既可能是 `{durationSec: 1800}`（新夹具），
- * 也可能是 `{duration: "2h"}`（真机上更早的存档）。只认 durationSec 会让后者
- * 静默变成 0 → 目标被跳过，迁移报告却说「已迁入 goals」。
+ * 旧 timegoal 的时长写法有两种：`{durationSec: 1800}` 与 `{duration: "2h"}`。
+ * 只认 durationSec 会让后者静默变成 0 → 目标被跳过，迁移报告却说「已迁入 goals」。
  */
 const DURATION_UNITS: Record<string, number> = {
   s: 1, sec: 1, secs: 1, second: 1, seconds: 1, 秒: 1,

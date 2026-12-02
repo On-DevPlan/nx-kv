@@ -47,13 +47,11 @@ test('按前缀归组：命中仓库固化成显式成员（看板不存在则�
   assert.deepEqual(nx.repos.map((x) => x.name).sort(), ['nx-kv', 'nx-rh']);
 
   // 成员是真的显式成员（repoKeys 固化），不是动态规则算出来的
-  // T05 起存储是 SQLite：store 形状经 loadStore 组装，不再读盘上 JSON 文件
   const store = await repos.loadStore();
   const nxRaw = store.boards.find((b) => b.name === 'nx');
   assert.equal(nxRaw.repoKeys.length, 2, 'repoKeys 应固化两个成员');
   assert.ok(!('prefixGroups' in store), '旧规则字段不再读写');
 
-  // 未分组：fr 还在，nx-* 已归组
   assert.deepEqual(list.unassigned.map((x) => x.name), ['fr']);
 
   // 仓库清单里的 boards 字段也带上（仓库页筛选靠它）
@@ -81,12 +79,10 @@ test('按前缀归组：重复跑幂等；手动成员保位次、命中追加�
   const first = await boards.applyPrefixGroup({ prefix: 'nx' });
   assert.equal(first.added, 2);
 
-  // 再跑一次：没有新命中，也不产生重复
   const again = await boards.applyPrefixGroup({ prefix: 'nx' });
   assert.equal(again.added, 0);
   assert.equal(again.total, 2);
 
-  // 手动把 fr 挂进 nx（追加在末尾），再跑命令也不动已有位次
   const nx = (await boards.listBoards()).boards.find((b) => b.name === 'nx');
   await boards.assignRepo({ key: 'local/fr', board: nx.id });
   const third = await boards.applyPrefixGroup({ prefix: 'nx' });

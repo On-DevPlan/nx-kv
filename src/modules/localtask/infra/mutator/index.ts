@@ -38,9 +38,6 @@ export interface DagMutator {
   setNodeState(workflowId: string, nodeId: string | number, state: any): Promise<WorkflowSnapshot>;
 }
 
-/**
- * @param {{ store: ReturnType<import('../store/index.js').createSnapshotStore>, bus?: { emit: Function } }} deps
- */
 export function createDagMutator({ store, bus }: DagMutatorDeps): DagMutator {
   async function mutate(workflowId: string, fn: (draft: WorkflowSnapshot) => void): Promise<WorkflowSnapshot> {
     const snap = await store.load(workflowId);

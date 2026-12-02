@@ -1,11 +1,5 @@
-// （#54 自 service.js 拆出）进程内 waiter 注册表：主题级（同 key 覆盖）+ 全局 FIFO
-// （工作窃取兜底）。
-//
-// T03：领取标记（status/claimed_at/审计字段）随 repo.tasks.claimTask 写库；
-// 本文件只剩**进程内**的 waiter 注册表（跨进程的等待态在 topic_presence 表）。
-// 旧的 markConsumed 已删：它的调用点全部改走 claimTask（带守卫的单条 UPDATE，
-// 并发领取不重复由此保证）。
-// ─── 进程内 waiter：key -> { resolve(task), summary, by } ───────────────
+// 进程内 waiter 注册表：主题级（同 key 覆盖）+ 全局 FIFO（工作窃取兜底）。
+// 领取标记走 repo.tasks.claimTask 写库；本文件只剩进程内注册表，跨进程等待态在 topic_presence 表。
 //
 // 注册表**留在 localtask**（addTask 的唤醒路径要认领它），但注册/取走以 API 导出——
 // get 的阻塞编排住在 claim/wait.ts，通过这组 API 挂钩，不碰队列内部。
@@ -58,9 +52,8 @@ export interface GlobalWaiterEntry {
 const globalWaiters: GlobalWaiterEntry[] = [];
 
 // 注册全局兜底 waiter；返回注销函数（wait 在拿到任务/超时/被关闭时都要调用，
-// 否则已结束的 wait 还留在队列里占位）。summary 随注册固化——全局投递领取时
-// 记进 task.roundSummary 的是「领取方 agent 当时的现状」，而非全局池自己的现状。
-// by 随注册固化——领取后记进 task.claimedBy，事后能看出「这条是谁领的」。
+// 否则已结束的 wait 还留在队列里占位）。summary / by 随注册固化——全局投递领取时
+// 记进 task.roundSummary 的是领取方 agent 当时的现状，记进 task.claimedBy 的是领取方身份。
 export function registerGlobalWaiter(onTask: (task: any) => void, summary?: string, by?: WaiterBy | null): () => void {
   const entry: GlobalWaiterEntry = { onTask, summary: summary || '', by: by || null, settled: false };
   globalWaiters.push(entry);

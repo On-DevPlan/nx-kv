@@ -16,8 +16,7 @@
 //
 // **双通道**：业务模块全部是模板形态（@action + zod 契约）；legacy plain-object
 // （flags 表契约）只剩 runtime 内建命令（serve / help / version）在用。
-// 两者都满足 AnyModule，Registry 对通道无感——load 期自检对两通道一视同仁
-// （重复 id / 重复路由 / 缺 run 启动即红）。
+// 两者都满足 AnyModule，Registry 对通道无感——load 期自检对两通道一视同仁。
 import { ModuleBase, type AnyModule } from './types/module.js';
 import { cliPathsOf, entryOf, type AnyAction } from './spec.js';
 import { publishCommandTable } from '../core/command-table.js';
@@ -77,10 +76,8 @@ export class Registry {
 
     // 装载期自检：把「两个模块声明了同名命令」这类问题暴露在启动瞬间，
     // 而不是等某个用户敲到那条命令时才发现。
-    //
-    // 方向性约定（刻意的不对称）：
-    //   - 每条 action 都必须有 cli —— 保证「Web 上能做的，CLI 都能做」
-    //   - http 允许为 null（纯 CLI 命令），但**不允许**声明 http 却没有 cli
+    // 方向性约定（刻意的不对称）：每条 action 都必须有 cli —— 保证「Web 上能做的，
+    // CLI 都能做」；http 允许为 null（纯 CLI 命令），但**不允许**声明 http 却没有 cli。
     const seenIds = new Set<string>();
     const seenCli = new Set<string>();
     const seenHttp = new Set<string>();
@@ -109,7 +106,7 @@ export class Registry {
       // rest flag（吃掉其后全部 token，见 spec.ts）必须在声明里排最后：
       // CLI 是「谁的路径最长谁赢」，flag 的先后由声明顺序决定；一旦后面还跟着别的 flag，
       // 它就会被当成值的一部分静默吞掉——命令照跑，参数却没了。
-      // （仅 legacy flags 通道有 rest flag；zod 通道用 restArg，无此约束。）
+      // （仅 legacy flags 通道有 rest flag；zod 通道用 restArg，无此约束。)
       const flagNames = Object.keys(a.flags || {});
       if (flagNames.length) {
         const restAt = flagNames.findIndex((n) => (a.flags![n] as { rest?: boolean }).rest);

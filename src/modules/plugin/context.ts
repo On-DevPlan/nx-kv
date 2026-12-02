@@ -1,7 +1,7 @@
 // 插件上下文解析：把前端传的定位信息 + DB 里的 topic/repo/group 合成完整上下文。
 //
 // 插件缺东西时还可以走 GET /api/plugins/context 或 tree/file 自行构造内容；
-// 这里只做「已知定位 → 完整快照」，不暴露宿主内部对象。
+// 这里只做「已知定位 → 完整快照」。
 import type { PluginLocation, PluginTopicInfo, PretaskContext } from '@nx-kv/plugin-sdk';
 import { db } from './repo/db.js';
 

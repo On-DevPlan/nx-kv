@@ -141,7 +141,7 @@ async function loadOne(ref: PluginPackageRef & { external: boolean; source: stri
 
 /**
  * 加载全部插件：import 阶段并行（各包互相独立、入口只构造纯对象），
- * 去重与输出顺序按登记顺序串行仲裁（内置在前、外部按登记顺序）——语义与串行版一致。
+ * 去重与输出顺序按登记顺序串行仲裁（内置在前、外部按登记顺序）。
  */
 async function doLoad(): Promise<LoadedPlugin[]> {
   const refs = allRefs();

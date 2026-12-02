@@ -12,9 +12,7 @@ export type AttachHostKind = 'task' | 'doc';
 
 /**
  * 一条附件：服务端两类清单（task_attach / ref_attach）与本地草稿条目共用。
- *
- * 按索引签名放行——这是**外部数据边界**：任务侧、文档侧字段不同，本地草稿
- * 又是第三套（type/size/url），这里只声明各消费点真的读到的字段。
+ * 按索引签名放行——这是**外部数据边界**：任务侧、文档侧字段不同，本地草稿又是第三套（type/size/url）。
  */
 export interface Attachment {
   [k: string]: any;
@@ -30,7 +28,7 @@ export interface Attachment {
   sizeText?: string | number;
   areaLabel?: string;
   area?: AttachAreaKind;
-  /** 地址：文件/链接条目用；老数据可能是 `{ href }` 形态（normAttachment 收口） */
+  /** 地址：文件/链接条目用；可能是 `{ href }` 形态（normAttachment 收口） */
   url?: any;
   href?: string;
   mime?: string;
@@ -102,7 +100,7 @@ export interface DocOption {
   title?: string;
   /** 次级说明：desc 与标题不同时给标题，便于区分同名文档 */
   sub?: string;
-  /** 文档短描述（v7；提示词与列表的快速定位标签） */
+  /** 文档短描述（提示词与列表的快速定位标签） */
   desc?: string;
   name?: string;
 }
@@ -216,9 +214,8 @@ export function endpointOf(host: AttachHostKind | undefined, { hostId, hostKey, 
 
 /** 待确认条目 → attach 请求体（文件先上传拿到 fileId）。
  *
- * 文档来源的**字段名按宿主分**（#165 二轮）：任务侧 action 收 `ref`
- * （localtask.attach），文档侧收 `doc`（docs.attach）——之前两侧都发 `doc`，
- * 面板「给任务挂文档」必然失败（未知键透传，attachToTask 收不到 ref）。
+ * 文档来源的**字段名按宿主分**（#165）：任务侧 action 收 `ref`（localtask.attach），
+ * 文档侧收 `doc`（docs.attach）——发错键会原样透传，attachToTask 收不到 ref。
  * `note`（绑定说明 / desc）与 `inline`（文档进原文，#162）随条目透传。
  */
 export function attachBodyOf(item: AttachDraftItem, host: AttachHostKind = 'task'): Record<string, any> {

@@ -1,16 +1,11 @@
 // gettask 生命周期点（第二周期点）的宿主实现。
 //
-// 与 pretask（entries/buildDraft）的分工：
-//   - pretask 决定「新任务从哪来」；
-//   - gettask 决定「一条已有任务在编辑页底部有哪些插件 tab」+「领取交付时追加哪些插件区块」。
+// 与 pretask（entries/buildDraft）的分工：pretask 决定「新任务从哪来」；
+// gettask 决定「一条已有任务在编辑页底部有哪些插件 tab」+「领取交付时追加哪些插件区块」。
+// 插件只声明纯数据（条目 id/label/tag/模板/字段/UI 挂载点 + `data(taskCtx)`），
+// 宿主负责声明聚合、按任务取块、把段声明注册给 promptplug。
 //
-// 插件只声明纯数据：条目 id/label/tag/模板/字段/UI 挂载点 + `data(taskCtx)`。
-// 宿主负责：
-//   ① 声明聚合（全局唯一 id / 标签校验 / 排序）；
-//   ② 按任务取块（data() 返回 null = 本条任务不出这段；失败只跳过该插件）；
-//   ③ 把「段声明」注册给 promptplug（设置页可编辑出厂模板，装配按用户模板覆盖）。
-//
-// gettask 的取块必须 fail-open：一个坏插件绝不能把整次领取的 instruction 拖没。
+// 取块必须 fail-open：一个坏插件绝不能把整次领取的 instruction 拖没。
 import type {
   NxkvPlugin,
   PluginContext,

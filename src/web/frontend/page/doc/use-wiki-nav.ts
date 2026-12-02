@@ -1,8 +1,5 @@
 // 双链导航（DocPanel 与组详情、refs 面板共用）：拉一次索引，解析目标 → 开 doc 页签。
-//
-// 从 page/doc/index.tsx 抽出来的（#183）：那一页已经顶着行数上限，导航逻辑与
-// 渲染无关，独立成文件后两边都更好读。对外契约不变——index.tsx 继续 re-export
-// `useWikiNav` / `DocOpenExtra` / `WikiNav`，原 import 路径不受影响。
+// 自 page/doc/index.tsx 抽出（#183，该页顶行数上限）；index.tsx 仍 re-export 本文件 API，原 import 路径不变。
 import { useCallback, useRef } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Model } from 'flexlayout-react';

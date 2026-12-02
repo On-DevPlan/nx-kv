@@ -1,14 +1,11 @@
 // 设置面板「提示词模板」（#161：只读注册表 + 用户层模板管理）。
 //
-// 结构（#152 定型）：出厂正文 = 插件类里的 `templates`（代码即出厂真相）；
-// #161 在其上叠加**用户层**（template-store，落库 settings，一段一个键 `prompt.tpl.<段>`）：每段可复制出多条模板、
-// 启用哪条自己挑、编辑保存走后端变量白名单校验。编辑器在 prompt-template-editor.tsx。
+// 出厂正文 = 插件类里的 `templates`（代码即出厂真相）；用户层模板落在 template-store
+// （落库 settings，一段一个键 `prompt.tpl.<段>`）：每段可复制出多条模板、启用哪条自己挑、
+// 编辑保存走后端变量白名单校验。编辑器在 prompt-template-editor.tsx。
 //
-// 这一页回答四个问题：
-//   1. 有哪些时机（get / check / done）、每个时机依次有哪些段 —— 注册表 groups；
-//   2. 每一段当前用的正文 —— 启用模板（builtin 或用户条目），可编辑可复制；
-//   3. 这一段能吃哪些变量 —— 注册表 fields（声明即文档，不写第二份）；
-//   4. 真实领取的输出长什么样 —— 交付预览（含 timegoal check 链的同源效果）。
+// 这一页回答四个问题：有哪些时机与段（注册表 groups）；每段当前用的正文（启用模板，可编辑可复制）；
+// 每段能吃哪些变量（注册表 fields，声明即文档）；真实领取的输出长什么样（交付预览）。
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/button/index.js';
 import { useToast } from '../../components/toast/index.jsx';

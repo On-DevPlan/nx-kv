@@ -56,7 +56,7 @@ export default function LiveBlock({
 }: LiveBlockProps) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const display = normalizeBlockText(text);
-  // #197：正文不再有 frontmatter 头（归属在库内关联）——FM 块渲染分支已删。
+  // #197：正文不再有 frontmatter 头（归属在库内关联）。
   const html = blockHtml(display, attachments);
   const kind = blockKind(display);
 

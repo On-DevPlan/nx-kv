@@ -185,7 +185,7 @@ test('无 text 无 feedback：只翻状态不动正文（#74 口径不变）', a
   assert.equal(res.task.status, 'pending');
 });
 
-// ════ localtask-reopen-compose.test.mjs（#200 合并入本文件）════
+// ════ buildReopenText ════
 test('buildReopenText：原正文 + 第1轮完成总结 + 第1轮验收反馈（callout 形态，顺序固定）', () => {
   const text = buildReopenText({
     base: '# 标题\n\n原正文',

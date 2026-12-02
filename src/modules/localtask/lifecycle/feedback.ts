@@ -1,28 +1,17 @@
 // 反馈派生（重开 / 评论）：一次「用户提意见 → 新任务」的完整编排。
 //
-// 从 lifecycle/task-lifecycle.ts 搬出来（只搬不改）：领取与完成是队列语义，
-// 反馈派生是**领域语义**，两者混在一个文件里时，谁改反馈都要翻过 claim/complete。
-// 现在这个文件就是反馈域的全部服务端行为，task-lifecycle.ts 只留一行转发。
-//
 // **T04 派生模型**：重开 = 派生一条新任务，不再就地改写旧行。
-//
 //   · 旧任务定格：由模型的 parentAction 决定（reopen=取代，comment=保留，done 恒保留）
 //     （旧的执行历史不该被抹掉——它记录的是"那一轮实际发生了什么"）
 //   · 新任务：round = 父.round + 模型的 roundDelta；正文由模型的 buildBody 给出
-//     （reopen 只有「标题 + 本轮反馈」两块，comment 追加到父正文）。
-//     状态 pending，立即可领
+//     （reopen 只有「标题 + 本轮反馈」两块，comment 追加到父正文）。状态 pending，立即可领
 //   · task_links(src=新, dst=旧, type=reopen|comment) 是链的唯一来源（history[] 下线）
 //   · 落点：默认同主题；带 moveTo 就直接落在目标主题（派生不需要先建后搬）
 //
-// 对比旧就地重开：同号继续的口径改为"新号接着做"——对外编号不漂移（每个 round
-// 一个编号），验收/评论闭环挂在 task_links 上。
-//
-// **行为差异在模型里，不在这个文件里**（2026-12-01 收口）：
-// 每种边类型是 `shared/links/` 下的一个子类，本文件只做「定位任务 → 取模型
-// → 执行 plan（正文 / 轮次 / 父处置）→ 单事务落盘」。要改某种反馈的行为，改它的类；
-// 要加一种派生边，写一个子类并注册。
-// `fork`（分支）不属于反馈域——它是 `localtask add --fork-of` 的派生边，同类有
-// `ForkLink` / `MoveLink`（提交域），但都不从这条 action 进。
+// **行为差异在模型里，不在这个文件里**：每种边类型是 `shared/links/` 下的一个子类，
+// 本文件只做「定位任务 → 取模型 → 执行 plan（正文 / 轮次 / 父处置）→ 单事务落盘」。
+// 要改某种反馈的行为，改它的类；要加一种派生边，写一个子类并注册。
+// `fork`（分支）不属于反馈域——它是 `localtask add --fork-of` 的派生边。
 import { badInput, notFound } from '../../../core/errors.js';
 import { basename } from 'node:path';
 import { resolveTaskKey, topicKeyFor } from '../paths.js';
@@ -151,10 +140,8 @@ export async function deriveFeedback({
 
   // ── 派生计划：正文 / 轮次 / 父任务处置，三件事由模型一次给出 ──
   //
-  // 以前这里是一串按 kind 写的分支（哪个 kind 追加、哪个 kind 重建正文、哪个 kind
-  // 不处置父任务），改一种行为要同时改特性表、这里、还有正文拼装。现在 kind 只决定
-  // 「取哪个模型」：ReopenFeedback 整篇重建正文并取代父任务；CommentFeedback 追加
-  // 段落并保留父任务。差异是行为，写在类里（见 shared/links/）。
+  // kind 只决定「取哪个模型」，差异是行为，写在类里（见 shared/links/）：
+  // ReopenFeedback 整篇重建正文并取代父任务；CommentFeedback 追加段落并保留父任务。
   //
   // 正文口径（reopen）：`# <原题> 反馈第 N 轮` + 本轮反馈，历史不复制——
   // 原始需求在父任务行、历轮总结在各自行的 `tasks.feedback`、历轮正文在各自行。
@@ -213,8 +200,8 @@ export async function deriveFeedback({
     });
     // 2. 链：src=新, dst=旧（task_links 是链的唯一来源）
     //
-    // v25 起边不再存正文：`note` 列已删。反馈正文在子任务正文里、轮次在 tasks.round
-    // 里、总结在父行 tasks.feedback 里——边上那份是第三份副本，还会与正文漂移。
+    // 边不存正文：反馈正文在子任务正文里、轮次在 tasks.round 里、总结在父行
+    // tasks.feedback 里——边上那份是第三份副本，还会与正文漂移。
     linksRepo.addLink({
       srcId: Number(
         (conn.get('SELECT id FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
@@ -238,7 +225,7 @@ export async function deriveFeedback({
     }
     topicsRepo.updateTopic(srcKey, { bumpRevision: true });
     if (hostKey !== srcKey) topicsRepo.updateTopic(hostKey, { bumpRevision: true });
-    // 队列顺序：新任务追加到尾（JSON 时代 push 的等价物）
+    // 队列顺序：新任务追加到尾
     topicsRepo.mutateOrder(hostKey, (order) => {
       const list = [...order];
       const at = list.indexOf(inserted.id);

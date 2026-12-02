@@ -1,23 +1,12 @@
 // 行形状适配：SQLite 行（epoch ms + ext JSON）⇄ 视图/引擎用的任务对象（JSON 形态）。
+// 视图与测试断言的都是 JSON 形态对象，repo 统一在边界上做行↔对象转换。
 //
-// 为什么需要这一层：T03 只换存储不动行为。视图（normalizeTask / topicToSnapshot）与
-// 约 20 个测试文件断言的都是 JSON 形态的对象（字符串时间戳、id、roundSummary…），
-// 让 repo 统一在边界上做行↔对象转换，业务代码与断言一行不用改。
-//
-// 字段映射（旧 JSON 字段 → 列），T02 留的过渡别名（doneAt/feedback）在这里成为唯一名：
-//   id            → tasks.seq
-//   text          → tasks.body
-//   status        → tasks.status          pending / claimed / done / cancelled
-//   createdAt     → tasks.created_at      "YYYY-MM-DD HH:mm:ss"（本地）↔ epoch ms
-//   consumedAt    → tasks.claimed_at
-//   completedAt   → tasks.done_at
-//   roundSummary  → tasks.feedback
-//   deletedAt     → tasks.deleted_at
-//   from          → tasks.from_src
-//   blocksFollowing → tasks.blocks_following
-//   reopenCount   → tasks.round - 1       （round = 重开次数 + 1，schema 语义）
-//   blockBy 本地数字 → task_deps 行；"key:id" 跨队列引用 → ext.ext_deps_foreign
-//   其余低频字段（history / forkOf / timegoal / trashIndex / claimedFrom…）→ tasks.ext
+// 字段映射（旧 JSON 名 → 列）：id→tasks.seq，text→tasks.body，status→tasks.status，
+//   createdAt→tasks.created_at（本地串 ↔ epoch ms），consumedAt→tasks.claimed_at，
+//   completedAt→tasks.done_at，roundSummary→tasks.feedback，deletedAt→tasks.deleted_at，
+//   from→tasks.from_src，blocksFollowing→tasks.blocks_following，reopenCount→tasks.round-1；
+//   blockBy 本地数字 → task_deps 行、"key:id" 跨队列引用 → ext.ext_deps_foreign；
+//   其余低频字段（history / forkOf / timegoal / trashIndex / claimedFrom…）→ tasks.ext。
 import { msToStamp, parseStampMs, nowMs } from '../../../../core/db/time.js';
 import { roundOfReopenCount, reopenCountOfRound } from '../../../../core/db/task-round.js';
 
@@ -87,10 +76,8 @@ export function rowToTask(row: any): TaskObject {
     roundSummary: String(row.feedback ?? ''),
     deletedAt: stampOf(row.deletedAtMs),
     from: String(row.fromSrc ?? ''),
-    // #197：两条 topic 关联（库内关系）——repo 队列必填、组队列可空
     repoTopicId: Number(row.repoTopicId ?? 0),
     groupTopicId: row.groupTopicId != null ? Number(row.groupTopicId) : null,
-    // 便利字段：归属仓库 key 与组 key（JOIN 出来，前端/CLI 直接读，不再解析正文）
     repoKey: String(row.repoKey ?? ''),
     boardKey: String(row.groupKey ?? ''),
     blocksFollowing: !!row.blocksFollowing,
@@ -101,18 +88,15 @@ export function rowToTask(row: any): TaskObject {
     supersededBy: ext[EXT.SUPERSEDED_BY] ?? null,
     archivedAt: String(ext[EXT.ARCHIVED_AT] ?? ''),
     archivedReason: String(ext[EXT.ARCHIVED_REASON] ?? ''),
-    // 固定草稿态：plan 任务保存后是否保持草稿（不自动转 pending）
     fixedDraft: !!ext[EXT.FIXED_DRAFT],
     claimedFrom: String(ext[EXT.CLAIMED_FROM] ?? ''),
     claimedBy: String(ext[EXT.CLAIMED_BY] ?? ''),
     claimedByName: String(ext[EXT.CLAIMED_BY_NAME] ?? ''),
     reopenCount: reopenCountOfRound(row.round),
-    // 派生子任务数（#144）：>0 = 链上已有后续轮次，反馈入口只在链尖显示
+    // 派生子任务数（#144）
     childCount: Number(row.childCount ?? 0),
-    // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）。
-    // comment / feedback 边（旁支新活）不计入。
+    // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）
     childRoundCount: Number(row.childRoundCount ?? 0),
-    // 迁出 tombstone（本机 → 云端）：原条目留在队列里只作记录，不算待领取
     migratedTo: ext[EXT.MIGRATED_TO] || null,
     moveFrom: ext[EXT.MOVE_FROM] || null,
     updatedAtMs: Number(row.updatedAtMs ?? 0),
@@ -155,7 +139,7 @@ export interface TaskObject {
   reopenCount: number;
   /** 派生子任务数（#144）：>0 = 链上已有后续轮次，反馈入口只在链尖显示 */
   childCount: number;
-  /** 派生的「下一轮」数（#172）：reopen 边数 */
+  /** 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）；comment / feedback 边不计入 */
   childRoundCount: number;
   /** 迁出 tombstone（本机 → 云端） */
   migratedTo: any;
@@ -209,7 +193,6 @@ export function splitTaskFields(t: any): SplitTaskFields {
       doneAtMs: t.completedAt !== undefined ? msOf(t.completedAt) : undefined,
       deletedAtMs: t.deletedAt !== undefined ? msOf(t.deletedAt) : undefined,
       fromSrc: t.from !== undefined ? String(t.from ?? '') : undefined,
-      // #197：组队列 topic（可空）——组归属的唯一来源
       groupTopicId: t.groupTopicId !== undefined ? (t.groupTopicId == null ? null : Number(t.groupTopicId)) : undefined,
       blocksFollowing: t.blocksFollowing !== undefined ? (t.blocksFollowing ? 1 : 0) : undefined,
       // round 显式优先（派生 reopen：新.round = 父.round + 1，不走 reopenCount 换算）

@@ -75,16 +75,8 @@ export interface RepoPatch {
 
 /**
  * **中心清单**：一份扁平的仓库列表（按名称排序），每条带它所属的看板。
- *
- * 为什么是「中心清单 + 看板只是标签」：
- *   - 仓库登记是**唯一真相**（name/path/tags/desc/notes），它一直在这张清单里；
- *   - 看板只存 `repoIds`（引用），所以**加入看板是复制**，不是移动——
- *     同一个仓库可以同时在多个看板里（fr 同时在「fr常用」与「远程打字」）；
- *   - 取消某份「副本」只摘那个看板的引用，仓库本体纹丝不动。
- *
- * 之前页面是「按看板分组的卡片墙 + 拖拽」，那套交互读起来就是「移动」，
- * 而且同一个仓库会在多个分组里重复出现、看不到全貌。现在主视图是这张扁平的
- * 中心清单，看板退成筛选器与标签。
+ * 仓库登记是唯一真相，看板只存 `repoIds` 引用——加入看板是复制不是移动，
+ * 同一仓库可同时在多个看板里；摘掉某个看板的引用不动仓库本体。
  */
 export async function listRepos(): Promise<RepoListRow[]> {
   const s = await loadStore();
@@ -112,8 +104,7 @@ export async function listRepos(): Promise<RepoListRow[]> {
   }
   const { docSetOf } = await import('../../docs/brief.js');
   // 队列 / 任务计数：两条 group by 一次算完（几十个仓库，代价可忽略）。
-  // 与 removeRepo 的前置检查同一口径（live topics + live tasks），
-  // 这样「面板上看到 1 条队列」与「删的时候被挡住」不会说的是两件事。
+  // 与 removeRepo 的前置检查同一口径（live topics + live tasks），面板显示与删除拦截不说两件事。
   const queueOf = new Map<string, { topics: number; tasks: number }>();
   for (const row of repoLayer.db().all(
     'SELECT repo_key AS k, count(*) AS c FROM topics WHERE deleted_at IS NULL GROUP BY repo_key'
@@ -141,7 +132,6 @@ export async function listRepos(): Promise<RepoListRow[]> {
         taskCount: queueOf.get(rk)?.tasks || 0,
       };
     });
-  // 描述 = 绑定的文档集（主篇标题 + 补充篇），不再是 desc 字符串
   for (const row of rows) row.descDocs = await docSetOf(row, 'repo');
   return rows.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
@@ -175,8 +165,8 @@ async function seedRepoDoc(repo: RepoEntry): Promise<void> {
 }
 
 /**
- * 把一段文本写成仓库的主篇文档（导入覆盖策略走这里）。
- * v8：新建一个直接 ref，写正文，再绑成仓库主篇。
+ * 把一段文本写成仓库的主篇文档（导入覆盖策略走这里）：
+ * 新建或复用直接 ref，写正文，绑成仓库主篇。
  */
 export async function writeRepoDocContent(repo: { key: string; name?: string }, text: unknown): Promise<string> {
   const { createRef, updateDoc } = await import('../../docs/service.js');
@@ -224,14 +214,14 @@ export async function updateRepo(id: unknown, patch: RepoPatch): Promise<RepoEnt
       if (!Array.isArray(r.linked)) r.linked = [];
       // 转成 dev 时清掉「指向目标」的绑定（{repo|board}），但**保留反向引用**（{ref}）——
       // dev 仓库身上挂的参考列表是它自己的属性，与它是什么类型无关。
-      // v4：它若作为参考仓库被组共享，也要从所有组摘掉（组里只允许 type=ref）。
+      // 它若作为参考仓库被组共享，也要从所有组摘掉（组里只允许 type=ref）。
       if (t === 'dev') {
         r.linked = r.linked.filter((l) => l.kind === 'ref');
         const gone = deriveKey(r);
         for (const b of s.boards) {
           if (Array.isArray(b.refs)) b.refs = b.refs.filter((x) => x.id !== gone);
         }
-        // 仓库级直接绑定也要摘（原来指向它这个 ref，现在它已经不是参考仓库了）
+        // 仓库级直接绑定也要摘（其它仓库还挂着指向它的 {ref} 引用）
         for (const other of s.repos) {
           if (other === r || !Array.isArray(other.linked)) continue;
           other.linked = other.linked.filter((l) => !(l && l.kind === 'ref' && String(l.id) === gone));
@@ -305,11 +295,9 @@ export async function updateRepo(id: unknown, patch: RepoPatch): Promise<RepoEnt
 /** removeRepo 的选项。 */
 export interface RemoveRepoOptions {
   /**
-   * true = 连同该仓库名下的队列（topic）与队列里的任务一起删。
-   *
-   * 删登记本身只软删 repos 行（磁盘文件不动），但队列挂在 repos.key 上：
-   * 留着队列而登记没了，队列会变成谁都看不见的孤儿，所以默认**挡住**。
-   * 用户确认过「这些活也不要了」才走 force —— 计数会回写进返回值。
+   * true = 连同该仓库名下的队列（topic）与任务一起删。
+   * 默认挡住：删登记只软删 repos 行，但队列挂在 repos.key 上，留着会成孤儿；
+   * 用户确认后连带删，计数回写进返回值。
    */
   force?: boolean;
 }
@@ -318,9 +306,7 @@ export interface RemoveRepoOptions {
 export type RemoveRepoResult = RepoEntry & { queues: number; tasks: number };
 
 export async function removeRepo(id: unknown, { force = false }: RemoveRepoOptions = {}): Promise<RemoveRepoResult> {
-  // 删仓库前置检查：队列绑定在 topics.repo_key（FK CASCADE）——真删会把
-  // 该仓库下的队列连同任务一起级联掉，这是谁都不预期的副作用，必须先挡。
-  // force = 用户已确认连带删除（面板的确认框 / CLI 的 --force）。
+  // 前置检查：队列绑定在 topics.repo_key（FK CASCADE）——真删会级联掉队列与任务，必须先挡。
   const raw = String(id || '').trim();
   let purged: { topics: number; tasks: number } = { topics: 0, tasks: 0 };
   if (raw) {
@@ -357,9 +343,7 @@ export async function removeRepo(id: unknown, { force = false }: RemoveRepoOptio
       // 组级参考绑定：删掉的是参考仓库 → 它从所有组里消失
       if (Array.isArray(b.refs)) b.refs = b.refs.filter((r) => r.id !== deadKey);
     }
-    // 绑定是双向记录：两边都要清（全部按 key 比对）
-    //   ref 侧的 {kind:'repo', id:被删仓库的 key} 与 {kind:'board', id:被删看板的 key}
-    //   dev 侧的 {kind:'ref', id:被删参考仓库的 key}
+    // 绑定是双向记录，两边都要清：ref 侧的 {repo|board}、dev 侧的 {ref}，全部按 key 比对
     for (const r of s.repos) {
       if (!Array.isArray(r.linked)) continue;
       r.linked = r.linked.filter((l) => l.id !== deadKey);

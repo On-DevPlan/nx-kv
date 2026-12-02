@@ -1,23 +1,16 @@
-// （#54 自 service.js 拆出）主题删除：四条删除路径共用的同一套判定（deleteGuard：
-// 等待中/有未领取 → 需 --force）+ 单个/批量删除。
+// 主题删除：四条删除路径（删任务 / 删主题 / 批量删除 / prune）共用同一套判定
+// （deleteGuard：等待中 / 有未领取 → 需 --force）+ 单个 / 批量删除。
 //
 // 删除 = 软删 topics 行（deleted_at 打标；任务/依赖/presence 保留，同名目录再出现即恢复）。
+//
+// 判定口径（force=true 仍然强删）：
+//   protected（全局共享池）/ waiting（正阻塞等待）/ has_pending（有未领取）→ 需要 --force；
+//   manual（手动登记的目录）→ 只在 prune 里保留，不参与普通删除。
 import { badInput } from '../../../core/errors.js';
 import { normalizeCwd, resolveTopicKey } from '../paths.js';
 import { openLocaltaskStore as openStore, topics as topicsRepo } from '../infra/repo/index.js';
 import { isLiveWaiting, isPending, topicView } from './task-view.js';
-// ─── 删除判定：四条删除路径共用同一套规则 ──────────────────────────────
-//
-// 以前「删任务 / 删主题 / 批量删除 / prune」各有各的保护规则，
-// 面板只暴露其中两套 → 同一个动作在 CLI 与面板上表现不一样，看着像乱。
-// 现在规则只写一份，四个入口都调它：
-//
-//   protected（全局共享池）→ 需要 --force
-//   waiting（正阻塞等待）  → 需要 --force（agent 会超时收尾）
-//   has_pending（有未领取）→ 需要 --force（活还没人领）
-//   manual（手动登记的目录）→ 只在 prune 里保留，不参与普通删除
-//
-// force=true 仍然强删（老用法不变）。
+
 export const DELETE_REASONS = {
   protected: '受保护',
   waiting: '等待中',
@@ -87,8 +80,7 @@ export interface RemoveTopicResult {
   topic: any;
 }
 
-// 删除整个主题（连同其全部任务）。默认拒绝删除「等待中」主题——那会让正阻塞的
-// agent 只能等到超时；force=true 才强删（agent 随后超时收尾）。
+// 删除整个主题（连同其全部任务）；判定走 deleteGuard，force=true 才强删等待中的主题。
 
 export async function removeTopic({ cwd: rawCwd, key: rawKey, force = false }: RemoveTopicInput = {}): Promise<RemoveTopicResult> {
   if (!rawKey && !rawCwd) {
@@ -101,7 +93,7 @@ export async function removeTopic({ cwd: rawCwd, key: rawKey, force = false }: R
     const { notFound } = await import('../../../core/errors.js');
     throw notFound(`主题不存在（key ${key}）`);
   }
-  // 删除判定只写一份（deleteGuard）：等待中 / 有未领取任务 → 都要 --force。
+  // 删除判定只写一份（deleteGuard）。
   const guard = deleteGuard(t, { force, key });
   if (!guard.ok) throw badInput(guard.message);
   const view = topicView(t);

@@ -2,11 +2,8 @@
 //   - rows: 数据行（仓库登记 + 看板 + 本机任务队列的合并）
 //   - out: 渲染序的扁平行列表（看板行 + 仓库行交错），搜索过滤后同样适用
 //
-// **数据源只有一个**：仓库登记（repo）与看板（board）。
-// 侧边栏不再自建分组体系——以前「分组」存在浏览器 localStorage 里（prefs.groups），
-// 与仓库页的看板是**两套互不相干的东西**：换浏览器分组就没了，看板改了侧边栏也不知道。
-// 现在：仓库 = 目录行，看板 = 分组行，归属关系就是看板的成员表。
-// 侧边栏只保留**纯 UI 偏好**：排序、隐藏、折叠——它们是显示态，不是数据。
+// **数据源只有一个**：仓库登记（repo）与看板（board）。仓库 = 目录行，看板 = 分组行，
+// 归属关系就是看板的成员表；侧边栏只保留**纯 UI 偏好**：排序、隐藏、折叠（显示态，非数据）。
 //
 // 「可见序 = 渲染序」是键盘导航的前提：↑↓ 走的就是这份扁平序。
 import { projectPending, isPendingRow, taskInBoard } from '../../modules/board/board-view.js';
@@ -15,7 +12,7 @@ import type { BoardRow, LocalTask, LocalTopic, Prefs, RepoRow } from '../../type
 /** 「未分组」区的头行 key（不在 namespaces.items 里的条目落这里；不可重命名/删除） */
 export const UNGROUPED_KEY = '__UNGROUPED__';
 /** #174：内置 dynamic 视图「运行中」——只显示有任务（待领取 / 等待中）的仓库与看板。
- *  不是落盘分区（不进 namespaces），由下拉框聚焦；替代已下线的「全部目录总览」。 */
+ *  不是落盘分区（不进 namespaces），由下拉框聚焦。 */
 export const ACTIVE_KEY = '__ACTIVE__';
 /** #179：「全部分区」概览视图（分区头 + 成员平铺，拖动/管理的唯一场所）。默认不是它。 */
 export const ALL_KEY = '__ALL__';
@@ -77,9 +74,8 @@ export interface SideTree {
 /**
  * 入参归一：不是数组就当空清单（#194）。
  *
- * 侧栏是壳的唯一入口，宁肯「少一类行」也不能整块消失——原实现对 `boards` 直接
- * `for…of`，一旦传进来的是 `{boards, unassigned}` 这种包络（或任何非数组），
- * 整个面板抛错、树变空白。归一之后最坏情况只是少几行。
+ * 侧栏是壳的唯一入口，宁肯「少一类行」也不能整块消失——非数组的 `boards`
+ * 曾让整个面板抛错、树变空白；归一之后最坏情况只是少几行。
  */
 function asList<T>(v: unknown): T[] {
   return Array.isArray(v) ? (v as T[]) : [];
@@ -91,10 +87,9 @@ const projectPendingBridge = projectPending as unknown as (tasks: LocalTask[] | 
 
 // ─── 等待窗口（#182：侧栏等待标记要显示时间）─────────────────────────
 //
-// 服务端 topic 上已经有两个真相：`waiting`（僵尸标志已抹平，见 task-view.ts 的
-// isLiveWaiting）与 `waitingUntilMs`（毫秒精度截止时刻；老数据只有 waitingUntil 字符串）。
-// 这里只做「取数 / 取最早 / 格式化」，**不自己判定等待是否还活着**——那是后端的事，
-// 前端再判一遍必然与它分叉。
+// 服务端 topic 上有两个真相：`waiting`（僵尸标志已抹平，见 task-view.ts 的 isLiveWaiting）
+// 与 `waitingUntilMs`（毫秒精度截止时刻）。这里只做「取数 / 取最早 / 格式化」，
+// **不自己判定等待是否还活着**——那是后端的事，前端再判一遍必然与它分叉。
 const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
 
 /** `"YYYY-MM-DD HH:mm:ss"`（本地时区）→ epoch ms；解析不了返回 0。 */
@@ -230,12 +225,12 @@ export function buildTree(
 
   const rows: SideRow[] = [];
 
-  // 看板行（分组）：**不铺成员仓库子行**（2026-11-03 语义化改版）——侧栏操作的对象
-  // 是「工作组」，成员清单与项目切换收进组详情面板（#/group/<id>，面板内下拉选项目）。
+  // 看板行（分组）：**不铺成员仓库子行**——侧栏操作的对象是「工作组」，
+  // 成员清单与项目切换收进组详情面板（#/group/<id>，面板内下拉选项目）。
   // 但组行**可以展开本组任务**（与仓库行的任务子行同构，#251 补）：任务由成员队列里
   // frontmatter.board 指向本组的行汇总而来，与组页「本组任务」同口径。
-  // 组行徽标 = 这些任务的待领取数（#85 两种走向；以前按成员队列整队求和，会把
-  // 成员项目的纯项目任务也算成「组内待领取」，同一仓库属于两组时还会被重复计数）。
+  // 组行徽标 = 这些任务的待领取数（#85 两种走向：成员项目的纯项目任务不算组内待领取，
+  // 同一仓库属于两组时也不重复计数）。
   for (const b of boardList) {
     // 外部数据边界：/api/boards 的成员表（{key,id}），形状由后端 schema 决定
     const memberRepos = (b.repos || []) as Array<{ key?: string; id?: string }>;
@@ -268,9 +263,8 @@ export function buildTree(
   }
 
   // **仓库是独立的模块，项目组只是指向它的指针**（任务 #61 反馈）：
-  //   - 组行 = 指针（聚合入口），**不铺成员**：组下面不列它指向的仓库；
-  //   - 仓库行 = 模块：**每个仓库一行**，且**永远不因为被组链接就消失**。
-  // 所以仓库行平铺（不进任何组的桶、不缩进），组行只挂自己的任务子行（展开态）。
+  // 组行 = 指针（聚合入口），**不铺成员**；仓库行 = 模块，**每个仓库一行**，
+  // 且**永远不因为被组链接就消失**——仓库行平铺，组行只挂自己的任务子行（展开态）。
   //
   // 「显示哪些」由设置面板「侧栏显示」一栏编排（隐藏清单走 prefs.hidden）。
   for (const r of matched) {
@@ -354,8 +348,8 @@ export function buildTree(
   }
 
   const rowByKey = new Map<string, SideRow>(sorted.map((r) => [rKey(r), r]));
-  // #178：分区成员只认「真实条目」——历史脏数据若把分区 id / 内部标记 / 不存在的 key
-  // 写进了 items（早期拖动版本的遗留），渲染时直接忽略：否则会出现「分区里还有分区」。
+        // #178：分区成员只认「真实条目」——分区 id / 内部标记 / 不存在的 key 直接忽略，
+        // 否则会出现「分区里还有分区」。
   const nsIds = new Set(nsList.map((n) => n.id));
   const cleanItems = (ns: (typeof nsList)[number]): string[] =>
     ns.items.filter((k) => !!k && !nsIds.has(k) && k !== UNGROUPED_KEY && k !== ACTIVE_KEY && rowByKey.has(k));

@@ -1,9 +1,7 @@
 // key 刷新与追踪：扫本地 git remote，建议新 key / 提示可更新。
 //
-// **为什么需要**：key 是仓库的身份，而身份来自「远程地址」。存量仓库的 key 可能是
-// 早期版本算的（那时 ssh://host:port 解析有 bug），也可能用户改了 remote、仓库从
-// https 换成了 ssh。没有刷新机制，这些偏差会一直留在盘上，并在导出/导入时暴露成
-// 「同一个仓库两个 key」。
+// **为什么需要**：key 是仓库的身份，而身份来自「远程地址」。用户改了 remote、仓库从
+// https 换成了 ssh 之后，偏差会一直留在盘上，并在导出/导入时暴露成「同一个仓库两个 key」。
 //
 // 刷新是**两步**：`--all` 扫描并给出建议（零副作用），`--apply` 才落盘。
 // 自定义 key（keyCustom=true）只更新 remote/remotes，**不覆盖用户设的 key**。
@@ -55,7 +53,6 @@ export interface MigrateResult {
 
 /**
  * 刷新一个/全部仓库的 key 与远程地址。
- * 返回 { items: [{ id, name, key, keyCustom, current, suggested, changed, applied }], ... }
  *   changed  = 建议值与当前不同
  *   applied  = 是否已落盘（apply=true 时）
  */
@@ -97,7 +94,7 @@ export async function refreshKeys({ id, all = false, apply = false }: { id?: unk
     const remotes = await gitRemotes(r.path);
     const picked = pickRemote(remotes);
     const suggestedRemote = picked ? picked.url : '';
-    // key 不再按名字兜底：没有远程地址时不给建议值（提示用户 repo key set 手工指定）。
+    // key 不按名字兜底：没有远程地址时不给建议值（提示用户 repo key set 手工指定）。
     const suggestedKey = r.keyCustom
       ? currentKey // 自定义 key 不跟随
       : service.keyFromRemote(suggestedRemote);
@@ -162,11 +159,9 @@ export function renderRefresh(d: RefreshResult): string {
 
 // ─── 关系迁移：随机 id → key ────────────────────────────────────────────
 //
-// 存量数据里：board.repoIds 存随机 id、linked[].id 也是 id。
-// 迁移把它们全部改成 key（仓库身份）。**幂等**：已经是 key 的不动，跑第二次无变化。
-//
-// 无法解析的（目标登记已不存在）不丢弃 —— 保留成占位 key，
-// 组里位置留着（present=false），等用户 clone 补齐。
+// 存量数据里：board.repoIds 存随机 id、linked[].id 也是 id，迁移全部改成 key（仓库身份）。
+// **幂等**：已经是 key 的不动，跑第二次无变化。
+// 无法解析的（目标登记已不存在）不丢弃 —— 保留成占位 key，等用户 clone 补齐。
 export async function migrateRelations({ apply = false }: { apply?: boolean } = {}): Promise<MigrateResult> {
   const s = await service.loadStore();
   const idToKey = new Map(s.repos.map((r): [string, string] => [r.id, service.deriveKey(r)]));

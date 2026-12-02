@@ -1,9 +1,6 @@
 // 绑定关系弹窗：dev 侧绑定（一个开发仓库所属组挂哪些参考）。
 // v4 语义：参考仓库绑定在「组」上，组内所有仓库共享；仓库不属于任何组时无处可挂。
-//
-// #134：**组级绑定描述的弹窗整块删掉**——描述不再是关系边上的一个字符串，
-// 而是归档成这个参考仓库的一篇文档（见仓库管理页的「文档列表」入口）。
-// 这里只保留「绑定」这件事本身。
+// 组级绑定描述已归档成参考仓库的一篇文档（见仓库管理页「文档列表」入口），这里只管绑定。
 import { useState } from 'react';
 import { bindRef } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
@@ -13,7 +10,6 @@ import { ListSearch } from '../../components/list-search.jsx';
 import { filterByKeyword } from '../../modules/list-filter.js';
 import type { BoardRecord, RepoRecord } from './repo-table.js';
 
-// dev 侧绑定弹窗：某个开发仓库 → 勾选绑到它所属组的参考（组内共享）
 export default function BindRepoModal({ repo, refRepos, boardList, currentRefs, onClose, onSaved }: {
   repo: RepoRecord;
   refRepos: RepoRecord[];

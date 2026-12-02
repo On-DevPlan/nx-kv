@@ -1,16 +1,11 @@
-// 插件独立开发宿主（`nx-kv plugin dev <dir>` 的 HTTP 半侧）。
-//
-// 目标：插件开发者只装 npm 上的 nx-kv，就能在**不启动完整任务面板**的情况下
-// 调试自己的插件页。它复刻的是插件契约的最小面：
+// 插件独立开发宿主（`nx-kv plugin dev <dir>` 的 HTTP 半侧）：让插件开发者只装 npm 上的
+// nx-kv，就能不启动完整任务面板地调试自己的插件页。复刻插件契约的最小面：
 //   · 加载插件 server 半侧（单文件 ESM，动态 import，可热重载）；
 //   · 每个插件一个隔离的 dev SQLite（默认系统临时目录，不碰 ~/.nx-kv）；
-//   · /api/plugins/rpc 直接调用插件的 rpc；
-//   · /api/plugins/context 给最小上下文；
+//   · /api/plugins/rpc 直接调用插件的 rpc；/api/plugins/context 给最小上下文；
 //   · /plugins/<id>/client.js|style.css|assets/* 从插件 dist 原样发；
 //   · 静态壳（assets/plugin-dev）注入 React 全局并渲染插件页。
-//
-// 刻意不实现 pretask / 任务创建 / tree / file：这些是完整宿主的链路，
-// dev host 只负责「插件页 + rpc」，不做第二套项目/任务实现。
+// 刻意不实现 pretask / 任务创建 / tree / file：dev host 只负责「插件页 + rpc」。
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { tmpdir } from 'node:os';

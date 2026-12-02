@@ -1,18 +1,11 @@
 // promptplug 插件工厂：按**时机链**构造插件 + 字段目录 + 白名单数据源（#152）。
 //
-// 单独成文件的原因：actions/ 下的 action 经 _manifest.generated.ts 被 index.ts
-// 装配，若 action 反向 import index.js 就形成 TDZ 回环——工厂是 actions 与
-// claim 共同的依赖终点，不含任何装配代码。
+// 单独成文件：actions/ 下的 action 经 _manifest.generated.ts 被 index.ts 装配，action
+// 反向 import index.js 会形成 TDZ 回环——工厂是 actions 与 claim 共同的依赖终点。
 //
-// 依赖方向（设计内）：claim 是唯一消费方——领域取数（readGroupContext /
-// attachTemplateCtx / pendingQueueInfo / getloop 指令渲染）由宿主完成，以 `Supply`
-// 形式交给插件；插件在自己的 buildData() 里 await supplied() 后只做变换。
-// promptplug 不 import 其他模块。
-//
-// #152 起模板不再注入：每个插件类的 `templates` 就是它的出厂正文。
-// #161：出厂正文之外允许**用户层模板**（template-store：每段多条 + 启用哪条）——
-// 装配时把「启用中的用户正文」作为 override 传进构造；'builtin' / 未设置 → ''（用类内默认）。
-// 优先级：显式 overrides（预览/测试）> 用户启用模板 > 类内出厂。
+// 依赖方向：claim 是唯一消费方——领域取数（readGroupContext / attachTemplateCtx /
+// pendingQueueInfo / getloop 指令渲染）由宿主完成，以 `Supply` 交给插件；promptplug 不
+// import 其他模块。
 import type { AnyPromptPlugin } from '../../shared/prompt-plugin.js';
 import type { PluginGroup, Supply } from './base.js';
 import { ContextPlugin } from './plugins/context.js';
@@ -64,9 +57,8 @@ export function buildPlugins(
     if (overrides[id] != null) return String(overrides[id]);
     const raw = activeTemplateTextOf(id);
     if (!raw) return '';
-    // #183 兜底：**用户层数据**（尤其历史模板）若仍引用本段没有的变量，装配前
-    // 回退出厂内置模板——绝不让一条旧模板把整条提示词链抛成「读取失败」。
-    // 设置页仍能看到用户模板原文（template-store 读取时已做惰性迁移）。
+    // #183 兜底：**用户层数据**（尤其历史模板）若仍引用本段没有的变量，装配前回退出厂内置模板
+    // ——绝不让一条旧模板把整条提示词链抛成「读取失败」（设置页仍能看到用户模板原文）。
     const scope = varScopeOf(id);
     return undeclaredTemplateVars(raw, scope.allowedSegments, scope.fieldKeys).length ? '' : raw;
   };
@@ -130,9 +122,7 @@ export function fieldCatalogOf(id: string): { fields: string[]; top: string[] } 
 
 /**
  * 某一段可见的变量域（**不再有全局段集**）：seed ∪ 本段 dataSchema 顶层。
- *
- * 旧实现是「全局段集 + 全部字段并集」——那等于允许 a 段引用 b 段的变量，
- * 跨段耦合被白名单亲手放行。#153 起每段只看自己的数据，白名单与运行期同域。
+ * #153 起每段只看自己的数据（全局段集等于放行跨段耦合），白名单与运行期同域。
  */
 export function varScopeOf(id: string): { allowedSegments: string[]; fieldKeys: string[] } {
   const p = pluginMeta(id);

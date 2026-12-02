@@ -62,10 +62,9 @@ export function applySnapshotToTopic(topic: any, snap: WorkflowSnapshot): any {
   }
 
   // 边 → blockBy（显式依赖）；闸门边由 blocksFollowing 表达，不写进每条 blockBy。
-  // 本地依赖取「现有 ∪ 快照边」的**并集**而不是按边重建：快照可能滞后于外部任务行写
-  // （引擎在途写），按边重建会把外部刚设好的 blockBy 洗掉。依赖是「只能多、不能凭空少」
-  // 的保守口径——解除依赖一律走外部 clear 先落盘，再由 syncTaskDagUpdate 拆边，
-  // 不存在「只删引擎边、不删任务行」的路径，所以并集不会让解除失效。
+  // 本地依赖取「现有 ∪ 快照边」的**并集**而不是按边重建：快照可能滞后于外部任务行写，
+  // 按边重建会把外部刚设好的 blockBy 洗掉。依赖是「只能多、不能凭空少」的保守口径——
+  // 解除依赖走外部 clear 先落盘再由 syncTaskDagUpdate 拆边，不存在「只删引擎边、不删任务行」的路径。
   const gateIds = new Set(
     (snap.nodes || []).filter((n) => isGateNode(n)).map((n) => String(n.id)),
   );

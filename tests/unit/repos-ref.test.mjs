@@ -51,7 +51,6 @@ test.after?.(() => {
   }
 });
 
-// ─── normalizeRemoteKey ─────────────────────────────────────────────────
 
 test('normalizeRemoteKey：SSH/HTTPS/带尾.git/大小写 归一成同一个 key', () => {
   const k = repos.normalizeRemoteKey('git@github.com:Me/My-Repo.git');
@@ -67,7 +66,6 @@ test('dirnameFromRemote：取末段剥 .git', () => {
   assert.equal(repos.dirnameFromRemote('https://github.com/me/x/'), 'x');
 });
 
-// ─── type 双态与 remote 查重 ────────────────────────────────────────────
 
 test('登记 ref：type/remote 落库；同 remoteKey 重复登记 → conflict（SSH/HTTPS 写法不同也算同源）', async () => {
   const a = await repos.addRepo({
@@ -117,7 +115,6 @@ test('updateRepo：type 转回 dev 时清空 linked 与所有组级绑定；remo
   );
 });
 
-// ─── 绑定与联动清理 ─────────────────────────────────────────────────────
 
 test('bind：--board 写组级、--repo 写仓库级；两类并存、幂等不重复', async () => {
   const d1 = await repos.addRepo({ path: join(dir, 'd1'), name: 'd1', key: 'local/d1' });
@@ -141,7 +138,6 @@ test('bind：--board 写组级、--repo 写仓库级；两类并存、幂等不�
   assert.deepEqual((await repos.getRepo(d1.id)).linked.map((x) => x.id).sort(), [r1Key, r2Key].sort());
   assert.deepEqual((await repos.getRepo(d2.id)).linked.map((x) => x.id), [r1Key]);
 
-  // dev 上 ref 绑定会报「不是参考仓库」
   await assert.rejects(() => ref.bindTarget({ id: d1.id, repo: d2.id }), /不是参考仓库/);
   // 仓库级绑定不需要组：不属于任何组的仓库也能直接绑
   const orphan = await repos.addRepo({ path: join(dir, 'orphan'), name: 'orphan', key: 'local/orphan' });
@@ -173,7 +169,6 @@ test('摘绑定：--remove 按维度摘（仓库/组），都不带 = 两类全�
   assert.deepEqual((await boards.getBoard(b2.id)).refs, []);
   assert.equal((await repos.getRepo(d2.id)).linked.length, 1);
 
-  // 都不带 = 两类全清
   await ref.bindTarget({ id: r1.id, remove: true });
   assert.deepEqual((await boards.getBoard(b1.id)).refs, []);
   assert.deepEqual((await repos.getRepo(d2.id)).linked, []);
@@ -200,7 +195,6 @@ test('联动清理：删看板 → 组级绑定清；参考仓库转 dev → 从
   assert.deepEqual((await boards.getBoard(b2.id)).refs, []);
 });
 
-// ─── checkRefs（零副作用）───────────────────────────────────────────────
 
 test('checkRefs：目录缺失 显式报 issue；组级与仓库级绑定分别列出', async () => {
   const d1 = await repos.addRepo({ path: join(dir, 'd1'), name: 'd1', key: 'local/d1' });
@@ -221,11 +215,9 @@ test('checkRefs：目录缺失 显式报 issue；组级与仓库级绑定分别�
   assert.equal(c.problems, 2);
 });
 
-// ─── git 集成点：本地裸仓库 clone / sync / check ───────────────────────
 
 if (hasGit) {
   test('cloneRef（本地 file 源）：clone 落到 gitRepoRoot、登记带 remote、绑定生效', async () => {
-    // 造一个本地源仓库（带一次提交）
     const src = join(dir, 'src-origin');
     mkdirSync(src);
     git(['init', '-q', '--initial-branch=main'], src);
@@ -233,7 +225,6 @@ if (hasGit) {
     git(['add', '.'], src);
     git(['commit', '-qm', 'init'], src);
 
-    // 设置 gitRepoRoot
     const root = join(dir, 'refroot');
     const { saveConfig } = await import('../../src/core/config.js');
     await saveConfig({ gitRepoRoot: root });
@@ -261,7 +252,6 @@ if (hasGit) {
     assert.deepEqual(r.groups, []);
     assert.deepEqual(r.repos, [dev.name]);
 
-    // 同源重复 clone → conflict 提示已登记
     await assert.rejects(
       () => ref.cloneRef({ url: 'file://' + src.replace(/\\/g, '/'), noBind: true }),
       /已登记/
@@ -308,7 +298,6 @@ if (hasGit) {
   });
 }
 
-// ─── 布局导入导出 ───────────────────────────────────────────────────────
 
 test('repoExport：以 key 为身份、不含本地路径；dev 无 remote 进 warnings；boards/links 用 key 引用', async () => {
   const dev = await repos.addRepo({ path: join(dir, 'dev'), name: 'dev-app', desc: '主应用', remote: 'git@github.com:me/dev-app.git' });
@@ -323,7 +312,7 @@ test('repoExport：以 key 为身份、不含本地路径；dev 无 remote 进 w
   const text = JSON.stringify(d);
   assert.ok(!text.includes(join(dir, 'dev')), '导出不得含本地路径');
   assert.ok(!text.includes('"path"'), '导出不得出现 path 字段');
-  assert.equal(d.version, 5); // v5：refs 为身份，zip docs/<refId>.md
+  assert.equal(d.version, 5); // refs 为身份，zip docs/<refId>.md
 
   const devOut = d.repos.find((x) => x.name === 'dev-app');
   assert.equal(devOut.key, 'github.com/me/dev-app');
@@ -337,7 +326,7 @@ test('repoExport：以 key 为身份、不含本地路径；dev 无 remote 进 w
 
   const bOut = d.boards.find((x) => x.name === 'fr');
   assert.equal(bOut.key, 'board/fr');
-  // v13：成员关系只带 key，组内描述走 board.repoDocs[key] 绑定的 ref 文档，不再有文本 note
+  // 成员关系只带 key，组内描述走 board.repoDocs[key] 绑定的 ref 文档
   assert.deepEqual(bOut.repos[0], { key: 'github.com/me/dev-app' });
   assert.ok(bOut.repoDocs['github.com/me/dev-app'].ref, '组内描述以 repoDocs 绑定导出');
 
@@ -350,7 +339,6 @@ test('repoExport：以 key 为身份、不含本地路径；dev 无 remote 进 w
 
 test('repoImport：diff 零副作用；执行后登记/克隆/看板/关系按 key 重建', async () => {
   if (!hasGit) return;
-  // 源仓库
   const src = join(dir, 'imp-origin');
   mkdirSync(src);
   git(['init', '-q', '--initial-branch=main'], src);
@@ -405,13 +393,12 @@ test('repoImport：diff 零副作用；执行后登记/克隆/看板/关系按 k
   assert.equal(result.boardsMerged, 1);   // grp 合并
   assert.equal(result.cloned.length, 1);
   assert.equal(result.links, 2);
-  // 登记齐了，关系重建了
   const all = await repos.listRepos();
   assert.equal(all.length, 3);
   const importedRef = all.find((x) => x.name === 'imp-ref');
   assert.equal(importedRef.type, 'ref');
   assert.ok(existsSync(join(importedRef.path, '.git')));
-  // 看板成员按 key 重建（note 不再随成员关系持久化）
+  // 看板成员按 key 重建
   const g = await boards.getBoard(existingBoard.id);
   assert.equal(g.desc, '新领域描述');
   assert.equal(g.repos.length, 2);
@@ -468,7 +455,7 @@ test('绑定两类互不覆盖：--repo 只写仓库级、--board 只写组级�
   assert.notEqual(gNote.refId, dNote.refId, '组级 / 仓库级各一篇');
   assert.match(String((await docs.getDoc({ ref: gNote.refId })).body || ''), /改过的组级描述/);
   assert.match(String((await docs.getDoc({ ref: dNote.refId })).body || ''), /改过的仓库级描述/);
-  // v13：关系边上不再写描述（真身是文档，组级/仓库级各一篇，见上）
+  // 关系边上不再写描述（真身是文档，组级/仓库级各一篇）
   assert.equal((await boards.getBoard(b.id)).refs[0].note, undefined, '组级关系边不再写 note');
   assert.equal((await repos.getRepo(dev.id)).linked[0].note, undefined, '仓库级关系边不再写 note');
 
@@ -501,7 +488,6 @@ test('repoImport：坏 JSON / 缺 repos 数组 → badInput', async () => {
   await assert.rejects(() => transfer.repoImport({ json: '{"boards":[]}' }), /repos 数组/);
 });
 
-// ─── 绑定描述（link note）与分层查询 ────────────────────────────────────
 
 test('setLinkNote：组级/仓库级描述各写各的；未绑定显式报错；随摘绑一起消失', async () => {
   const dev = await repos.addRepo({ path: join(dir, 'd1'), name: 'd1', key: 'local/d1' });

@@ -34,7 +34,6 @@ test('localUpload：落盘 + 台账 + id 与云端 fileId 同构（32 位 hex）
   assert.equal(hit.path, rec.path);
   assert.equal(hit.name, '设计稿.png');
   assert.equal(hit.contentType, 'image/png');
-  // index 一并可见
   const { index } = await localIndex();
   assert.ok(index.has(rec.fileId));
 });

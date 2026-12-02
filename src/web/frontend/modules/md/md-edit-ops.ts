@@ -114,7 +114,7 @@ export function continueListOnEnter(ta: TextSelLike | null | undefined): TextEdi
   const line = value.slice(lineStart, s);
   const m = line.match(/^(\s*)([-*+]|\d+\.)(\s+)(\[[ xX]\]\s+)?(.*)$/);
   if (!m) return null;
-  // 组 1–3、5 一定命中；组 4（待办框）可缺省——缺省按空串处理，与原写法等价
+  // 组 1–3、5 一定命中；组 4（待办框）可缺省——缺省按空串处理
   const [, indent = '', bullet = '', sp = '', box = '', rest = ''] = m;
   if (!String(rest || '').trim()) {
     return result(value.slice(0, lineStart) + value.slice(s), lineStart, lineStart);

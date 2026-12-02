@@ -1,12 +1,8 @@
 // 前端静态自检：JSX 里用到的组件与 React hook 必须有来源。
 //
 // 为什么要有这个测试：**前端整页崩在运行时，而 lint 与单测都看不见**。
-// 真实踩过两次：
-//   1. `localtask/view.jsx` 用了 `<CliHints>` 却从没 import 它
-//      → 「本地任务」页整页倒在错误边界上（"CliHints is not defined"），
-//         HEAD 上就存在，本地任务页其实一直打不开。
-//   2. `localtask/view.jsx` 用了 `useMemo` 却没 import（且声明位置早于
-//      `directoryRows`，还撞了一次 const 的 TDZ）→ 同样是整页崩。
+// 踩过的坑：`localtask/view.jsx` 用了 `<CliHints>`、`useMemo` 却没 import
+// （后者还撞了一次 const 的 TDZ），整页倒在错误边界上。
 //
 // eslint 的 `no-undef` 是关掉的（浏览器/Node 全局混用，装 globals 包不值得），
 // 于是这两类错误只能靠运行时暴露——太晚了。所以这里补一条**只查引用来源**的静态检查：
@@ -25,8 +21,7 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     // 构建产物（src/web/public 与任何 dist/）与依赖不进检查：那里是压缩过的
-    // 代码，里面当然"引用了"一堆没有 import 的东西（#129 当天本地就踩过：
-    // 游离的 src/web/frontend/dist 让本测试报了十几条假缺失）。
+    // 代码，里面当然"引用了"一堆没有 import 的东西（#129：游离的 dist 会让本测试报十几条假缺失）。
     if (
       p.includes('node_modules')
       || p.includes(join('src', 'web', 'public'))
@@ -131,7 +126,6 @@ test('前端源码里用到的组件 / hook 都必须有来源（没有来源 = 
 });
 
 test('前端源码里不出现明显写错的 React hook 名（useMemo/useRef 等拼写检查）', () => {
-  // useMemo / useRef / useCallback / useEffect / useState / useLayoutEffect / useReducer
   const KNOWN_HOOKS = new Set([
     'useCallback', 'useEffect', 'useLayoutEffect', 'useMemo', 'useReducer',
     'useRef', 'useState', 'useContext', 'useSyncExternalStore', 'useId', 'useTransition',

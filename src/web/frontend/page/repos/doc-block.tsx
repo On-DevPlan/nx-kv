@@ -248,8 +248,7 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
                 </td>
                 <td className="rp-doc-cell-size mono">{d.size ? `${Math.max(1, Math.round(Number(d.size) / 1024))} KB` : '—'}</td>
                 <td className="rp-doc-cell-acts">
-                  {/* 删除（原来的「文档检索」弹窗里的能力）：只在 main 的文档区块提供，
-                      删的是自有文档，归属会一起摘掉，正文随 ref 一起走。 */}
+                  {/* 删除：只在 main 的文档区块提供，删的是自有文档，归属会一起摘掉，正文随 ref 一起走。 */}
                   <button
                     type="button"
                     className="rp-doc-del"

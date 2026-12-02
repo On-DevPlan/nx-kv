@@ -108,7 +108,6 @@ test('开关状态如实：模板全部内置，开关只回答「这段出没�
     assert.equal(b.custom, false, `${id} 不该出现自定义模板`);
     assert.equal(b.builtin, true, `${id} 必须是内置`);
   }
-  // 时机链也一并回显（get / check / done）
   assert.deepEqual(Object.keys(pre.switches.groups).sort(), ['check', 'done', 'get']);
 });
 

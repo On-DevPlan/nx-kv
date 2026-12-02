@@ -26,7 +26,7 @@ test('templates.json 导入：用户行进 plugin_legacy_data，builtin 不迁�
       version: 1,
       defaultId: 't_custom',
       templates: [
-        // 内置行由插件包代码声明，不再从 JSON 导入
+        // 内置行由插件包代码声明，不从 JSON 导入
         { id: 'default', name: '默认模板', body: '# 内置骨架\n\n{{背景}}', values: { 背景: '用户改过的背景' }, builtin: true },
         { id: 't_custom', name: '自定义', body: '# 自定义', values: { 目标: '做点事' } },
       ],
@@ -83,7 +83,7 @@ test('timegoals.json 导入：task: 作用域换算 task_id；队列级丢弃 + 
     timegoals: {
       version: 1,
       goals: {
-        // legacy key（T03 前的 sha1 目录名）+ 任务号 → 换算成 tasks.id
+        // legacy key（sha1 目录名）+ 任务号 → 换算成 tasks.id
         'task:legacyhash0000001:3': {
           key: 'task:legacyhash0000001:3',
           durationSec: 3600,
@@ -196,7 +196,7 @@ test('真实形状夹具（17 队列 / 59 任务；#190 全局池那 1 队列 16
   }
 });
 
-// ════ db-migrate-from-json-assets.test.mjs（#200 合并入本文件）════
+// ════ 资产导入用例（#200）════
 test('幂等：第二次 bootstrap 不重复插入、不报错，行数不变', async () => {
   const s = await importFixture();
   try {
@@ -333,8 +333,7 @@ test('失败时**不删**别人的库：已有 schema 的库只回滚事务，�
 
     assert.throws(() => s.open(), /迁移失败|id 1 重复/);
 
-    // 用只读连接验（不能再 openStore：它会再跑一次同样的导入、同样失败 —— 这是刻意的：
-    // 坏数据不能让程序悄悄"跳过导入"继续跑）
+    // 用只读连接验（不能再 openStore：那会再跑一次导入、同样失败——坏数据不能让程序悄悄"跳过导入"继续跑）
     const probe = s.core.openRaw(s.dbPath, { readOnly: true });
     try {
       assert.equal(

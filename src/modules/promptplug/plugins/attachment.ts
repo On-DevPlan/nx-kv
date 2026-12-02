@@ -1,22 +1,13 @@
 // attachment 插件（order 20）：附件识别。
 //
-// 数据变换（attachTemplateCtx）留在 localtask/attach-template.ts —— 它依赖
-// attach-resource 的标注工具链（kind 归一 / 可读性探测 / 取用命令），随插件搬会
-// 牵动三处引用。插件消费宿主标注后的 attach 对象，**schema 逐字对齐它的真实形状**。
+// 数据变换（attachTemplateCtx）留在 localtask/attach-template.ts——它依赖
+// attach-resource 的标注工具链，随插件搬会牵动三处引用。插件消费宿主标注后的
+// attach 对象，**schema 逐字对齐它的真实形状**（各 kind 见下方子 schema 的注释）。
 //
 // ⚠️ 这里不能用 `z.array(z.looseObject({}))` 敷衍：schema 不只是「校验开关」，它是
 // 变量目录的唯一来源（`GET /api/prompt/registry` 的 fields）——写成空对象，设置页就
-// 再也说不出每个附件条目到底能引哪些变量，模板作者只能靠猜。
-//
-// 附件的真实形状是「一份公共清单字段 + 按 kind 分支的子对象」（见 attach-template.ts
-// 的 ctxItemOf）：
-//   file   → file{localPath,fileId,exists,syncCmd}        本机附件仓的盘上副本
-//   url    → url{href,host}                               外部链接，直接抓取
-//   task   → task{topicKey,seq,title,status,…,showCmd}    任务引用（不是副本，读最新正文）
-//   ref    → ref{refId,title,desc,readCmd,content}        文档库实体（docs get --ref）
-//   folder → folder{absPath,exists,missing,readCmd}       本地目录指针（先列目录）
-// 各 kind 的顶层同时平铺了子对象的字段（历史兼容：老模板写 {{localPath}} / {{href}}），
-// 所以顶层用 discriminatedUnion + looseObject：kind 决定形状，未声明的扩展字段原样保留。
+// 再也说不出每个附件条目能引哪些变量，模板作者只能靠猜。各 kind 顶层同时平铺了
+// 子对象字段（历史兼容：老模板写 {{localPath}} / {{href}}），未声明的扩展字段原样保留。
 import { z } from 'zod';
 import { PromptPlugin, supplied, type Supply, type TemplateText } from '../base.js';
 

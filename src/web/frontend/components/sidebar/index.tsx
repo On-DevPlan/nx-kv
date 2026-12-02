@@ -1,5 +1,5 @@
 // 侧边栏（应用壳的左栏）：品牌区 + 搜索 + 树（全局池恒顶 → 看板 → 仓库）+ 底部入口。
-// **全局动作集中在品牌区**（顶栏已删）：设置（齿轮气泡，含重置布局与偏好开关）。
+// **全局动作集中在品牌区**：设置（齿轮气泡，含重置布局与偏好开关）。
 // 布局撤销/重做已整体下线（#96）：模型管理回退普通 state，不再保留入口。
 // 收起成窄轨时保留设置入口（见 panel.jsx）。
 // 拖拽编排 = 三段式落点（drag.js）；可见序 = 渲染序，键盘导航走同一份扁平序。
@@ -32,15 +32,14 @@ import type { AppRoute, BoardRow, LocalTopic, Prefs, RepoRow, ShellApi } from '.
 
 /**
  * 行图标：按**行语义**取资产名（全库见 svghub 资产库）。
- * 以前组 / 仓库 / 参考仓库统统画文件夹，扫一眼分不出「这是哪类东西」；
- * 现在组=分支、开发仓库=盒子、参考仓库=带箭头的盒子，全局池=地球。
+ * 组=分支、开发仓库=盒子、参考仓库=带箭头的盒子，全局池=地球。
  */
 function rowIcon(row: SideRow): string {
   if (row.type === 'board') return 'board';
   return row.repoType === 'ref' ? 'repo-ref' : 'repo';
 }
 
-/** Sidebar 入参（顶栏删除后这里是壳层唯一的数据入口）。 */
+/** Sidebar 入参（壳层唯一的数据入口）。 */
 interface SidebarProps {
   /** 开发仓库（type != ref） */
   repos?: RepoRow[] | null;
@@ -76,18 +75,18 @@ export interface MenuState {
 }
 
 export default function Sidebar({
-  repos,           // 开发仓库（type != ref）
-  boards,          // 看板
-  topics,          // 本机任务队列（按 cwd 匹配仓库）
-  route = {},      // {view, key}
-  onNavigate,      // (hash) => void
-  refreshLocal,    // 本机队列刷新（仓库无队列时「新建页」要先建队列再刷）
+  repos,
+  boards,
+  topics,
+  route = {},
+  onNavigate,
+  refreshLocal,
   prefs = {},
-  patchPrefs,      // (patch) => void（已持久化）
-  refreshRepos,    // 仓库/看板刷新（登记、归属变更后）
-  onCollapse,      // 收起成窄轨（工作区面板：改 tabset weight）
-  onClose,         // 完全关闭（左缘只剩半圆弧把手，点把手展开）
-  shell,           // 全局动作：{resetLayout, openSettings}
+  patchPrefs,
+  refreshRepos,
+  onCollapse,
+  onClose,
+  shell,
 }: SidebarProps) {
   const toast = useToast();
   const { dialog, node: dialogNode } = useDialog();
@@ -133,8 +132,7 @@ export default function Sidebar({
   }, [rows]);
 
   // ─── 等待倒计时（#182）───
-  // 等待标记要显示「还剩多久」，所以得有第二个时间源：只要有一行在等就每秒推进一次，
-  // 一行都没等就把定时器停掉（空闲时不跑无意义的 setState）。
+  // 第二个时间源：只要有一行在等就每秒推进一次，一行都没等就把定时器停掉（空闲时不跑无意义的 setState）。
   const [nowMs, setNowMs] = useState(() => Date.now());
   const anyWaiting = useMemo(() => rows.some((r) => r.waiting && r.waitingDeadlineMs), [rows]);
   useEffect(() => {
@@ -145,9 +143,9 @@ export default function Sidebar({
   }, [anyWaiting]);
 
   /**
-   * 等待标记 = 圆点 + 倒计时（「剩 4:32」）。hover 给完整口径：
-   * 谁在等 + 剩多久 + 截止钟点（倒计时看趋势，钟点看绝对时间）。
-   * 放在 `.nm` **外面**——行名是 ellipsis 容器，塞进去窄栏会被截掉。
+   * 等待标记 = 圆点 + 倒计时（「剩 4:32」）。hover 给完整口径：谁在等 + 剩多久 +
+   * 截止钟点（倒计时看趋势，钟点看绝对时间）。放在 `.nm` **外面**——行名是 ellipsis
+   * 容器，塞进去窄栏会被截掉。
    */
   const waitTag = (row: SideRow, tip: string) => {
     if (!row.waiting) return null;
@@ -211,10 +209,10 @@ export default function Sidebar({
     [onNavigate, refreshLocal, toast]
   );
 
-  // chevron：展开/收起（仓库 = 项目任务；组 = 本组任务，均按 topicKey / board id 记）
+  // chevron：展开/收起（仓库 = 项目任务；组 = 本组任务）
   const toggleRow = useCallback(
     (row: SideRow) => {
-      // #251：仓库行 / 组行都可展开（按 topicKey / board id 记）；#190 全局池行已删除
+      // #251：仓库行 / 组行都可展开（按 topicKey / board id 记）
       toggleExpanded(
         row.type === 'board' ? 'board:' + String(row.id || row.key) : (row.topicKey || row.key)
       );
@@ -497,8 +495,7 @@ export default function Sidebar({
             {kw
               ? '没有匹配的仓库'
               : noData ? (
-                // 行模型为空时的**唯一**线索：原先是句静态提示，数据读不到时用户只看到一片空白
-                // （#194）。给一个可点的重试——仓库/看板两份清单任一失败都还能自愈。
+                // 行模型为空时的**唯一**线索（#194）：给一个可点的重试——仓库/看板两份清单任一失败都还能自愈。
                 <button className="trow" title="重新读取仓库与看板清单" onClick={() => refreshRepos?.()}>
                   <span className="gico"><Icon name="repo" /></span>
                   <span className="nm">清单没读到 · 点这里重试</span>

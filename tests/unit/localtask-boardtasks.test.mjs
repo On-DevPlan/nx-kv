@@ -3,8 +3,7 @@
 // 钉住的口径（#197 起归属是库内关联 tasks.group_topic_id，SQL 一条查完）：
 //   1. 组任务 = group_topic_id 指向组队列的任务（正文不再有 board 标注）；
 //   2. 组页要的项目 tag = 任务所在队列的仓库名；
-//   3. 非成员仓库的队列**不产生组关联**——提交时 --board 要求 --project 是组成员，
-//      所以非成员队列天然不会有 group_topic_id（此处验证 SQL 只认关联）；
+//   3. 非成员仓库的队列**不产生组关联**（提交时 --board 要求 --project 是组成员）；
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';

@@ -93,11 +93,9 @@ export function handleBackspaceStart(ctx: LiveKeyCtx) {
 
 /**
  * Backspace 在**空的列表项行**上（光标前只剩 `- ` / `- [ ] ` / `1. ` 这类裸前缀，
- * #100 验收反馈）：一键剥掉前缀「逃出列表」——落点是**空白行**继续打字，
- * 而不是被顶回上一行（此前：删完前缀再按一下，原生会把行首 \n 吃掉、光标
- * 跳到上一行行尾）。与 continueListOnEnter 的「空项 Enter 收回」成对，
- * 同为 Notion 语义。落点按行在块里的位置分三种（块内存不住空行——空行是
- * 块分隔符，join/split 往返即裂）：
+ * #100 验收反馈）：一键剥掉前缀「逃出列表」——落点是**空白行**继续打字，而不是
+ * 被顶回上一行。与 continueListOnEnter 的「空项 Enter 收回」成对，同为 Notion 语义。
+ * 落点按行在块里的位置分三种（块内存不住空行——空行是块分隔符，join/split 往返即裂）：
  *   独行块   → 本块原地变空，光标留在本块
  *   块尾行   → 上文留下，新开一个空块（Shift+Enter 块尾同款约定）
  *   块中行   → 拆成 [上文, '', 下文]，光标落中间空块
@@ -143,9 +141,9 @@ export function handleBareListEscape(ctx: LiveKeyCtx) {
 
 /**
  * Shift+Enter = 块内软换行。**中段**放行原生插入（\n 在块内存活，实测）；
- * 块头/块尾不能放行——joinMdBlocks 剥尾随 \n、splitMdBlocks 把前导空行当
- * 分隔符（2026-11-07 #92 实测换行被往返吃掉，表现为按键无响应）——
- * 等效改写为「新开一个空块」：视觉同为多出一行，且模型存得住。
+ * 块头/块尾不能放行——joinMdBlocks 剥尾随 \n、splitMdBlocks 把前导空行当分隔符
+ * （#92 实测换行被往返吃掉，表现为按键无响应）——等效改写为「新开一个空块」：
+ * 视觉同为多出一行，且模型存得住。
  */
 export function handleSoftBreak(ctx: LiveKeyCtx) {
   const { e, i, val, ta, blocks, commit, setFocus, pendingSelRef, setSlashBoth } = ctx;
@@ -167,8 +165,7 @@ export function handleSoftBreak(ctx: LiveKeyCtx) {
 
 /**
  * ↑↓ 跨块：块首 ↑ 落上一块**末尾**、块尾 ↓ 落下一块**开头**（#92）——
- * 以前两个方向都落下一块的末尾（LiveBlock 默认光标在末尾），往下走时
- * 光标总在块的右下角、像跳过了整块开头，只能鼠标点回来。
+ * 若两个方向都落末尾，往下走时光标总在块右下角、像跳过了整块开头。
  * 软换行块的**视觉行**兜底：光标不在块首/块尾时先放行原生移动，
  * 一帧后没动 = 已在第一/最后视觉行——补一次跨块跳转（Notion 行为）。
  */

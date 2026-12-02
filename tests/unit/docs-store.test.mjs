@@ -1,6 +1,6 @@
-// 文档存储原语（modules/docs/store.js）的单元测试（v8）。
+// 文档存储原语（modules/docs/store.js）的单元测试。
 //
-// v8 口径：ref 的地址只有 refs.id；读写删一律收 refId，写前 ref 必须已存在。
+// 口径：ref 的地址只有 refs.id；读写删一律收 refId，写前 ref 必须已存在。
 // 外部绑定闭包只来自 refs 里 origin='external' 的行（locator 是实际位置）。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';

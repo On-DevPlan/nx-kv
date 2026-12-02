@@ -1,13 +1,9 @@
 // 「僵尸等待标志」回归测试。
 //
-// 事故：gs-ac 的 wait 进程被强杀（SIGKILL / 任务管理器杀 / 终端关掉），
-// finally 里的 clearWaiting 没跑，store 里永久残留 waiting:true。
-// 后果：
-//   - 面板永远显示「等待中 已等 760:35 · 剩 0:00」——它只认裸标志，不看截止
-//   - 用户点「关闭」也没用：没有活进程来消费 cancelRequested
-//   - 主题永远躲过 prune（空主题也清不掉）、删主题也被"等待中"挡住
+// 僵尸等待 = wait 进程被强杀后 store 里永久残留 waiting:true：面板永远显示「等待中」，
+// 主题永远躲过 prune、删主题也被「等待中」挡住。
 //
-// 修法：判据统一走 isLiveWaiting——waiting 为真**且**截止时刻还没过。
+// 判据统一走 isLiveWaiting——waiting 为真**且**截止时刻还没过；
 // 截止已过 = 那个 wait 本来也该收尾了 = 没人真在等。
 import { test } from 'node:test';
 import { waitForTask } from '../../src/modules/claim/wait.js';
@@ -112,11 +108,10 @@ test('正常等待（截止未过）不受影响：仍算 waiting、仍挡住删
 
 // ─── 毫秒精度：短时限不再被秒级截断吃掉 ──────────────────────────────
 //
-// 事故：waitingUntil 存的是 "YYYY-MM-DD HH:mm:ss"，而 stampNow 是**截断**不是四舍五入。
-// 真实 deadline = S+1.97s → 存成 "S+1" → 解析回来 S+1.000，比真实时刻早了近 1 秒。
-// 短时限（秒级）时这点误差能吃掉**整个**窗口：wait 若在某秒最后 40ms 启动，
-// 事件流在 100ms 后轮询时判定「不在等待」→ 永远推不出 waiting 事件
-// （tests/unit/localtask-sse.test.mjs 曾因此有 ~4% 的 flake）。
+// waitingUntil 存的是 "YYYY-MM-DD HH:mm:ss"，而 stampNow 是**截断**不是四舍五入：
+// 真实 deadline = S+1.97s → 存成 "S+1" → 解析回来比真实时刻早了近 1 秒。
+// 短时限（秒级）时这点误差能吃掉**整个**窗口——wait 若在某秒最后 40ms 启动，
+// 事件流在 100ms 后轮询时判定「不在等待」→ 永远推不出 waiting 事件。
 //
 // 修法：额外存毫秒精度的 waitingUntilMs，判据一律走 deadlineMsOf()。
 

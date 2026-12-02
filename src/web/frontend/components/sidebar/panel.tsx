@@ -1,17 +1,14 @@
 // 侧栏作为**工作区面板**：它可拖拽、可拆分、可拖出成浮窗（与 nx-sk 同一套模型）。
 //
 // 三态（见 side-state.js）：expanded 展开宽度 / collapsed 窄轨 / closed 完全隐藏。
-// 收起态（窄轨）与关闭态都是**显式状态**，宽度只是它的一路驱动信号
-// （拖窄自动收起 / 拖宽自动展开）。旧实现拿「绝对像素 < 46」当判定，而收起宽度是
-// tabset weight 的**比例**（2.5%）——宽窗口下 2.5% 折算出来比 46px 还宽，判定永远
-// 不翻转，侧栏卡在「压窄的展开态」。现在：
+// 收起态（窄轨）与关闭态都是**显式状态**，宽度只是一路驱动信号——收起宽度是 tabset
+// weight 的**比例**（2.5%）而非绝对像素，按像素阈值判定在宽窗口下永远不翻转。
 //   - 点击收起/展开/关闭 → 直接翻状态，落模型（weight + enableTabStrip 进布局，刷新保持）
 //   - 拖拽 → 迟滞带：宽度 < COLLAPSE_AT 收起；≥ EXPAND_AT 展开；中间保持现状（防抖）
 //   - 关闭态例外：只有 ≥ EXPAND_AT 才翻回展开——把手被拖一下不该变成窄轨
 //   - 首屏 → 按布局里的 weight 分档（closed/collapsed/expanded，见 classifySideState）
 //
-// 顶栏删掉后全局动作都在侧栏头部；**窄轨与关闭态也要保住设置入口**（齿轮）——
-// 否则收起/关闭侧栏 = 摸不到设置。
+// 全局动作都在侧栏头部；**窄轨与关闭态也要保住设置入口**（齿轮）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Model } from 'flexlayout-react';
 import { Icon } from '../icons.jsx';
@@ -45,16 +42,14 @@ export default function SidebarPanel() {
   const { model } = app;
   const [state, setState] = useState<SideState>(() => initialSideState(model));
 
-  // 宿主元素用 **ref 回调 + state** 拿：三个分支是三个不同的 div，
-  // 切换分支时旧元素卸载、新元素挂载——只在挂载时 observe 一次的老写法会在
-  // 第一次切换后失去观察，宽度变化从此失联（实测踩过）。
+  // 宿主元素用 **ref 回调 + state** 拿：三个分支是三个不同的 div，切换分支时旧元素
+  // 卸载、新元素挂载——只在挂载时 observe 一次会失去观察，宽度变化从此失联。
   const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
   const attachHost = useCallback((el: HTMLDivElement | null) => setHostEl(el), []);
 
-  // 点击关闭/展开时：React 状态先变，FlexLayout weight 后到——中间那几帧宿主
-  // 还是旧宽度。ResizeObserver 若按像素改状态，会把「刚关闭」误判成「该展开」
-  // （closed + 旧宽度 ≥120 → 弹回 expanded），再被收成窄轨，看起来像卡死。
-  // lock 在程序化切换期间按目标态钉住，忽略互相矛盾的宽度信号。
+  // 点击关闭/展开时：React 状态先变，FlexLayout weight 后到，中间那几帧宿主还是旧
+  // 宽度——ResizeObserver 按像素改状态会把「刚关闭」误判成「该展开」（closed + 旧宽度
+  // ≥120 → 弹回 expanded）。lock 在程序化切换期间按目标态钉住，忽略矛盾的宽度信号。
   const lock = useRef<{ state: SideState; until: number } | null>(null); // { state, until } | null
 
   const setSidebarState = useCallback((next: SideState) => {
@@ -155,8 +150,7 @@ export default function SidebarPanel() {
           <span className="nx-rail-label">目录</span>
         </button>
         <div className="nx-rail-acts">
-          {/* 布局撤销/恢复已下线（#96）；窄轨保留关闭与设置入口——
-              「收起侧栏 = 摸不到设置」与齿轮同一类缺口，全局动作收口在侧栏。 */}
+          {/* 窄轨保留关闭与设置入口——「收起侧栏 = 摸不到设置」与齿轮同一类缺口。 */}
           <button
             className="nx-rail-act" title="关闭目录（完全隐藏，左缘把手可展开）" aria-label="关闭目录"
             onClick={close}

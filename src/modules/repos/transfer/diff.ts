@@ -1,4 +1,4 @@
-// 导入差异检查：逐条给出 status 与字段级差异。**零副作用**（不落盘、不触网）。
+// 导入差异检查：**零副作用**（不落盘、不触网）。
 import { md5Of } from '../../../core/fstree.js';
 import { listOwnDocs } from '../../docs/store.js';
 import * as service from '../service.js';
@@ -6,7 +6,7 @@ import { clean, parseLayout } from './layout.js';
 import type { LayoutRepo, LayoutBoard, LayoutLink } from './layout.js';
 import type { RepoEntry, BoardEntry, Store } from '../repo/rows.js';
 
-/** zip 拆出的文档条目（v8：文件名就是 refId）。 */
+/** zip 拆出的文档条目（文件名就是 refId）。 */
 export interface DiffDocEntry {
   refId: string;
   data: Buffer;

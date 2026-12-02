@@ -2,11 +2,10 @@
 //
 // **为什么要有这一层**：key 是本地身份（归一化远程地址派生，或自定义），
 // remote 是**协作的标准单位**（别人 clone 用的地址）。两者要对齐，但对齐方向
-// 该由人定 —— 自动的「SSH 优先」只是默认值。所以这里提供：
-//   - remote list：列出该仓库 `git remote -v` 的全部候选（origin/upstream/…）
-//   - remote pick：人工指定采纳哪条（写入 remote，key 随之重算；自定义 key 不动）
-//   - remote check：检查某个 remote 是否存在（git ls-remote，只读）
-//   - clone：按 remote 克隆并登记（可指定 key —— 用于补齐导入留下的占位）
+// 该由人定 —— 自动的「SSH 优先」只是默认值。
+//
+// 这里提供：listRemotes（列出 `git remote -v` 的全部候选）、pickRemote（人工指定采纳哪条）、
+// checkRemote（git ls-remote，只读）、cloneRepo（按 remote 克隆并登记）。
 import { basename, join, resolve } from 'node:path';
 import fsp from 'node:fs/promises';
 import { loadConfig } from '../../core/config.js';
@@ -147,10 +146,8 @@ export async function cloneRepo({ remote, key, name, desc, notes, type = 'dev', 
         : 'gitDevRoot 未设置 —— 先 nx-kv setting set --gitDevRoot <目录>'
     );
   }
-  // 已有登记的处理分两种：
-  //   - 目录已存在 → 真的重复，报 conflict（别覆盖用户数据）
-  //   - 目录不存在 → 导入时按占位登记的（路径是占位），clone 到预期位置**补齐它**
-  //     （key 不变 → 组里的占位自动转正、位置与组内描述无缝生效）
+  // 已有登记的处理分两种：目录已存在 → 真的重复，报 conflict（别覆盖用户数据）；
+  // 目录不存在 → 导入时按占位登记的，clone 到预期位置**补齐它**（key 不变 → 占位自动转正）。
   const s = await service.loadStore();
   const rkey = key ? service.normalizeKey(key) : service.keyFromRemote(url);
   const known = s.repos.find((r) => service.deriveKey(r) === rkey);
@@ -187,7 +184,7 @@ export async function cloneRepo({ remote, key, name, desc, notes, type = 'dev', 
   return { key: repo.key, name: repo.name, path: repo.path, remote: used, cloned: true };
 }
 
-/** detectRemote 的返回（只读探测；目录/remote 缺失时推荐值为空）。 */
+/** detectRemote 的返回。 */
 export interface DetectRemoteResult {
   path: string;
   exists: boolean;
@@ -200,9 +197,8 @@ export interface DetectRemoteResult {
 
 /**
  * 登记前探测：给一个**还没登记**的目录，读出它的 git remote，供面板自动填充。
- * 只读，不落任何东西；目录不存在 / 不是 git 仓库 / 没有 remote 都返回空推荐值，
+ * 只读，不落任何东西；探测不到（不存在 / 非 git 仓库 / 无 remote）就返回空推荐值，
  * 由调用方决定是提示还是让人手填（绝不猜一个地址出来）。
- *
  * 推荐顺序：origin 优先，其次第一条（与「SSH 优先」的默认值无关——这里只是读现状）。
  */
 export async function detectRemote(rawPath: unknown): Promise<DetectRemoteResult> {

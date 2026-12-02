@@ -77,18 +77,16 @@ export function bodyHasH1(body: string) {
 export function autoSize(el: HTMLTextAreaElement | null | undefined) {
   if (!el) return;
   el.style.height = '0px';
-  // 高度交给内容本身（scrollHeight = 行数 × 行高）——原来写死最小 28px，
-  // 比一行标题（16px × 1.35 ≈ 21.6px）还高：点进标题块就凭空多出 6px，
-  // 下方内容跟着抖（2026-11-04 任务 #31）。
+  // 高度交给内容本身（scrollHeight）——不设最小高度：一行标题也会被撑高，
+  // 下方内容跟着抖（#31）。
   el.style.height = `${el.scrollHeight}px`;
 }
 
 export function blockHtml(text: string, attachments?: Attachment[] | null) {
   const raw = normalizeBlockText(text);
   if (!raw.trim()) return '';
-  // 只传**图片**（v1 草稿按名字内嵌的 imgMap 只认图片）：文件附件不能整表
-  // 下发——本函数是**逐块**调用的，renderMarkdownHtml 会把文件附件拼成 chip
-  // 附在每个块末尾，拖一个 md 进来就是「每一行都显示」（#118）。
+  // 只传**图片**：文件附件不能整表下发——本函数是**逐块**调用的，renderMarkdownHtml
+  // 会把文件附件拼成 chip 附在每个块末尾，拖一个 md 进来就是「每一行都显示」（#118）。
   const imgs = (attachments || []).filter((a) => a?.type === 'image');
   // #168：ref 条目也传下去——只用来把 `nxkv://ref/<id>` 的显示名换成**文档标题**
   // （渲染层只查标题表，不产生任何 chip，逐块下发是安全的）。

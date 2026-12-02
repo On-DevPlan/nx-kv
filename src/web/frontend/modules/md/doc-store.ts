@@ -1,5 +1,4 @@
 // 文档状态（会话内存）：工作区里每个 MD **页签**对应一份文档。
-//
 // 任务正文的**身份是真实任务号**（plan 草稿也有行），这里只是会话缓存：
 // 面板关掉再打开内容还在，刷新即从服务端重新取。
 import { useSyncExternalStore } from 'react';
@@ -76,7 +75,7 @@ export function saveDoc(id: string, patch: Partial<DocRecord>) {
   emit();
 }
 
-/** 丢弃文档（面板关掉时可选；现在保留——重新打开还在） */
+/** 丢弃文档（面板关掉时可选；会话缓存不随面板关闭清空，显式丢弃才会删） */
 export function dropDoc(id: string) {
   if (!s.docs[id]) return;
   const docs = { ...s.docs };
@@ -88,7 +87,7 @@ export function dropDoc(id: string) {
 /** 任务换号迁移：归属 repo / 组变化时后端会重建任务行，正文缓存跟着搬到新任务号下 */
 export function promoteDoc(fromId: string, toId: string, patch?: Partial<DocRecord> | null) {
   const prev = s.docs[fromId] || {};
-  // 浅合并：调用方负责把 title/body 补齐；历史行为就是「有什么并什么」
+  // 浅合并：调用方负责把 title/body 补齐
   const merged = { ...prev, ...(patch || {}) } as DocRecord;
   const docs: Record<string, DocRecord> = { ...s.docs, [toId]: merged };
   delete docs[fromId];

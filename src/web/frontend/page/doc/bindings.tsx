@@ -1,18 +1,14 @@
 // 文档页的「归属」（ref 视角）：这篇文档被哪些仓库 / 项目组引用。
 //
-// 形态（#183 收口）：归属不再是正文上方的一条常驻区块——那样白吃一行高度，
-// 还和任务页的信息面板长得不一样。现在它是底部信息面板（DocDockPanel）的
-// 一个 tab，入口是状态栏上的「归属 N」按钮，正文区只留编辑器本体。
-//
-// 因此这里导出的是 **hook**：数据与写操作都在 hook 里，面板只拿到 strip
-// （tag 行）/ modal（加绑弹窗）两个节点——计数在 dock 收起时也要准，
-// 状态不能跟着 tab 的挂载卸载走。
+// 形态（#183 收口）：归属是底部信息面板（DocDockPanel）的一个 tab，入口是状态栏上的
+// 「归属 N」按钮，正文区只留编辑器本体。因此这里导出的是 **hook**：数据与写操作都在
+// hook 里，面板只拿到 strip（tag 行）/ modal（加绑弹窗）两个节点——计数在 dock 收起时
+// 也要准，状态不能跟着 tab 的挂载卸载走。
 //
 // 读：GET /api/docs/bindings?ref=<docId>（position=0 为主篇，不可解绑）。
-// 写：复用宿主视角的既有接口——
-//   · 仓库 → POST /api/repos/docs（登记）/ DELETE /api/repos/docs（index 1 = 主篇）
-//   · 组   → POST /api/docs/link（doc / remove N）
-// 后端 syncRefIndex 会在写入后自动重算 ref_bindings，所以操作完重新拉一次即最新。
+// 写：仓库 → POST /api/repos/docs（登记）/ DELETE /api/repos/docs（index 1 = 主篇）；
+//   组 → POST /api/docs/link（doc / remove N）。
+// 后端 syncRefIndex 会在写入后自动重算 ref_bindings，操作完重新拉一次即最新。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useToast } from '../../components/toast/index.jsx';

@@ -1,8 +1,7 @@
-// prompt.registry —— 注册表外露（#152 重构后）。
+// prompt.registry —— 注册表外露。
 //
 // 三端同源：CLI / HTTP / 设置页消费同一份 uiDescriptor()。
-// #152 起注册表**完全从插件类派生**：没有 JSON 注册表、没有 DB seed、没有顺序数组——
-// 段落清单、时机链、链内顺序、模板正文、变量目录全部来自类声明。
+// #152 起注册表**完全从插件类派生**：没有 JSON 注册表、没有 DB seed、没有顺序数组。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';

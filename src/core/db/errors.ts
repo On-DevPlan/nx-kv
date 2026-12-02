@@ -1,16 +1,10 @@
-// SQLite / 存储层的错误类型与映射。
-//
-// 分工（与 core/errors.js 的契约一致）：
-//   - **失败**（约束冲突、库锁死、迁移校验不过）→ throw AppError 子类
-//   - **业务结果**（已是当前版本、没有 legacy 数据）→ 返回 { status }，不抛
-//
-// 映射规则（设计文档 §15）：
-//   SQLITE_CONSTRAINT_UNIQUE     → conflict()
-//   SQLITE_CONSTRAINT_FOREIGNKEY → badInput()
-//   触发器 RAISE(ABORT)          → badInput(原消息)  ← 消息是写给用户看的，原样透传
-//   SQLITE_BUSY / LOCKED         → badInput('存储忙，请重试')
-//
-// 不认识的错误一律原样抛出：包一层 `INTERNAL` 会丢掉 errcode，排障时无从下手。
+// SQLite / 存储层的错误类型与映射。分工（与 core/errors.js 契约一致）：
+// 失败（约束冲突、库锁死、迁移校验不过）→ throw AppError 子类；业务结果
+// （已是当前版本、没有 legacy 数据）→ 返回 { status }，不抛。
+// 映射规则（设计文档 §15）：UNIQUE → conflict()；FOREIGNKEY → badInput()；
+// 触发器 RAISE(ABORT) → badInput(原消息，写给用户看，原样透传)；
+// BUSY / LOCKED → badInput('存储忙，请重试')。
+// 不认识的错误一律原样抛出：包一层 INTERNAL 会丢 errcode，排障无从下手。
 import { AppError, CODES, badInput, conflict } from '../errors.js';
 
 /** SQLite 主错误码（`err.errcode`，不是字符串 `err.code`）。 */

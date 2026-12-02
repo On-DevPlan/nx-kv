@@ -18,7 +18,7 @@ const { submitTask } = await import('../../src/modules/localtask/lifecycle/add.j
 const mod = (await import('../../src/modules/localtask/index.js')).default;
 const addAction = mod.actions.find((a) => a.id === 'localtask.add');
 
-// 共享登记（顶层 setup，测试间不互相依赖）：一个项目 + 一个组
+// 共享登记（顶层 setup，测试间不互相依赖）
 const repoPath = join(sb, 'real-proj');
 mkdirSync(repoPath, { recursive: true });
 const repo = await repos.addRepo({
@@ -42,10 +42,8 @@ await boards.assignRepo({ key: strictRepo.key, board: board.id });
 const samePath = (a, b) => resolve(a).replace(/[\\/]+/g, '/').toLowerCase() === resolve(b).replace(/[\\/]+/g, '/').toLowerCase();
 
 test('submitTask：显式 project → 落点跟到项目登记路径（#197 不再有正文 frontmatter）', async () => {
-  // 提交方没给 cwd → 归属决定落点：任务进项目登记路径的队列
   const r = await submitTask({ text: '# 路由任务\n正文', project: repo.key });
   assert.ok(samePath(r.cwd, repoPath), `落点应为项目登记路径（实际 ${r.cwd}）`);
-  // #197：归属落库（repo topic 关联），正文不再有 frontmatter
   assert.equal(r.task.repoKey, repo.key, '归属仓库由关联给出');
   assert.ok(!r.task.text.includes('---'), '正文已剥掉 frontmatter 头');
 });

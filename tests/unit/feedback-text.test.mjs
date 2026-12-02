@@ -111,7 +111,7 @@ test('calloutTypeTitleConflict：类型与标题语义写反时报警（正常�
 });
 
 test('类型优先于标题：写反的 callout 不再被当成完成总结（轮次/去重同口径）', () => {
-  // 琥珀警告块，标题却写「完成总结」——旧实现靠标题把它当 ack，新实现按 WARNING 当反馈
+  // 琥珀警告块，标题却写「完成总结」——按 WARNING 当反馈
   const mislabeled = '> [!WARNING] 第 2 轮 · 完成总结\n> 这是要改的地方';
   assert.equal(countAckRounds(mislabeled), 0, 'WARNING 块不算 ack 轮');
   assert.equal(bodyHasAck(mislabeled, '这是要改的地方'), false, 'WARNING 块不算 ack 总结');

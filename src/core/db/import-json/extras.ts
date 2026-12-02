@@ -1,7 +1,6 @@
 // templates / settings 阶段：legacy templates.json → plugin_legacy_data 暂存；本机设置 → settings。
 //
-// v20 起 templates 表已删除；旧 JSON 里的内置行不再导入（内置正文由
-// packages/plugin-task-template 代码声明），用户行暂存给插件首次激活时消费。
+// templates 表已删除（v20），用户行暂存给插件首次激活时消费；内置正文由 packages/plugin-task-template 声明。
 import { CONFIG_PREF_KEYS, jsonText, LOCALTASK_SETTING_KEYS } from './data.js';
 import type { ImportReport } from './data.js';
 import type { DbApi } from '../driver.js';

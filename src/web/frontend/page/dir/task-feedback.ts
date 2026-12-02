@@ -70,7 +70,7 @@ export function useFeedback({
       mode: 'feedback',
       taskLabel: task != null ? '#' + task : '',
       taskTitle: String(doc?.title || '').replace(/^#+\s*/, ''),
-      // 之前的引用（#105）：反馈针对的是**上轮总结**；没有就退回原任务正文开头
+      // 引用（#105）：反馈针对的是**上轮总结**；没有就退回原任务正文开头
       prevQuote: String(taskRow?.roundSummary || '').trim()
         || String(doc?.body || '').trim().slice(0, 400),
       // 原文定位（#107）：点引用区在右侧并排打开这条任务的原文
@@ -93,10 +93,9 @@ export function useFeedback({
     }
     const title = doc?.title || `#${task}`;
     guard(async () => {
-      // 走 `localtask.reopen`：服务端在**盘上最新正文**上追加轮次 callout，
-      // 顺链走到链尖、定格父任务、回执 before/moved —— 客户端拼装（旧实现走
-      // `add --fork-of`）在「旧任务已被取代」时会把反馈挂到死节点上，也拿不到回执。
-      // 只把客户端独有的输入（编辑器插入的片段 / 附件）一并带上。
+      // 走 `localtask.reopen`：服务端在**盘上最新正文**上追加轮次 callout，顺链走到链尖、
+      // 定格父任务、回执 before/moved —— 客户端拼装在「旧任务已被取代」时会把反馈挂到死节点上，
+      // 也拿不到回执。只把客户端独有的输入（编辑器插入的片段 / 附件）一并带上。
       const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
       const res = await postReopen({
         cwd: topic?.cwd,

@@ -1,12 +1,9 @@
 // 组合 localtask 主题与独立 timegoal 的显示模型。
 //
 // 只为视图准备一行一个目录；存储仍各自独立，顺序沿用 localtask（#190 起没有全局池行）。
-//
-// 本文件是**纯前端视图模型**，没有任何后端消费方——原先长在 modules/localtask/ 下，
-// 被迫在前端目录之外维护，还得靠注释解释「别 import service.js」。现在归位到前端。
+// 本文件是**纯前端视图模型**，没有任何后端消费方。
 
 // 任务状态词表与谓词：前后端共用同一份实现（src/shared/task-status.js）。
-// 以前这里抄了一份「排除法」的 isPendingRow，与后端各写一遍迟早分叉。
 import { isPending } from '../../../../shared/task-status.js';
 import type { BoardRow, LocalTask, LocalTopic } from '../../types.js';
 
@@ -52,10 +49,8 @@ export interface GroupTaskHit {
  * 把一个主题的任务拆成三段：待领取 / 已领取 / 已删除。
  *
  * ⚠️ **软删除的任务必须从待领取与已领取里排除**。
- * 以前视图只按 status 过滤，于是删掉的任务仍然留在「待领取」表里：用户点了删除、
- * 行纹丝不动（deletedAt 又被设成同一个值），再点删除也没反应 —— 表现就是
- * 「这个任务我删不掉」。服务端派发本来就按 `!deletedAt` 过滤（不会把删掉的
- * 任务发给 agent），所以**只有面板这一层是错的**，两边口径必须一致。
+ * 服务端派发本来就按 `!deletedAt` 过滤（不会把删掉的任务发给 agent），
+ * 所以**只有面板这一层是错的**，两边口径必须一致。
  *
  * 已领取是**倒序**（新的在上面），待领取是**正序**（= 领取优先级，数组原序）。
  */
@@ -78,9 +73,7 @@ export function splitQueueTasks(tasks: LocalTask[] = []): QueueBuckets {
 /**
  * 任务在**列表视图**里的排序：未完成（待领取）优先，其余按桶依次下沉。
  *
- * 为什么要有这一份（2026-11-03 反馈「优先显示没有完成的任务」）：
- * 队列数组是**追加序**（谁先提交谁在前），于是一条新任务会被几十条历史
- * 埋在下面——用户加完活儿在列表里找不到它（「追加任务显示」正是这个体感）。
+ * 队列数组是**追加序**（谁先提交谁在前），一条新任务会被几十条历史埋在下面，
  * 所以**显示序**与**队列序**分开：显示时把待领取提到最前，其余沉到后面。
  *
  * 桶内顺序沿用 splitQueueTasks 的口径：
@@ -129,8 +122,7 @@ export function isGroupTask(t?: LocalTask | null): boolean {
 }
 
 /**
- * 服务端 isPending（shared/task-status.js）的前端同款。
- * 现在直接调同一份实现 —— 以前前后端各写一遍排除法，两边迟早分叉。
+ * 服务端 isPending（shared/task-status.js）的前端同款，直接调同一份实现。
  */
 export function isPendingRow(t: LocalTask): boolean {
   return isPending(t);

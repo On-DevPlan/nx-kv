@@ -57,8 +57,7 @@ export default function PendingSection({ boards, devRepos, refRepos, reload }: {
     });
 
   // 重绑 = 改**关系**：把组里那个假 key 换成本机仓库的真 key。
-  // 以前的「接管」改的是本机仓库的 key（PATCH /api/repos/:id {key}）——
-  // 那样会把真实身份降级成 local/xxx，再导出就把假 key 传播出去。
+  // 改本机仓库的 key 不可行——那会把真实身份降级成 local/xxx，再导出就把假 key 传播出去。
   const bindPending = (m: PendingItem, target: string) =>
     guard(async () => {
       await rekeyBoard({ from: m.key, to: target });

@@ -1,8 +1,7 @@
 /** MD 工作台撤销栈（文档级）。
  *
- * 为什么要自己实现：textarea 是受控组件，格式工具/斜杠命令等**程序化改写**会
- * 冲掉浏览器原生 undo 栈——实测「Ctrl+B 加粗 → Ctrl+Z」完全没反应，原生撤销
- * 只能撤销纯输入，专业编辑器该有的「撤销格式操作」缺失。
+ * 为什么要自己实现：textarea 是受控组件，格式工具/斜杠命令等**程序化改写**会冲掉
+ * 浏览器原生 undo 栈——实测「Ctrl+B 加粗 → Ctrl+Z」完全没反应，缺「撤销格式操作」。
  *
  * 模型：每个文档一份 { past, future } 快照栈，存的是改动**前**的 { title, body }。
  * - 连续输入按时间窗合并成一条（一次撤销回退整段输入，接近 VS Code 手感）
@@ -19,12 +18,7 @@ export interface HistorySnapshot {
   body: string;
 }
 
-/**
- * 入参形状：比 HistorySnapshot 宽松（body 可缺）。
- *
- * 文档页在加载完成前 `doc.body` 是 undefined，旧 JS 会把它原样入栈、撤销时
- * 原样回写；这里保留该行为——入栈处做一次边界断言，不做运行时归一化。
- */
+/** 入参形状：比 HistorySnapshot 宽松（body 可缺）。 */
 export interface HistorySnapshotInput {
   title?: string | null;
   body?: string;
@@ -40,9 +34,8 @@ export interface HistoryEntry {
 /**
  * 撤销栈的存储面（调用方传自己的 Map）。
  *
- * 值类型用 unknown：调用方各自持有 `Map<string, 自己的快照型>`（任务页还借用
- * 了 task-utils 的 HistorySnapshot 名字，那个其实是「任务链历史」的形状）——
- * 这里只按本模块的 HistoryEntry 收窄，避免给每个调用点加桥。
+ * 值类型用 unknown：任务页借用了 task-utils 的 HistorySnapshot 名字（其实是「任务链
+ * 历史」的形状），这里只按本模块的 HistoryEntry 收窄，避免给每个调用点加桥。
  */
 export type HistoryStore = Map<string, unknown>;
 
@@ -65,10 +58,9 @@ export function pushHistory(
   const merge = typing && now - h.lastAt < TYPING_MERGE_MS && h.past.length > 0;
   if (merge) {
     // 合并窗口内**不动 past**：段首快照已经在栈顶，撤销一次回退整段输入。
-    // （曾错写成用本键前置快照覆盖栈顶——段内逐键覆盖后栈顶只剩最后一个
-    // 字符的前置快照，Ctrl+Z 一次只退一个字符、再按就卡死，#156 实测。）
+    // 切勿用本键的前置快照覆盖栈顶——逐键覆盖后 Ctrl+Z 一次只退一个字符、再按就卡死（#156）。
   } else {
-    // 跨模块边界断言：调用方可能传入缺失的 body，原样入栈（撤销时原样回写）
+    // 跨模块边界断言：文档页加载完成前 body 可能为 undefined，原样入栈、原样回写，不做运行时归一化
     h.past.push(snap as HistorySnapshot);
     // 栈上限：防止长文档编辑把内存吃满
     if (h.past.length > 200) h.past.shift();

@@ -1,28 +1,12 @@
-// CLI/面板提交任务时的**工作组目标解析**：--board / --project → frontmatter 字段 + 落点目录。
-//
+// CLI/面板提交任务时的**工作组目标解析**：--board / --project → 归属（组 / 项目）+ 落点目录。
 // 纯逻辑（store 由调用方注入）：单元测试直接喂数组，不碰磁盘。
-//
-// **输入是归一化后的形状**（调用方用 repos 服务的 boardRepoKeys / deriveKey 归一）：
+// 输入是归一化后的形状（调用方归一：repos 在**模块互依禁列**里，localtask 不能静态引它）：
 //   boards[i] = { id, name, key, memberKeys: string[] }   ← 成员键（不是 repoIds）
 //   repos[i]  = { key, name, path }
-// 归一化放在调用方，是因为 repos 模块在**模块互依禁列**里（localtask 不能静态引它）。
 //
-// 语义（**正逻辑：项目优先**）：
-//   --project <key|name|path> 归属项目 = 任务挂在哪个项目上；落点目录由它推导
-//                              （进那个项目的队列）。给了它就不用管 --cwd。
-//   --board  <id|key|name>    工作组（看板）：归属项目**必须是它的成员**，一起写进
-//                              正文 frontmatter（board + project），任务才出现在组面板里。
-//   --cwd    目录             只在没有 --project 时用来指定「落在哪个队列」；
-//                              与 --board 并用时**不参与归属推断**（归属只能是项目）。
-//
-// frontmatter 字段（正文头部，写给 agent 读）：
-//   board / project          归属（组 id / 项目 key）
-//   boardIntro / projectIntro 介绍文档的 docId（ref:<refId>，用 docs get --ref 读）
-//   boardDesc / projectDesc  一句话摘要（组 desc / 项目 desc）
-//
-// 为什么不能从 cwd 反推项目：--cwd 是「队列地址」，--project 是「归属」——
-// 两件事。反推等于让地址决定归属，用户以为在挂项目，实际被目录牵着走。
-// 组内任务必须显式指明组内项目：归属不明就不该静默落在某个目录。
+// 语义（**正逻辑：项目优先**）：--project 定归属并推导落点目录；--board 的归属项目**必须是成员**；
+// --cwd 只在没有 --project 时用来指定落点队列，**不参与归属推断**：cwd 是队列地址、归属只能来自项目，
+// 组内任务的归属不明就不该静默落在某个目录。
 import { badInput } from '../../../core/errors.js';
 
 /** 归一化后的看板形状（外部 JSON → any）。 */
@@ -150,16 +134,15 @@ export function resolveGroupTarget(want: GroupTargetWant, store: GroupTargetStor
     );
   }
 
-  // #197/#200：frontmatter 字段（board/project/介绍引用）已随正文 frontmatter 一起删除——
-  // 归属由调用方落库（topics.group_topic_id / tasks.repo_topic_id），介绍引用挂组/仓库的
-  // 文档列表（docs ref add --owner），不再进任务正文。
+  // #197/#200：frontmatter 字段已随正文 frontmatter 一起删除——归属由调用方落库
+  // （topics.group_topic_id / tasks.repo_topic_id），介绍引用挂组/仓库的文档列表（docs ref add --owner）。
   return {
     boardId: board ? board.id : '',
     boardKey: board ? String(board.key || '') : '',
     boardName: board ? board.name || '' : '',
     projectKey: repo ? repo.key : '',
     projectName: repo ? repo.name || repo.key : '',
-    // 落点：有项目就用项目登记的路径（进它的队列）；否则调用方给的 cwd 说了算
+    // 落点：有项目就用项目登记的路径（进它的队列）；没有项目就返回空，由调用方的 cwd 说了算
     cwd: repo ? repo.path || '' : '',
   };
 }

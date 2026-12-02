@@ -1,9 +1,6 @@
-// **交付上下文插件化**（原 delivery-template.test，S1 起 deliveryCtxOf 住
-// promptplug/plugins/context.ts，经 ContextPlugin.data() 变换）：
-//
-//   交付提示词 = 原始提示词（task.text 原文）+ 组 / 项目的关键路径（本地 md 路径）
-//   ——这段封装是一份**模板 + 占位符**，可在设置里改（面板可见）。
-//   本文件钉住 context 插件的 ctx 变换口径（#81 / #104 / #163 / #86 各裁决不变）。
+// **交付上下文插件化**：交付提示词 = 原始提示词（task.text 原文）+ 组 / 项目的关键路径
+// （本地 md 路径）——这段封装是一份**模板 + 占位符**，可在设置里改（面板可见）。
+// 本文件钉住 context 插件的 ctx 变换口径（#81 / #104 / #163 / #86 各裁决不变）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ContextPlugin } from '../../src/modules/promptplug/plugins/context.js';
@@ -118,7 +115,7 @@ test('deliveryCtxOf：文档 / 参考文件 / 成员是结构化数组（模板�
   assert.equal(frag.group.peers[0].path, 'D:/repos/beta');
   const peersOut = renderCtx(await ctxOf(GROUP_CTX, { task: { id: 3, text: 'x' } }));
   assert.match(peersOut, /- beta（D:\/repos\/beta）/);
-  // 旧闸门键（repoDocs / groupPeers）已删除，不再作为变量提供
+  // 旧闸门键（repoDocs / groupPeers）不再作为变量提供
   assert.equal(frag.repoDocs, undefined);
   assert.equal(frag.groupPeers, undefined);
 });
@@ -180,7 +177,7 @@ test('组内描述 note 已移除：仅成员带 note 不再算内容 → 空壳
 
 // #104：context 段不能静默消失。两种「没有上下文」都必须在交付文本里说清原因，
 // 并给可执行的修复命令——否则用户只看到「这条任务没有 nx-kv.context」，无从判断
-// 是目录没登记、还是登记了没写介绍（旧实现两种都是空串，整块消失）。
+// 是目录没登记、还是登记了没写介绍。
 test('#104 目录未登记：context 段给出原因 + repo add 命令（不需要 .git）', async () => {
   const ctx = await ctxOf(null, { task: { id: 9, text: 'x' }, cwd: 'D:/work/unregistered' });
   const out = renderCtx(ctx);

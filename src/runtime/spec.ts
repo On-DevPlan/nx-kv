@@ -1,9 +1,6 @@
 // action 规格的解析、校验与文本生成。
 //
 // 一处声明，两端生效：CLI 的 `--flag` 与 HTTP 的 query/body 都走同一套强转与校验。
-// 这正是历史上 `parseInt(flags.depth, 10) || 3` 散落在各处的根源——两端各写一遍解析，
-// 迟早分叉。现在 depth 只在 action 声明里写一次 `{ type: 'number', default: 3 }`。
-//
 // 双通道：业务 action 走 @action 装饰的 zod 契约（zod-bridge 的
 // normalizeCliValue / parseZodInput）；legacy flags 表契约（applySpec / coerceOne）
 // 只服务 runtime 内建命令（serve / help / version）。
@@ -85,12 +82,10 @@ export function booleanFlagNames(action: { flags?: Record<string, FlagSpec> }): 
 }
 
 // ⚠️ rest flag 在**当前实现里刻意没有启用**。它能让 `--ref 修复登录页 500`
-// 不加引号传整句，但代价是：它必须排在最后，于是没法与 `--pick` 组合——
-// 而「同内容多条 → 用 --pick 消歧」正是最需要 ref 的场景。消歧能力比少打
-// 一对引号重要，所以 ref 走普通 flag（值带空格时加引号）。
-//
-// 保留这个判定函数与装载期自检（registry），是为了让将来真要启用时
-// 那条「必须置尾」的约束已经就位，而不是重新踩一遍。
+// 不加引号传整句，但必须排在最后，无法与 `--pick` 组合——而「同内容多条 →
+// 用 --pick 消歧」正是最需要 ref 的场景。消歧能力比少打一对引号重要，所以
+// ref 走普通 flag（值带空格时加引号）。
+// 保留判定函数与装载期自检（registry）：将来真要启用时「必须置尾」的约束已经就位。
 export function restFlagNames(action: { flags?: Record<string, FlagSpec> }): Set<string> {
   return new Set(flagSpecsOf(action).filter((f) => f.rest).map((f) => f.name));
 }
@@ -136,9 +131,8 @@ function coerceOne(name: string, spec: FlagSpec, raw: unknown): unknown {
 
 // 参数缺失/非法时的统一报错。
 //
-// 「用法:」前缀是**对外契约**：assets/repo-hub/references/agent-workflow.md 明确
-// 教 agent 用错误文本里的「用法:」判定为参数错误，并据此决定「停下来问人」。
-// 所以这里不能只写「缺少参数 X」，必须带上完整用法串。
+// 「用法:」前缀是**对外契约**：agent-workflow.md 教 agent 用错误文本里的「用法:」
+// 判定为参数错误，并据此决定「停下来问人」。所以必须带上完整用法串。
 function inputError(action: AnyAction, detail: string): Error {
   return badInput(`用法: ${usageOf(action)} —— ${detail}`);
 }
@@ -198,7 +192,6 @@ export function compileRoute(action: { http: readonly [string, string] }): Compi
 
 // 命令表的一行。`routes`、`help`、`bootstrap` 共用它，因此几张表必然同源同长——
 // 面板底部的「CLI 等价」提示用的也是这个形状（经 /api/bootstrap 下发）。
-// 放在 spec.ts 是因为它纯粹是「action 声明 → 一行文本」，没有任何运行期状态。
 export function entryOf(c: AnyAction): {
   id: string;
   module: string;

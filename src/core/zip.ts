@@ -1,7 +1,7 @@
 // 最小 ZIP 读写器：只用 node:zlib，不引入依赖。
 //
 // 用途：`repo export --zip` 把布局 JSON、说明文件与文档树打成一个包（换机/交接时一个文件带走），
-// `repo import` 直接吃这个包（v4 起 zip 是导出的本体，导入端必须能拆包）。
+// `repo import` 直接吃这个包（zip 是导出的本体，导入端必须能拆包）。
 // 读写同源：本地文件头 + 数据 + 中央目录 + EOCD，deflate（method 8）。
 // 不支持压缩级别调优、加密、ZIP64（>4GB 或 >65535 条目才需要，导出物远不到；读取时遇到就拒绝）。
 import { deflateRawSync, inflateRawSync } from 'node:zlib';

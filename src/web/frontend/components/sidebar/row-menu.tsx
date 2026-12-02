@@ -1,5 +1,5 @@
 // 侧边栏的菜单装配：行菜单（⋯ / 右键）+「＋」菜单。
-// （设置已从气泡菜单搬进**浮动设置面板** modules/settings/panel.jsx）
+// （设置在**浮动设置面板** modules/settings/panel.jsx，不在这里）
 //
 // 只回答「菜单里有什么」——怎么弹、怎么关、键盘怎么走，在 components/popup 的 PopMenu；
 // 菜单项点了之后改什么，由调用方传进来的回调决定。

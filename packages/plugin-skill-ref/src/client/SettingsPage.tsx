@@ -1,6 +1,6 @@
 // 技能引用设置页（左下角侧栏条目）：配置额外技能目录。
 //
-// 仓库根 .claude/skills 始终生效；这里追加的目录可以是技能根 / .claude 目录 / 单个技能目录。
+// 仓库根 .claude/skills 始终生效；这里追加的目录会一并进入扫描候选。
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 

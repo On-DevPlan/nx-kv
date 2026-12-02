@@ -1,34 +1,12 @@
 // action 装饰器：在 ModuleBase 子类的方法上声明 action（zod schema 即契约）。
 //
-// 单一通道：全部新业务 action 都走这里——声明（@action 元数据）、契约（zod schema）
-// 与实现同文件；模块的 actions 字段由 zodActionsOf(instance) 收集。
-// legacy plain-object action（flags 表契约）只剩 runtime 内建命令在用
-// （serve / help / version）——它们是平台命令，不是业务 action。
-// Registry / CliApp / ApiRouter 仍对两通道无感；内建命令迁进 platform 模块后，
-// legacy 通道即可整体删除。
+// 单一通道：全部新业务 action 都走这里——声明（@action 元数据）、契约（zod schema）与
+// 实现同文件；模块的 actions 字段由 zodActionsOf(instance) 收集。legacy plain-object
+// action（flags 表契约）只剩 runtime 内建命令在用（serve / help / version）。
 //
-// 三条实测结论（模板 spike 逼出来的，改前先读）：
-//
-// (a) 元数据挂在**方法函数**上（WeakMap），不碰 `context.metadata`。
-//     tsx（esbuild）会给 context.metadata 传对象，但 `Symbol.metadata` 在 Node 22 里
-//     是 undefined——tsc 编译后交给原生 Node 时 context.metadata 就是 undefined，
-//     元数据会静默丢失。挂函数上与运行时无关，最稳。
-//
-// (b) 装饰器**不改方法签名**（TC39 要求返回类型与原方法兼容），也给不了被标方法
-//     的参数做推断——handler 的入参类型走基类泛型模板：类绑
-//     `extends ActionBase<typeof xxxInput>`，方法注解统一写
-//     `run(ctx: ActionInput<this['_input']>)`（由幻影字段从类型实参推导，
-//     见 action-base.ts）。装饰器因此 value 用 any **透传**：this 依赖类型
-//     出了类声明不可解析，任何收紧的参数签名都会让应用点全红。
-//     z.input（调用方形状，.default 字段可选）与 z.output（解析后形状，
-//     .default 字段必填）别混：handler 拿的是 z.output。
-//
-// (c) 出参默认没有 schema——**实现即契约**：TS 前端 apiclient 的返回类型从 action 类
-//     的方法签名直接推断（codegen type-only 引类），同一信息只声明一次。
-//     但**跨语言客户端（Dart）拿不到 TS 类型**，所以需要跨语言的 action 额外声明
-//     `output`：它是**视图**（只列要对端侧暴露的字段，未声明的字段不进生成物），
-//     不是 service 的返回结构。声明了 output 的 action 会被 tests/unit/contract.test.mjs
-//     用 output.safeParse(真实返回) 对账——声明写错，测试当场红。
+// 三条实测结论（改前先读）：(a) 元数据挂**方法函数**上（WeakMap），挂 context.metadata
+// 会静默丢失；(b) 装饰器不改方法签名也不给参数推断，value 必须 any 透传（见 action()）；
+// (c) 出参默认无 schema——实现即契约，跨语言客户端才需声明 output 视图（见 ActionMeta.output）。
 import { describeInput, type FieldDesc } from './zod-bridge.js';
 import type { ActionRunMeta } from './action-base.js';
 import type { ZodType } from 'zod';

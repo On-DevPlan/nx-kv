@@ -1,14 +1,11 @@
 // localtask/doc-inline.ts —— 任务级文档绑定的「进原文」（#162）。
 //
 // role='doc' 的 kind=ref 附件 = **文档资料绑定**：交付时把文档全文附进 instruction，
-// 而不是只给一条 `docs get` 命令——agent 少跑一轮 nx-kv（任务原文口径：
-// 「减少反复访问 nxkv 的开销」）。
+// 而不是只给一条 `docs get` 命令——agent 少跑一轮 nx-kv。
 //
-// 读侧纪律（v8）：
-//   - **只读、只认 DB**：ref 正文按 refId 从 ref_bodies 读，缺失不播种；
-//   - 外部 ref（origin='external'）**不直读盘**：只兼容历史上登记过的 mdfile 行，
-//     经 `readMdfile` 取正文；没有对应行 → 内容留空并标 missing；
-//   - fail-open：读不到 → 内容留空，清单与取用命令照给，绝不拖垮领取。
+// 读侧纪律：只读、只认 DB（ref 正文按 refId 从 ref_bodies 读，缺失不播种）；
+// 外部 ref（origin='external'）不直读盘，只兼容历史上登记过的 mdfile 行，没有对应行则标 missing；
+// fail-open：读不到 → 内容留空，清单与取用命令照给，绝不拖垮领取。
 import { MAX_INLINE_DOC_CHARS } from './attach-resource.js';
 import { findMdfileByPath, noBodyReason, readMdfile, refDocById } from '../../../core/attachmentdb.js';
 import { getDb } from '../../../core/db/index.js';
@@ -48,8 +45,7 @@ function missingReasonOf(db: any, refId: string): string {
 
 /**
  * 给附件视图模型补「文档原文」：role='doc' 且 kind='ref' 的项读全文（截断 2 万字）。
- * 就地写 docContent / docTruncated，并把文档首行 # 标题带到 docTitle——
- * 绑定条目常只有文件名，agent 看「〔文档原文 · <真标题>〕」比看文件名更知道里面是什么。
+ * 就地写 docContent / docTruncated，并把文档首行 # 标题带到 docTitle（比文件名更说明内容）。
  * 读不到就留空，并显式标 `docMissing` + 原因。
  */
 export async function inlineDocContent(items: any, _task?: { id?: unknown; key?: unknown }): Promise<void> {

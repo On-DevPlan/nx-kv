@@ -49,7 +49,7 @@ test('脏数据（非 JSON / 非对象）不炸读取', () => {
   assert.equal(readGroupProject('b_1'), '');
 });
 
-// ════ group-project-memo.test.mjs（#200 合并入本文件）════
+// ════ 以下：路由 ↔ 面板往返 ════
 const nodeOf = (component, config) => ({
   getComponent: () => component,
   getConfig: () => config,

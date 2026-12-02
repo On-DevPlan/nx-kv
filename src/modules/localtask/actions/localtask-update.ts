@@ -1,4 +1,4 @@
-// localtask.update —— 由 .tool/migrate-module.mjs 从 legacy 形态迁来（模板形态：一条 action 一个文件）。
+// localtask.update —— 编辑任务的 action（CLI `localtask update` / HTTP PATCH /api/localtasks/item）。
 //
 // 契约（zod schema）就声明在本文件里——入参类型由基类泛型模板封装；本文件只做「声明 + 实现」，业务在服务层。
 import { action } from '../../../runtime/action-decorator.js';
@@ -70,8 +70,7 @@ export class LocaltaskUpdateAction extends ActionBase<typeof input> {
             ctx.id,
           );
         }
-        // 改归属即搬家（任务 #43）：正文 effective project 变了 → 任务迁到新项目的队列。
-        // 编排在 localtask/update.ts，与派任务（localtask/add.ts）同一套落点判定。
+        // 改归属即搬家（任务 #43）：编排在 localtask/update.ts，与派任务同一套落点判定。
         const { updateTask: editTask } = await (import('../lifecycle/update.js') as any);
         const r: any = await editTask({
           id: ctx.id,

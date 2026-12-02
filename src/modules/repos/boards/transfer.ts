@@ -126,8 +126,7 @@ export async function exportBoards(): Promise<ExportBoardsResult> {
       key: storedBoardKey(b),
       name: b.name,
       desc: b.desc,
-      // 占位成员（本机没有登记）也导出——以前这里 filter 掉了它们，
-      // 结果是「导出的看板比屏幕上看到的少人」，对方的组结构也跟着缺角。
+      // 占位成员（本机没有登记）也导出——否则「导出的看板比屏幕上看到的少人」，对方的组结构也跟着缺角。
       repos: boardRepoKeys(b, s).map((rkey): ExportBoardsRepoEntry => {
         const r = s.repos.find((x) => deriveKey(x) === rkey);
         const hint: RepoHint = hintOf(b, rkey) || {};

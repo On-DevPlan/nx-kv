@@ -71,8 +71,7 @@ test('往返：显式 blockBy 保留', () => {
   assert.equal(topic.workflowRevision, 3);
 });
 
-// 现场回归（CI：localtask-attribution「历史脏数据但带本地依赖」偶发搬家）：
-// 外部把 blockBy 写进任务行之后，引擎**在途**的过期快照（还没有这条边）落盘，
+// 现场回归：外部把 blockBy 写进任务行之后，引擎**在途**的过期快照（还没有这条边）落盘，
 // 投影必须保留外部依赖（并集），而不是按过期边把它洗成 [] ——否则「队列内依赖不搬」
 // 的守卫读不到依赖，搬家被错误放行。
 test('applySnapshotToTopic：过期快照不洗外部新设的本地依赖（并集）', () => {
@@ -83,7 +82,7 @@ test('applySnapshotToTopic：过期快照不洗外部新设的本地依赖（并
       { id: 2, status: 'pending', text: 'b', blockBy: [], blocksFollowing: false },
     ],
   };
-  // T0 拍快照：此刻 #2 还没有依赖 → 边里没有 1→2
+  // T0 拍快照：此刻 #2 还没有依赖
   const staleSnap = topicToSnapshot(topic);
   assert.equal(staleSnap.edges.length, 0);
   // T1 外部写（不走引擎）：#2 设 blockBy=[1]

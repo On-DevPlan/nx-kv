@@ -6,8 +6,7 @@
 //   树空白处  = tail （拖到末尾）
 //
 // **拖拽只改顺序，不改归属**：归属是数据（看板成员表），由行菜单里的
-// 「归入/移出看板」改；拖拽是显示态（prefs.order）。以前拖进「分组」会写
-// prefs.dirGroups —— 那套本地分组已经废弃，看板才是唯一归属。
+// 「归入/移出看板」改；拖拽只动显示态（prefs.order），看板是唯一归属。
 import type { DragEvent as ReactDragEvent } from 'react';
 import type { Prefs, SidebarNs } from '../../types.js';
 
@@ -65,15 +64,15 @@ export function dropLabel(drag: DragRow, target: DragRow, zone: DropZone): strin
   return '';
 }
 
-/**
- * 把落点应用到偏好（纯函数，返回 patch 片段）。
- * 只回 {order} —— 排序是显示态；归属不动（那是数据，走行菜单）。
- */
 /** namespace 列表的读取收口（namespaces 缺省 = 无分区，走旧逻辑）。 */
 function nsListOf(prefs: Partial<Prefs>): SidebarNs[] {
   return Array.isArray(prefs.namespaces) ? prefs.namespaces : [];
 }
 
+/**
+ * 把落点应用到偏好（纯函数，返回 patch 片段）。
+ * 只回 {order} / {namespaces} —— 排序是显示态；归属不动（那是数据，走行菜单）。
+ */
 export function applyDrop(prefs: Partial<Prefs>, drag: DragRow, target: DragRow, zone: DropZone): Partial<Prefs> {
   const nsList = nsListOf(prefs);
 

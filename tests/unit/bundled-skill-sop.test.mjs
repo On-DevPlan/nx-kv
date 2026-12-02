@@ -54,8 +54,6 @@ test('#123 主文档：frontmatter + A/B 双序列路由', () => {
 
 test('#123 A 序列的每个 ref 都是可执行 SOP（步骤 + 偏差/陷阱）', () => {
   const a = refFiles().filter((f) => f.startsWith('A'));
-  // #132：A 序列重排为专项场景（领取 / 提交 / 文档 / 仓库组 / 任务链回写）；
-  // 8507712 新增 A06（参考仓库驱动的开发，三层降级读取 + 读后回写）
   assert.deepEqual(
     a,
     ['A01-领取任务.md', 'A02-提交任务.md', 'A03-文档与归属.md', 'A04-仓库与项目组.md', 'A05-任务链与反馈汇总.md', 'A06-参考仓库驱动的开发.md', 'A07-任务链回顾与检索.md'],
@@ -91,7 +89,7 @@ test('#123 主文档引用的 ref 必须存在（断链会让 agent 照着做时
 // reopen 的名实之辨（T04 派生模型）：名字叫「重开」，源码里其实是**派生一条新编号任务**，
 // 旧 done 保持 done。文档和 CLI 帮助都曾写成「就地回写 / 已完成→pending」，属于误导。
 test('#123 reopen 文案必须与源码的派生模型一致（旧任务定格，不复活）', async () => {
-  // #132：A 序列重排为 5 个专项场景，「完成与重开」并进 A01（领取闭环）
+  // 「完成与重开」并进了 A01（领取闭环）
   const a03 = read(join(refDir, 'A01-领取任务.md'));
   const b02 = read(join(refDir, 'B02-CLI速查.md'));
   const main = read(join(ASSETS, SKILL, 'SKILL.md'));

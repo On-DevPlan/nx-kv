@@ -1,14 +1,8 @@
 // Markdown 渲染器（编排层）：按**语法注册表**跑四个阶段，不认识任何具体语法。
 //
-// 架构（任务 #239 重构 / #243 补语法）：具体语法住在 components/md/model/<syntax>/，
-// 各导出一条规则；本文件只负责「取数据 + 建上下文 + 按表执行 + 拼 HTML」。
-// 新增语法 = 加一个 model 目录 + 在 registry 注册一次。
-//
-// 四个阶段（见 registry 的表）：
-//   1. DOC_RULES       抽走定义行（脚注 / 引用式链接），登记查表
-//   2. INLINE_PRE_RULES 改原始文本（转义、脚注标记、引用式链接展开）
-//   3. BLOCK_RULES     逐行块级匹配；未命中的连续行合成**一个**段落
-//   4. INLINE_RULES    作用在已转义 HTML 上（强调 / 高亮 / 公式 / 尖括号链接）
+// 架构：具体语法住在 components/md/model/<syntax>/，各导出一条规则；本文件只负责
+// 「取数据 + 建上下文 + 按表执行 + 拼 HTML」。新增语法 = 加一个 model 目录 + 在 registry 注册一次。
+// 四个阶段的顺序与语义见 registry 的表。
 //
 // 不引入 marked 等依赖，面板包体保持轻量（零第三方 markdown/数学库）。
 // 双链 [[目标|显示]] 与 shared/wikilink.js 同一套正则与归一（收在同构层防两端漂移）。
@@ -54,8 +48,8 @@ export function headingAnchorId(text: string, used?: Set<string> | null): string
 /**
  * 从 markdown 抽 h1–h3（跳过 fenced code），供右侧滚动目录。
  *
- * 渲染支持 h1–h6（见 model/heading），但**目录只收 1–3**：长文里 4 级以下会淹没
- * 导航，这是目录的取舍，不是渲染能力的限制。
+ * 渲染支持 h1–h6（见 model/heading），但**目录只收 1–3**：长文里 4 级以下会淹没导航，
+ * 这是目录的取舍，不是渲染能力的限制。
  * @returns {{ level:number, text:string, id:string }[]}
  */
 export function extractMdHeadings(src: string | null | undefined): MdHeading[] {
@@ -97,10 +91,7 @@ function wikiKnown(target: string, knownNames: Set<string>): boolean {
   return knownNames.has(norm) || knownNames.has(leaf);
 }
 
-/**
- * ref 链接的显示名（#168）：优先**文档标题**（refId → title 的映射，来自附件
- * 清单——服务端读盘补的正文首行 # 标题），没有映射才用链接原文。
- */
+/** ref 链接的显示名（#168）：优先**文档标题**（refId → title 的映射，来自附件清单——服务端读盘补的正文首行 # 标题），没有映射才用链接原文。 */
 function refTitleOf(target: string, text: string, refTitles: Map<string, string>): string {
   if (!refTitles || !refTitles.size) return text;
   const m = String(target || '').match(/^nxkv:\/\/ref\/([^)\s]+)$/i);
@@ -109,9 +100,7 @@ function refTitleOf(target: string, text: string, refTitles: Map<string, string>
   return t ? esc(t) : text;
 }
 
-/**
- * 外链锚点（#142）：`http(s)` 一律**新标签打开**，带 noopener。
- */
+/** 外链锚点（#142）：`http(s)` 一律**新标签打开**，带 noopener。 */
 function externalAnchor(href: string, label: string): string {
   return `<a class="md-link" href="${href}" target="_blank" rel="noopener noreferrer" title="${href}">${label}</a>`;
 }
@@ -130,10 +119,7 @@ function linkifyText(text: string): string {
   });
 }
 
-/**
- * 只处理**文本节点**的自动链接（#142）——按标签切分，跳过标签本身与
- * `<a>` / `<code>` 内部。
- */
+/** 只处理**文本节点**的自动链接（#142）——按标签切分，跳过标签本身与 `<a>` / `<code>` 内部。 */
 function autolinkHtml(html: string): string {
   const parts = html.split(/(<[^>]*>)/);
   const out: string[] = [];

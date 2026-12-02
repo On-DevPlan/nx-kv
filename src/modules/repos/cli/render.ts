@@ -48,7 +48,7 @@ export interface ReadLayoutCtx {
 
 // import / import --diff 两个 action 共用的取布局逻辑：
 // CLI 给文件路径（- = stdin），面板直接 POST {json}。
-// v5 起文件可以是导出的 zip 本体（PK 魔数）→ 拆包取 layout.json + docs/<refId>.md，
+// 文件可以是导出的 zip 本体（PK 魔数）→ 拆包取 layout.json + docs/<refId>.md，
 // 文档条目随布局一起走完 diff 与导入两条链路。
 export async function readLayout(ctx: ReadLayoutCtx): Promise<ReadLayoutResult> {
   let json = typeof ctx.json === 'string' ? ctx.json : '';
@@ -74,7 +74,7 @@ export async function readLayout(ctx: ReadLayoutCtx): Promise<ReadLayoutResult> 
   return { json, docsFiles };
 }
 
-// ---- CLI 人读渲染（Web 端拿 JSON，用不到这些） ----
+// ---- CLI 人读渲染 ----
 
 export function renderRepoList(list: RepoListRow[]): string {
   if (!list.length) return '（暂无仓库，用 repo add <path> 登记）';

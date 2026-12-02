@@ -5,8 +5,7 @@
 //   2. src/runtime/registry.js      后端注册表 → 决定 CLI 命令与 HTTP 路由
 //   3. src/web/frontend/registry.js 前端视图注册表 → 决定 tab 与面板
 //
-// 改造前这三者靠人肉维护：CLI 手写 switch + help 字符串，路由表另写一份，
-// 视图注册表再写一份。任何一处漏改都不会被发现——直到用户点到一个没有 CLI 的按钮。
+// 三张表任一处漏改都不会被发现——直到用户点到一个没有 CLI 的按钮。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -99,10 +98,8 @@ test('每条 HTTP 路由都能由某条 CLI 命令触达（核心保证）', () 
 });
 
 test('视图归属全在前端：后端模块不得声明 view', () => {
-  // 历史形态：模块 index.js 里写 `view: () => import('../../web/frontend/page/x.jsx')`。
-  // 这让后端的声明里出现前端文件路径——后端换个目录结构就要改后端代码，
-  // 而且 `localtask` 的 `import('./view.jsx')` 早就指向不存在的文件（没人读过它，
-  // 所以坏了两年也没报错）。视图现在只在前端 registry 登记，这里防止它回来。
+  // 后端模块不得再声明 view（`view: () => import('.../page/x.jsx')`）——那会让后端
+  // 声明里出现前端文件路径。视图只在前端 registry 登记，这里防止它回来。
   const ghosts = MODULES.filter((m) => 'view' in m).map((m) => m.id);
   assert.deepEqual(ghosts, [], `这些模块仍在 index.js 里声明 view（后端不该知道前端）: ${ghosts}`);
 });
@@ -115,9 +112,8 @@ test('前端视图注册表的 module 都指向已登记的后端功能域', () 
 });
 
 /**
- * 说明符 → 物理文件：全仓毕业成 .ts/.tsx 后，import 里仍按 NodeNext/bundler 的
- * 惯例写 .js/.jsx（tsc 与 Vite 都做「.js→.ts、.jsx→.tsx」的后缀替换）。
- * 这里跟工具链保持同一套替换规则，否则会拿说明符当物理路径误判「文件不存在」。
+ * 说明符 → 物理文件：全仓毕业成 .ts/.tsx 后 import 里仍写 .js/.jsx（tsc 与 Vite 都做
+ * 「.js→.ts、.jsx→.tsx」替换）。这里跟工具链同一套规则，否则会误判「文件不存在」。
  */
 function resolveModuleFile(abs) {
   if (existsSync(abs)) return abs;
@@ -139,8 +135,7 @@ test('前端注册表里的视图文件真实存在', () => {
 });
 
 // ---- 视图里调用的每个 /api 路径都必须真实存在于路由表 ----
-// 这条抓的是「面板调了个不存在的接口」——改造前没有这层保护，
-// 前端写错路径只会在用户点击时 404。
+// 这条抓的是「面板调了个不存在的接口」——前端写错路径只会在用户点击时 404。
 
 function routeSegments([, pattern]) {
   return pattern.split('/').filter(Boolean);
@@ -161,8 +156,7 @@ test('视图调用的每个 /api 路径都有对应路由', () => {
   const problems = [];
 
   // 面板代码全在 src/web/frontend/ 下（视图归前端），所以整棵树扫一遍就够——
-  // 只扫「视图入口文件」会漏掉 sidebar/migrate 等组件里的调用，
-  // 而那里恰恰是新漏网之鱼的高发地。
+  // 只扫「视图入口文件」会漏掉 sidebar/migrate 等组件里的调用，那正是漏网高发地。
   const seen = new Set();
   const files = [];
   const walk = (dir) => {
@@ -196,9 +190,8 @@ test('视图调用的每个 /api 路径都有对应路由', () => {
 });
 
 test('每条 action 的 CLI 路径都能被运行器解析回它自己', async () => {
-  // 这是「命令真的敲得出来」的零副作用证明：只走命令匹配，不执行任何 action，
-  // 因此不会误装 skill 或起服务。匹配算法一改坏（比如别名竞争、最长匹配失效），
-  // 这里立刻失败。
+  // 「命令真的敲得出来」的零副作用证明：只走命令匹配，不执行任何 action，
+  // 因此不会误装 skill 或起服务。匹配算法一改坏（别名竞争、最长匹配失效）这里就失败。
   const { resolveCommand } = await import(
     pathToFileURL(join(ROOT, 'src', 'runtime', 'cli.ts')).href
   );
@@ -229,9 +222,7 @@ test('内置命令（serve/help/version）也在命令表里', async () => {
 
 // ---- CRUD 完备性 ----
 // 声明了 `resource` 的模块承诺提供完整的 CRUD，且**两端都可调用**。
-//
-// 这条检查的价值在于：漏掉「改」或「删」这种缺失不会自己冒出来——
-// 模块照样能跑、测试照样绿，直到某个用户想改一条记录时才发现没这个功能。
+// 漏掉「改」或「删」不会自己冒出来——模块照样能跑、测试照样绿；
 // 而「只在 CLI 有、HTTP 没有」（或反之）更隐蔽：一端测过了就以为做完了。
 
 const CRUD_OPS = {
@@ -246,14 +237,10 @@ const CRUD_OPS = {
 const CRUD_VERB = { list: 'list', get: 'get', create: 'add', update: 'update', remove: 'remove' };
 
 /**
- * v8：docs 的「增」是新建一条直接 ref（docs.ref.add），不再有 docs.add——
- * 资源名仍是 docs（list/get/set/remove 都不变），只把 create 的 id 映射过去。
- *
- * v9：id / cli / http 三层同词表，都以 CLI 动词为基准（用户拍板）：
- *  - localtask 的「查（单条）」是 localtask.show——CLI `localtask get` 已被
- *    「领取」占据，查单条的用户动词是 show；
- *  - docs 的「改」是 docs.set——CLI 是 `docs set`（不是 update）。
- *  两处都是「CRUD get/update 位在此让位给 CLI 动词」的刻意覆盖。
+ * CRUD get/update 位在两处刻意让位给 CLI 动词：
+ *  - localtask 的「查（单条）」是 localtask.show——CLI `localtask get` 已被「领取」占据；
+ *  - docs 的「改」是 docs.set——CLI 是 `docs set`（不是 update）；
+ *  - docs 的「增」是 docs.ref.add（新建一条直接 ref，资源名仍是 docs）。
  */
 function crudIdOf(moduleId, resource, op) {
   if (moduleId === 'docs' && resource === 'docs' && op === 'create') return 'docs.ref.add';
@@ -262,9 +249,8 @@ function crudIdOf(moduleId, resource, op) {
   return `${resource}.${CRUD_VERB[op]}`;
 }
 
-// 一个模块可以管理**多个**资源：`resource` 是单个（向后兼容的老写法），
-// `resources` 是数组。清单模块就同时管着 `todo`（任务）与 `group`（工作空间
-// ——它本质是清单的设置，已于 2026-10-23 从独立模块并进来）。
+// 一个模块可以管理**多个**资源：`resource` 是单个（老写法），`resources` 是数组。
+// 清单模块就同时管着 `todo`（任务）与 `group`（工作空间，本质是清单的设置）。
 function resourcesOf(m) {
   const list = Array.isArray(m.resources) ? [...m.resources] : [];
   if (m.resource) list.unshift(m.resource);
@@ -337,8 +323,8 @@ test('CRUD 的 HTTP 方法符合语义', () => {
 });
 
 // ---- 命令 ↔ 路由的双向可发现 ----
-// 单向（CLI 命令 → 路由）在结构上已成立；这里保证反向也能查到——
-// agent 常常是先从端点出发的（面板 devtools 里看到一个请求，要问怎么用 CLI 重放）。
+// 单向（CLI 命令 → 路由）在结构上已成立；这里保证反向也能查到——agent 常从端点出发
+// （面板 devtools 里看到一个请求，要问怎么用 CLI 重放）。
 
 // routes 是**平台命令**，不参与 action 表：它描述的就是 ALL_COMMANDS 本身，
 // 只有 runtime/cli.js 拿得到它（模块反过来 import 会成环）。逻辑仍在 modules/system/routes.js。

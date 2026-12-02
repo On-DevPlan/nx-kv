@@ -3,10 +3,6 @@
 // 这一层贴着 FlexLayout 的模型语义写，不自造：
 //   · 模型 = JSON 树（row → tabset → tab），UI 是它的投影
 //   · 存盘 = model.toJson()；恢复 = Model.fromJson()
-//
-// 布局存 localStorage（独立 key）：面板摆在哪跟数据无关，进 store.json 只会让 diff 变噪音。
-// 与 prefs（展开态、隐藏、排序那类 UI 偏好）分开存 —— 两边生命周期不同：
-// prefs 是「这个浏览器的口味」，布局是「这个工作区的骨架」。
 import { Actions, Model } from 'flexlayout-react';
 import type { IJsonModel } from 'flexlayout-react';
 import { normalizeSidebarWeight, sideStateAttrs } from '../components/sidebar/side-state.js';
@@ -38,7 +34,10 @@ export interface LayoutJson {
 /** flexlayout 0.11 的 .d.ts 没声明 Model.updateAttrs（运行时存在，App 层同样打补丁）。 */
 type ModelWithAttrs = Model & { updateAttrs(attrs: Record<string, unknown>): void };
 
-/** 布局的落点。与 prefs 的 LS_KEY 分开存：布局大、单独读写不易互相踩。 */
+/**
+ * 布局的落点。布局存 localStorage（独立 key）：面板摆在哪跟数据无关，进 store.json 只会让
+ * diff 变噪音。与 prefs 分开存——prefs 是「这个浏览器的口味」，布局是「这个工作区的骨架」。
+ */
 export const WORKSPACE_KEY = 'nx-kv-ui.workspace';
 
 /** 全局属性：属性继承的根（global.tabXxx ← 每个 tab 的默认值） */
@@ -46,11 +45,11 @@ const GLOBAL_ATTRS = {
   tabEnableClose: true,
   tabEnableDrag: true,
   tabEnableRename: false, // 页签只读：双击不出改名输入框
-  // 「弹出 / 浮窗」**按钮**一律不要（2026-11-04 #33）：面板的落点由策略表决定，
+  // 「弹出 / 浮窗」**按钮**一律不要（#33）：面板的落点由策略表决定，
   // 用户不需要在标题栏上挑「这块面板开成什么样」。能力留着——设置面板就是
   // float 面板（openFloatingPanel 走 popoutTab(id,'float')，门控是 tabEnableFloat，
   // 与这里的 popout 无关）。
-  // tabEnablePopout=false（2026-11-07 #91）：浮窗头部的原生「弹出到浏览器窗口」按钮
+  // tabEnablePopout=false（#91）：浮窗头部的原生「弹出到浏览器窗口」按钮
   // 以 getRootRow().isAllowedInWindow()（读 enablePopout）为渲染条件，这里一关即消失。
   tabEnablePopout: false,
   tabEnablePopoutIcon: false,
@@ -59,7 +58,7 @@ const GLOBAL_ATTRS = {
   tabEnablePin: false,
   tabSetEnableClose: false,
   tabSetEnableCloseButton: true,
-  // 「最大化」全线下掉（2026-11-04 #39）：页签条右端的 Maximize/Restore 按钮、右键
+  // 「最大化」全线下掉（#39）：页签条右端的 Maximize/Restore 按钮、右键
   // 菜单的「最大化」、双击标题栏最大化，库都走 tabSetNode.canMaximize() 门控——
   // 这个全局属性一关全部消失，不需要逐处摘按钮。
   tabSetEnableMaximize: false,
@@ -99,7 +98,7 @@ export function initialLayoutJson(): IJsonModel {
           type: 'tabset',
           id: 'ts_main',
           weight: 68,
-          // 没有页签条（2026-11-04 #33）：主内容区**同时只显示一个面板**，
+          // 没有页签条（#33）：主内容区**同时只显示一个面板**，
           // 顶部用面包屑显示当前位置（见 components/layout/breadcrumb.jsx）。
           enableTabStrip: false,
           children: [{ type: 'tab', id: 't_welcome', name: '开始', component: 'welcome' }],
@@ -108,7 +107,7 @@ export function initialLayoutJson(): IJsonModel {
           type: 'tabset',
           id: 'ts_right',
           weight: 16,
-          // 页签并存（槽位 rail.panel）：进程与插件面板共存互切
+          // 页签并存：进程与插件面板共存互切
           enableTabStrip: true,
           children: [],
         },
@@ -163,7 +162,6 @@ export function pruneEmptyTabsets(json: LayoutJson | null): LayoutJson | null {
  * `pruneEmptyTabsets` 只管主布局树；这两类壳在它视野之外——
  * 空的 border 恢复后渲染成一条无标题、无关闭按钮的空白竖条；
  * 空的 subLayout 恢复后渲染成一块空白浮窗。都是「没有视图却占位、又删不掉」的面板。
- * 存盘前剪 = 不再产生新的；读盘时剪 = 已经存坏的布局自动愈合。
  *
  * 纯函数：就地修改并返回原 json。单测直接覆盖。
  */
@@ -269,7 +267,7 @@ export function healSidebarLayout(json: LayoutJson | null): boolean {
       type: 'tabset',
       id: 'ts_sidebar',
       weight: sideStateAttrs('expanded').weight,
-      enableTabStrip: false, // 侧栏不出页签条（#42：页签条会压住顶部面包屑）
+      enableTabStrip: false,
       children: [tab],
     });
     changed = true;
@@ -316,17 +314,15 @@ function isRightTabsetJson(node: LayoutJson): boolean {
 }
 
 /**
- * 读盘时按新面板模型愈合（2026-11-04 #33 / 2026-12-01 右栏页签条修正）：
+ * 读盘时按新面板模型愈合（#33 / 右栏页签条修正）：
  *   1. 内容 tabset 与侧栏 tabset **不显示页签条**（主区单面板位、侧栏有自己的品牌行）；
  *   2. 右侧栏**必须**显示页签条（槽位 rail.panel：进程与插件面板共存互切）；
  *   3. 老布局里没有**右侧栏**（ts_right）→ 补一个空的。
  *
- * ⚠️ 右栏为什么不能再跟着一起压成 false（用户反馈「最开始右侧栏的页签不会加载，
- * 从第一个出现就应该出现一个页签」）：
- * 右栏的 `enableTabStrip:true` 等于库里 tabSetEnableTabStrip 的默认值，`toJson()`
- * 只写**差量** → 存盘里根本没有这一项；读盘时这里若一律补 false，右栏就变成
- * 「有面板、没页签条」——只有下次 openPanel 走到 setRightSidebarVisible 才会翻回来，
- * 刷新后每次都要手动点一下才出页签。所以这一项在这里**按区域定值**，不写死 false。
+ * ⚠️ 右栏为什么不能再跟着一起压成 false（用户反馈「最开始右侧栏的页签不会加载」）：
+ * 右栏的 `enableTabStrip:true` 等于库里 tabSetEnableTabStrip 的默认值，`toJson()` 只写
+ * **差量** → 存盘里根本没有这一项；读盘时若一律补 false，右栏就成了「有面板、没页签条」，
+ * 刷新后每次都要手动点一下才出页签。所以这一项**按区域定值**，不写死 false。
  *
  * 老布局里的多页并存由 clearMainPanels 收拾：主区是单面板位。
  */
@@ -456,8 +452,8 @@ export function loadModel(): Model {
 /**
  * 读盘收尾：登记浮窗的权威矩形（必须在渲染前，见 float-rect.ts 的模块注释）。
  *
- * 只在被量歪时才起作用：若矩形在挂载早期被 ResizeObserver 量小写回模型（历史上是入场
- * scale 动画干的，#282 第 4 轮已改成淡入），这里登记的存盘值就是回流时的回写基准。
+ * 只在被量歪时才起作用：若矩形在挂载早期被 ResizeObserver 量小写回模型（#282：
+ * 入场 scale 动画曾致此，第 4 轮已改成淡入），这里登记的存盘值就是回流时的回写基准。
  */
 function loaded(model: Model): Model {
   rememberFloatRects(model);

@@ -41,11 +41,8 @@ test('mergeDirectoryRows：CLI 先建 timegoal、目录尚无 localtask 时仍�
 
 
 // ─── 队列拆分：软删除的任务不许留在待领取里 ─────────────────────────────
-//
-// 回归的真实场景：用户软删了全局池里一条任务（#38），面板的「待领取」列表
-// 却仍然显示它 —— 因为视图只按 status 过滤、没排除 deletedAt。点删除也毫无
-// 变化（deletedAt 被设成同一个值），于是「这个任务我删不掉」。
-// 服务端派发本来就按 `!deletedAt` 过滤，所以只有面板这层错；这里把口径钉死。
+// 回归 #38：软删任务仍显示在「待领取」——视图只按 status 过滤、没排除 deletedAt。
+// 服务端派发本就按 `!deletedAt` 过滤，只有面板这层错；这里把口径钉死。
 
 test('splitQueueTasks：软删除的任务不在待领取、也不在已领取里', () => {
   const tasks = [
@@ -98,11 +95,9 @@ test('splitQueueTasks：空输入与脏输入都不炸', () => {
   assert.deepEqual(splitQueueTasks(undefined), empty);
 });
 
-// ─── 显示序：未完成优先（2026-11-03 反馈「优先显示没有完成的任务」）──────
-//
-// 真实场景：队列是**追加序**（谁先提交谁在前），新任务会被几十条历史埋在
-// 下面——用户加完活儿在列表里找不到它。显示序与队列序分开：显示时把待领取
-// 提到最前，其余沉到后面；**领取优先级不变**（待领取桶内仍是队列原序）。
+// ─── 显示序：未完成优先 ─────────────────────────────────────────────
+// 队列是**追加序**（谁先提交谁在前），新任务会被历史埋在下面。显示序与队列序
+// 分开：显示时把待领取提到最前，其余沉到后面；**领取优先级不变**（桶内仍是队列原序）。
 
 test('sortTasksForDisplay：待领取提到最前，已领取/已迁出/已交付/已删除依次下沉', () => {
   const tasks = [
@@ -147,10 +142,9 @@ test('sortTasksForDisplay：空输入与脏输入都不炸', () => {
 });
 
 // ─── 两种走向（任务 #85）：组任务的标注与项目侧分流 ─────────────────────
-//
-// 组任务（正文 frontmatter 带 board）物理上落在项目队列里（领取流程按目录领），
-// 但**走向**属于组：项目侧的列表与计数剔除，组页按 board 归属认领。
-// 服务端 normalizeTask 负责标注 boardMark；前端读标注分流，不重复解析正文。
+// 组任务物理上落在项目队列里（领取流程按目录领），但**走向**属于组：项目侧的
+// 列表与计数剔除，组页按 board 归属认领。服务端 normalizeTask 标注 boardMark，
+// 前端读标注分流，不重复解析正文。
 
 test('normalizeTask：boardKey（组队列关联）标到 boardMark；没有就是空串', () => {
   // #197：组归属来自 tasks.group_topic_id 的关联（boardKey），不再解析正文 frontmatter
@@ -193,7 +187,7 @@ test('taskInBoard：id / key / name 三种身份都认；不匹配的组不算',
   const byId = { status: 'pending', boardMark: 'b_mvwc2mzrwnlby' };
   assert.equal(taskInBoard(byId, { id: 'b_mvwc2mzrwnlby', key: 'nx', name: 'nx' }), true);
   assert.equal(taskInBoard(byId, { id: 'b_x', key: 'other', name: '别的组' }), false);
-  // 手写 frontmatter 给的是组名/key，不是面板写的 id
+  // boardMark 可能是组名/key，不是面板写的 id
   const byName = { status: 'pending', boardMark: 'nx' };
   assert.equal(taskInBoard(byName, { id: 'b_other', key: 'nx', name: '别的组' }), true, 'key 也认');
   assert.equal(taskInBoard(byName, { id: 'b_other', key: 'other', name: 'nx' }), true, 'name 也认');

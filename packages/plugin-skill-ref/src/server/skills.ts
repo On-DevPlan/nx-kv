@@ -1,11 +1,8 @@
 // 技能扫描：从仓库 / 工作目录的 .claude/skills 与用户配置目录里发现 SKILL.md。
-//
-// 目录约定（与 Claude Skill 一致）：`<root>/<skill-name>/SKILL.md`。
-// 也兼容三种配置写法：
+// 目录约定（与 Claude Skill 一致）：`<root>/<skill-name>/SKILL.md`；兼容三种配置写法：
 //   - 技能根目录（内含 <skill>/SKILL.md）
 //   - .claude 目录（自动下钻 skills/）
 //   - 单个技能目录（本身就有 SKILL.md）
-//
 // 插件是进程内可信代码，这里直接读文件系统；不碰宿主库，也不认识宿主表。
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';

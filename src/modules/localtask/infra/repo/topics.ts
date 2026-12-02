@@ -9,10 +9,7 @@ import { listTaskRowsByTopic, listAllTaskRows } from './tasks.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 import type { TaskObject } from './rows.js';
 
-// #197：不再有哨兵仓库——队列必须绑真实仓库。cwd 匹配不到且目录存在时自动登记
-// （local/<目录名>）；目录也不存在则用 local/<key> 兜底，保证 repo_key 永不为空。
-
-// 统一列清单：assembleTopic 读的是 camelCase 别名（createdAtMs/updatedAtMs），
+// 统一列清单：assembleTopic 读 camelCase 别名（createdAtMs/updatedAtMs），
 // SELECT * 只有蛇形列名 —— 时间戳恒为空、面板排序失效都是从这里来的。
 const TOPIC_SELECT = `SELECT id, key, repo_key, cwd, group_key, name, next_seq, ext, state, version,
        deleted_at AS deletedAtMs, created_at AS createdAtMs, updated_at AS updatedAtMs
@@ -51,9 +48,8 @@ export function getTopicRow(key: string): TopicRow | null {
 
 /** 全部主题行（稳定序；不含软删）。 */
 export function listTopicRows(): TopicRow[] {
-  // #198：**只列目录队列**（repo topic）。组也是一条 topic（key=group:<组key>）但
-  // 它没有物理目录（cwd 空），不属于「按目录领取」的世界——组页走 boardtasks 的
-  // SQL 关联，不该把它当普通队列列进侧栏/CLI 列表。
+  // #198：**只列目录队列**（repo topic）。组也是一条 topic（key=group:<组key>）但它没有
+  // 物理目录（cwd 空），组页走 boardtasks 的 SQL 关联，不该当普通队列列进侧栏/CLI 列表。
   return db().all(`${TOPIC_SELECT} WHERE deleted_at IS NULL AND cwd <> '' ORDER BY id`);
 }
 
@@ -68,9 +64,8 @@ function resolveRepoKey(conn: DbApi, cwd: string, explicit: string, key: string,
   if (matched) return matched.key;
   const taken = new Set<string>(conn.all('SELECT key FROM repos').map((r: any) => String(r.key)));
   const rk = autoRepoKey(cwd || key, taken);
-  // 自动登记也要写全 ext：**ext_legacy_id 是本机行主键**（r_xxx）。少了它，
-  // 面板拿到的 id 是空串 → 「编辑 / 删除登记」请求变成 /api/repos/（无主键段）
-  // → 路由匹配不上、回「接口不存在」，行看上去就永远删不掉。
+  // 自动登记也要写全 ext：**ext_legacy_id 是本机行主键**（r_xxx）——少了它面板拿到的
+  // id 是空串，编辑/删除请求变成 /api/repos/（无主键段）→ 路由匹配不上，行永远删不掉。
   // ext_legacy_type 同理：列 type 只二分 repo/group，dev/ref 语义在 ext 里。
   conn.run(
     `INSERT INTO repos (key, type, name, description, path, remote, sort_order, ext, state, version,
@@ -89,7 +84,7 @@ function resolveRepoKey(conn: DbApi, cwd: string, explicit: string, key: string,
 
 /**
  * 取（必要时新建）主题，返回内部行。
- * cwd 语义与 JSON 时代一致：**第一个路径为准**（稳定），后到的调用不覆盖已有 cwd。
+ * cwd 语义：**第一个路径为准**（稳定），后到的调用不覆盖已有 cwd。
  */
 export function ensureTopic(
   key: string,
@@ -100,7 +95,6 @@ export function ensureTopic(
     let row: any = conn.get('SELECT id, cwd, name, ext, deleted_at FROM topics WHERE key = :key', { key });
     if (!row) {
       const ext: Record<string, any> = {};
-      // #197：归属仓库落库（显式 > cwd 匹配 > 自动登记 > local/<key> 兜底）
       const resolvedRepo = resolveRepoKey(conn, cwd, repoKey, key, at);
         conn.run(
           `INSERT INTO topics (key, repo_key, cwd, group_key, name, next_seq, ext, state, version,
@@ -148,7 +142,7 @@ export function ensureGroupTopic(groupKey: string, groupName = ''): { id: number
     if (hit) {
       const at2 = nowMs();
       conn.run('UPDATE topics SET deleted_at = NULL WHERE id = :id AND deleted_at IS NOT NULL', { id: Number(hit.id) });
-      // #200：组改名后命中路径要跟进 name——否则 CLI list/侧栏展示的组队列名永远停在旧名
+      // #200：组改名后要跟进 name，否则侧栏/CLI 里的组队列名永远停在旧名
       const freshName = String(groupName || gk);
       if (groupName && String(hit.name || '') !== freshName) {
         conn.run('UPDATE topics SET name = :n, updated_at = :at WHERE id = :id', { n: freshName, at: at2, id: Number(hit.id) });
@@ -239,14 +233,14 @@ function assembleTopic(conn: DbApi, row: TopicRow, preloaded: { tasks: TaskObjec
     workflowState: String(ext[TOPIC_EXT.WORKFLOW_STATE] || ''),
     workflowPlugins: Array.isArray(ext[TOPIC_EXT.WORKFLOW_PLUGINS]) ? ext[TOPIC_EXT.WORKFLOW_PLUGINS] : [],
     workflowRevision: Number(row.version) || 0,
-    // 0 / 缺省 = "没发生过" → 空串（JSON 时代就是空串；epoch 0 会显示成 1970 年）
+    // 0 / 缺省 = "没发生过" → 空串（epoch 0 会显示成 1970 年）
     createdAt: Number(row.createdAtMs) > 0 ? msToStamp(Number(row.createdAtMs)) : '',
     updatedAt: Number(row.updatedAtMs) > 0 ? msToStamp(Number(row.updatedAtMs)) : '',
     waiting: !!(presence && presence.waiting),
     waitingUntil: presence && Number(presence.until_ms) > 0 ? msToStamp(Number(presence.until_ms)) : '',
     waitingUntilMs: presence ? Number(presence.until_ms || 0) : 0,
     waitingSince: presence && Number(presence.since_ms) > 0 ? msToStamp(Number(presence.since_ms)) : '',
-    // cwds（见过的路径）保持 JSON 形状：库里只有主 cwd，历史路径不再有地方放（T03 简化）
+    // cwds（见过的路径）保持 JSON 形状：库里只有主 cwd，历史路径不再有地方放
     cancelRequested: !!(presence && presence.cancel_requested),
     ext,
     tasks: ordered,

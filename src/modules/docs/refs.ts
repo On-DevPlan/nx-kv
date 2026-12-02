@@ -140,8 +140,7 @@ export async function setDocMain({ repo, board, ref, path }: SetDocMainInput = {
     if (isMain && inLinks < 0) {
       return { changed: false, alreadyMain: true, name: host.name, key: deriveKey(host), ref: docRef.ref };
     }
-    // 目标必须已经在这个宿主的文档列表里（主篇或附加篇）。不在这里就显式报错——
-    // 「顺手把它加成主篇」是隐式行为，会让列表凭空多一篇。
+    // 目标必须已经在这个宿主的文档列表里（主篇或附加篇）——否则显式报错，不做隐式新增。
     if (!isMain && inLinks < 0) {
       throw conflict('这篇不在这个宿主的文档列表里：先加进去（repo doc add / docs link）再设主篇');
     }
@@ -266,7 +265,6 @@ function describeLink(l: any): string {
 }
 
 // ─── 项目介绍文档集（多篇）────────────────────────────────────────────
-//
 // 主篇 repo.doc + 其余 repo.docLinks；每篇都是 refId。
 
 /** 列项目的介绍文档集 */

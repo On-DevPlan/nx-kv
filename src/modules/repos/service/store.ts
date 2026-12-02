@@ -1,21 +1,10 @@
-// JSON 形态 store 的组装与落库（SQLite，T05）。
+// JSON 形态 store 的组装与落库（SQLite）。
 //
-// repos.json 的读写已消失：登记与看板落 `repos` 表（组 = type='group'），成员边落
-// `repo_group_members`，队列绑定落 `topics.repo_key`。JSON 形态的 store
-//（{repos, boards}）在这里按需组装/落库 —— docs 域经 repos-bridge 消费的
-// 正是这层形状，存储切换对它完全透明。
-//
-// 为什么保留 loadStore/mutateStore 的形状：repos 域写频率低、数据量小
-//（几十个仓库），「读全量 → 同步改 → 一个事务落回」在这里不是热路径
-//（localtask 那种 0.5s 轮询才必须拆掉 mutate）。它同时保住了两样东西：
-// docs 域 33 个调用点零改动；boards/ref/transfer 的多实体联动写一个事务搞定。
-// 窄方法（repo/repos.js / repo/refs.js）承担单实体路径与跨表绑定。
-//
-// ⚠️ **禁令（T06 团队裁决）**：这个「BEGIN IMMEDIATE 内读全量→改→整份落回」的
-// 适配器模式**只允许出现在"小表低频"的域**（repos / templates 这种几十行、
-// 偶发写的表）。**热路径禁止照抄**——localtask 的 get/list/wait 是毫秒级轮询，
-// 一次 mutate = 全表读 + 全表写，并发轮询下就是灾难。有新域要切库：
-// 先看写频率，热路径一律走窄方法（仿 localtask/repo），不要回退成 mutate。
+// 登记与看板落 `repos` 表（组 = type='group'），成员边落 `repo_group_members`，
+// 队列绑定落 `topics.repo_key`。JSON 形态的 store（{repos, boards}）在这里按需
+// 组装/落库——docs 域经 repos-bridge 消费的正是这层形状，对它完全透明。
+// 保留 loadStore/mutateStore 形状（写频率低、量小，「读全量→改→整份落回」不是
+// 热路径）：docs 域调用点零改动，boards/ref/transfer 的多实体联动一个事务搞定。
 import { badInput } from '../../../core/errors.js';
 import { sanitizeDocRef, withLinkMeta } from '../../docs/docref.js';
 import { nowMs } from '../../../core/db/time.js';
@@ -64,6 +53,12 @@ export async function loadStore(): Promise<Store> {
 // 读-改-写事务：fn 直接修改传入的深拷贝；fn 抛错则不落库。
 // fn 必须同步（事务体同步是硬约束）；返回值原样透传给调用方。
 // 导出给 boards.js / docs 域（经 repos-bridge）用，不重复实现一遍。
+//
+// ⚠️ **禁令（T06 团队裁决）**：这个「BEGIN IMMEDIATE 内读全量→改→整份落回」的
+// 适配器模式**只允许出现在"小表低频"的域**（repos / templates 这种几十行、
+// 偶发写的表）。**热路径禁止照抄**——localtask 的 get/list/wait 是毫秒级轮询，
+// 一次 mutate = 全表读 + 全表写，并发轮询下就是灾难。有新域要切库：
+// 先看写频率，热路径一律走窄方法（仿 localtask/repo），不要回退成 mutate。
 export async function mutateStore<T>(fn: (draft: Store) => T): Promise<T> {
   return repo.txw((conn: DbApi) => {
     const cur = assembleStore(conn);
@@ -83,8 +78,8 @@ export async function saveStore(data: Store): Promise<void> {
 
 /** JSON 形态登记对象 → repos 行。key 必须已经存在（不允许落库时现算）。 */
 function repoToRow(r: RepoEntry, atMs: number): RepoRowUpsert {
-  // 不再用 deriveKey 现算：落库是最后一道关，静默补 key 会把「用户没填」的历史
-  // 覆盖成 local/<名字>，之后再也看不出这个 key 是猜出来的。
+  // 落库是最后一道关：静默补 key 会把「用户没填」的历史覆盖成 local/<名字>，
+  // 之后再也看不出这个 key 是猜出来的。
   const key = String(r.key || '').trim();
   if (!key) throw badInput('仓库「' + (r.name || '未命名') + '」缺少 key：key 是仓库身份，必须显式给出或由远程地址归一化');
   const remotes = Array.isArray(r.remotes) ? r.remotes.map((x) => String(x).trim()).filter(Boolean) : [];

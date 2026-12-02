@@ -158,7 +158,6 @@ test('localtask.add：面板传显式 board/project → 归属落两条关联、
     cwd,
     summary: '面板路径',
   });
-  // #197：归属落关联（组队列 + 仓库队列），正文不再有 frontmatter
   assert.equal(r.task.boardKey, b.key, '组归属来自 group topic 关联');
   assert.equal(r.task.repoKey, repo.key, '归属仓库来自 repo topic 关联');
   assert.ok(r.task.groupTopicId, '组队列关联已建立');

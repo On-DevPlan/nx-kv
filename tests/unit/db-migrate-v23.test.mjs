@@ -17,7 +17,6 @@ function topicKeyOf(cwd) {
   return createHash('sha1').update('|' + String(cwd).toLowerCase(), 'utf8').digest('hex').slice(0, 16);
 }
 
-/** 建 v1 schema → 升到 v22 → 造三条不同形状的 reopen 边。 */
 async function seedV22() {
   const s = await createTestStore({ open: false, importLegacy: false });
   buildV1Sample(s);

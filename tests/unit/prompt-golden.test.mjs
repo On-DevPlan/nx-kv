@@ -1,16 +1,12 @@
-// prompt golden（S0 基线，S1 起走插件路径）：**源数据夹具**（groupCtx / attachments /
-// queueInfo / enabled / seed）经 promptplug 插件 data() 真实变换 + compose 真实渲染，
-// 输出存 tests/unit/__golden__/prompt-instruction/*.txt。
+// prompt golden：**源数据夹具**（groupCtx / attachments / queueInfo / enabled / seed）经
+// promptplug 插件 data() 真实变换 + compose 真实渲染，输出存
+// tests/unit/__golden__/prompt-instruction/*.txt。对账两层：ctx（{...seed, ...插件写回段}）
+// 与 .ctx.json 逐字节一致；instruction 渲染输出与 .txt 逐字节一致。
 //
-// 对账两层：
-//   1. ctx：{...seed, ...插件写回段} 与 .ctx.json 逐字节一致（插件变换语义没变）；
-//   2. instruction 渲染输出与 .txt 逐字节一致（compose / 模板 / 引擎没变）。
-//
-// 夹具原则：源数据全部静态手写（形状取自真实聚合输入），不调用任何 Date.now /
-// 磁盘 / DB——golden 必须可复现。附件条目形状 = attachTemplateCtx（ctxItemOf）的输入行。
+// 夹具原则：源数据全部静态手写，不调用任何 Date.now / 磁盘 / DB——golden 必须可复现。
+// 附件条目形状 = attachTemplateCtx（ctxItemOf）的输入行。
 //
 // 重新生成基线：NX_KV_GOLDEN_WRITE=1 node --import tsx --test tests/unit/prompt-golden.test.mjs
-// （基线版本：v2 = S1 插件化后首次生成；v1 为改造前 composeSystemBlocks 直渲染版）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';

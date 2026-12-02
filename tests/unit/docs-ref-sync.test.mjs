@@ -165,7 +165,7 @@ test('syncRefIndex 幂等：重复跑不叠行，整表重建不残留旧绑定'
 
   // 换绑到另一篇 ref → 整表重建后只剩新绑定。
   // 注意按 key 定位，不能用 repos[0]：登记仓库时库里会先有 `local/todo`（本地兜底仓库），
-  // 新仓库不一定在第一位（2026-11-29 实测该用例因此读到错的那条，断言恒红）。
+  // 新仓库不一定在第一位。
   const store2 = structuredClone(s);
   const target = store2.repos.find((x) => x.key === 'github.com/me/x');
   target.doc = { ref: R.other };

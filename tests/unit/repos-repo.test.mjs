@@ -39,7 +39,6 @@ async function seedRepos() {
   return { a, b, r };
 }
 
-// ─── 哨兵仓库规则（D3）────────────────────────────────────────────────
 
 test('#197 无哨兵仓库：库里不存在 __unbound__', async () => {
   await seedRepos();
@@ -48,7 +47,6 @@ test('#197 无哨兵仓库：库里不存在 __unbound__', async () => {
   assert.equal((await repos.listRepos()).some((x) => x.key === '__unbound__'), false, '用户视野也没有');
 });
 
-// ─── 组冻结 key（T05 裁决）────────────────────────────────────────────
 
 test('组 key 冻结：改 name 后 key 不变；ext_legacy_id 保留 b_xxx', async () => {
   await seedRepos();
@@ -71,7 +69,6 @@ test('组 key 冻结：改 name 后 key 不变；ext_legacy_id 保留 b_xxx', as
   assert.equal(back.id, legacyId, 'ext_legacy_id 往返一致');
 });
 
-// ─── 队列绑定（先建 refs 再绑 topic）──────────────────────────────────
 
 test('bindTopicsToRepos：预览零副作用；apply 按**最长路径前缀**绑队列', async () => {
   // 两个嵌套登记的仓库：长前缀的接管子目录队列
@@ -84,7 +81,6 @@ test('bindTopicsToRepos：预览零副作用；apply 按**最长路径前缀**�
                                   deleted_at, created_at, updated_at)
      VALUES ('__unbound__', 'repo', '未绑定', '', '', '', -1, '{}', '', 0, NULL, 1, 1)`
   ));
-  // 队列：proj 下一条、proj/sub 下一条、无关目录一条、全局池一条
   const mk = (cwd) => repo.txw((conn) => {
     const at = Date.now();
     conn.run(
@@ -132,17 +128,15 @@ test('bindTopicsToRepos：预览零副作用；apply 按**最长路径前缀**�
   assert.equal(rows.left.length, 1);
 });
 
-// ─── zip 往返四项相等 ─────────────────────────────────────────────────
 
 test('zip 往返：仓库清单 / 组成员 / 文档绑定 / 队列绑定 四项相等', async () => {
   const { a, b, r } = await seedRepos();
-  // 组 + 成员（含组内描述）
   const board = await boards.createBoard({ name: '常用' });
   await boards.assignRepo({ id: a.id, board: board.id });
   await boards.assignRepo({ id: b.id, board: board.id });
   await boards.setBoardRepoNote({ id: a.id, board: board.id, note: '主力' });
 
-  // v8：文档绑定只存 refId；项目主篇 + 补充篇 + 组介绍各建一条 ref
+  // 文档绑定只存 refId；项目主篇 + 补充篇 + 组介绍各建一条 ref
   const docs = await import('../../src/modules/docs/service.js');
   const docStore = await import('../../src/modules/docs/store.js');
   const projectId = await repos.writeRepoDocContent({ key: a.key, name: a.name }, '项目介绍');
@@ -171,7 +165,7 @@ test('zip 往返：仓库清单 / 组成员 / 文档绑定 / 队列绑定 四项
   });
   await repos.bindTopicsToRepos({ repo: a.id, apply: true });
 
-  // 导出 zip（v5：docs/<refId>.md + layout.refs）
+  // 导出 zip（docs/<refId>.md + layout.refs）
   const buf = await transfer.repoExportZip({});
   const { readZip } = await import('../../src/core/zip.js');
   let json = '';
@@ -211,7 +205,6 @@ test('zip 往返：仓库清单 / 组成员 / 文档绑定 / 队列绑定 四项
   assert.equal(result.links, 2, 'ref 绑定重建（组级 + 仓库级）');
   assert.equal(result.docs.written.length, 4, '四篇文档正文全部还原');
 
-  // 四项相等
   const after = await repos.loadStore();
 
   // ① 仓库清单（key 集合 + 名称 + remote + 类型）
@@ -226,7 +219,7 @@ test('zip 往返：仓库清单 / 组成员 / 文档绑定 / 队列绑定 四项
     'ref 绑定相等（组级 + 仓库级，仓库行 linked 应一致）'
   );
 
-  // ② 组成员（key 序列 + 组内描述走绑定 ref 文档，不再有文本摘要字段）
+  // ② 组成员（key 序列 + 组内描述走绑定 ref 文档）
   const boardAfter = after.boards.find((x) => x.name === '常用');
   assert.deepEqual(boardAfter.repoKeys, ['github.com/o/alpha', 'github.com/o/beta'], '组成员相等');
   assert.ok(
@@ -260,7 +253,6 @@ test('zip 往返：仓库清单 / 组成员 / 文档绑定 / 队列绑定 四项
   assert.ok(boundRows.every((t) => repoKeys.has(t.repo_key)), '队列绑定不留死外键');
 });
 
-// ─── 仓储窄方法 ───────────────────────────────────────────────────────
 
 test('repo.repos 窄方法：行读取 / 成员反查 / 删除前置检查', async () => {
   const { a, b } = await seedRepos();

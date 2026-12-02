@@ -65,14 +65,7 @@ function cloneModeFor(type: string, clone: unknown): boolean {
   return false; // none
 }
 
-/**
- * 执行导入。
- *   selection       要处理的 key（空 = 全部）
- *   strategy        ours=保留本地 / overwrite=用导入覆盖 / duplicate=另存 key-import-N
- *   boardSelection  要处理的看板 key（空 = 全部）
- *   clone           all | dev | ref | none
- *   docsFiles       zip 拆出的文档条目 [{refId, data}]（先还原正文，再还原绑定）
- */
+/** 执行导入。 */
 export async function repoImport({
   json,
   docsFiles = [],
@@ -411,8 +404,8 @@ function placeholderPath(inc: LayoutRepo, gitRepoRoot: string, gitDevRoot: strin
 
 // 关系重建：参考仓库 → 组 / 单个开发仓库，两类并存。
 //   boardKey_ 给了 → 写组级绑定（group_refs）；
-//   repoKey 给了  → 写仓库级绑定（dev.ext.ext_linked），不再折算成它所属的组。
-// 入参一律是 **key**（关系的身份），不再用随机 id。
+//   repoKey 给了  → 写仓库级绑定（dev.ext.ext_linked），不折算成它所属的组。
+// 入参一律是 **key**（关系的身份）。
 async function refBind(refKey: string, repoKey: string | null | undefined, boardKey_: string | null | undefined, note: string | undefined): Promise<number> {
   return service.mutateStore((s) => {
     const r = s.repos.find((x) => deriveKeyOf(x) === refKey);

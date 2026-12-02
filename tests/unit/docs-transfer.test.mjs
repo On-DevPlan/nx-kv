@@ -1,7 +1,7 @@
 // transfer v5 的单元测试：zip round-trip（导出 → 拆包 → 导入还原文档正文与 ref 绑定）、
 // ours 不覆盖本地改动、pendingExternal 待初始化、v3 老布局兼容。
 //
-// v8 口径：文档地址只有 refId（`refs.id`），zip 内是 `docs/<refId>.md`，
+// 文档地址口径：只有 refId（`refs.id`），zip 内是 `docs/<refId>.md`，
 // 绑定与元数据在 layout.refs；不再有 rel / 约定路径。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ async function buildSource() {
   await boards.assignRepo({ key: a.key, board: b.id });
   await boards.setBoardRepoNote({ key: a.key, board: b.id, note: '组里的任务出入口' });
 
-  // 项目介绍主篇（v8：显式 ref；不再有约定路径播种）
+  // 项目介绍主篇（显式 ref 播种）
   const projectId = await repos.writeRepoDocContent({ key: a.key, name: a.name }, '项目介绍');
   const s = await repos.loadStore();
   const board = s.boards.find((x) => x.id === b.id);
@@ -81,7 +81,6 @@ test('导出 zip：layout v5 + docs/<refId>.md；layout.docs.files 是 zip 内�
   const layout = JSON.parse(json);
   assert.equal(layout.version, 5);
   assert.ok(Array.isArray(layout.docs.files));
-  // 四篇正文全部进包，文件名 = refId（没有路径）
   assert.deepEqual(
     layout.docs.files.slice().sort(),
     [ids.projectId, ids.boardId, ids.noteId, ids.freeId].sort()
@@ -105,7 +104,6 @@ test('导入 round-trip：换一个空环境，文档正文与 ref 绑定全部�
   const { ids } = await buildSource();
   const { json, docsFiles } = await unzipExport(await transfer.repoExportZip({}));
 
-  // 换新环境：清空 store 与全部文档正文
   await repos.mutateStore((s) => {
     s.repos = [];
     s.boards = [];
@@ -119,7 +117,7 @@ test('导入 round-trip：换一个空环境，文档正文与 ref 绑定全部�
   assert.equal(await store.readOwnDoc(ids.noteId), EXPECTED.note);
   assert.equal(await store.readOwnDoc(ids.freeId), EXPECTED.free);
 
-  // 成员与组内描述文档都还原了（组内描述 = 绑定 ref 文档，不再是文本字段）
+  // 组内描述 = 绑定 ref 文档，不再是文本字段
   const bd = await boards.getBoard('nx系列');
   assert.equal(bd.repos.length, 1);
   assert.equal(String(bd.repos[0].key), 'github.com/me/alpha');
@@ -128,11 +126,9 @@ test('导入 round-trip：换一个空环境，文档正文与 ref 绑定全部�
   assert.equal(bd.introMain.refId, ids.boardId, '组介绍主篇按 refId 还原');
   assert.equal(bd.introMain.docId, 'ref:' + ids.boardId);
 
-  // 项目主篇绑定也还原
   const repo = await repos.getRepo('github.com/me/alpha');
   assert.deepEqual(repo.doc, { ref: ids.projectId });
 
-  // diff 汇总里文档计数
   const diff = await transfer.diffImport(json, docsFiles);
   assert.equal(diff.summary.docsSame, 4);
   assert.equal(diff.summary.docsNew, 0);
@@ -179,7 +175,7 @@ test('外部绑定导入：路径缺失标 pendingExternal + 待初始化 warnin
   assert.ok(result.pendingExternal.some((p) => p.path === expectedPath));
   assert.ok(result.warnings.some((w) => /待初始化/.test(w)));
 
-  // 外部路径不打包字节，只保留 refId（v13 后不再有 note 注解）
+  // 外部路径不打包字节，只保留 refId（不再有 note 注解）
   const bd = (await repos.loadStore()).boards.find((x) => x.name === 'nx系列');
   assert.deepEqual(bd.docLinks, [{ ref: extRef }]);
 });

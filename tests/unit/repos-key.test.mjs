@@ -405,9 +405,9 @@ test('导入布局：同一个包里出现重复 key → 点名两个仓库，�
 // ─── zip ────────────────────────────────────────────────────────────────
 
 test('keyFromRemote：file:// 的 POSIX 形态（Linux）剥协议后带前导斜杠，必须规范化掉', () => {
-  // Linux 上 file:///tmp/x 剥协议后是 "/tmp/x"（带前导斜杠）；
-  // Windows 上 file://D:/x 剥协议后是 "D:/x"（盘符）。两条路的 key 必须一致 ——
-  // 否则同一份数据在「派生」与「归一」上算出两个 key，导入时关系连不上。
+  // Linux 上 file:///tmp/x 剥协议后是 "/tmp/x"（带前导斜杠），Windows 上 file://D:/x
+  // 剥协议后是 "D:/x"（盘符）；两条路的 key 必须一致，否则「派生」与「归一」会
+  // 算出两个 key，导入时关系连不上。
   const linux = repos.keyFromRemote('file:///tmp/nx-kv-ref/imp-origin');
   assert.equal(linux, 'tmp/nx-kv-ref/imp-origin');
   assert.equal(linux, repos.normalizeKey(repos.keyFromRemote('file:///tmp/nx-kv-ref/imp-origin')));
@@ -426,8 +426,8 @@ test('keyFromRemote：file:// 的 Windows 形态（盘符）也一致', () => {
 });
 
 test('repoImport：布局里的 key 与 file:// 远程地址并存时，关系仍按布局的 key 连上', async () => {
-  // 回归：CI 上「参考关系 /tmp/... → ... 失败: 参考仓库不存在」
-  // 根因是 keyFromRemote 没规范化，链接不上。Linux 专属，这里用 POSIX 形态复现。
+  // 回归：CI 上「参考关系 /tmp/... → ... 失败: 参考仓库不存在」，根因是 keyFromRemote 没规范化。
+  // Linux 专属，这里用 POSIX 形态复现。
   const src = join(dir, 'imp-origin');
   mkdirSync(src);
   git(['init', '-q', '--initial-branch=main'], src);

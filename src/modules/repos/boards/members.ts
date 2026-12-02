@@ -98,8 +98,8 @@ export interface SetMemberHintInput {
 /**
  * 记下占位成员的线索（导入布局时用）：name / remote / desc / type。
  *
- * 只对**本地没有登记**的成员有意义——已有登记的成员，真相在登记里，
- * 线索只会变成一份会过期的副本。已有线索不覆盖：先导进来的那份是它的来历。
+ * 只对**本地没有登记**的成员有意义——已有登记的成员，真相在登记里，线索只会变成会过期的副本。
+ * 已有线索不覆盖：先导进来的那份是它的来历。
  */
 export async function setMemberHint({ board, key, name, remote, desc, type }: SetMemberHintInput = {}): Promise<SetMemberHintResult> {
   const rkey = normalizeKey(key);
@@ -147,10 +147,6 @@ export interface RekeyMemberInput {
  * 两个 key 永远不会相遇，这个成员就**永久停在「待初始化」**：
  * 显示着一个不属于任何仓库的名字，克隆按钮也点不动。
  *
- * 以前面板上的「用本机仓库接管」改的是**本机仓库的 key**（PATCH /api/repos/:id
- * {key: 占位 key}）——方向反了：真实身份被降级成 local/xxx，再导出就把这个假
- * key 传播给所有人。正确的动作是改关系：把组里的 from 换成 to。
- *
  * 组内文档绑定（repoDocs）挂在 key 上，必须跟着搬，否则文档绑定留在原地变成孤儿。
  */
 export async function rekeyMember({ board, from, to }: RekeyMemberInput = {}): Promise<RekeyMemberResult> {
@@ -166,8 +162,8 @@ export async function rekeyMember({ board, from, to }: RekeyMemberInput = {}): P
     }
     const b = board ? findBoardIn(s, board) : s.boards.find((x) => boardRepoKeys(x, s).includes(src));
     if (!b) throw notFound('看板不存在: ' + (board || '（也没有任何看板包含 ' + src + '）'));
-    // 不给 board = 全组重绑：假 key 是**身份**问题，同一个占位在几个组里都是假的，
-    // 只改一个组会留下一半仍然「待初始化」的残局。给了 board 就只动那一个组。
+    // 不给 board = 全组重绑：假 key 是**身份**问题，只改一个组会留下一半残局。
+    // 给了 board 就只动那一个组。
     const targets: BoardEntry[] = board ? [b] : s.boards.filter((x) => boardRepoKeys(x, s).includes(src));
     let movedDoc = false;
     let mergedAny = false;
@@ -246,12 +242,8 @@ export interface PrunePlaceholdersInput {
 /**
  * 清理占位成员：组里引用了、本机却没有登记的仓库。
  *
- * 「没初始化的可能是不需要的」——占位只能从导入布局来，而本机这份
- * 未必还想要对方那一整套结构。默认只清**无来源**的（没有远程地址，克隆不回来，
- * 也就永远转不了正：典型是 `local/<名称>`）；带 remote 的留着等 clone，
- * 除非显式 --all。
- *
- * 默认 dry-run（零副作用），--apply 才落盘。
+ * 默认只清**无来源**的（没有远程地址，克隆不回来也就永远转不了正：典型是 `local/<名称>`）；
+ * 带 remote 的留着等 clone，除非显式 --all。默认 dry-run（零副作用），--apply 才落盘。
  */
 export async function prunePlaceholders({ board, all = false, apply = false }: PrunePlaceholdersInput = {}): Promise<PrunePlaceholdersResult> {
   const s: Store = await loadStore();

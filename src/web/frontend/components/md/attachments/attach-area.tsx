@@ -1,10 +1,6 @@
 // 附件区（任务页 / 文档页共用）：关系表 task_attach / ref_attach 的呈现与操作。
-//
-// 与正文的关系：正文只呈现 `role=inline` 那一部分；这里按 area 分区显示
-// 「正文内嵌 / 附件区」，不会遗漏只挂在附件区的资源（--no-embed 挂的）。
-//
-// 交互：拖文件进来直接登记（role=attach）；「添加附件」打开共享弹窗；
-// 图片缩略图点开大图；pdf/其它给打开/下载；task 点击跳任务；ref 点击开文档；
+// 正文只呈现 `role=inline` 那一部分；这里按 area 分区显示「正文内嵌 / 附件区」，
+// 不会遗漏只挂在附件区的资源（--no-embed 挂的）。
 // 移除 = **只解除关联**（#189）：资源行与字节不动，后续清理走库级 GC。
 import { useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import type { ComponentType, DragEvent, ReactNode, Ref } from 'react';

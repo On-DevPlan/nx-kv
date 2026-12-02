@@ -1,8 +1,8 @@
 // 删仓库 / 删分组的确认框：把「会连带删掉多少队列与任务」一次说清。
 //
 // 为什么不用 dialog()：一句 message 装不下两层意思（删的是什么 / 底下的活怎么办），
-// 而这两层正是这次要解决的痛点——旧文案只说「先解绑再删」，用户得先自己去找队列。
-// 现在同一张卡里给出计数，确认即连带删除（repo.remove / board.remove 的 force）。
+// 而这两层正是这次要解决的痛点。现在同一张卡里给出计数，确认即连带删除
+// （repo.remove / board.remove 的 force）。
 import { useState } from 'react';
 import { Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';

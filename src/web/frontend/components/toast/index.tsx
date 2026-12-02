@@ -4,7 +4,7 @@
 // 不许再用浏览器原生 alert（原生框样式不可控，且会阻塞线程）。
 //
 // 去重与限高（#189）：同文案再次触发时**原地续时**，不再压一个新节点——
-// 此前 Ctrl+S 连击会不断往栈里加「已保存」，提示条整体往上跳、看起来像抖动。
+// 连击 Ctrl+S 时提示条整体往上跳、看起来像抖动。
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import './style.css';

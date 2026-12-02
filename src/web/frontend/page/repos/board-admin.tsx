@@ -53,8 +53,7 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
   });
 
   // 删组：一张卡说清「这个组产生了多少条队列 / 多少条任务」，确认即连带删。
-  // 旧实现先弹一句 dialog、再直调 deleteBoard：组下只要有一条队列就被服务端挡回来
-  // （「先处理这些队列再删组」），而处理队列的入口根本不在这张弹窗里。
+  // 组下只要有一条队列就被服务端挡回来，而处理队列的入口不在这张弹窗里。
   const removeBoard = (b: BoardRecord) => {
     setDelTarget({
       kind: 'board',

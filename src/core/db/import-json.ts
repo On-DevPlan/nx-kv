@@ -42,9 +42,8 @@
 // · 内嵌 `timegoal`（本机 7 条**值全是 null**，实际 0 条）→ `goals` + `goal_checks`；
 //   队列级 timegoal 丢弃并报告。
 //
-// 实现按导入管线阶段拆在 import-json/ 子目录：data（常量与纯函数）→ scan（探测）
-// → repos → tasks → links（边与独立目标）→ refs → extras（模板与设置）。
-// 本文件只保留主入口与事务内自检；公共 API 全部从这里 re-export，import 路径不变。
+// 实现按阶段拆在 import-json/ 子目录（data → scan → repos → tasks → links → refs →
+// extras）；本文件只留主入口与事务内自检，公共 API 全部从这里 re-export。
 import { join } from 'node:path';
 import { topicKeyOf } from '../topic-key.js';
 import { nowMs } from './time.js';
@@ -91,13 +90,10 @@ export interface ImportLegacyOptions {
  * 依据设计文档 §6.5：任何一项不匹配就整体回滚、legacy JSON 一字节不动。
  * 放在事务里而不是提交后，是因为"提交完再校验"在失败时无法回滚已经落盘的数据。
  *
- * 逐项：
- *   1. 行数：legacy 任务数 == 库内任务数（seq 一一对应的前提）
- *   2. topics.key = topicKeyOf(cwd, group_key)（派生列不能漂）
- *   3. next_seq > max(seq)（编号只增不减）
- *   4. 词表语义：done 有 done_at 与 feedback；claimed 有 claimed_at 且无 done_at；
- *      pending 无 done_at
- *   5. `PRAGMA foreign_key_check` 空集
+ * 逐项：行数（legacy 任务数 == 库内任务数，seq 一一对应的前提）、
+ * topics.key = topicKeyOf(cwd, group_key)（派生列不能漂）、next_seq > max(seq)（编号只增不减）、
+ * 词表语义（done 有 done_at 与 feedback；claimed 有 claimed_at 且无 done_at；pending 无 done_at）、
+ * `PRAGMA foreign_key_check` 空集。
  *
  * 正文哈希不在这一步：body 就是本条代码从 text 直接写进去的，比了也是自证。
  * 它留给 `db verify`（那时是与磁盘上的 JSON 对账，才是真校验）。

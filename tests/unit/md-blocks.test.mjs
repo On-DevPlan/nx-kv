@@ -1,5 +1,4 @@
-// MD 块模型（split/join、空块编码、附件片段插入）。#197 起正文无 frontmatter 头，
-// 相关的 FM 块识别/落点测试随功能一起删除。
+// MD 块模型（split/join、空块编码、附件片段插入）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -12,13 +11,9 @@ import {
   stripPhantomEmptyLines,
 } from '../../src/web/frontend/modules/md/md-parse.js';
 
-// MD 块模型（split/join、空块编码、附件片段插入）。#197 起正文无 frontmatter 头，
-// 相关的 FM 块识别/落点测试随功能一起删除。
-// ── 空格打不出来（任务 #21）────────────────────────────────────────
-//
-// 实时预览里每个空格都是**打在行尾**的。旧实现 joinMdBlocks 对每个块做
-// `/\s+$/` 去尾随空白，于是「块 → 正文 → 块」往返一趟，刚敲下的空格就被吃掉：
-// 空格永远打不出来（行中打字能进去，正因为它不在行尾）。这里钉住修好的行为。
+// 坑位 #21：实时预览里每个空格都是**打在行尾**的。joinMdBlocks 若对每个块做
+// `/\s+$/` 去尾随空白，「块 → 正文 → 块」往返一趟，刚敲下的空格就被吃掉
+// （行中打字能进去，正因为它不在行尾）。这里钉住修好的行为。
 test('joinMdBlocks：保留块尾空格（行尾敲下的空格不能被吃掉）', () => {
   assert.equal(joinMdBlocks(['abc ']), 'abc ');
   assert.equal(joinMdBlocks(['abc ', 'def']), 'abc \n\ndef');
@@ -84,7 +79,6 @@ test('insertAttachmentSnippet live：块内 caret 插进内容块', () => {
   assert.match(body, /参考材料：/);
   assert.match(body, new RegExp(`!\\[shot\\.png\\]\\(${FID}\\)`));
   assert.match(body, /如附件/);
-  // 嵌入夹在「参考材料」与「如附件」之间（落在光标处）
   assert.ok(
     body.indexOf('参考材料') < body.indexOf(FID) && body.indexOf(FID) < body.indexOf('如附件'),
     '嵌入落在光标处（参考材料…如附件）'
@@ -115,8 +109,8 @@ test('stripPhantomEmptyLines：无 ZWSP 时原样返回', () => {
   assert.equal(stripPhantomEmptyLines(src), src);
 });
 
-// ── 文件附件 chip 去重（#118：内联 [名](fileId) 已渲染成 a.md-att，
-//    整表再拼 chip 就是重复；实时面板逐块渲染时更是「每一行都显示」）──
+// #118：内联 [名](fileId) 已渲染成 a.md-att，整表再拼 chip 就是重复；
+// 实时面板逐块渲染时更是「每一行都显示」。
 const FILE_ATT = [{ type: 'file', id: FID, name: '测试文档.md', size: '19 B' }];
 
 test('renderMarkdownHtml：正文已内联引用的文件附件不再拼 chip（#118）', () => {
@@ -132,8 +126,8 @@ test('renderMarkdownHtml：未内联引用的文件附件仍出 chip（v1 老数
   assert.ok(!html.includes('md-att'), '正文没有链接');
 });
 
-// #183：绑定类附件（ref / task / url）不是正文里的东西，chip 兜底必须跳过它们。
-// 此前它们也进 filter，块编辑器逐块渲染 → 每个块底部都挂一条同名 chip。
+// #183：绑定类附件（ref / task / url）不是正文里的东西，chip 兜底必须跳过它们
+// （否则块编辑器逐块渲染 → 每个块底部都挂一条同名 chip）。
 const REF_ATT = [{ kind: 'ref', id: 'att_ref_x', name: '设计笔记', role: 'attach', targetKey: 'ref_y' }];
 test('renderMarkdownHtml：ref 绑定不再吐 chip（块编辑器逐块渲染会变成满屏同名）', () => {
   const html = renderMarkdownHtml('正文段', REF_ATT);

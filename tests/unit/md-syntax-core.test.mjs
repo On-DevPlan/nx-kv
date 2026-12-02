@@ -120,7 +120,6 @@ test('回归：代码里的星号不再被斜体规则误伤', () => {
   assert.ok(!r('代码 `a*b*c`').includes('<em>'));
 });
 
-// ════ md-syntax-extra.test.mjs（#200 合并入本文件）════
 test('table：表头 + 分隔行 + 数据行渲染成 md-table', () => {
   const src = ['| 名称 | 值 |', '| --- | --- |', '| a | 1 |', '| b | 2 |'].join('\n');
   const html = renderMarkdownHtml(src);
@@ -151,7 +150,6 @@ test('table：没有分隔行的管道文本不会被误判成表格', () => {
   assert.match(html, /<p>a \| b \| c<\/p>/);
 });
 
-// ── 数学公式 ─────────────────────────────────────────────────────────
 test('math：块级 $$…$$ 渲染成 md-math-block', () => {
   const html = renderMarkdownHtml('$$\nE = mc^2\n$$');
   assert.match(html, /<div class="md-math-block">/);
@@ -185,7 +183,6 @@ test('math：分式 \\frac 渲染成上下结构', () => {
   assert.ok(html.includes('md-frac-num'));
 });
 
-// ── 强调 / 删除线 ────────────────────────────────────────────────────
 test('emphasis：斜体 *x* → <em>', () => {
   assert.ok(renderMarkdownHtml('这是 *斜体* 文本').includes('<em>斜体</em>'));
 });
@@ -200,7 +197,6 @@ test('emphasis：粗体仍走 <b>，不会和斜体打架', () => {
   assert.ok(html.includes('<em>斜</em>'));
 });
 
-// ── 分隔线 / 有序列表 ────────────────────────────────────────────────
 test('divider：--- 独占行渲染成 hr', () => {
   assert.ok(renderMarkdownHtml('上文\n\n---\n\n下文').includes('<hr class="md-divider">'));
 });
@@ -212,7 +208,6 @@ test('ordered-list：1. 2. 渲染成 ol', () => {
   assert.ok(html.includes('<li>第二步</li>'));
 });
 
-// ── 块模型：多行公式块不被空行切散 ──────────────────────────────────
 test('splitMdBlocks：$$ 公式块（含内部空行）保持为一块', () => {
   const body = ['前言', '', '$$', '\\begin{matrix}', '1 & 2 \\\\', '', '3 & 4', '\\end{matrix}', '$$', '', '后记'].join('\n');
   const blocks = splitMdBlocks(body);

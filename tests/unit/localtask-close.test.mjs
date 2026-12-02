@@ -1,10 +1,9 @@
 // 面板「标为完成 / 取消」的服务端语义（#184）。
 //
-// 背景：`closeTasks` 原先只放行 pending —— 正在跑（claimed）的任务在面板上没有任何
-// 收口入口，用户必须干等 agent 自己回执。这里把守卫放宽到 `pending ∨ claimed`，
-// 本文件锁住三条边界：
+// 守卫放宽到 `pending ∨ claimed`：正在跑（claimed）的任务在面板上也有收口入口，
+// 用户不必干等 agent 自己回执。本文件锁住三条边界：
 //   1. pending → done：默认总结说明「未领取就直接关闭」；
-//   2. claimed → done：这是 #184 的核心路径，写用户的总结、记 claimedClosed，
+//   2. claimed → done：写用户的总结、记 claimedClosed，
 //      并保留 claimed_* 审计列（谁领的仍查得到）；agent 之后再调 done 走幂等分支；
 //   3. 终态（done / cancelled / deleted）一律跳过、历史不被改写。
 //

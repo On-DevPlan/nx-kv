@@ -1,13 +1,11 @@
 // core/db 的门面：进程级单例 + 便捷再导出。
 //
-// 上层（repo / service / 测试）只认这里的四个函数：
-//   openStore()  首次调用执行 bootstrap（探测 → 建表/导入/升级），之后返回同一个连接
-//   getDb()      拿当前连接（没开就开）
-//   closeDb()    关连接 + 清单例（**测试删库前必须先调**：Windows 上连接开着会 EBUSY）
-//   dbPath()     库文件路径（每次现取 —— 测试靠改 NX_KV_DB 换路径）
+// 上层只认四个函数：openStore()（首次调用执行 bootstrap，之后返回同一连接）、
+// getDb()（拿当前连接，没开就开）、closeDb()（关连接 + 清单例；**测试删库前必须先调**，
+// Windows 上连接开着会 EBUSY）、dbPath()（库文件路径，每次现取——测试靠改 NX_KV_DB 换路径）。
 //
-// 为什么是**进程级单例**：SQLite 的写锁是"一个连接一个事务"，同一进程里开两条
-// 连接去写同一份库，等于自己跟自己抢锁（`SQLITE_BUSY`）。多进程并发靠 WAL +
+// 为什么是**进程级单例**：SQLite 的写锁是「一个连接一个事务」，同一进程里开两条
+// 连接去写同一份库等于自己跟自己抢锁（`SQLITE_BUSY`）。多进程并发靠 WAL +
 // busy_timeout，进程内一律共用一条连接。
 import { dbPathFromEnv, defaultStoreTarget } from '../paths.js';
 import { openAndBootstrap, inspectStore } from './bootstrap.js';

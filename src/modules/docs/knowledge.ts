@@ -292,8 +292,8 @@ export async function groupContextFor(cwd: unknown, { board = '' }: { board?: st
     refId: (repoMain && repoMain.refId) || '',
     desc: '',
   };
-  // #148：补充篇的 title/desc 必须从 refs 查真实值——原来写死 title:''、desc:note，
-  // 模板里 {{title}} 永远空、{{desc}} 拿到的是 note。DB 查不到时留空由模板回落。
+  // #148：补充篇的 title/desc 必须从 refs 查真实值，写死会让模板里 {{title}} 永远空、
+  // {{desc}} 拿到 note。DB 查不到时留空由模板回落。
   const repoDocLinks: BoundDoc[] = (Array.isArray(repo.docLinks) ? repo.docLinks : []).map((l: any) => {
     const refId = String(l.ref || '');
     const d = refDocById(getDb(), refId);

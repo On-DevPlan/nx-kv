@@ -79,8 +79,8 @@ export function isAlive(t: LocalTask | null | undefined): boolean {
   return !!(t && !t.deletedAt && !t.migratedTo);
 }
 
-// 正判定：只有 pending 可领（与 shared/task-status.js 的 isPending 同口径）。
-// 排除法时代「不认识的状态一律当可领」，会把已交付的任务画进待领取图里。
+// 正判定：只有 pending 可领（与 shared/task-status.js 的 isPending 同口径）——
+// 排除法会把不认识的状态（如已交付）误画进待领取图。
 export function isPending(t: LocalTask | null | undefined): boolean {
   return isAlive(t) && t?.status === 'pending';
 }

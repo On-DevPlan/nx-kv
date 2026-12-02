@@ -57,7 +57,7 @@ const fixture = JSON.parse(readFileSync(join(root, 'tests/unit/fixtures/route-ta
 
 const node = (component, config) => ({ getComponent: () => component, getConfig: () => config });
 
-// 与固化夹具时的两组用例一一对应（顺序无关，按 label 比对）
+// 与夹具 route-table.json 里的用例一一对应（顺序无关，按 label 比对）
 const PANEL_CASES = [
   ['page-dir', 'page', { dirKey: 'D', task: '5' }],
   ['page-group', 'page', { groupId: 'B', task: '7' }],
@@ -119,7 +119,7 @@ test('路由 → 面板：与表化前的输出逐字一致（含两套 ctx）',
 test('夹具覆盖了每个已登记视图', () => {
   // 防止「新增视图忘了补用例」——夹具里有、登记表里没有也算漏（那说明视图被删了）
   const views = new Set(ROUTE_CASES.map(([, r]) => r.view).filter((v) => v !== 'unknown'));
-  // #174：overview 下线；现在 dir / group / repos / plugin / doc / unknown 仍有 6 个视图
+  // #174：overview 已下线；dir / group / repos / plugin / doc / unknown 共 6 个视图
   assert.ok(views.size >= 6, `夹具视图太少: ${[...views].join(',')}`);
 });
 

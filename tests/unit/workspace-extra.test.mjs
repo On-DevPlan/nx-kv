@@ -81,7 +81,7 @@ test('applyGlobalAttrs 关闭 popout（浮窗头部原生「弹出到浏览器�
   assert.equal(model.attributes.tabEnablePopout, false, 'tabEnablePopout 必须为 false');
 });
 
-// ════ workspace-open-right.test.mjs（#200 合并入本文件）════
+// #200：workspace-open-right.test.mjs 合并入本文件
 const layoutWithEmptySet = {
   type: 'row',
   children: [
@@ -94,7 +94,6 @@ test('pruneEmptyTabsets：剪掉空 tabset 与剪后变空的 row', () => {
   const json = { type: 'row', children: [structuredClone(layoutWithEmptySet)] };
   const out = pruneEmptyTabsets(json);
   assert.equal(out, json); // 就地修改
-  // json.children[0] 是内层 row，它的空 tabset 被剪、只剩 ts_a
   assert.equal(json.children.length, 1);
   assert.equal(json.children[0].type, 'row');
   assert.deepEqual(json.children[0].children.map((c) => c.id), ['ts_a']);
@@ -205,7 +204,6 @@ test('openBesideMain：主区右侧并排开页，不清掉左侧；beside 不�
   });
   assert.equal(r2.reused, true);
   assert.equal(r2.tabId, r1.tabId);
-  // 关旁路
   assert.equal(closeBesidePanels(model), 1);
   assert.equal(findOpenPanel(model, 'page', { dirKey: 'k', task: '23', beside: true }), null);
   assert.ok(findOpenPanel(model, 'page', { dirKey: 'k', task: '35' }), '关旁路不伤主区');

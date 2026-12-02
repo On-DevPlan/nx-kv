@@ -4,8 +4,7 @@
 // 旧数据里 kind='image' 或没有 kind 的一律按 file 处理（向后兼容）。
 //
 // 视图模型只依赖 core 与 shared（纯函数 + 关系表查询），不碰网络：
-// file 型资源的可达性（本机副本绝对路径 vs 仅 fileId）由 fileStateOf 给出，
-// 调用方（attach.js 的编排层）负责把本机附件仓的命中结果喂进来。
+// file 型资源的可达性由 fileStateOf 给出，调用方（attach.js）负责喂本机附件仓的命中结果。
 import { existsSync } from 'node:fs';
 import { isImageName } from '../../../core/filekind.js';
 import { taskTitleOf } from '../../../shared/task-title.js';
@@ -60,12 +59,10 @@ export function hostOfUrl(href: unknown): string {
 /**
  * task / ref 类资源的补充信息（标题、状态、topic、locator）。
  *
- * task 型附件存的是**地址**（target_key=topic_key + target_seq），不复制正文：
- *   - 先按 meta.taskId 这条本地外键 join（任务跨 topic 搬家后 task_id 不变，
- *     topic_key/seq 会变，这里据此发现地址漂移）；
- *   - task_id 指向的行已被 purge 时，退回按存储地址 (target_key, target_seq) 查；
- *   - 两者都没有 → 地址仍合法（seq 不复用），只是正文不可读（已清理）。
- * 标题/状态是读任务时现算的展示字段，不落库（不存 body）。
+ * task 型附件存的是**地址**（target_key + target_seq），不复制正文。解析顺序：先按
+ * meta.taskId join（任务搬家后 task_id 不变、topic_key/seq 会变，据此发现地址漂移），
+ * 指向的行被 purge 时退回按存储地址查；两者都没有 → 地址仍合法（seq 不复用），正文不可读。
+ * 标题/状态是读取时现算的展示字段，不落库。
  */
 export function targetLookupsOf(db: any, rows: any): ResourceLookups {
   const tasks = new Map<string, any>();
@@ -247,7 +244,7 @@ export function resourceOf(row: any, lookups: ResourceLookups = {}): any {
     const locator = `${name}${place ? ` · ${place}` : ''}`;
     return {
       ...base,
-      // name 只作插入时的兜底；展示优先用实时标题（见 name 覆盖）
+      // name 只作插入时的兜底；展示优先用实时标题，这里用 name 覆盖。
       name,
       taskId,
       topicKey,
@@ -341,9 +338,8 @@ export function resourceOf(row: any, lookups: ResourceLookups = {}): any {
     };
   }
 
-  // ref：文档库里的文档（v7 起 ref 是 DB 实体，没有物理路径）。
-  // 标题口径（#168）：**文档标题**（正文首行的 # 标题）优先 —— 服务端在标注层
-  // （attach.ts 的 annotateRefTitles）读库补上并覆盖 title/name；
+  // ref：文档库里的文档（DB 实体，没有物理路径）。标题口径（#168）：**文档标题**优先，
+  // 服务端在标注层（attach.ts 的 annotateRefTitles）读库补上并覆盖 title/name；
   // 这里先给 desc / 名字占位，读不到标题时前端回落它。
   const info = lookups.refs && lookups.refs.get(String(meta.refId || row.targetKey || ''));
   const refId = String(meta.refId || row.targetKey || (info && info.refId) || '');

@@ -235,7 +235,6 @@ export async function detachFromDoc({ ref, attachment }: DetachFromDocInput = {}
   let unlinked = 0;
   tx(
     (conn) => {
-      // #189：只解除关联——资源行与字节不动，清理由库级 GC 负责
       unlinked = unlinkAttachment(conn, { host: 'ref', hostId: refId, attachmentId: attId });
     },
     { db, mode: 'IMMEDIATE' }

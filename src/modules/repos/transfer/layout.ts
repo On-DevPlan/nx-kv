@@ -1,5 +1,4 @@
 // 布局解析（兼容 v2）：JSON → 归一化 layout 对象。
-// key 只认两个来源：布局里显式写的，或远程地址归一化。
 import { badInput } from '../../../core/errors.js';
 import { sanitizeDocRef, withLinkMeta } from '../../docs/docref.js';
 import * as service from '../service.js';
@@ -55,7 +54,7 @@ export interface LayoutLink {
   to: LayoutLinkTarget[];
 }
 
-/** 布局里被引用的 ref 元数据（v8：没有 rel / 路径，只有 id + locator + desc）。 */
+/** 布局里被引用的 ref 元数据（没有 rel / 路径，只有 id + locator + desc）。 */
 export interface LayoutRef {
   refId: string;
   origin: string;
@@ -63,7 +62,7 @@ export interface LayoutRef {
   desc: string;
 }
 
-/** 归一化布局（v5：refs 数组 + 文档绑定只认 refId；字段透传）。 */
+/** 归一化布局（refs 数组 + 文档绑定只认 refId；字段透传）。 */
 export interface Layout {
   version?: number;
   repos: LayoutRepo[];
@@ -86,8 +85,8 @@ export function parseLayout(json: unknown): Layout {
   return normalizeLayout(data);
 }
 
-// v2 → v3：没有 key 的条目用 remote/name 现算，让老导出文件也能导入。
-// v3 → v4：文档绑定字段做形状归一（非法形状丢弃；note 注解原样保留）。
+// 兼容老导出：没有 key 的条目用 remote 现算。
+// 文档绑定字段做形状归一（非法形状丢弃；note 注解原样保留）。
 const refOf = (raw: unknown): any => {
   const d = sanitizeDocRef(raw);
   if (!d) return null;

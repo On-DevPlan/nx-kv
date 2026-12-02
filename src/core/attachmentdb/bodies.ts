@@ -1,13 +1,10 @@
 // ref 正文（ref_bodies）的读写与条目分类。
 //
-// v6 起 `refs` 是文档身份 + 元数据，正文唯一真相在 `ref_bodies`（1:1，CASCADE）。
-// v8 起 ref 没有 rel：地址只有 `id`（DB 身份）与 `locator`（外部实际位置）。
-// 本模块只做三件事：
-//   1. 正文 CRUD（upsert / get）；
-//   2. 按 id / locator 取条目；
-//   3. 条目分类：normal / legacy / external / empty —— 让调用方能区分
-//      「正常文档」与「历史空壳 / 外部文件镜像 / 无正文」。
-//
+// `refs` 是文档身份 + 元数据，正文唯一真相在 `ref_bodies`（1:1，CASCADE）。
+// ref 没有 rel：地址只有 `id`（DB 身份）与 `locator`（外部实际位置）。
+// 本模块只做三件事：正文 CRUD（upsert / get）、按 id / locator 取条目、条目分类
+// （normal / legacy / external / empty），让调用方能区分「正常文档」与
+// 「历史空壳 / 外部文件镜像 / 无正文」。
 // 分类口径：origin='external' 是外部镜像；没有正文的 import 行是历史索引；
 // 其余没有正文的活动行是 empty；有正文且非外部 = normal。
 import { createHash } from 'node:crypto';

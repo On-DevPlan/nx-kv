@@ -1,7 +1,7 @@
 // 文档侧附件区：docs attach --no-embed 只写 ref_attach，不碰正文；
 // docs attachments 能列出附件区条目；detach 区分只解除与连字节删除。
 //
-// v8：文档地址一律 refId（先 ensureDocRef 建行，再 writeOwnDoc 写正文）。
+// 文档地址一律 refId（先 ensureDocRef 建行，再 writeOwnDoc 写正文）。
 import { test } from 'node:test';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,16 +1,11 @@
 // PM 内核 M1 行内层：markdown 行内文本 ↔ PM inline 节点（text + marks）。
 //
-// 语义对齐 md-render.ts 的 inline() 主链与 model/ 各行内规则（顺序敏感处一致）：
+// 语义对齐 md-render.ts 的 inline() 主链（顺序敏感处一致）：
 //   转义(\X) → 代码 span(`x`) → 粗体(**x**) → 链接([t](u)，三类目标、文本原子) →
 //   斜体(*x*) / 删除线(~~x~~) / 高亮(==x==)
-// 与渲染器的差异（M1 刻意为之，round-trip 字节保真优先）：
-//   - 双链 [[..]] / 脚注 [^..] / 行内公式 $..$ / 图片 ![..](..) / 裸 URL /
-//     尖括号自动链接 / 引用式链接 **不解析**——原样留在 text 里，序列化原样还原；
-//   - 链接文本原子（渲染器顺序保证 <a> 内部不再套强调，这里同口径）；
-//   - 链接目标只认三类（http 外链 / nxkv://task|ref 内链 / 32hex fileId 附件），
-//     其余括号形态保持字面；strong 与 em 不可嵌套（渲染器自身的表达边界）。
-// 序列化对会重新触发解析的字符做最小转义（`\` `` ` `` `*` `~` `=`、链接文本内的
-// `]`、行首 `#`），与 escapePreRule 的还原语义互为镜像。
+// 与渲染器的差异（round-trip 字节保真优先）：双链 / 脚注 / 行内公式 / 图片 / 裸 URL /
+//   尖括号自动链接 / 引用式链接 **不解析**，原样留在 text 里；链接目标只认三类
+//   （http 外链 / nxkv://task|ref 内链 / 32hex fileId 附件），其余括号形态保持字面。
 import type { Node as PMNode, Schema } from 'prosemirror-model';
 import { mdMark } from './schema.js';
 
@@ -159,10 +154,9 @@ function escapeText(s: string): string {
 }
 
 /**
- * 无标记文本的**字节保真快路**：直排结果重解析后必须仍是「唯一、无标记、文本
- * 全等」——源文里的孤立 `*` / 反引号不被无谓转义（`a * b` 原样），而真正会
- * 配对成形的（`x **y** z`、`` `code` ``）走全转义。字符串相等不够（结构可能
- * 已变），必须按结构判。
+ * 无标记文本的**字节保真快路**：重解析后必须仍是「唯一、无标记、文本全等」——
+ * 孤立 `*` / 反引号不被无谓转义（`a * b` 原样），真正会配对成形的走全转义。
+ * 字符串相等不够（结构可能已变），必须按结构判。
  */
 /** 无标记快路需要验证的语法字符（`[ ]` 触发验证——链接形态的门在此把关）。 */
 const SYNTAX_CHARS = /[\\`*=~[\]]/;
@@ -187,8 +181,7 @@ const WRAP_PAIRS: Record<string, [string, string]> = {
 /**
  * 行内节点序列化回 markdown 文本（换行即段内软换行）。
  * 相邻同标记的 text 先合并再整段包裹，避免 `**a****b**` 粘连；
- * 链接逐节点还原 `[text](href)`（链接文本原子，无合并）；
- * 无标记文本走 roundTripStable 快路保字节。
+ * 链接逐节点还原 `[text](href)`（链接文本原子，无合并）。
  */
 export function serializeInline(nodes: readonly PMNode[], schema: Schema): string {
   interface Group {

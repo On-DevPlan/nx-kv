@@ -5,12 +5,6 @@
 //   · 「参考仓库在组当中的 ref 文档列表需要显示」——组视图要带上组内**参考仓库**的文档；
 //   · 「没有存在列表 参考仓库也是可以提交文档的呀」——参考仓库没有文档列表时也能新建；
 //   · 「开发仓库和参考仓库只有一个 kind 的差异」——底层同构，列表上标出 kind 就够。
-//
-// 本文件钉住这四条：
-//   ① 参考仓库能当文档宿主（createRef → ref_bindings type=repo）；
-//   ② 单仓库视图（--host）能查到参考仓库自己的文档，hostKind='ref'；
-//   ③ 组视图带上组内参考仓库的文档，且排在成员仓库文档之后；
-//   ④ 删文档后宿主 ext 不再留悬空 refId（主篇 / 补充篇都清）。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

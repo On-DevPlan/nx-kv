@@ -2,16 +2,11 @@
 // 仓库点击 = 展开/收起这组子行；点具体子行才进工作台全屏编辑。
 // 末尾恒置「＋ 新建页」：空仓库展开也有落点，新页以新页签打开。
 //
-// 任务来自**任务队列**（topic）：一个仓库路径下可能有多个队列主题，
-// 它们的未删除任务汇总成一组子行。
+// 任务来自**任务队列**（topic）：一个仓库路径下可能有多个队列主题，未删除任务汇总成一组子行。
 // 仓库还没有队列时只剩「＋ 新建页」一个子行——点它先建队列再进工作台（queue-nav.js）。
 //
-// 显示序：**未完成（待领取）优先**（sortTasksForDisplay——追加序会把新任务
-// 埋在历史底下）；长度：**不分页**——#181 去掉翻页控件后是全量铺开，但队列一长
-// （实测 68 条）侧栏就被任务子行灌满，树形导航彻底失效。
-// #188 用户口径：默认铺 8 条，尾部「…还有 N 条」**点一次只多加载 10 条**（继续点继续加载），
-// 不再一次铺开全部——队列很长时一次全展开照样把侧栏灌满。
-// 另有「收起」把窗口还原到 8 条。
+// 显示序：**未完成（待领取）优先**（sortTasksForDisplay）；长度：#181 起默认铺 8 条，
+// 尾部「…还有 N 条」**点一次只多加载 10 条**，另有「收起」还原到 8 条。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../toast/index.jsx';
@@ -50,8 +45,7 @@ export interface TaskChildrenProps {
 
 export default function TaskChildren({ row, route, onNavigate, refreshLocal }: TaskChildrenProps) {
   const toast = useToast();
-  // 仓库行：多个 topic 的 tasks 汇总；组行：model 已按「本组任务」口径（frontmatter.board）算好，直接铺
-  // （#85：组任务归组页管；#190 全局池行已删除）
+  // 仓库行：多个 topic 的 tasks 汇总；组行：model 已按「本组任务」口径（frontmatter.board）算好，直接铺（#85：组任务归组页管）
   const tasks = useMemo(() => {
     const list: LocalTask[] = row.type === 'board'
       ? (row.tasks || [])
@@ -64,10 +58,9 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal }: T
   const base = isBoard
     ? `#/group/${encodeURIComponent(String(row.id || row.key))}`
     : `#/dir/${encodeURIComponent(row.topicKey || row.key)}`;
-  // #188：默认铺 8 条；「…还有 N 条」点一次多加载 10 条（分页式增量，不一次全铺）。
   const [limit, setLimit] = useState(SIDE_TASK_LIMIT);
-  // #298：任务子行也复用预览卡（原来只有浏览器原生 title，截 200 字且不能滚）。
-  // 卡片内容按「任务号」从当前 tasks 现取——仓库数据刷新重建数组后不会指到旧对象。
+  // #298：任务子行复用预览卡。卡片内容按「任务号」从当前 tasks 现取——仓库数据刷新
+  // 重建数组后不会指到旧对象。
   const hp = useTaskHoverPreview();
   const hk = hp.hover;
   const hoverTask = hk ? tasks.find((x) => 'task:' + String(x.id) === hk.key) || null : null;
@@ -162,8 +155,8 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal }: T
               openTask(String(t.id));
             }}
           >
-            {/* #106：这里原本是统一的 list 图标——子行按类型只有 task 一种，图标没有
-                信息量；换成任务编号（序列号）能一眼看出队列规模与位置。 */}
+            {/* #106：子行按类型只有 task 一种，统一 list 图标没有信息量；
+                换成任务编号（序列号）能一眼看出队列规模与位置。 */}
             <span className="gico num" aria-hidden="true">#{t.id}</span>
             <span className="nm">{taskLabel(t)}</span>
             <span className={`cnt ${statusTone(t)}`}>

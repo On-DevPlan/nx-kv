@@ -77,8 +77,7 @@ export function removeDocItem(body: { ref?: string }): Promise<any> {
 
 /**
  * 组 / 仓库绑定的参考仓库（含绑定描述）。
- * #132：右侧栏文档列表要能就地看 / 改「这个参考在本组里参考什么」——
- * 过去这件事散在中心弹窗里，文档面被切成了两半。
+ * #132：右侧栏文档列表要能就地看 / 改「这个参考在本组里参考什么」。
  */
 export interface RefRepoBinding {
   id?: string;

@@ -1,18 +1,11 @@
 // schema-bridge：zod shape → PluginSchema（纯数据注册面）的桥（方案 §1.4 映射表）。
 //
 // 仿 runtime/zod-bridge.ts 的手法（unwrap/kindOf/description），但**不能复用它**——
-// runtime/zod-bridge 不在 layering.test 的 MODULE_RUNTIME_CONTRACT 白名单里，模块
-// import 它过不了分层测试。这里自持一份最小实现，升级警戒同款：
-//   _zod.def 是 zod 内部 API——zod 升级先看本文件与 runtime/zod-bridge.ts / codegen.ts。
+// runtime/zod-bridge 不在 layering.test 的 MODULE_RUNTIME_CONTRACT 白名单里。这里自持一份
+// 最小实现；升级警戒同款：`_zod.def` 是 zod 内部 API，zod 升级先看本文件。
 //
-// 下钻规则（三层）：
-//   - 顶层段（object）下钻到段内一级叶子：repo.name / attach.count / attach.list；
-//   - 数组字段记 kind 'list'，并把**元素内部**再展开一层：`attach.list[].file.localPath`。
-//     `[]` 只是目录里的记法——模板里在 `{{#each attach.list}}` 内部写的是相对路径
-//     `{{file.localPath}}`，两者一眼能对上；
-//   - 联合（union / discriminatedUnion）取**各分支字段的并集**：多 kind 的结构
-//     （附件条目）不允许因为「它是 union」就在目录里消失。
-//   - label 取 .describe() 的文本（zod-bridge 已验证该读取方式），无描述用字段名。
+// 下钻规则：顶层段下钻到段内一级叶子；数组记 kind 'list' 并把元素内部再展开一层
+// （`attach.list[].file.localPath`，模板里写相对路径）；联合取各分支字段并集；label 取 .describe()。
 import type { FieldDecl, PluginSchema } from '../../shared/prompt-plugin.js';
 import type { z } from 'zod';
 

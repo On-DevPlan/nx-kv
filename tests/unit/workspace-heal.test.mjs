@@ -117,7 +117,7 @@ test('healMainTabset：初始布局本身不需要愈合（no-op 护栏）', () 
   assert.equal(healMainTabset(json), false);
 });
 
-// ════ workspace-heal-main.test.mjs（#200 合并入本文件）════
+// ════ healRightPanelsInMain（#200）════
 const badLayout = () => ({
   global: {},
   borders: [],
@@ -204,7 +204,7 @@ test('#115 干净布局：healRightPanelsInMain 不动手', () => {
   assert.equal(json.layout.children.find((c) => c.id === 'ts_main').children.length, 1);
 });
 
-// ════ healNoTabs：右栏页签条（2026-12-01 用户反馈「最开始右侧栏的页签不会加载」）════
+// ════ healNoTabs：右栏页签条 ════
 // 存盘里右栏的 enableTabStrip:true 等于库默认值 → toJson 只写差量，这一项根本没落盘；
 // 读盘时若一律补 false，右栏就成了「有面板、没页签条」。刷新即复现。
 

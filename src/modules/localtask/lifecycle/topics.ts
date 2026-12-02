@@ -1,8 +1,8 @@
-// （#54 自 service.js 拆出）主题级操作：设置视图/更新、目录登记（manual 常驻）、
-// 总览（listTasks，全局池置顶）、prune 旧脏数据（与删除共用 deleteGuard 一套判定）。
+// 主题级操作：设置视图/更新、目录登记（manual 常驻）、总览（listTasks，全局池置顶）、
+// prune 旧脏数据（与删除共用 deleteGuard 一套判定）。
 //
-// T03：存储切到 repo/（SQLite）。本文件不再直接读写任何存储形状 ——
-// 读走 repo.topics 的 JSON 形态投影，写走窄方法（一个动作一个事务）。
+// 存储切到 repo/（SQLite）：不直接读写任何存储形状——读走 repo.topics 的 JSON 形态
+// 投影，写走窄方法（一个动作一个事务）。
 import { existsSync } from 'node:fs';
 import { badInput } from '../../../core/errors.js';
 import { normalizeCwd } from '../paths.js';
@@ -54,11 +54,6 @@ export async function addTopic({ cwd: rawCwd, summary: rawSummary }: { cwd?: str
   return { status: 'ok', existed, key, name, cwd, topic: topicView(topicsRepo.getTopic(key)) };
 }
 
-// 总览：返回全部主题（面板据此分组展示与回填）+ 超时设置，按最近更新排序；
-// 全局主题永远置顶（共享池是所有 worker 的候补来源，放最显眼处）。
-//
-// 注意：**全局主题不在这里凭空造**。全局池空着的时候库里就是没有它
-// 占位，保证用户永远找得到往全局池加任务的入口——服务层的契约保持原样。
 /** 单主题视图（与 listTasks 的组装同构；#200 对抗审查：单主题查询别全量拉）。 */
 export async function getTopicView(key: string): Promise<Record<string, any> | null> {
   openStore();
@@ -69,6 +64,11 @@ export async function getTopicView(key: string): Promise<Record<string, any> | n
   return topicView(t, repoCtxOf(repoIndex, t.cwd), readyOpts);
 }
 
+// 总览：返回全部主题（面板据此分组展示与回填）+ 超时设置，按最近更新排序；
+// 全局主题永远置顶（共享池是所有 worker 的候补来源，放最显眼处）。
+//
+// 注意：**全局主题不在这里凭空造**。全局池空着的时候库里就是没有它
+// 占位，保证用户永远找得到往全局池加任务的入口——服务层的契约保持原样。
 export async function listTasks(): Promise<Record<string, any>> {
   openStore();
   // 仓库上下文一次读一张表（逐主题读文件太浪费）
@@ -93,17 +93,12 @@ export async function getSettings(): Promise<Record<string, any>> {
   return settingsRepo.settingsView();
 }
 
-// 清理旧脏数据：只动「非等待中」的主题——
-//   1) 旧模型迁移来的无 cwd 主题（“旧数据，无目录”）；
-//   2) 空主题（没有任何任务）；
-//   3) allFinished 时，连同「已全部领取、无待领」的主题一起清；
-//   4) missingDir 时，清「cwd 已不存在且没有待领任务」的主题
-//      （删掉的临时目录 / 测试残留；外接盘没挂载也会命中，所以必须显式开）。
+// 清理旧脏数据：只动「非等待中」的主题——旧模型迁移来的无 cwd 主题 / 空主题 /
+// allFinished 时已全部领取无待领的主题 / missingDir 时 cwd 已不存在且无待领的主题。
 // 等待中的主题与全局主题一律保留；dryRun 只报告不改动。
 //
-// **僵尸等待标志不算"等待中"**：wait 被强杀后残留的 waiting:true 会让主题
-// 永远躲过清理（gs-ac 就这么卡住的）。用 isLiveWaiting 判定——截止已过 = 没人
-// 在等 = 可以清。
+// **僵尸等待标志不算"等待中"**：wait 被强杀后残留的 waiting:true 会让主题永远躲过清理。
+// 用 isLiveWaiting 判定——截止已过 = 没人在等 = 可以清。
 export async function pruneTopics({
   allFinished = false,
   dryRun = false,
@@ -112,8 +107,8 @@ export async function pruneTopics({
   openStore();
   const removed: Array<{ key: string; name: string; cwd: string; reason: string }> = [];
   for (const t of topicsRepo.listTopics()) {
-    // prune 走同一套判定（scope:'prune'）：全局共享池 / 等待中 / 手动登记 → 保留。
-    // （prune 是"清旧脏数据"，不因未领取任务而跳过——它本来就只清空主题/旧模型主题。）
+    // prune 走同一套判定（scope:'prune'）：全局共享池 / 等待中 / 手动登记 → 保留；
+    // 它只清空主题/旧模型主题，不因存在未领取任务而跳过。
     if (!deleteGuard(t, { force: false, key: t.key, scope: 'prune' }).ok) continue;
     const tasks = t.tasks;
     const hasPending = tasks.some(isPending);
@@ -143,10 +138,8 @@ export async function pruneTopics({
 /**
  * updateSettings 的入参（全部可选）。
  *
- * #152 起只剩两个真正可写的键：提示词模板正文的唯一真相搬到了插件类
- * （modules/promptplug/plugins/*.ts 的 `templates`），DB 不再存模板，
- * 因此 ackPrompt / deliveryTemplate / attachTemplate / blockTemplates 四个
- * 写入通道一并删除（旧值也不再读取）。
+ * #152：提示词模板正文已搬到插件类（modules/promptplug/plugins/*.ts 的 `templates`），
+ * DB 不再存模板——所以只剩 timeoutSec 一个可写键。
  */
 export interface UpdateSettingsInput {
   timeoutSec?: unknown;
@@ -206,13 +199,12 @@ export async function pendingQueueInfo(key: string, excludeId?: number | string)
 
 // ─── #199：仓库/组登记时自动持有自己的 topic（幂等）─────────────────────────
 //
-// 口径：**一个仓库 = 一条目录队列 topic**（cwd=仓库登记路径），**一个组 = 一条组 topic**
-// （key=group:<组key>）。登记时就建好，侧栏/命令行就不用再「按目录猜队列」；
-// 删除仓库/组时不用手工收尾——topics.repo_key 是 ON DELETE CASCADE，跟着一起走。
+// 口径：一个仓库 = 一条目录队列 topic（cwd=仓库登记路径），一个组 = 一条组 topic
+// （key=group:<组key>）。登记时就建好；删除仓库/组时 topics.repo_key 的
+// ON DELETE CASCADE 跟着一起走。
 //
-// SQLite **不支持条件外键**（外键不能带 WHERE），所以「每个仓库必须有且只有一条队列」
-// 这种父→子的存在性约束只能靠这里保证：登记时 ensure（本函数）+ 编排后自动刷新
-// （syncQueuesQuiet）+ 「仓库管理」页的「刷新队列」按钮（同一个 syncQueues）。
+// SQLite 不支持条件外键，「每个仓库有且只有一条队列」只能靠这里保证：
+// 登记时 ensure（本文件）+ 编排后自动刷新（syncQueuesQuiet）+ 仓库管理页的刷新按钮。
 
 /** 仓库登记后建/取其目录队列 topic。 */
 export function ensureRepoQueue({ repoKey, cwd, name }: { repoKey: string; cwd: string; name?: string }): { topicId: number; key: string } {

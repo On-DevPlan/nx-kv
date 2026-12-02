@@ -1,8 +1,8 @@
 // 段模板用户层存储（#161 / #238）：多模板 / 启用切换 / 删除回落 / 脏数据守卫；
 // 以及 goals.prompt 的「出厂原文视为未自定义」收敛（customGoalPromptOf）。
 //
-// #238 起用户层落 settings 表的 `prompt.tplStore`（不再是 ~/.nx-kv/promptplug-templates.json），
-// 所以隔离靠 NX_KV_HOME（APP_DIR 在模块加载时固化）——必须在动态 import 之前设置。
+// 用户层落 settings 表的 `prompt.tplStore`，所以隔离靠 NX_KV_HOME
+//（APP_DIR 在模块加载时固化）——必须在动态 import 之前设置。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -88,8 +88,7 @@ test('删除启用中的条目 → 回落 builtin；items 摘除', () => {
 test('guard：builtin 不落盘为用户条目；删空不建键', () => {
   const seg = segmentTemplatesOf('doneguard');
   assert.equal(seg.activeId, 'builtin');
-  // upsert 不会创建 id=builtin 的条目（id 非 u_ 前缀且非 builtin 才改写既有……
-  // builtin 是禁改的出厂正文，这里验「activate 只认已存在条目」即可）
+  // 只验「activate 只认已存在条目」：builtin 是禁改的出厂正文，不会落盘成用户条目。
   assert.equal(activateTemplate('doneguard', 'builtin').activeId, 'builtin');
   // 从没写过的段删一条：返回默认且不为「删空」凭空建键
   assert.deepEqual(deleteTemplate('context', 'u_不存在').items, []);

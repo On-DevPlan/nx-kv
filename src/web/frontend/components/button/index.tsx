@@ -1,17 +1,11 @@
-// 统一按钮组件（#91，2026-11-07）——全局按钮规范的**组件出口**。
-//
+// 统一按钮组件（#91）——全局按钮规范的**组件出口**。
 // 规范：文字按钮统一高 28px、字号 12px（CSS 层由 style.css 的 .btn 基类保证，
-// 即使页面还没换成 <Button>，视觉也已是同一套尺寸）。形态三分类：
-//
-//   primary    主按钮：实色块。**一个页面只能出现一个**——由使用约定保证，
-//              页面里第二颗想强调的按钮请降级 secondary。
+// 页面还没换成 <Button> 时视觉也已是同一套尺寸）。形态三分类：
+//   primary    主按钮：实色块。**一个页面只能出现一个**，第二颗想强调的按钮请降 secondary。
 //   secondary  次级按钮：浅底（.btn.ghost），表格行、工具栏里的默认形态。
 //   DropdownButton 下拉按钮：文字右侧带向下箭头，点击展开菜单（#138）。
-//
-// 现状（迁移口径）：全库还有 ~30 个文件用裸 `<button className="btn ...">`，
-// 一次性替换 300+ 处风险过大；设置页（任务点名的重灾区）已换成本组件，
-// 其余页面靠 CSS 统一尺寸，后续按页面渐进迁移。图标按钮（.iconbtn 26×26）、
-// 开关（.toggle）不属于这三分类，不走本组件。
+// 裸 `<button className="btn ...">` 靠 CSS 统一尺寸，逐步迁移到本组件；图标按钮（.iconbtn
+// 26×26）与开关（.toggle）不属于这三分类，不走本组件。
 import { useEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes } from 'react';
 import './style.css';

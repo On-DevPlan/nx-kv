@@ -1,6 +1,5 @@
-// （#54 自 service.js 拆出）任务行/主题的只读视图与队列内关系原语：
-// normalizeTask（含 ready 徽标）、topicView、跨队列依赖解析器（foreignResolver）、
-// 队列内关系清单（queueRelationsOf）与搬家（relocateTask）。
+// 任务行/主题的只读视图与队列内关系原语（#54）：normalizeTask（含 ready 徽标）、topicView、
+// 跨队列依赖解析器（foreignResolver）、队列内关系清单（queueRelationsOf）与搬家（relocateTask）。
 import { existsSync } from 'node:fs';
 import { badInput, notFound } from '../../../core/errors.js';
 import { sanitizeTaskGoal } from '../../goals/taskgoal.js';
@@ -29,13 +28,11 @@ export interface RelocateResult {
   newId: number;
 }
 
-/** 领取耗时（秒）：**发布 → 被领取**的时间差。
-// 数据本来就在（createdAt / consumedAt），这里算成派生字段，省得每个使用方自己算，
-// 也省得存一份会漂移的冗余副本。
-// 只有真的被领走的才有值；还没被领的返回 null（那是"还在等"，由使用方按当前时间算）。 */
+/** 领取耗时（秒）：发布 → 被领取的时间差。由 createdAt / consumedAt 现算，不存会漂移的副本。
+ *  只有真的被领走的才有值；还没被领的返回 null（由使用方按当前时间算）。 */
 function pickupSecOf(t: TaskInput): number | null {
-  // 不再按 status 判：没被领过的行 consumedAt 本来就是空串，parseStampMs 会返回 NaN。
-  // （以前这里靠「status 是 consumed 或 archived」当闸门 —— 词表一改就成了第二个真值源。）
+  // 不按 status 判：没被领过的行 consumedAt 本来就是空串，parseStampMs 会返回 NaN。
+  // 拿 status 当闸门会变成第二个真值源（词表一改就失准）。
   if (!t) return null;
   const created = parseStampMs(t.createdAt);
   const consumed = parseStampMs(t.consumedAt);
@@ -68,22 +65,14 @@ export function queueRelationsOf(topic: any, task: TaskInput): string[] {
 }
 
 /**
- * 把任务行从源主题搬进目标主题（改归属项目 = 换队列，归属决定落点）。
- * 同一主题 → 原样返回 null（不搬）。**必须在调用方的事务里**（updateTask 的搬家
- * 与正文/时间目标写入是同一次落盘 —— repo 方法嵌套进外层 tx 自动降级 SAVEPOINT）。
+ * 把任务行从源主题搬进目标主题（改归属项目 = 换队列）。同一主题 → 原样返回 null（不搬）。
+ * **必须在调用方的事务里**（repo 方法嵌套进外层 tx 自动降级 SAVEPOINT）。
  *
- * 引用修复：源队列里指向它的本地 id 依赖已被上游拒绝；跨队列引用（含源队列其他
- * 任务对它的 "fromKey:oldSeq"）在搬完统改写到新地址，编排连线不断。
- * 撞号时目标队列按其 next_seq 重新编号（与 JSON 时代 nextTaskId 重编号一致）。
- */
-/**
- * 搬队列（T04 派生模型）：旧任务软删 + cancelled；目标队列派生新任务
- * （目标队列新 seq、进目标 order 数组尾），链 type='move' + ext_move_from
- * 标记"这是搬队列不是真 reopen"。返回值同时带旧号与新号。
+ * 派生模型：旧任务软删 + cancelled，目标队列派生新任务（新 seq、链 type='move' + ext_move_from
+ * 标记"这是搬队列不是真 reopen"）；返回值同时带旧号与新号。
  *
- * 必须在调用方的事务里（updateTask 的搬家与正文/时间目标写入是同一次落盘）。
- * 引用修复：本地 id 依赖在搬前已被守卫拒绝；跨队列引用（含指向旧地址的
- * "fromKey:oldSeq"）在搬完统改写到新地址。
+ * 引用修复：本地 id 依赖在搬前已被守卫拒绝；跨队列引用（含指向旧地址的 "fromKey:oldSeq"）
+ * 在搬完统改写到新地址，编排连线不断。
  */
 export function relocateTask(fromTopic: any, seq: number | string, moveTo: any): RelocateResult | null {
   const toCwd = String(moveTo?.cwd || '').trim();
@@ -126,8 +115,8 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     moveFrom: { key: toKey, seq: newId, at: stampNow() },
   });
 
-  // 3. 链：新 → 旧，type='move'（v23：搬队列有独立类型，不再冒充 reopen ——
-  //    否则 childRoundCount 会把「换了个队列」算成「又做了一轮」）
+  // 3. 链：新 → 旧，type='move'（独立类型，不能再冒充 reopen——否则 childRoundCount
+  //    会把「换了个队列」算成「又做了一轮」）
   linksRepo.addLink({
     srcId: newRowId, // 行主键由 insertTask 直接带出（#200 对抗审查：不再重查）
     dstId: src.row.id,
@@ -183,9 +172,9 @@ export function foreignResolver(): (topicKey: string, taskId: number | string) =
   };
 }
 
-// 组任务标注（#85）：#197 起不再解析正文 frontmatter —— 归属来自库内关联，
-// 由 TASK_SELECT 的 JOIN 带出（task.boardKey = topics.group_key，组 job 的 repos.key）。
-// 没有 group_key → ''（= 纯仓库任务）。正文里的 `---` 头在迁移/提交时已剥掉。
+// 组任务标注（#85）：归属来自库内关联，由 TASK_SELECT 的 JOIN 带出
+// （task.boardKey = topics.group_key）；没有 group_key → ''（= 纯仓库任务）。
+// 正文 frontmatter 不再解析（迁移/提交时 `---` 头已剥掉）。
 function boardMarkOf(t: TaskInput): string {
   return String((t as any).boardKey ?? '').trim();
 }
@@ -198,8 +187,8 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     text: String(t.text ?? ''),
     // 状态词表：pending / claimed / done / cancelled（权威见 src/shared/task-status.js）。
     // **不认识的词原样透出**，不做「归一成 pending」的兜底 —— 兜底等于把没见过的状态
-    // 变成可领取任务（agent 会把已完成的活儿再干一遍）。旧词（consumed/archived）在
-    // 过渡期的旧词会原样透出（导入路径统一走 import-json 的 mapLegacyStatus）。
+    // 变成可领取任务（agent 会把已完成的活儿再干一遍）。旧词（consumed/archived）
+    // 在过渡期同样原样透出（导入路径统一走 import-json 的 mapLegacyStatus）。
     status: String(t.status ?? '') || 'pending',
     roundSummary: String(t.roundSummary ?? ''),
     createdAt: String(t.createdAt ?? ''),
@@ -215,8 +204,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     deletedAt: String(t.deletedAt ?? ''),
     // 来源标记：云端清单迁入的任务带 'cloud'（面板据此渲染「来自云端」徽标）
     from: String(t.from ?? ''),
-    // 组任务标注（#85）：frontmatter.board 原样（面板创建写 board id，也可能有
-    // 手写 key/name）；'' = 纯项目任务。分流判据只在标注，不重复解析正文。
+    // 组任务标注（#85）：面板创建写 board id，也可能有手写 key/name；'' = 纯项目任务。
     boardMark: boardMarkOf(t),
     // #197：归属关联透传（repo topic 必填 / group topic 可空），前端与交付上下文直接读
     repoTopicId: Number((t as any).repoTopicId ?? 0),
@@ -234,16 +222,13 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     // 完成标记（localtask done 写入）：带时间目标的任务未到点会被拒绝，写不进来。
     completedAt: String(t.completedAt ?? ''),
     // ─── 过渡别名（T03 之后删除）───────────────────────────────────────
-    // 词表统一后「交付完成」的规范叫法是 doneAt + feedback（库里是 done_at / feedback）。
-    // JSON 过渡期这两个字段还是 completedAt / roundSummary，这里给同一事实补上规范名，
-    // 让 API 使用方不必再记两套名字；**写路径只有旧名**，别名只读。
+    // 规范叫法是 doneAt + feedback；JSON 过渡期字段还是 completedAt / roundSummary，
+    // 这里补上规范名让 API 使用方不必记两套名字。**写路径只有旧名**，别名只读。
     doneAt: String(t.completedAt ?? ''),
     feedback: String(t.roundSummary ?? ''),
-    // 重开轨迹（#74）：就地重开，历史进 history[]；forkOf 仅兼容旧 #59/#69 派生数据。
-    //   history      同任务内的链节点（origin / reopen / comment），点开可旁路查看
-    //   forkOf       旧派生链（'队列key:旧编号'）——新 reopen 不再写
-    //   forkKind     最近一次事件种类（reopen / comment），或旧派生种类
-    //   supersededBy / archived*  旧归档残留字段
+    // 重开轨迹（#74）：就地重开，历史进 history[]（origin / reopen / comment 链节点）。
+    //   forkOf / forkKind / supersededBy / archived* 是旧派生与归档残留字段，仅兼容旧数据；
+    //   新 reopen 不再写 forkOf。
     // 被取代标记：派生模型里 = 取代本任务的新任务编号（数字）；迁移来的旧数据可能是对象
     supersededBy:
       typeof t.supersededBy === 'object' && t.supersededBy !== null
@@ -259,11 +244,10 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     // 派生子任务数（#144）：>0 = 已有后续轮次/评论派生——反馈入口只在链尖显示
     childCount: Number(t.childCount) || 0,
     // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）。
-    // 进程面板据此只留链尖，旧轮次去任务链里看；comment / feedback 边（旁支新活）不计入。
+    // 进程面板据此只留链尖；comment / feedback 边（旁支新活）不计入。
     childRoundCount: Number(t.childRoundCount) || 0,
-    // 链上第几轮（#122 进程面板「楼数」）：根任务 = 1，派生 = 来源 + 1（schema 语义
-    // 见 v1.sql tasks.round）。库里存的是 round 列，JSON 形态只带 reopenCount = round-1
-    // （repo/rows.js），这里换算回来 —— 前端显示「第 N 楼」/按楼搜索不必再回溯链。
+    // 链上第几轮（#122 进程面板「楼数」）：根任务 = 1，派生 = 来源 + 1。库里存 round 列，
+    // JSON 形态只带 reopenCount = round-1，这里换算回来供前端按楼搜索。
     round: roundOfReopenCount(t.reopenCount),
     // DAG / 闸门（#34）：blockBy=依赖 id；blocksFollowing=挡住数组其后所有 pending
     blockBy,
@@ -284,9 +268,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
 // pending 的统一判据（**正判定**）：`status === 'pending'` 且未删除、未迁出。
 // 迁出（tombstone）不算活——它不会被派发，也不该阻塞主题删除或挡住 prune。
 //
-// 权威实现在 src/shared/task-status.js（前端与后端共用同一份），这里只做转发，
-// 让 `import { isPending } from './task-view.js'` 的老调用点（deletion / move-prims /
-// task-lifecycle）一行不用改。**别再在这里写第二份判断**。
+// 权威实现在 src/shared/task-status.js，这里只做转发。**别再在这里写第二份判断**。
 export { isPending };
 
 // 主题的截止时刻（epoch ms）。优先用 waitingUntilMs（毫秒精度，新数据都有），
@@ -299,16 +281,9 @@ export function deadlineMsOf(t: any): number {
 
 // 主题是否「真的有人在等」——**必须看截止时刻，不能只看 waiting 标志**。
 //
-// waiting 标志由 wait 进程写入、结束时复位；跨进程可见，但 wait 被强杀
-// （SIGKILL / 任务管理器杀 / 终端关掉 / 机器崩了）时 finally 不会执行，标志
-// 就**永久残留**。曾出现过：gs-ac 的 wait 被杀后，标志一直挂着，面板永远显示
-// 「等待中 已等 760:35 · 剩 0:00」，用户点「关闭」也没有进程来消费。
-//
-// 判据：waiting 为真**且**截止时刻还没过。截止时刻已过 = 那个 wait 本来也该
-// 收尾了（超时），此时的 waiting 是残留，不是"有人正等着"。
-//
-// 唯一会误判的窗口：wait 进程还活着、但刚好卡在超时那一瞬（<1s）——那时
-// 它下一拍就会自己收尾，短暂显示"已结束"无伤大雅。
+// waiting 标志由 wait 进程写入、结束时复位；进程被强杀时 finally 不执行，标志会
+// **永久残留**，面板就一直显示「等待中」。判据：waiting 为真**且**截止时刻还没过
+// （已过 = 那个 wait 本来也该收尾了，此时的 waiting 是残留）。
 export function isLiveWaiting(t: any, nowMs: number = Date.now()): boolean {
   if (!t || !t.waiting) return false;
   const until = deadlineMsOf(t);
@@ -335,12 +310,11 @@ export function topicView(t: any, repoCtx: any = null, readyOpts: ReadyOpts = {}
     name: t.name || '',
     summary: t.summary || '',
     // 提交方（add --summary）留下的补充说明：与 agent 的「当前现状」分开存，
-    // 两个写入者不再抢同一个字段（以前谁后写谁覆盖，面板上的现状会乱跳）。
+    // 两个写入者不再抢同一个字段（否则面板上的现状会乱跳）。
     submitSummary: t.submitSummary || '',
     // 这个队列被哪些路径用过（队列按目录名识别，同名目录共用）
     cwds: Array.isArray(t.cwds) && t.cwds.length ? t.cwds.slice() : t.cwd ? [t.cwd] : [],
-    // 仓库上下文（来自 repos 模块的本地登记）：目录路径对得上已登记仓库时，
-    // 把仓库信息带出来 —— agent 领任务时就知道这条任务属于哪个仓库、周围关联哪些看板。
+    // 仓库上下文（来自 repos 模块的本地登记）：目录对得上已登记仓库时带出仓库信息；
     // 对不上就是 null（没登记过的目录很正常，不该因此报错）。
     repo: repoCtx || null,
     // waiting 是**对外的真相**：僵尸标志在这里被抹平，面板才不会一直转圈
@@ -357,8 +331,7 @@ export function topicView(t: any, repoCtx: any = null, readyOpts: ReadyOpts = {}
     updatedAt: t.updatedAt,
     pending: tasks.filter(isPending).length,
     // 开/关两个计数分开给（Kanboard 的 nb_open_tasks / nb_closed_tasks）：
-    // 面板上「N 待领 · M 已领」比一个总数有用得多——一眼看出还剩多少活、已经干完多少。
-    // 词表统一后「已领」与「已完成」是两个词，计数也分开（旧口径把两者算在一起）。
+    // 「已领」与「已完成」是两个词，计数也分开（旧口径把两者算在一起）。
     claimed: tasks.filter((x: any) => x.status === 'claimed' && !x.deletedAt).length,
     done: tasks.filter((x: any) => x.status === 'done' && !x.deletedAt).length,
     // 软删除的条数（还在队列里，可恢复）
@@ -369,13 +342,9 @@ export function topicView(t: any, repoCtx: any = null, readyOpts: ReadyOpts = {}
 }
 
 
-// 任务链两套来源（#74 / 兼容 #69）：
-//   history[]     —— 同任务内就地重开/评论节点（主路径）
-//   forkOf 派生   —— 旧「新建任务」链（祖先 + 子任务）
-// 三个原语：
+// 链原语：
 //   resolveForkRef —— 发布侧：裸数字（同主题）/'key:id'（跨主题）规范化 + 验证父任务存在
 //   forkRow        —— 按引用取行（内部；软删/迁出不算存在）
-//   taskChain      —— 查询侧：history 节点 + 祖先链 + 子任务
 
 function forkRow(ref: unknown): { topic: any; task: any } | null {
   const m = /^(.+):(\d+)$/.exec(String(ref || ''));
@@ -417,9 +386,8 @@ function chainLite(topic: any, t: any): Record<string, any> {
     name: topic.name,
     id: Number(t.id) || 0,
     status: t.status,
-    // 原始边类型，**不翻译也不吞值**：v23 之前这里只放行 reopen/comment，
-    // 导致 fork / move 的节点在两个投影口径下取值不同（链图显示裸串）。
-    // 脏值仍被过滤（认不出的种类按空处理），标签由渲染层查 LINK_LABEL。
+    // 原始边类型，**不翻译也不吞值**：fork / move 的节点也要原样带出，
+    // 否则两个投影口径取值不同（链图显示裸串）。脏值仍被过滤，标签由渲染层查 LINK_LABEL。
     forkKind: isLinkKind(t.forkKind) ? String(t.forkKind) : '',
     forkOf: String(t.forkOf ?? ''),
     createdAt: String(t.createdAt ?? ''),
@@ -433,13 +401,8 @@ export type TaskChainResult = Awaited<ReturnType<typeof taskChain>>;
 /**
  * 交付用的「轮次上下文」：一跳展开——只给上一轮与根，不给整条链。
  *
- * 为什么需要它（2026-12-01）：反馈派生的正文只写当前轮（标题 + 本轮反馈），
- * agent 拿到提示词时看不到「上一轮做到哪」「原始需求是什么」。之前只给两条命令
- * 让它自查（rounds 段），实测代价是每次反馈都多一次工具往返。
- *
- * 一跳展开是 O(1) 的：父任务的正文本身就是「标题 + 它那轮的反馈」两块，不会
- * 随轮次增长；根只给 id + 标题（要全文再自查）。这样提示词变长有限，而
- * 「agent 常见问题」（我还算不算在原来的需求里 / 上轮做到哪）不用查库就能回答。
+ * why：反馈派生的正文只写当前轮，agent 拿不到「上一轮做到哪」「原始需求是什么」；
+ * 一跳展开让这两个常见问题不用查库就能回答。
  *
  * @returns 第 1 轮或读不到 → null（那两件事对首轮无意义）
  */
@@ -503,9 +466,8 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
 
   // 节点 = 链上每一代任务（每轮一条，seq 做面板 key），从根排到叶；自己是"当前尖"
   // wrapper = getTaskRowById 的返回（{ row, task }）；row.topicId 是主题内部 id
-  // 链边的类型（reopen=反馈轮次 / comment=评论旁支）从**边**上取：task_links 是链的
-  // 唯一来源，任务自身那个旧 forkKind 字段多半是空的——空着的话面板的链上每一格
-  // 都显示成「起点」，看不出哪一轮是反馈、哪一条是评论旁支（#172）。
+  // 链边类型（reopen=反馈轮次 / comment=评论旁支）从**边**上取——旧 forkKind 字段多半是空的，
+  // 空着的话面板每格都显示成「起点」（#172）。
   const nodeOf = (wrapper: any, linkType?: string): Record<string, any> => {
     const owner = topicsRepo.getTopicById(wrapper.row.topicId);
     const lite = chainLite(owner || { key: k, name: t.name }, wrapper.task);
@@ -528,10 +490,9 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   const ancestors = upNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
   const children = downNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
 
-  // #245 任务链是树不是链：task_links 的一父约束（每个任务至多一个来源）只保证
-  // 「祖先路径是线」，后代随时分叉（在旧轮次上反馈 / 评论派生各开旁支）——
-  // 树 = 祖先路径 + 自己 + 后代子树（递归展开）。nodes 平铺清单保留给 CLI 与旧消费方，
-  // tree 是面板「只看这条链」视图的结构真相。seen 防环（手工脏数据可造 A→B→A）。
+  // #245 任务链是树不是链：一父约束只保证「祖先路径是线」，后代随时分叉（反馈 / 评论旁支）——
+  // 树 = 祖先路径 + 自己 + 后代子树（递归展开）。nodes 平铺清单给 CLI 与旧消费方，
+  // tree 是面板视图的结构真相。seen 防环（手工脏数据可造 A→B→A）。
   const buildSubtree = (taskId: number, linkType: string, seen: Set<number>): Record<string, any> => {
     const w = tasksRepo.getTaskRowById(taskId);
     if (!w) return { id: taskId, missing: true, forkKind: linkType, children: [] as Record<string, any>[] };
@@ -544,8 +505,7 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   };
   let tree: Record<string, any> = buildSubtree(selfRow.row.id, '', new Set([Number(selfRow.row.id)]));
   // 祖先**由近及远**逐层往外包：先包直接父（depth 1），再把更远的祖先包在最外层。
-  // 顺序必须正序——倒序会把「父」包成根、「根」塞成父的子节点，整棵树上下颠倒
-  // （2026-12-01 面板实测：#3 的链渲染成 #2 → #1 → #3，而真实关系是 #1 → #2 → #3）。
+  // 顺序必须正序——倒序会把「父」包成根、「根」塞成父的子节点，整棵树上下颠倒。
   for (const l of ancestorLinks) {
     const w = tasksRepo.getTaskRowById(l.id);
     tree = w

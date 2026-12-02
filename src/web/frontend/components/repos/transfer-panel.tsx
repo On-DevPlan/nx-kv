@@ -1,15 +1,11 @@
 // 仓库布局的导入导出全屏面板。
 //
-// **为什么是全屏覆盖层而不是弹窗**：导出要逐条挑仓库/看板，导入要展示逐条差异
-// （新增/有差异/一致/本地未拥有）并支持全选与逐条勾选——这些内容在 880px 的
-// Modal 里会挤成一团。仓库页内覆盖层（不新开 tab）既保住「不新增导航层级」的原则，
-// 又给了足够的版面。
+// **为什么是全屏覆盖层而不是弹窗**：导出要逐条挑仓库/看板，导入要展示逐条差异并支持
+// 全选与逐条勾选，这些在 880px 的 Modal 里会挤成一团；仓库页内覆盖层不新增导航层级，
+// 版面也够。
 //
-// 与后端的关系：面板只做「选择 + 展示」，所有判定都在 service 侧
-//   GET  /api/repos/export                → 布局 JSON（v3，key 身份、无本地路径）
-//   POST /api/repos/import/diff           → 逐条差异（零副作用）
-//   POST /api/repos/import                → 按策略执行
-// CLI 侧有完全同构的 `repo export` / `repo import --diff` / `repo import`。
+// 面板只做「选择 + 展示」，所有判定都在 service 侧；CLI 侧有完全同构的
+// `repo export` / `repo import --diff` / `repo import`。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { api } from '../../api/client.js';
@@ -256,9 +252,8 @@ export default function TransferPanel({ onClose, onChanged, repos, boards }: Tra
     setSel(next);
   };
 
-  // Esc 关面板。走**捕获阶段 + 阻断**：这一层（z-30）盖在仓库页的弹窗之上，
-  // 若让按键继续冒泡，下面那层弹窗（参考仓库 / 看板）的 Esc 监听也会同时收到，
-  // 用户只是退出导入导出，回来发现参考面板也一起没了。
+  // Esc 关面板：走**捕获阶段 + 阻断**——这一层（z-30）盖在仓库页的弹窗之上，
+  // 让按键继续冒泡的话，下层弹窗的 Esc 监听也会同时收到，参考面板会跟着一起消失。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

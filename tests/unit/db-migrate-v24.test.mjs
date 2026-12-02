@@ -1,11 +1,9 @@
 // v24 迁移：`task_links.type` 删掉历史别名 `feedback`（并入 `reopen`）。
 //
-// 这一版的风险不在「删」而在「删漏」：CHECK 收紧后，任何残留 feedback 行都会在
-// 重建拷贝时被拒，整个迁移事务失败、库停在 v23。所以本测试先造出 0 行时的干净路径
-// 之外的**脏路径**——库里有 feedback 边——再断言三件事：
-//   ① 边还在（不丢行）、type 已并入 reopen、note / 时间原样保留；
-//   ② 新 CHECK 拒收 feedback；
-//   ③ 新 CHECK 仍放行 move / fork（v23 刚加的不能被这次重建弄丢）。
+// 风险不在「删」而在「删漏」：CHECK 收紧后，任何残留 feedback 行都会在重建拷贝时
+// 被拒，整个迁移事务失败、库停在 v23。所以先造**脏路径**——库里有 feedback 边——
+// 再断言：边不丢行、type 并入 reopen、note / 时间原样；新 CHECK 拒收 feedback，
+// 仍放行 move / fork（不能被这次重建弄丢）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -65,7 +63,7 @@ async function seedV23() {
 
   for (const seq of [1, 2, 3, 4, 5, 6, 7, 8]) insTask(seq);
   link(2, 1, 'feedback', 'legacy 老值');  // ← 本次要合并掉的
-  link(4, 3, 'move', 'moved to local/v24'); // ← v23 新增的，不能被重建弄丢
+  link(4, 3, 'move', 'moved to local/v24'); // ← move 不能被这次重建弄丢
   link(6, 5, 'reopen', '');                 // ← 对照：本来就正确
 
   return { s, db, idOf };

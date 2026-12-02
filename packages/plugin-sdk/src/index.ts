@@ -152,7 +152,6 @@ export interface EntryView {
    *
    * `panel` = 入口页（主区插件页）：draft 与 panel 两种 kind 共用同一个挂载点——
    * draft 的这张页负责填槽再调 `draft()`，panel 的这张页自己落任务。
-   * 旧的 `ui.form` 已删除（与 `ui.panel` 完全同义，只是多出一个槽位 key）。
    */
   ui?: { row?: string; panel?: string };
   /** kind=panel 的兜底元信息。 */
@@ -300,6 +299,3 @@ export function definePlugin(plugin: NxkvPlugin): NxkvPlugin {
 export function paramsOf(raw: unknown): Record<string, any> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, any>) : {};
 }
-
-// 数据库（SQLite / MySQL / Redis…）的浏览与行管理属于各插件自己的实现，
-// SDK 只提供插件生命周期、UI 与 pretask / gettask 切口，不内置数据库适配器。

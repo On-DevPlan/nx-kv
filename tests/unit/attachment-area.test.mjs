@@ -1,6 +1,5 @@
-// 附件区（不依赖正文）的读写语义：
-//   attach --no-embed 只写关系；正文同步不降级显式边；删正文不丢附件区；
-//   #189：detach 只解除关系（资源行与字节都留在孤儿池，清理走库级 GC）；领取交付区分「正文内嵌/附件区」。
+// 附件区（不依赖正文）的读写语义：attach --no-embed 只写关系；正文同步不降级显式边；
+// #189：detach 只解除关系（资源行与字节都留在孤儿池，清理走库级 GC）。
 import { test } from 'node:test';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

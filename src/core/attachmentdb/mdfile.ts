@@ -1,13 +1,12 @@
 // mdfile（本地 md 文件指针）的登记、读取与校验。
 //
-// 语义（docs/decisions/2026-11-12-refs-body-in-db.md §5 / O7 + 2026-11 收口）：
+// 语义（docs/decisions/2026-11-12-refs-body-in-db.md §5 / O7）：
 //   · 字节留在用户磁盘原地：storage='external'，库里只存 abs_path + hash；
 //   · 登记时算 sha256 指纹；读取时现读并核对指纹，不一致只报 stale，**不自动改库**；
 //   · 文件不存在只标 missing_at，不软删、不删行、不碰外部文件；
 //   · 相对链接锚点 = 登记时文件所在目录（anchor_dir），不是任何「文档根」；
-//   · `NX_KV_DOCS_DIR` 只是 mdfile 的默认附件目录，不承载文档正文——
-//     mdfile 是**唯一**允许直接读该目录（以及任意外部 md）的入口。
-//
+//   · `NX_KV_DOCS_DIR` 只是默认附件目录，不承载文档正文；mdfile 是**唯一**允许直接读
+//     该目录（以及任意外部 md）的入口。
 // 本模块只碰 attachments 一张表与文件系统，不做业务编排（宿主编排在各模块里）。
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';

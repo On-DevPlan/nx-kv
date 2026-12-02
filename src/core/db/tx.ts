@@ -1,23 +1,13 @@
-// 同步事务。
+// 同步事务：`node:sqlite` 是**同步** API，事务体必须同步。
 //
-// ── 这个文件存在的唯一理由：把「async 事务」这个静默丢写的坑堵死 ──────
+// `tx(async () => { await fetch(...); db.run(写入) })` 会让 tx 立刻 COMMIT——那个 await
+// 之后的写入落在事务外逐个自动提交，中途抛错也已被 ROLLBACK 跳过，结果是**一半进去、
+// 一半没进去，而且不报错**。所以 tx() 检测到 Promise 就抛 TypeError；需要异步 I/O
+// （git / fs / 网络 / notify）时：**事务外取，事务内写**。
 //
-// `node:sqlite` 是**同步** API。事务的正确形态是：
-//     BEGIN IMMEDIATE …（同步的写）… COMMIT
-// 一旦有人写成 `tx(async () => { await fetch(...); db.run(写入) })`：
-//   - `fn` 返回 Promise，`tx` 立刻 `COMMIT`（因为同步代码已经跑完）；
-//   - 那个 `await` 之后的写入落在**事务外**，一个个自动提交；
-//   - 更糟的是：如果中途抛错，`ROLLBACK` 早已执行过，后面的写入照样提交。
-// 结果 = **一半进去、一半没进去，而且不报错**。这是本轮改造的头号风险（R4）。
-//
-// 所以：`tx()` 检测到返回 Promise 就抛 `TypeError`，一个都不放过。
-// 需要异步 I/O（git / fs / 网络 / notify）时：**事务外取，事务内写**。
-//
-// 另外两条同样重要的：
-//   1. 锁必须拿在 `BEGIN IMMEDIATE` 上（不是 `BEGIN`）—— 两个进程同时首启
-//      只能有一个真正迁移；先读版本再锁 = TOCTOU。
-//   2. 嵌套调用自动降级为 `SAVEPOINT`（深度计数），这样「一个 service 函数 =
-//      一个顶层事务」与「repo 方法内部自开事务」可以共存而不互相提交。
+// 另两条：锁必须拿在 `BEGIN IMMEDIATE` 上（不是 `BEGIN`），否则同时首启只有一个真正迁移
+// （先读版本再锁 = TOCTOU）；嵌套调用自动降级为 `SAVEPOINT`（深度计数），使
+// 「service 函数 = 顶层事务」与「repo 方法内部自开事务」共存而不互相提交。
 import { isBusyError } from './errors.js';
 import type { DbApi } from './driver.js';
 

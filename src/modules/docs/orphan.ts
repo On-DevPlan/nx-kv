@@ -1,12 +1,10 @@
 // 孤儿文档（无任何 ref_bindings 归属的 ref）的判定、预演与到期清理。
 //
-// 口径（2026-11-15 用户拍板）：
+// 口径：
 //   · 孤儿 = `deleted_at IS NULL` 且 ref_bindings 里没有任何一行的 ref；
-//   · 失绑起算时间落 refs.orphan_since（0 = 未计时）；由绑变无绑时写入，
-//     已在计时中的孤儿在重建索引时不刷新（否则倒计时永远重置）；
+//   · 失绑起算时间落 refs.orphan_since（0 = 未计时）；由绑变无绑时写入，已在计时中的孤儿不刷新（否则倒计时永远重置）；
 //   · 到期清理**只软删** refs 行（deleted_at），ref_bodies 保留；
-//   · **只清空正文孤儿**。有正文的到期孤儿只进清单（skippedWithBody），
-//     不静默删——正文是用户资产，人工处置走 `docs delete`；
+//   · **只清空正文孤儿**；有正文的到期孤儿只进清单（skippedWithBody），不静默删——正文是用户资产，人工处置走 `docs delete`；
 //   · 每次清理在 ref_gc_log 留一条不可变记录，删除后可按 ref / 时间回查。
 import { getDb } from '../../core/db/index.js';
 import { tx } from '../../core/db/tx.js';
@@ -101,7 +99,7 @@ function normalizeOrphanClocks(conn: any, at: number): void {
         AND id IN (SELECT ref_id FROM ref_bindings)`,
     { at }
   );
-  // 无归属、未计时 → 从当前时刻起算（不刷新已在计时中的孤儿）
+  // 无归属、未计时 → 从当前时刻起算
   conn.run(
     `UPDATE refs SET state = 'orphan', orphan_since = :at, updated_at = :at
       WHERE deleted_at IS NULL AND orphan_since = 0

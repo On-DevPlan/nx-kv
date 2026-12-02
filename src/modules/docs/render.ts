@@ -1,6 +1,5 @@
 // 文档模块的 CLI 人读渲染：list/get/写回/seed/绑定/附件。
-// 全是纯函数 —— 输入 action 的结构化结果，输出给人看的文本。
-// 入参是 action 产出的结构化结果（外部 JSON 形状），按 any 处理。
+// 全是纯函数 —— 输入 action 产出的结构化结果（外部 JSON 形状，按 any 处理），输出人读文本。
 
 const KIND_NOTE: Record<string, string> = {
   legacy: '历史空壳',

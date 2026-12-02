@@ -1,18 +1,9 @@
-// claim/preview.ts —— 「预览 get 提示词」（任务 #65）。
-//
-// 用户的诉求是**可观测**：「当前具体会获得怎么样的字符串？」——
-// 编辑页「更多 → 预览 get 提示词」点开就应该看到 agent 领取时会拿到的**那一份原文**，
-// 而不是再去猜「模板 + 参数 + 开关」拼起来大概长什么样。
-//
+// claim/preview.ts —— 「预览 get 提示词」（任务 #65）：预览的就是 agent 领取时会拿到的**那份原文**。
 // 三条纪律：
-//   1. **零副作用**：不领取、不写盘、不启动时间目标计时、不为附件发网。
-//      预览是只读操作，打开一次不该改变任何状态（见 wait.js 的 preview 分支）。
-//   2. **不复制渲染逻辑**：整条链路就是 buildTaskDelivery + getTask 的持续 get 叠加，
-//      与真实领取走同一份代码——复制一份「预览专用渲染」迟早与真实交付漂移，
-//      那种预览比没有更糟。
-//   3. **分段可追溯**：每段标明来源（交付上下文 / check 指令 / 附件 / ack /
-//      持续 get），并附带各项开关的当前状态——用户要能看出「这段是哪来的、
-//      想关该关哪个开关」。
+//   1. 零副作用：不领取、不写盘、不启动时间目标计时、不为附件发网（只读操作）；
+//   2. 不复制渲染逻辑：与真实领取同走 buildTaskDelivery + getTask 的持续 get 叠加，
+//      专用渲染迟早与真实交付漂移——那种预览比没有更糟；
+//   3. 分段可追溯：每段标明来源（交付上下文 / check / 附件 / ack / 持续 get）与各开关现状。
 import { getSettings } from '../localtask/service.js';
 import { PLUGIN_IDS, groupIndex, pluginMeta } from '../promptplug/index.js';
 import { deliveryPlainText } from '../../shared/delivery-text.js';

@@ -1,21 +1,12 @@
-// 常驻面板的「空闲自释放」：面板页（web）全关了、又没有等待中的主题时，让 serve
-// 自己退出，释放端口与进程——而不是永远留一个后台常驻进程。
-//
-// 为什么不能直接把「SSE 连接数为 0」当成「web 已关闭」：SSE 只挂在「实时任务」页，
-// 面板是单视图挂载（App.jsx 只渲染 current.component），用户一切到别的页 SSE 就断开，
-// 连接数立刻归 0 —— 页面明明开着，却会被判成「关掉了」。所以判定用**任意面板请求的
-// 最近时间**（App 壳每 15s 打一次 `GET /api/ping`，各页自己的轮询也计入），再叠加两条
-// 硬性否决。
-//
-// 释放条件（全部成立才退出）：
-//   1. 处于 --auto-exit 模式（用户手动 `nx-kv serve` 不在其列，不会自己跑掉）；
-//   2. 没有任何「等待中」的主题（有 agent 正阻塞等人，面板是唯一提醒来源）；
-//   3. 没有活着的面板标签（活动 SSE 连接）；
-//   4. 从最后一次面板活动算起，静默超过宽限期——见过面板用短宽限，从未连过（无 GUI、
-//      开页失败）用长宽限，避免和 wait 的「无标签就重开页」互相拉扯成 spawn 抖动。
-//
-// 与 wait 的关系：wait 等待期间主题是 waiting 的 → 第 2 条否决，面板不会释放；
-// wait 结束后若用户把页面关了，才会在宽限期后释放；下一次 wait 再拉起新实例。
+// 常驻面板的「空闲自释放」：面板页全关、又无等待主题时让 serve 自己退出，释放端口与进程。
+// 为什么不能拿「SSE 连接数为 0」当「web 已关闭」：SSE 只挂在实时任务页，一切页就断开归 0。
+// 判定用「任意面板请求的最近时间」（App 壳每 15s 打 /api/ping，各页轮询也计入）+ 两条硬性否决。
+// 释放条件（全部成立才退出）：1. --auto-exit 模式（手动 `nx-kv serve` 不会自己跑掉）；
+// 2. 无「等待中」主题（有 agent 阻塞等人，面板是唯一提醒来源）；3. 无活面板标签；
+// 4. 静默超宽限——见过面板用短宽限、从未连过（无 GUI / 开页失败）用长宽限，
+// 避免与 wait 的「无标签就重开页」互相拉扯成 spawn 抖动。
+// 与 wait 的关系：等待期间主题 waiting → 第 2 条否决不释放；wait 结束且页面关了才在宽限期后释放，
+// 下一次 wait 再拉起新实例。
 import { countWaitingTopics, panelPresence } from '../service.js';
 
 export const PANEL_IDLE_DEFAULTS = {
@@ -45,8 +36,7 @@ export interface IdleGuardConfig {
 
 /**
  * 纯判定：给定一次观测快照，决定是否该释放。便于单测，无副作用。
- * @param {{autoExit:boolean,sawClient:boolean,idleForMs:number,liveClients:number,waitingTopics:number}} snap
- * @param {{idleMs:number,neverSeenIdleMs:number}} [cfg]
+ * 入参见 {@link IdleGuardSnapshot} / {@link IdleGuardConfig}。
  */
 export function shouldAutoExit(snap: IdleGuardSnapshot | null | undefined, cfg: IdleGuardConfig = PANEL_IDLE_DEFAULTS): boolean {
   if (!snap || !snap.autoExit) return false;
@@ -58,7 +48,7 @@ export function shouldAutoExit(snap: IdleGuardSnapshot | null | undefined, cfg: 
 
 /** startPanelIdleGuard 的选项。 */
 export interface StartPanelIdleGuardInput {
-  /** node http server（用于优雅关闭）。可选：与原 .js 一致，无参调用只在 release 时才用到 */
+  /** node http server（用于优雅关闭）。可选：无参调用只在 release 时才用到 */
   server?: any;
   /** 覆盖宽限期（秒） */
   idleSec?: number;
@@ -88,16 +78,7 @@ export interface PanelIdleGuardHandle {
 /**
  * 启动空闲看门狗。返回句柄：`noteActivity()` 供每个请求上报活动，
  * `snapshot()` / `tick()` 暴露出来供测试直接驱动（不必等真实定时器）。
- *
- * @param {object}   o
- * @param {object}   o.server       node http server（用于优雅关闭）
- * @param {number}   [o.idleSec]    覆盖宽限期（秒）
- * @param {number}   [o.tickMs]     巡检间隔
- * @param {function} [o.now]        取当前时刻（测试可注入假时钟）
- * @param {function} [o.log]        释放时的说明输出
- * @param {function} [o.onExit]     释放动作（缺省 process.exit(0)；测试注入以免退出测试进程）
- * @param {function} [o.getWaiting] 读「等待中主题数」
- * @param {function} [o.getLive]    读「活动面板标签数」
+ * 入参见 {@link StartPanelIdleGuardInput}。
  */
 export function startPanelIdleGuard({
   server,

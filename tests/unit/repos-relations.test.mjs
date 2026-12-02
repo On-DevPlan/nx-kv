@@ -1,5 +1,5 @@
 // 关系改用 key 的单元测试：
-// 看板成员 / 绑定关系一律按 key（不再是随机 id）；导入时「本地未拥有」的成员保留占位；
+// 看板成员 / 绑定关系一律按 key；导入时「本地未拥有」的成员保留占位；
 // clone 用占位的 key 补齐；remote 对齐（list / pick / check）；一次性迁移幂等。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,8 +54,7 @@ test('看板成员存 key：assign 后 repoKeys 是 key 不是随机 id', async 
   const b = await boards.createBoard({ name: 'grp' });
   await boards.assignRepo({ id: dev.id, board: b.id });
 
-  // 存储已库化（T05）：读“成员按 key 固化”改从 loadStore 断言
-  //（repo_group_members 两端都是 repos.key，随机 id 在库层就不存在了）
+  // 存储已库化：成员关系存在 repo_group_members（两端都是 repos.key），故从 loadStore 断言
   const board = (await repos.loadStore()).boards.find((x) => x.name === 'grp');
   assert.deepEqual(board.repoKeys, ['github.com/o/d1']);
   assert.equal(board.repoIds, undefined, '不再用随机 id');
@@ -119,7 +118,7 @@ test('导入：本地未拥有的成员在组里保留位置（占位），组�
         { key: 'github.com/have/it' },
         { key: 'github.com/miss/ing' },
       ],
-      // 组内描述走 repoDocs 绑定 + ref 正文（v13 起没有文本摘要字段）
+      // 组内描述走 repoDocs 绑定 + ref 正文
       repoDocs: { 'github.com/miss/ing': { ref: noteRef } },
     }],
     links: [],
@@ -160,10 +159,9 @@ test('clone 补齐占位：用占位的 key 登记 → 占位自动转正、位�
   const { saveConfig } = await import('../../src/core/config.js');
   await saveConfig({ gitRepoRoot: join(dir, 'root'), gitDevRoot: join(dir, 'root') });
 
-  // 导入一个布局：成员只在看板里被引用、repos 里没有定义
-  // —— 这是「本地未拥有」的真占位：位置照抄进组里，仓库本身不登记。
-  // （自定义 key 的占位才能测出「用占位的 key 登记」——remote 派生不出来的那种）
-  // 组内描述走 repoDocs 绑定 + ref 正文，clone 补齐后仍按 key 生效。
+  // 导入一个布局：成员只在看板里被引用、repos 里没有定义 —— 这是「本地未拥有」
+  // 的真占位：位置照抄进组里，仓库本身不登记。用自定义 key（remote 派生不出来的那种）
+  // 才能测出「用占位的 key 登记」。
   const noteRef = 'ref_' + '2'.repeat(16);
   const layout = {
     version: 5,
@@ -205,9 +203,8 @@ test('clone 补齐占位：用占位的 key 登记 → 占位自动转正、位�
 // ─── 迁移 ───────────────────────────────────────────────────────────────
 
 test('migrateRelations：库化后幂等空转（repoIds→key 的换算在导入事务里，见 db-migrate-from-json）', async () => {
-  // T05 起存储是 SQLite：老结构（成员存随机 id）只能经 JSON 导入进库，
-  // 换算发生在 importRepos（repoIds / 按 id 键的 repoNotes → key）。运行期
-  // 的 store 里 boards 永远带 repoKeys 数组 —— migrateRelations 应是幂等空转。
+  // 存储是 SQLite：老结构（成员存随机 id）只能经 JSON 导入进库，换算发生在
+  // importRepos（repoIds / 按 id 键的 repoNotes → key）。运行期 boards 永远带 repoKeys。
   const dev = await repos.addRepo({ path: join(dir, 'm1'), name: 'm1', remote: 'git@github.com:o/m1.git' });
   const b = await boards.createBoard({ name: 'mgrp' });
   await boards.assignRepo({ id: dev.id, board: b.id });

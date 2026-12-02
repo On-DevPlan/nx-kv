@@ -108,8 +108,8 @@ export const REPOS_MODULES: ToolModule[] = [
 ];
 
 // 仓库表**行内**动作（#148）：开发仓库（repos-row）与参考仓库（repos-row-ref）共用一份布局。
-// #216：参考仓库行不再手写一排按钮——同步/打开/编辑/删除上栏，绑定… 收进「更多」；
-// 「对齐 remote」是开发仓库专有（only），参考仓库侧不渲染。
+// #216：同步/打开/编辑/删除上栏，绑定… 收进「更多」；「对齐 remote」是开发仓库专有（only），
+// 参考仓库侧不渲染。
 export const REPOS_ROW_MODULES: ToolModule[] = [
   { id: 'sync', label: '同步', icon: 'refresh', section: 'bar', only: ['repos-row-ref'] },
   { id: 'edit', label: '编辑', icon: 'edit', section: 'bar' },

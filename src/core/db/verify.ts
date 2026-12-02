@@ -1,16 +1,7 @@
 // 迁移后的逐项校验（`nx-kv db verify`）。
 //
-// 位置很关键：这些断言**不靠肉眼**。R1（把 `consumed` 整体当 `claimed`）的表现是
-// 「62 条已交付任务被打成在干，done 全部消失，面板统计全错，而且不报错」——
-// 唯一的发现方式是把它写成可执行断言。所以这里逐条给出：
-//
-//   · 结构：store_kind / user_version / 表行数 / integrity_check / foreign_key_check
-//   · 词表语义：done 必有 done_at 与 feedback；claimed 必有 claimed_at 且无 done_at；
-//               pending 无 done_at
-//   · 身份：每个 topics.key 必须等于 `topicKeyOf(cwd, group_key)`
-//   · 编号：`next_seq > max(seq)`（编号只增不减）
-//   · 正文：逐条 sha256(body) == sha256(legacy.text)（全量比对，75 条没成本）
-//
+// 断言不靠肉眼：迁移错误（R1 曾把 consumed 整体当 claimed，统计全错且不报错）
+// 唯一的发现方式就是可执行断言——覆盖结构 / 词表语义 / 身份 / 编号 / 正文哈希五类。
 // 校验结果不抛错（CLI 用它渲染报告），由调用方决定退出码。
 import crypto from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';

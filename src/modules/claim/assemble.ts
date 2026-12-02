@@ -1,18 +1,12 @@
 // claim/assemble.ts —— 交付组装（assembleDelivery）：seed 构造 + 三链合并 + compose。
 //
-// 这是「一条交付提示词怎么拼出来」的**唯一实现**（#227 重构：原样从 claim/wait.ts
-// 的 buildTaskDelivery 下半段收编进来）。宿主（claim/host.ts）完成领域取数
-// （附件标注 / 时间目标起表 / 组上下文 / 队列余量）后，把取好的数据装进
-// DeliveryHostData 交到这里；本文件不再碰任何业务模块——promptplug 不 import
-// 其他模块的边界保持不变。
+// 「一条交付提示词怎么拼出来」的**唯一实现**。宿主（claim/host.ts）完成领域取数
+// （附件标注 / 时间目标起表 / 组上下文 / 队列余量）后，把数据装进 DeliveryHostData
+// 交到这里；本文件不做任何 IO，也不 import 其他业务模块。
 //
-// #230 清理：原「getLoopTpl 预渲染 → data.getloop.text」残留链路已删——#182 起项目级
-// template 口子下线，getloop 文案唯一真相是插件内置模板，本文件只给 enabled 开关与分钟数。
-// 之所以收进 promptplug：组装配方（平面扩展的键保护 / 三链合并 / coversBody 判定）
-// 是提示词域的语义，不是队列域的。
-// 之前它埋在 wait.ts（阻塞编排文件）里，测试只能各自手工复刻（prompt-golden /
-// delivery-template 两个测试都有「与 wait.ts 同构」的最小组装）——现在它们可以
-// 直接调 assembleDelivery。
+// 组装配方（平面扩展的键保护 / 三链合并 / coversBody 判定）属提示词域，
+// 故归 promptplug 而非队列域；getloop 文案唯一真相是插件内置模板，
+// 本文件只给 enabled 开关与分钟数。
 import { reorderRoundsForDelivery } from '../../shared/links/text.js';
 import { undeclaredTemplateVars, varScopeOf, type AnyPromptPlugin } from '../../shared/prompt-plugin.js';
 import { compose, type RenderTraceEntry, type RenderWarning, type SegmentMeta } from '../promptplug/compose.js';
@@ -181,8 +175,6 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
     ...flat,
   };
 
-  // #152：模板是插件类的内置正文（不再从 settings 解析）。
-  // 宿主取数以 Supply 注入（惰性：不消费就不算）。
   // gettask 插件区块排在 get 链末尾（order 200+）：内置段先讲规则，插件补充业务数据。
   const gettaskPlugins = (host.gettaskBlocks || [])
     .map((b, i) => gettaskPluginOf(b, i, renderWarnings))

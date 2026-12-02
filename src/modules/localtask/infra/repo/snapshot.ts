@@ -1,20 +1,13 @@
 // WorkflowSnapshot 的 DB 适配（替换 store/topic-adapter.js 的 JSON 版）。
 //
-// 接口面与 JSON 版完全一致（get / set / has），SnapshotStore 与 DagMutator 不感知
-// 存储换了。差别只有一个，而且是**变好**：CAS 从「先读后写」的两步（有竞态窗口）
-// 变成**事务内**比较 —— 过期快照在 BEGIN IMMEDIATE 里被当场拒绝，不再依赖运气。
+// 接口面与 JSON 版一致（get / set / has），SnapshotStore 与 DagMutator 不感知存储换了。
+// CAS 从「先读后写」的两步（有竞态窗口）变成**事务内**比较：过期快照在 BEGIN IMMEDIATE 里被当场拒绝。
 //
 // revision 语义：topics.version 就是 revision（同一计数器，两个名字是历史遗留）。
 //   - 外部写（任务行直改）→ bumpRevision（version+1）→ 在途快照必然 CAS 冲突 → fail-open 丢弃
 //   - 引擎写 → set() 要求 snapshot.revision === version + 1，写完 version = revision
 //
-// 节点 → 任务行的写回口径与 core/workflow/project.js 的 applySnapshotToTopic 一致：
-//   闸门（control / control scope 插件）→ blocks_following
-//   node.state = success 且无 completedAt → 补 completedAt
-//   node.state = running 且还没领走 → status = claimed
-//   边 → 本地依赖取「现有 ∪ 快照边」的并集（外部直写的 blockBy 不能被引擎洗掉），
-//        闸门推出来的边不写 blockBy（由 blocksFollowing 表达）
-// 改动这两处语义时必须同步改 core/workflow/project.js（那边管 JSON 时代的口径）。
+// 节点 → 任务行的写回口径与 core/workflow/project.js 的 applySnapshotToTopic 一致；改动语义必须同步改它。
 import { db, txw } from './open.js';
 import { nowMs } from '../../../../core/db/time.js';
 import { parseExt, TOPIC_EXT } from './rows.js';
@@ -71,7 +64,6 @@ function nowStamp(): string {
 /** DB 版 topic adapter：get / set / has（与 JSON 版 topic-adapter 同接口）。 */
 export function createDbTopicAdapter(): DbTopicAdapter {
   return {
-    /** @returns {object|null} WorkflowSnapshot */
     get(workflowId: string): WorkflowSnapshot | null {
       const conn = db();
       return topicRowToSnapshot(conn, String(workflowId));
@@ -81,10 +73,6 @@ export function createDbTopicAdapter(): DbTopicAdapter {
       return !!getTopicRow(String(workflowId));
     },
 
-    /**
-     * 原子覆盖（事务内 CAS）。
-     * @throws {Error} code='CAS_CONFLICT' —— 快照已过期（外部写先落了盘）
-     */
     set(snapshot: WorkflowSnapshot): boolean {
       const key = String(snapshot?.workflowId || '');
       if (!key) throw new Error('snapshot.workflowId required');
@@ -99,11 +87,10 @@ export function createDbTopicAdapter(): DbTopicAdapter {
         );
         const incoming = Number(snap?.revision ?? 0);
         // 过期快照守卫：incoming < current = 落后的快照（外部写已把 version 顶过去）
-        // → CAS 拒绝，绝不落盘。比较在 BEGIN IMMEDIATE 里做，比 JSON 版「先读后写」
-        // 少一个竞态窗口。
+        // → CAS 拒绝，绝不落盘。比较在 BEGIN IMMEDIATE 里做，比 JSON 版「先读后写」少一个竞态窗口。
         //   incoming === current：纯投影更新（store.create 的初始空快照 / 引擎重投影）；
-        //   incoming === current + 1：saveAtomic 的正常推进（写完 version = incoming）。
-        //   incoming > current：调用方把 revision 拔高 —— 与 JSON 版一致，照写
+        //   incoming === current + 1：saveAtomic 的正常推进（写完 version = incoming）；
+        //   incoming > current：调用方把 revision 拔高——与 JSON 版一致，照写
         //     （revision 是"谁后写谁赢"的凭证，不是连续计数器）。
         if (incoming < current) {
           const err = new Error(`CAS conflict: expected revision >= ${current}, got ${incoming}`) as Error & { code: string };

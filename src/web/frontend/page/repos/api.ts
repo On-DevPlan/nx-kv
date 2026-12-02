@@ -1,23 +1,20 @@
 // repos 页的 API 收口：页面组件（index / 各弹窗 / 分区组件）只消费这里的函数，
 // 不直接调 api()（模板约定）。
-//
-// 只搬调用不改语义：路径 / 方法 / body / 编码方式与收口前逐字一致。
 import { api } from '../../api/client.js';
 import type { BoardsPayload, RefCheckRow, RepoRecord } from './repo-table.js';
 
-/** 参考仓库体检结果（GET /api/repos/ref/check；原定义在页面里，收口时搬到这里）。 */
+/** 参考仓库体检结果（GET /api/repos/ref/check）。 */
 export interface RefCheckPayload {
   refRepos?: RefCheckRow[];
 }
 
-/** 存储根设置（GET/POST /api/setting；原定义在 ref-panel 里，收口时搬到这里）。 */
+/** 存储根设置（GET/POST /api/setting）。 */
 export interface SettingInfo {
   gitRepoRoot?: string;
   gitDevRoot?: string;
 }
 
-/** 仓库的远程地址清单（GET /api/repos/remote/list；原定义在弹窗里，收口时搬到这里）。 */
-/** 单个远程地址（原定义在弹窗里，收口时搬到这里）。 */
+/** 单个远程地址。 */
 export interface RemoteItem {
   name: string;
   url: string;
@@ -32,7 +29,7 @@ export interface RemoteInfo {
   remotes: RemoteItem[];
 }
 
-/** 远程存在性检查结果（GET /api/repos/remote/check；原定义在弹窗里，收口时搬到这里）。 */
+/** 远程存在性检查结果（GET /api/repos/remote/check）。 */
 export interface CheckState {
   url: string;
   status: string;

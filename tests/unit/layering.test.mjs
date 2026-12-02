@@ -1,19 +1,11 @@
 // 分层边界：把「前后端只通过 /api 通信」写成可执行断言。
 //
-// 背景（2026-11-04）：面板曾经直接 import 后端模块里的「纯函数文件」——
-// `modules/localtask/board.js`（前端视图模型）、`modules/localtask/attach.ts`、
-// `modules/docs/wikilink.js`、`modules/localtask/frontmatter.js`。
-// 这些文件本身没问题，位置错了：它们让浏览器包直接依赖后端目录结构，
-// 于是「后端挪个文件」= 「前端白屏」，而且谁都能顺手在里面加一句
-// `import fs from 'node:fs'` —— 构建期才炸。
+// 坑位：浏览器包若直接依赖后端的「纯函数文件」，位置就错了 ——
+// 「后端挪个文件」=「前端白屏」，而且谁都能顺手在里面加一句
+// `import fs from 'node:fs'`，构建期才炸。
 //
-// 现在只有五层，方向单行：
-//
-//   core      ←  什么都不能依赖（最底层基础设施）
-//   shared    ←  同构纯函数：不能依赖任何一层，也不能碰 node: / react
-//   modules   ←  core + shared（模块之间由 eslint 白名单逐个放开）
-//   runtime   ←  组合根，可以装配 modules / core / shared
-//   web       ←  shared + 自己；**够不着 modules / runtime / core**
+// 五层方向单行：core ← shared ← modules ← runtime，web 只能碰 shared + 自己；
+// modules 之间由 eslint 白名单逐个放开。
 //
 // 前端能拿到的后端能力只有一种：HTTP `/api`。数据契约由
 // tests/unit/registry.test.mjs 的「视图调用的每个 /api 路径都有对应路由」守住。
@@ -42,7 +34,6 @@ function collect(dir, out = []) {
   return out;
 }
 
-// 归层：返回 'core' | 'shared' | 'runtime' | 'web' | 'modules'（模块名另存）
 function layerOf(relPath) {
   if (relPath.startsWith('core/')) return 'core';
   if (relPath.startsWith('shared/')) return 'shared';
@@ -160,12 +151,10 @@ test('后端模块目录里不允许出现 .jsx/.tsx（视图归前端）', () =
   assert.deepEqual(strays, [], `这些视图文件长在后端模块目录里: ${strays}`);
 });
 
-// ── 模块域间依赖边基线（棘轮）───────────────────────────────────────────
+// 模块域间依赖边基线（棘轮）
 //
-// 背景（2026-11-19 收敛）：模块互依的 eslint 禁列是枚举式白名单，核心六域
-// （claim/goals/localtask/docs/repos/promptplug）之间的相互 import 长期不在
-// 禁列里——「现状允许」不等于「设计确认」，错配依赖就这样静默长大。
-// 本测试把收敛后的边快照下来：
+// 坑位：模块互依的 eslint 禁列是枚举式白名单，「现状允许」不等于「设计确认」，
+// 错配依赖就会静默长大。把边快照下来当棘轮：
 //   * 新增一条边（新 key）        → fail：跨了新域，必须评审或消除；
 //   * 某条边变重（import 变多）   → fail：耦合加深，必须评审；
 //   * 边减少或归零                → 通过：棘轮只许拧紧不许放松。

@@ -78,7 +78,6 @@ test('底层：matchSegments 按顺序找段；matchCharsInOrder 逐位找', () 
   assert.equal(matchCharsInOrder('', '12'), false);
 });
 
-// ════ progress-search.test.mjs（#200 合并入本文件）════
 test('normalizeTask：round = reopenCount + 1（数据口径不变，#127 只改 UI 语义）', () => {
   assert.equal(normalizeTask({ id: 1, status: 'pending', text: '# 根' }).round, 1);
   assert.equal(normalizeTask({ id: 2, status: 'done', text: '# 第三轮', reopenCount: 2 }).round, 3);
@@ -94,7 +93,7 @@ test('taskToProgress：id 透传（五种分支都带）；不再带 round（#12
   assert.equal(taskToProgress({ ...base, status: 'done', completedAt: '2026-11-09 11:00:00' }).id, 9);
   assert.equal(taskToProgress({ ...base, status: 'pending', deletedAt: '2026-11-09 11:00:00' }).id, 9);
   assert.equal(taskToProgress({ ...base, status: 'pending', migratedTo: { side: 'cloud' } }).id, 9);
-  // 卡片数据里不再有 round——面板显示与搜索都走编号（结构上防止回退到 #122 语义）
+  // 面板显示与搜索都走编号（结构上防止回退到 #122 语义）
   assert.equal(taskToProgress({ ...base, status: 'pending', round: 4 }).round, undefined);
 });
 

@@ -251,7 +251,7 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
   };
 
   if (!topic) {
-    // 空态与组页同骨架（#170：落地页不套 .mdw 编辑器外壳；#251：两页空态都走 rp-page）
+    // 空态与组页同骨架（#251：两页空态都走 rp-page）
     return (
       <div className="rp-page">
         <div className="rp-empty">目录不存在（主题可能被删了）</div>
@@ -260,10 +260,8 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
   }
 
   return (
-    // #170：落地页**不再套 .mdw 工作台外壳**——.mdw 是「MD 编辑器」的外壳
-    // （自带 canvas 米色底 + 一整套 .mdw 作用域的按钮/字号口径）。落地页只是
-    // 队列列表页，套上它会让**同款按钮在目录页与项目组页呈现两套观感**
-    // （.mdw .btn.ghost 透明浅边 vs .btn.ghost 灰底），页面底色也不同。
+    // #170：落地页**不再套 .mdw 工作台外壳**——.mdw 自带 canvas 米色底与一整套
+    // .mdw 作用域的按钮/字号口径，套上会让同款按钮在目录页与项目组页呈现两套观感。
     <>
       <TaskPage
         kind="dir"

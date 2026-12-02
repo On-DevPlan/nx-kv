@@ -1,14 +1,11 @@
 // 派生边词汇表：锁住「有几种边、各自什么语义、与数据库 CHECK 是否对齐」。
 //
-// 锁六件事：
-//   ① 反馈域**只有** reopen / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
-//   ② 两条既有语义不被悄悄改掉：reopen 取代父任务且计轮次、comment 保留父任务且不计轮次；
-//   ③ `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK **完全相等**
-//      —— v24 删掉历史别名 feedback 后，两侧不该再有任何差额；
-//   ④ `feedback` 彻底不可识别：不是现行取值、没有标签、写入必被 CHECK 拒；
-//   ⑤ `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
-//      搬队列（move）与分支（fork）绝不能混进来；
-//   ⑥ `localtask.reopen` 的词汇面只有 reopen / comment，未知值一律按 reopen 处理。
+// 三条要害：
+//   - 反馈域**只有** reopen / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
+//   - `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK **完全相等**
+//     —— 两侧有差额，写入就会被 CHECK 拒；
+//   - `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
+//     搬队列（move）与分支（fork）绝不能混进来。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -62,7 +59,7 @@ test('LINK_KINDS 与最新的 task_links CHECK 完全相等（双向、无差额
     [...LINK_KINDS].sort(),
     `${file} 的 CHECK 与 LINK_KINDS 必须逐值相等（v24 起没有历史别名）`
   );
-  // 标签必须覆盖所有链边取值——CLI chain、面板链视图、Markdown 链图共用这一份。
+  // 这份标签被 CLI chain、面板链视图、Markdown 链图共用，漏一个就有一处拿到裸串。
   for (const k of LINK_KINDS) {
     assert.ok(LINK_LABEL[k] && LINK_LABEL[k].trim(), `LINK_LABEL 漏了 ${k}`);
   }

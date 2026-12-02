@@ -1,6 +1,6 @@
 // 工具区编排持久化（#139/#143）：localStorage key = nx-kv-tb-{scope}
 // #216：按作用域共享——dir/group 共用 nx-kv-tb-topic，开发仓库行/参考仓库行共用
-// nx-kv-tb-repos-row；旧版本分别存过 nx-kv-tb-{dir|group}，首次读取时迁移。
+// nx-kv-tb-repos-row；dir/group 两个旧 key 在首次读取时迁移。
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { defaultLayout, layoutScopeOf, normalizeLayout } from './modules.js';

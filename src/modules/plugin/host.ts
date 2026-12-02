@@ -1,7 +1,6 @@
 // 插件宿主：加载包、激活（存储迁移 + legacy 导入）、入口汇总/可见性、草稿与 RPC 分派。
 //
 // 边界：宿主只认识 @nx-kv/plugin-sdk 的契约；插件的表结构/业务 SQL 全在插件包里。
-// v1 同进程可信插件；单插件失败只跳过它，不拖垮其他插件或任务草稿。
 import type {
   EntryView,
   NxkvPlugin,
@@ -160,7 +159,7 @@ export interface EnabledPluginHandle {
 
 /**
  * 列出「已启用 + 激活成功」的插件并逐个构造上下文。
- * 激活失败 / 未启用的插件只记 warning，不阻断调用方（gettask 取块必须 fail-open）。
+ * 激活失败 / 未启用的插件只记 warning，不阻断调用方。
  */
 export async function enabledPlugins(
   ctx: PretaskContext = {},
@@ -224,7 +223,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       error = await ensureActivated(l);
       if (!error) {
         try {
-          // 纯 gettask/candidates 插件可以没有 entries()（必填跟占用走）。
+          // 纯 gettask/candidates 插件可以没有 entries()。
           const list = typeof plugin.entries === 'function' ? await plugin.entries(contextOf(plugin, {})) : [];
           entryCount = Array.isArray(list) ? list.length : 0;
         } catch (e) {
@@ -297,7 +296,7 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
       warnings.push(`${plugin.id}: ${error}`);
       continue;
     }
-    // 纯 gettask/candidates 插件没有 entries()——它在 pretask 槽位上没有入口，跳过。
+    // 没有 entries() 的插件在 pretask 槽位上没有入口。
     if (typeof plugin.entries !== 'function') continue;
     let list: EntryView[] = [];
     try {
@@ -337,10 +336,8 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
       a.id.localeCompare(b.id),
   );
   const visibleList = collected.filter((e) => e.visible);
-  // 默认入口（#286 改口径）：只有本 scope **显式配置**才算默认；未配置 = 「＋ 新建页」
-  // 直接创建空白任务页进编辑——不再回落插件声明 / 首个草稿 / 第一个可见入口
-  // （旧行为会把模板强塞给选了「不指定」的用户）。配置项可能被隐藏：隐藏时视同未配置，
-  // 重新勾选可见即恢复。
+  // 默认入口（#286）：只有本 scope **显式配置**才算默认，不回落插件声明 / 首个草稿 /
+  // 首个可见入口；未配置 = 「＋ 新建页」直接创建空白任务页。配置项被隐藏时视同未配置。
   const scopeDefault = defaultOfScope(scopeKey);
   const explicit = scopeDefault ? visibleList.find((e) => e.id === scopeDefault) : undefined;
   return {
@@ -401,7 +398,7 @@ export async function buildDraft(query: DraftQuery): Promise<PretaskDraft> {
   if (error) throw new Error(`插件 ${pluginId} 激活失败：${error}`);
 
   const { entryId: _e, values, ...ctx } = query;
-  // 纯 gettask/candidates 插件可能没有 entries()——这种插件也不提供草稿生成。
+  // 纯 gettask/candidates 型插件不提供 buildDraft。
   if (typeof hit.plugin.buildDraft !== 'function') {
     throw badInput(`插件 ${pluginId} 不提供草稿生成（buildDraft），不能生成 pretask 草稿`);
   }

@@ -1,12 +1,11 @@
 // 提示词插件契约（唯一基准：本文件；宿主只按这份声明派生 UI 与校验）。
 //
-// 纯类型 + 纯函数，Node 与浏览器同一份（shared 零依赖红线——zod 进不了这里；
-// 插件侧的 zod schema 在 modules/promptplug/base.ts，经 schema-bridge 折算成
-// 本文件声明的 PluginSchema 纯数据后再上注册面）。
+// 纯类型 + 纯函数，Node 与浏览器同一份（shared 零依赖红线——zod 进不了这里；插件侧的 zod
+// schema 在 modules/promptplug/base.ts，经 schema-bridge 折算成本文件的 PluginSchema 纯数据后再上注册面）。
 //
 // 五条铁律里的三条落在本层：
 //   - 一个插件 = 一段输出 = 链内一个 order 位 = 一组写回键（assertPluginList 强制）；
-//   - 顺序只存在类声明（order 字段；#152 起不再落库、不再有顺序数组）；
+//   - 顺序只存在类声明（order 字段；不再落库）；
 //   - 声明是 UI 的唯一数据源（uiDescriptor 从 schema 派生，不写第二份）。
 
 /** 字段种类（UI 控件映射的 kind，见方案 §7）。 */
@@ -21,10 +20,7 @@ export interface FieldDecl {
   enumValues?: readonly string[];
 }
 
-/**
- * 插件 schema（注册面形态，纯数据）。不再由插件作者手写——由
- * modules/promptplug/schema-bridge.ts 从 zod shape 派生（见方案 §1.4）。
- */
+/** 插件 schema（注册面形态，纯数据）：由 modules/promptplug/schema-bridge.ts 从 zod shape 派生（见方案 §1.4）。 */
 export interface PluginSchema<TData = unknown> {
   /** 本段模板可见的变量全集：模板变量白名单、UI「插入变量」目录都来自这里 */
   fields: readonly FieldDecl[];
@@ -32,7 +28,7 @@ export interface PluginSchema<TData = unknown> {
   blank: TData;
 }
 
-/** 单条内置模板（#152：正文进插件类，不再有 JSON 注册表 / DB seed）。 */
+/** 单条内置模板（正文进插件类）。 */
 export interface TemplateText {
   id: string;
   name: string;
@@ -51,7 +47,7 @@ export const SEED_SEGMENTS: readonly string[] = Object.freeze([
 export interface AnyPromptPlugin {
   readonly id: string;
   readonly order: number;
-  /** 触发时机 = 链名（#152）：get / check / done */
+  /** 触发时机 = 链名：get / check / done */
   readonly group: string;
   /** 类 XML 输出标签（'nx-kv.context' 等）；compose 按它包裹段落 */
   readonly tag: string;
@@ -66,7 +62,7 @@ export interface AnyPromptPlugin {
 
 /**
  * 启动期校验（唯一一道）：每条断言挡掉一个真实事故。
- * #152 起顺序只在**链内**要求唯一（跨组同号无意义），链内顺序由 order 决定。
+ * #152：顺序只在**链内**要求唯一（跨组同号无意义），链内顺序由 order 决定。
  *
  * #153：**每段只看自己的数据**——模板引用的每个 `a.b` 必须落在
  * 「seed 段 ∪ 本段 dataSchema 声明」里。跨段偷数据（ack 用 repo.name）在启动期
@@ -114,7 +110,7 @@ export function varScopeOf(
   };
 }
 
-/** 链内顺序：按 order 升序（顺序不再落库，#152 起由类声明决定）。 */
+/** 链内顺序：按 order 升序。 */
 export function chainOf(plugins: readonly AnyPromptPlugin[], group: string): AnyPromptPlugin[] {
   return plugins.filter((p) => p.group === group).sort((a, b) => a.order - b.order);
 }
@@ -128,9 +124,9 @@ export interface PluginUIDescriptor {
   order: number;
   tag: string;
   label: string;
-  /** 文本态 → 当前生效模板正文（#152 起 = 类里 templates[0]） */
+  /** 文本态 → 当前生效模板正文（= 类里 templates[0]） */
   template: string;
-  /** 该插件的全部内置模板（#152：正文进代码，UI 只读展示） */
+  /** 该插件的全部内置模板（正文在代码里，UI 只读展示） */
   templates: readonly TemplateText[];
   /** 插入变量目录（本段可见的全部字段） */
   fields: readonly FieldDecl[];

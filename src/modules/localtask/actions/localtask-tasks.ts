@@ -1,11 +1,9 @@
 // localtask.tasks —— 一个主题的**任务清单**（只回轻量视图，不含正文）。
 //
-// 为什么另开一条而不再给 localtask.list 加 `tasks`：
-//   list 的语义是「主题总览」，每个主题都挂着它的全部任务（实测某主题 194 条、
-//   单条正文 200KB 量级），把这些一起塞进总览，端侧每次刷首页都要吞几 MB，
-//   而首页真正要的只是「几个主题、各几条待领」。
-//   要看某个主题的清单时**点名去看这一个**，并只回列表需要的字段：
-//   标题、状态、第几轮、可不可领 —— 正文留给 localtask.show。
+// 单列一条的原因：list 的语义是「主题总览」，每个主题都挂着它的全部任务（实测某主题
+// 194 条、单条正文 200KB 量级），塞进总览会让端侧每次刷首页都吞几 MB，而首页要的
+// 只是「几个主题、各几条待领」。要看某个主题的清单就点名去看这一个，只回列表需要的
+// 字段：标题、状态、第几轮、可不可领 —— 正文留给 localtask.show。
 //
 // 这是给端侧（fr 的 nx-kv 原生界面）用的读接口，CLI 上也顺手给了 `localtask tasks`：
 // 一条命令看清某个队列里有什么，不必先 list 再在几 MB JSON 里翻。
@@ -32,8 +30,7 @@ const input = z.object({
  *
  * `board` 是**组任务标注**（与面板 `boardMark` 同一份数据）：组页要按它把任务从
  * 成员队列里筛出来，项目页要按它把组任务剔除（两种走向，见 task-view.ts）。
- * 端侧（fr）的组页就是靠这一格才画得出「本组任务」—— 没有它只能把组做成
- * 「成员的导航」，那正是 11-03 改掉的形态。
+ * 端侧（fr）的组页就是靠这一格才画得出「本组任务」——没有它只能把组做成「成员的导航」。
  */
 const row = z.object({
   id: z.int().describe('任务编号'),
@@ -78,8 +75,7 @@ export class LocaltaskTasksAction extends ActionBase<typeof input> {
   override async run(ctx: ActionInput<this['_input']>) {
     const { resolveTopicKey } = await (import('../paths.js') as any);
     const key = resolveTopicKey({ key: ctx.key, cwd: ctx.cwd });
-    // #200 对抗审查：单主题查询直接 getTopic（一条索引 SQL），不再 listTasks
-    // 全量拉所有主题 + 全部任务正文只为 find 一个 key。
+    // #200 对抗审查：单主题查询直接 getTopic（一条索引 SQL），不 listTasks 全量拉。
     const topic = await service.getTopicView(key);
     if (!topic) {
       const { badInput } = await (import('../../../core/errors.js') as any);
@@ -115,7 +111,6 @@ export class LocaltaskTasksAction extends ActionBase<typeof input> {
         round: t.round ?? 1,
         // 组任务标注：normalizeTask 从 tasks.group_topic_id 带出 boardMark（#197），
         // 这里只做「缺省为空串」的形状收口 —— 别在这层再解析一遍正文。
-        // #197：组归属来自 DB 关联（boardKey/boardMark 同源）
         board: t.boardMark || t.boardKey || '',
         ready: !!t.ready,
         reopenCount: t.reopenCount ?? 0,

@@ -1,9 +1,6 @@
 // 看板 service（modules/repos/boards.js）的单元测试：
 // 建板 / 改删 / 移卡（含 before 插位与未分组回退）/ 删除联动 / 导入导出闭环。
 // 存储走 NX_KV_REPOS_STORE 指到的临时文件（storePathFromEnv 读时求值，测试内自设）。
-//
-// **来历**：原本是 nx-rh 的 tests/unit/boards.test.mjs，2026-10-23 随仓库模块
-// 一起迁到 nx-kv（远程清单 topic=goal 的 #72）——代码搬了，测试也得跟着搬。
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -196,8 +193,7 @@ test('导入：按 key 匹配；同名板合并；本地未拥有的 key 保留�
   const r = await boards.importBoards({ json });
   assert.equal(r.created, 1);
   assert.equal(r.merged, 1);
-  // matched = 3：alpha + beta + 那条「本地未拥有」的占位 key
-  // （完整复制导出方的组布局 —— 本地没有的也占位置，等 clone 补齐后转正）
+  // matched = 3：alpha + beta + 那条「本地未拥有」的占位 key（占位也占位置，等 clone 补齐后转正）
   assert.equal(r.matched, 3);
   assert.equal(r.unmatched.length, 0);
   const d = await boards.listBoards();
@@ -238,7 +234,7 @@ test('组内描述：挂在成员关系上，非成员报错，摘出成员时�
   await boards.assignRepo({ id: a, board: other.id });
 
   // 写入：同一仓库在不同看板里的组内描述互不相干——各自一篇 group_repo ref 文档，
-  // 绑定挂在 board.repoDocs[仓库 key] 上（v13 起不再有文本摘要字段）。
+  // 绑定挂在 board.repoDocs[仓库 key] 上。
   const n1 = await boards.setBoardRepoNote({ id: a, board: board.id, note: '主力开发仓库' });
   const n2 = await boards.setBoardRepoNote({ id: a, board: other.id, note: '只是参考实现' });
   assert.notEqual(n1.refId, n2.refId, '不同看板各自一篇描述文档');

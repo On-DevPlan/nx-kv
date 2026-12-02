@@ -3,8 +3,7 @@
 // 与 registry.js（视图注册表）的分工：那边是「有哪些视图」，这边是「工作区里
 // 能开哪些面板」。面板是**一等公民**：可拖拽、可拆分、可拖出成浮窗、布局自动记住。
 //
-// FlexLayout 的 factory 只认 node.getComponent() 这个字符串，其余参数（config）
-// 从 node.getConfig() 取。加一种面板 = 这里加一行。
+// 加一种面板 = 这里加一行。
 import { Suspense, lazy, useEffect, useReducer, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Model, TabNode } from 'flexlayout-react';
@@ -192,7 +191,7 @@ export const PANELS: Record<string, PanelEntry> = {
       src={cfg && cfg.src}
     />
   ) },
-  // 任务链（右侧栏标签，2026-12-01 从弹窗移来）：topicKey=任务所在队列，task=当前任务。
+  // 任务链（右侧栏标签）：topicKey=任务所在队列，task=当前任务。
   // 单例：同一时刻只看一条链，config 变了（换任务）就地更新而不是堆多份。
   chain: {
     title: '任务链',
@@ -214,7 +213,7 @@ export function openSettingsPanel(model: Model | null | undefined) {
   return openFloatingPanel(model, { component: 'settings', name: '设置', config: {} });
 }
 
-/** 面板类型清单（总览页/文档里的固定顺序；旧「＋面板抽屉」已删，面板打开走侧栏树与路由） */
+/** 面板类型清单（总览页/文档里的固定顺序） */
 export const PANEL_ORDER = ['group', 'repos'];
 
 /** 某块页签**当前**的 config（节点可能已被删：给空对象） */
@@ -231,10 +230,8 @@ function configOf(model: Model, tabId: string): PanelConfig {
  * FlexLayout 0.11 的 TabContentRenderer 是 React.memo，比较项只有 windowId /
  * redrawRevision / tabNode 身份——**不看 config**（见 node_modules/flexlayout-react
  * dist 的 arePropsEqual$1）。而 updateNodeAttributes 改 config 时 tabNode 还是同一个
- * 对象，于是模型里已经是新值、界面停在旧内容：
- *   · 右侧「文档列表」换仓库（config.repoKey）→ 列表还是上一个仓库的，点开还是上一篇；
- *   · 进程面板跟着主区换目录（syncProgressPanel 也是 updateNodeAttributes）。
- * 这里自己订阅一次模型，只在**本页签的 config 签名变了**时 bump 一次——
+ * 对象，于是模型里已经是新值、界面停在旧内容（如右侧「文档列表」换仓库后列表还是上一个
+ * 仓库的）。这里自己订阅一次模型，只在**本页签的 config 签名变了**时 bump 一次——
  * 别的面板增删 / 拖动不会引起额外渲染。
  */
 function PanelHost({ entry, model, tabId }: { entry: PanelEntry; model: Model; tabId: string }) {

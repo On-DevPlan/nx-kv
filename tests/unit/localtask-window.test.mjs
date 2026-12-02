@@ -1,14 +1,7 @@
 // 「wait 为什么会重复开窗口」这条链路的回归测试。
 //
-// 历史上两次根因：
-//   1. presence 恒为 0（面板只轮询、不连 SSE）→ wait 每次开页、等待期间每 20s 再开一个；
-//   2. 活性判据只数 localtask 页 SSE（切页即断）、只探默认端口（顺延/--port 看不见）
-//      → 用户面板明明开着，wait 仍反复开标签。
-// 钉住四处：
-//   1. shouldReopenWindow：有活标签 / 冷却中 / 开够次数 → 不开；
-//   2. panelPresence：SSE 连上算 1 个活标签，断开立刻归零；
-//   3. effectivePresenceFrom：SSE 或 panelActive（面板停在任意页）都算开着；
-//   4. findRunningAmongPorts：非默认端口上的面板也能被发现。
+// 防的坑：面板明明开着（甚至只是停在别的页），wait 仍反复开标签 —— 活性判据只数
+// localtask 页 SSE（切页即断）且只探默认端口，顺延/--port 出来的面板看不见。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -81,10 +74,8 @@ test('panelPresence：SSE 连上算 1 个活标签，断开归零', () => {
 test('effectivePresenceFrom：面板停在任意页（panelActive）也算开着', () => {
   // 用户切到别的页：SSE 断了，但 App 壳 15s 内打过 ping → 不能重开标签
   assert.equal(svc.effectivePresenceFrom({ clients: 0, total: 0, panelActive: true }), 1);
-  // 停在 localtask 页：SSE 活标签
   assert.equal(svc.effectivePresenceFrom({ clients: 1, total: 1, panelActive: true }), 1);
   assert.equal(svc.effectivePresenceFrom({ clients: 3, total: 3, panelActive: false }), 1);
-  // 真关了：SSE 无、ping 也没有
   assert.equal(svc.effectivePresenceFrom({ clients: 0, total: 0, panelActive: false }), 0);
   // 探测失败 / 旧版端点
   assert.equal(svc.effectivePresenceFrom(null), 0);
@@ -135,7 +126,6 @@ function restorePanels(bak) {
 test('findRunningAmongPorts：非默认端口上的面板能被发现', async () => {
   const fake = await startFakePanel({});
   try {
-    // 显式候选集：只含一个不响应该端口与假面板端口 → 必须找到假端口
     // ⚠ dark 不能越界：临时端口高段（64536+）再 +1000 会超出 65535，
     // `http://127.0.0.1:65xxx` 直接 Invalid URL——不是「端口黑着」，是测试自己炸（随机翻车）。
     const dark = fake.port + 1000 <= 65535 ? fake.port + 1000 : fake.port - 1000;
@@ -151,7 +141,6 @@ test('findRunningAmongPorts：非默认端口上的面板能被发现', async ()
 
 test('queryPanelPresence：非默认端口面板的 panelActive 计入汇总', async () => {
   const bak = backupPanels();
-  // 假面板停在「别的页」：SSE 0、但 ping 活跃
   const fake = await startFakePanel({ clients: 0, panelActive: true });
   try {
     svc.registerPanel(fake.port);

@@ -12,8 +12,8 @@ import { TaskPluginDockView, useGetTaskPlugins } from './task-plugin-dock.jsx';
 import type { AppSlice, ChainApiItem, GoalLogState } from './task-utils.js';
 
 /**
- * AttachArea 的 props 里还没声明 `ref`（组件自己的句柄走 openRef，兄弟文件尚未
- * 收口 React 19 的 ref-as-prop）——按实际契约补一个 ref 位，运行期不变。
+ * AttachArea 的 props 里还没声明 `ref`（兄弟文件尚未收口 React 19 的 ref-as-prop）——
+ * 按实际契约补一个 ref 位，运行期不变。
  */
 const AttachArea = AttachAreaRaw as unknown as (
   props: ComponentProps<typeof AttachAreaRaw> & { ref?: Ref<AttachAreaHandle> },
@@ -59,7 +59,7 @@ export function DockPanel({
   isChainTip, latestChild, openFeedback, openLatestRound,
 }: DockPanelProps) {
   // gettask 插件区块（第二生命周期点）：声明 → tab；内容由插件组件自己渲染。
-  // 任务页落到这里时已有真实实体，插件拿到的一直是稳定的任务号。此处不再有草稿分支。
+  // 插件拿到的始终是稳定任务号（任务页此处已有真实实体，无草稿分支）。
   const pluginTabs = useGetTaskPlugins({
     enabled: dockOpen && !!String(task || ''),
     taskId: String(task || ''),
@@ -248,7 +248,7 @@ export function DockPanel({
                 <span className="mdw-review-at mono">{taskRow.completedAt}</span>
                 {taskRow.roundSummary ? (
                   <>
-                    {/* #283 验收：去掉展开/收起——全文常驻显示（超高时块内滚动，无按钮） */}
+                    {/* #283：全文常驻显示（超高时块内滚动，无展开/收起按钮） */}
                     <div
                       className="mdw-review-sum"
                       title="agent 的完成总结（ack）"
@@ -258,8 +258,7 @@ export function DockPanel({
                 ) : null}
               </div>
               <div className="mdw-review-acts">
-                {/* #245：每个任务节点都支持反馈——在旧轮次上反馈不再是「分叉错误」，
-                    而是任务链树的正常分叉（链的真相是树，taskChain.tree）。 */}
+                {/* #245：每个任务节点都支持反馈——在旧轮次上反馈是任务链树的正常分叉（链的真相是树，taskChain.tree）。 */}
                 <button type="button" className="ghost" onClick={openFeedback} title="新开一条任务携带反馈（原任务不动；链在此分叉成树）">
                   反馈
                 </button>

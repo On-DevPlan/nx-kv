@@ -1,7 +1,4 @@
-// 文件类型与本地文件名的纯函数（无网络、无 DB）。
-//
-// 从原来的云端 fileapi / attachstore 抽出：删除云端图床后，本地任务与文档
-// 仍需要「按扩展名猜 MIME / 判断图片 / 生成安全文件名」这几个helper。
+// 文件类型与本地文件名的纯函数（无网络、无 DB）：按扩展名猜 MIME、判断图片、生成安全文件名。
 import { extname, parse as parsePath } from 'node:path';
 
 // 扩展名 → Content-Type。上传时按文件名猜：一律 octet-stream 会让浏览器

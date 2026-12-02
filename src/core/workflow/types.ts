@@ -1,28 +1,17 @@
 // workflow 契约（#34 阶段 0）—— 冻结类型；#237 引擎门（facade）已删除，仅剩写路径底座在用。
 //
-// 对照参考方案（Node+TS DAG 动态工作流）在 nx-kv 上的映射：
-//   workflowId     → 主题 key（cwd 归一化 / repos key）
-//   submit(init)   → localtask add（只入队，不构造全图）
-//   get(id,node?)  → 引擎门（#237 已删除；现役领取走 localtask.get，即 claim 域）
-//   Node           → localtask 一条任务（id 数字；状态用 status+completedAt）
-//   Edge / blockBy → task.blockBy[] + task.blocksFollowing（闸门）
-//   blockgoal      → scope=control；onSchedule 决定后继是否 ready（见 localtask/dag.js）
-//   waitgoal       → scope=node；onGet = getLoop 开启后的阻塞窗口
-//   timegoal       → scope=workflow|node；目录级 timegoal / 任务级 taskgoal
-//
-// 硬约束（与参考一致，落地时不得破坏）：
+// 硬约束（不得破坏）：
 //   1. 对外稳定门面只有 submit / get（CLI/HTTP 名可别名，语义不变）
 //   2. 调用方无感内部 DAG / goal 变更
 //   3. goal 是插件族：block=调度侧，wait/time=消费侧
-//   4. 单向依赖、无环；唯一写快照入口 = DagMutator（待抽，现散落在 localtask/service）
+//   4. 单向依赖、无环；唯一写快照入口 = DagMutator
 //   5. 快照原子覆盖，不做增量 patch 存储
 //   6. PluginContext 只读；插件不持可变状态
 //
-// 工程约束（相对参考方案的刻意偏离）：
-//   - 仓库保持 JS ESM + JSDoc，不上平行 TypeScript 引擎
-//   - 契约落在 core/；业务仍在 modules/localtask + modules/claim + modules/goals（三域分工）
-//   - 存储沿用本机 JSON 主题快照；RedisAdapter 属阶段 6，不挡主线
-//   - 目标目录规范见同目录 layout.js（禁止平行 src/{facade,store,mutator,…}）
+// 工程偏离（相对参考方案的刻意选择）：仓库保持 JS ESM + JSDoc，不上平行 TypeScript
+// 引擎；契约落在 core/，业务仍在 modules/localtask + modules/claim + modules/goals；
+// 存储沿用本机 JSON 主题快照；目标目录规范见同目录 layout.js（禁止平行
+// src/{facade,store,mutator,…}）。
 
 export type NodeState = 'pending' | 'ready' | 'running' | 'success' | 'failed';
 export type WorkflowState = 'active' | 'completed' | 'failed';
@@ -101,8 +90,7 @@ export const BUILTIN_GOALS = Object.freeze({
 });
 
 /**
- * 这个节点是不是「闸门」（控制屏障）——唯一的判定口径，全系统共用
- * （曾散落 5 处且字段漂移：有的只认 blockgoal 名、有的连 scope==='control' 一起认）。
+ * 这个节点是不是「闸门」（控制屏障）——唯一的判定口径，全系统共用。
  * 并集口径：kind=control，或绑了 blockgoal，或绑了任意 control-scope 插件。
  */
 export function isGateNode(node: WfNode | null | undefined): boolean {

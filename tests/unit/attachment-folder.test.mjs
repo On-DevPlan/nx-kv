@@ -87,7 +87,6 @@ test('#127 文件夹登记：只存路径、不复制内容，正文可解析，
     const again = registerFolder(s.db, { path: dir, name: '设计稿目录' });
     assert.equal(again.id, rec.id);
 
-    // 正文里的 nxkv://folder/<id> 能被解析回 folder 类型
     const refs = parseAttachmentRefs(`[设计稿目录](nxkv://folder/${rec.id})`);
     assert.equal(refs.length, 1);
     assert.equal(refs[0].kind, 'folder');

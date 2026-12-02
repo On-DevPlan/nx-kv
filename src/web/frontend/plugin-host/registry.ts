@@ -1,6 +1,5 @@
 // 插件 UI 注册表：插件 client bundle 通过 window.NxkvPluginHost.registerPlugin 自注册。
 // 宿主只认 components / pages / sidebar；组件由插件包提供。
-// 载入期闭合校验的目录在 ./slots.js（槽位契约层）。
 import { useSyncExternalStore } from 'react';
 import type { ComponentType } from 'react';
 import type { PluginSidebarEntry, PluginUiDefinition } from '@nx-kv/plugin-sdk/client';

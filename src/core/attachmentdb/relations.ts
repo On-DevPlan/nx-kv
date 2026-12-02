@@ -1,7 +1,7 @@
 // 关系表写入（任务/文档共用一套语义）。
 //
 // role 是**边的语义**，不是资源的属性；同一资源对同一宿主只有一行（PK）。
-// 冲突时的处置规则（2026-11-08 附件区改造）：
+// 冲突时的处置规则：
 //   已有 role 优先级 >= 新 role → 保留已有（正文同步不能把用户显式挂的东西降级）；
 //   否则升级（正文里出现的资源后来被显式挂载 → attach，删正文行也不会丢）；
 //   同 role 重复写只刷新 position（正文改了，顺序跟着改）。
@@ -44,8 +44,8 @@ export interface LinkAttachmentInput {
  *
  * note 是**任务附件边上的说明**（desc）：只在与现存 role 同级且调用方**显式给了** note
  * （!== undefined）时才更新——正文同步等不关心 note 的调用方不传，就不会把
- * 用户写的说明冲掉（#162）。#148 起 ref_attach 的 note 列已删（关系表不挂业务字段），
- * 所以只有 host==='task' 才写 note；ref 侧传入的 note 一律忽略。
+ * 用户写的说明冲掉（#162）。ref_attach 无 note 列，所以只有 host==='task' 才写 note；
+ * ref 侧传入的 note 一律忽略。
  * @returns {string} 实际落库的 role
  */
 export function linkAttachment(conn: any, {

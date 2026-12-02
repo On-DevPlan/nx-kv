@@ -5,8 +5,7 @@
 //
 // 覆盖范围与「这个组在面板上看到的」一致：
 //   folders    = 组成员的本地路径（占位成员没有本地路径 → 进 missing，不编造路径）
-//   refFolders = 组级参考仓库 + 每个成员自己绑定的参考仓库（includeRefs 时才带），
-//                按路径去重（同一个参考仓库同时挂在组和仓库上是合法的，文件里只出现一次）
+//   refFolders = 组级参考仓库 + 每个成员自己绑定的参考仓库（includeRefs 时才带），按路径去重
 import { badInput } from '../../../core/errors.js';
 import { getBoard } from './core.js';
 import { refReposOfBoard, refReposOfRepo } from '../ref.js';

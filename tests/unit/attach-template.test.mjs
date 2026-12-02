@@ -1,11 +1,10 @@
 // 任务 #82：附件段提示词模板化 + goal 时间运算字段。
 //
-//   - attachInstructionOf：配置了模板按模板渲染（{{attach.*}} + {{#each attach.list}}），
-//     空/未配置 = 内置默认三段模板；渲染失败回退内置默认。
+//   - attachInstructionOf：空/未配置 = 内置默认三段模板；渲染失败回退内置默认。
 //   - 附件 ctx 按类型分组：file / url / task / ref 各自有子对象与取用命令。
 //   - clampAttachTemplate：空 = ''（用内置默认，不是关掉——附件段带本地路径）。
-//   - enrichGoalTiming：goal ctx 缺的时间运算字段（remainingSec/remainingMin/
-//     overtimeSec/reached）从 deadline 戳补算；已有的不覆盖。
+//   - enrichGoalTiming：goal ctx 缺的时间运算字段（remainingSec/remainingMin/overtimeSec/reached）
+//     从 deadline 戳补算；已有的不覆盖。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { attachmentInstruction, attachInstructionOf, attachTemplateCtx } from '../../src/modules/localtask/ops/attach.js';
@@ -149,7 +148,7 @@ test('enrichGoalTiming：已有字段不覆盖；deadline 解析不了就不动'
   assert.equal(enrichGoalTiming(null), null);
 });
 
-// ── #184：参考仓库附件 + 内部资源强制访问 ────────────────────────────────
+// #184：参考仓库附件 + 内部资源强制访问
 const REPO_ATT = {
   id: 'att_repo_1', kind: 'repo', name: 'agentdaw', role: 'attach',
   repoKey: 'github.com/eqarx/agentdaw', repoName: 'agentdaw', repoDesc: '参考实现',

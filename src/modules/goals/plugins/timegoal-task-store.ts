@@ -234,8 +234,8 @@ async function renderGoalChainPrompt(payload: Record<string, any>): Promise<stri
 }
 
 /**
- * 某任务 goal 的**已有**检查流水（旧→新；#161）：get 交付 / 预览渲染 goal ctx 时
- * 喂给模板（goal.checks / goal.sinceLastCheckSec）。没起表 → 空数组。
+ * 某任务 goal 的**已有**检查流水（旧→新；#161）：喂给模板变量域
+ * （goal.checks / goal.sinceLastCheckSec）。没起表 → 空数组。
  */
 export function checkHistoryOfTask(taskId: unknown): GoalCheckRecord[] {
   try {
@@ -285,9 +285,8 @@ function applyGoalCheck(conn: any, row: any, parsed: { topicKey: string; seq: nu
     summary,
   });
   const totalChecks = goalsRepo.countChecks(Number(row.id), conn);
-  // 每轮 check 同源渲染（任务 #87）：读任务**当下**的原文与附加要求，
-  // 用与交付时同一套 ctx 重新渲染 goals.prompt 模板 —— 占位符里的时间/任务
-  // 永远是最新的；附加要求领取后动态改，下一轮 check 即生效。
+  // 每轮 check 同源渲染（任务 #87）：读任务**当下**的原文与附加要求，用与交付时同一套 ctx 重渲，
+  // 占位符里的时间/任务永远是最新的；附加要求领取后动态改，下一轮 check 即生效。
   const taskRow = conn.get('SELECT id, seq, body, ext FROM tasks WHERE id = :id', {
     id: Number(row.task_id),
   });
@@ -365,7 +364,7 @@ export interface GetTaskGoalLogParams {
 }
 
 /**
- * 任务维度的 check 流水：面板「查看每轮 check」与 CLI `localtask timegoal-log` 共用。
+ * 任务维度的 check 流水：面板「查看每轮 check」与 CLI `localtask timegoal-log` 共用；
  * 与队列级 getTimegoalLog 不同——任务级记录落在 goal_checks 行，逐轮读。
  */
 export async function getTaskGoalLog({ topicKey, taskId: seq }: GetTaskGoalLogParams = {}): Promise<Record<string, any>> {

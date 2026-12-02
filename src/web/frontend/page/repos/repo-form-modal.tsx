@@ -70,8 +70,7 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
     key: editingRepo.key || '',
     icon: editingRepo.icon || '',
   } : EMPTY_FORM));
-  // 自定义 key 打开即视为「用户声明过」，编辑远程地址时不自动覆盖它；
-  // 非自定义 key 仍跟着远程地址走（和编辑前行为一致）。
+  // 自定义 key 打开即视为「用户声明过」，编辑远程地址时不自动覆盖它；非自定义 key 仍跟随远程地址。
   const [keyManual, setKeyManual] = useState(() => (editingRepo ? editingRepo.keyCustom === true : false));
   // 登记前探测：填完路径问一次 git remote
   //   null | { loading } | { exists, isGit, recommended, key, remotes } | { error }
@@ -102,9 +101,8 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
   }, [form.path, remoteManual, keyManual]);
 
   const set = (k: keyof RepoForm) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  // 远程地址变化时，只要用户没手动改过 key，就把归一化结果同步到 key 输入框。
-  // 判定「没改过」= keyManual=false；这样粘贴 SSH/HTTPS 任一写法都会自动得到
-  // github.com/owner/repo 这种统一 key，用户仍可再改。
+  // 远程地址变化时，只要用户没手动改过 key（keyManual=false），就把归一化结果同步到 key 输入框——
+  // 这样粘贴 SSH/HTTPS 任一写法都会自动得到 github.com/owner/repo 这种统一 key，用户仍可再改。
   const setRemote = (e: ChangeEvent<HTMLInputElement>) => {
     const remote = e.target.value;
     setRemoteManual(true);
@@ -133,8 +131,7 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
       name: form.name.trim() || undefined,
       type: form.type === 'ref' ? 'ref' : 'dev',
       remote: remote || undefined,
-      // 图标（emoji / 单字符；清空 = 回默认文件夹图标）——原设置页「项目级设置」
-      // 的编辑入口（#145 删除该 tab）迁到这里
+      // 图标（emoji / 单字符；清空 = 回默认文件夹图标）
       icon: form.icon.trim(),
     };
     if (editing) {

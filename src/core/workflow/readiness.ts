@@ -1,7 +1,7 @@
-// 拓扑就绪（自 localtask/dag.js 下沉）。任务行与快照节点两套入口，**一个内核**：
-// 任务行先投影成轻量图（taskToNode + edgesFromTasks），本地依赖与闸门判定直接
-// 复用 isNodeReady——两个模型对同一份数据产出同一张图，结论必然一致
-// （一致性由 tests/unit/readiness-consistency.test.mjs 钉死）。
+// 拓扑就绪。任务行与快照节点两套入口，**一个内核**：任务行先投影成轻量图
+// （taskToNode + edgesFromTasks），本地依赖与闸门判定直接复用 isNodeReady——
+// 两个模型对同一份数据产出同一张图，结论必然一致（由
+// tests/unit/readiness-consistency.test.mjs 钉死）。
 //
 // blockBy 支持：
 //   - 本地 id（number）——同队列依赖（兼容旧存盘）；入图，走内核判定
@@ -94,9 +94,7 @@ function isAlive(t: any): boolean {
 /**
  * 已完成口径（终态：**done / cancelled** 都算）。
  *
- * 为什么 cancelled 也算：旧口径里「归档（archived）」既不是交付也不是在干，
- * 但是**终态**——它不会再动了，依赖它的人不该被永久挡住（#59）。
- * 新词表把这种终态拆成 done / cancelled 两个词，判据随之覆盖两者。
+ * cancelled 也算完成：它是**终态**，不会再动，依赖它的人不该被永久挡住（#59）。
  * 词表权威见 src/shared/task-status.js（core 层不得 import shared，故此处内联）。
  */
 function isCompleted(t: any): boolean {
@@ -106,9 +104,8 @@ function isCompleted(t: any): boolean {
 /**
  * 待领取口径：**正判定** —— 只有 `pending` 且活着。
  *
- * 以前是排除法（不是 consumed、不是 archived 就算待领取），语义是
- * 「不认识的一律当可领」：任何新状态/漏迁移的行都会被派给 agent 重干一遍，且不报错。
- * 改成正判定后，不认识的词一律不算待领取（宁可少派，不可多派）。
+ * 不能用排除法：排除法语义是「不认识的一律当可领」，任何新状态/漏迁移的行都会被
+ * 派给 agent 重干一遍且不报错。正判定下不认识的词一律不算待领取（宁可少派，不可多派）。
  */
 function isPendingLike(t: any): boolean {
   return isAlive(t) && t.status === 'pending';

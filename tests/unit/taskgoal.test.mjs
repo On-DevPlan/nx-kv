@@ -15,8 +15,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'nx-kv-tasktool-'));
   process.env.NX_KV_LOCALTASK_STORE = join(dir, 'localtasks.json');
   process.env.NX_KV_REPOS_STORE = join(dir, 'repos.json');
-  // T06：timegoal 落库（goals/goal_checks 表），与 localtask 同一份 nxkv.db，
-  // 不再有独立的 NX_KV_TIMEGOAL_STORE —— 隔离由上述两个 env 的目录决定。
+  // T06：timegoal 落库（goals/goal_checks 表），与 localtask 同一份 nxkv.db；隔离由上面两个 env 的目录决定。
   process.env.NX_KV_DOCS_DIR = join(dir, 'docs');
 });
 
@@ -36,7 +35,7 @@ test.after?.(async () => {
 
 const retime = async (pastMin = 5) => {
   // 把唯一的任务级 goal 拨回到过去（deadline 已过）——模拟「时间已到点」。
-  // T06：goal 在 goals 表（epoch ms），直接 UPDATE（JSON 时代是改文件）。
+  // T06：goal 在 goals 表（epoch ms），直接 UPDATE。
   // goals 表有 CHECK (deadline > started_at)，所以 deadline 取起点 +1s（仍在过去）。
   const { getDb } = await import('../../src/core/db/index.js');
   const past = Date.now() - pastMin * 60000;

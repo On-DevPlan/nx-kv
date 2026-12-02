@@ -1,5 +1,5 @@
 // 文档页签面板 —— 一个文档 = 工作区里的一等页签（与任务页同构）。
-// 正文真相在库内（v6 ref_bodies）：GET /api/docs/item 拉正文，PATCH 写库，不落盘。
+// 正文真相在库内 ref_bodies：GET /api/docs/item 拉正文，PATCH 写库，不落盘。
 // 双链 [[..]] 点击开目标文档页签（openPanel 去重）；解析规则与后端共用 core/wikilink.js。
 // 外部绑定（path:）登记在册 = 我的文档集；只有目录绑定（dir）仍是只读清单。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +12,6 @@ import {
   getDocItem,
   type DocItem,
 } from './api.js';
-// #120：文档条目的读写统一走 refs 模块（列表 CRUD 的唯一入口）
 import { docsBindings, removeDocItem, updateDocItem } from '../../refs/api.js';
 import { createDoc, saveDesc as saveDocDesc } from '../../refs/ops.js';
 import { useToast } from '../../components/toast/index.jsx';
@@ -51,8 +50,7 @@ interface EditorApi {
   caretFromDiff?: (prev: string, next: string) => void;
 }
 
-// md-render 仍未类型化（attachments 默认值 = [] 让参数退化成 never[]），
-// 按真实契约在这里重新标注一次（本页唯一的断言点）。
+// md-render 仍未类型化（attachments 默认值 = [] 让参数退化成 never[]），本页唯一断言点。
 const renderDocHtml = renderMarkdownHtml as unknown as (
   src: string | undefined,
   attachments?: Attachment[],
@@ -88,11 +86,11 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [mode, setMode] = useState('split');
-  // #107：描述行直接可编辑（不再点「改」弹窗）——草稿 + 保存态
+  // #107：描述行直接可编辑——草稿 + 保存态
   const [descDraft, setDescDraft] = useState('');
   const [descBusy, setDescBusy] = useState(false);
   // 底部信息面板（附件 / 归属）：与任务页同一套 dock 状态，存储空间另用 'doc'；
-  // 文档页首次进入默认收起（编辑正文为主），入口常驻在底部状态栏
+  // 首次进入默认收起（编辑正文为主）
   const dock = useDock('doc', false);
   const [introLinks, setIntroLinks] = useState<IntroLink[]>([]);
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
@@ -124,7 +122,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     load();
   }, [load]);
 
-  // 介绍文档集：项目 / 组统一列进右侧轨（v7：按 ref 归属读，只显示 desc/标题）
+  // 介绍文档集：项目 / 组统一列进右侧轨（按 ref 归属读，只显示 desc/标题）
   const loadIntroLinks = useCallback(() => {
     if (!ownerKey) {
       setIntroLinks([]);
@@ -139,7 +137,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         if (!b.refId) continue;
         const id = 'ref:' + b.refId;
         if (out.some((x) => x.docId === id)) continue;
-        // 显示名：正文标题 → desc → 正文首行摘要（v8 没有路径名了，摘要是兜底）
+        // 显示名：正文标题 → desc → 正文首行摘要
         out.push({ docId: id, label: b.title || b.desc || b.summary || '未命名文档', main: !!b.main });
       }
       if (docId && !out.some((x) => x.docId === docId)) out.push(current[0]!);
@@ -223,7 +221,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   );
 
   // 「更多 → 文字列表」（#88）：与「进程」同一个右侧栏位，列本项目 / 项目组的全部文章。
-  // docs 页签挂在 center、refs 挂在 right，互不顶替，编辑器不会被挤走。
+  // docs 挂 center、refs 挂 right，互不顶替。
   const openRefsPanel = useCallback(() => {
     const m = model;
     if (!m || !ownerKey) return;
@@ -237,8 +235,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     });
   }, [model, ownerKey, repoKey, boardKey, boardName]);
 
-  // 补充一篇文档（项目 / 组同口径）：直接建 ref（DB 实体 + 归属），
-  // 不创建 reference/<slug>.md 这类物理路径——ref 不是文件。
+  // 补充一篇文档（项目 / 组同口径）：直接建 ref（DB 实体 + 归属），不创建物理路径——ref 不是文件。
   const addRefDoc = () => {
     if (!ownerKey) return;
     guard(async () => {
@@ -285,7 +282,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
       }
     });
 
-  // ─── 编辑（#168：文档标题 = 正文**首行**的 `# 标题`；正文第一行不再顶替标题）───
+  // ─── 编辑（#168：文档标题 = 正文**首行**的 `# 标题`）───
   const onBody = (next: string, kind = 'op') => {
     if (!doc) return;
     pushHistory(histRef.current, docId, { body: doc.body }, kind);
@@ -297,8 +294,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     if (!doc) return;
     pushHistory(histRef.current, docId, { body: doc.body }, kind);
     setDirty(true);
-    // 改写**首行**的标题行（首行不是 # 就补到文首）——标题行永远在首行，
-    // 不会被正文其它 # 行带偏。
+    // 改写**首行**的标题行（首行不是 # 就补到文首）——不会被正文其它 # 行带偏。
     const b = setDocTitleInMd(doc.body, next);
     setDoc((d) => (d ? { ...d, body: b, title: next } : d));
   };
@@ -348,8 +344,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   };
 
   // ─── 改描述：ref 是 DB 实体，没有路径可改；desc 是列表 / 提示词模板的快速定位标签 ───
-  // #107 起主入口是标题下面那一行**直接输入**（见 renderDescRow），菜单里的「改描述」
-  // 保留给习惯弹窗的人；两条路走同一个 PATCH。
+  // #107 起主入口是标题下面那一行**直接输入**，菜单里的「改描述」保留给习惯弹窗的人；
+  // 两条路走同一个 PATCH。
   const renameDoc = () => {
     if (!doc) return;
     guard(async () => {
@@ -454,7 +450,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   if (!doc) return <div className="mdw"><div className="pad muted">载入中…</div></div>;
 
   // 缺失的条目：历史空壳 / 外部镜像 / 正文缺失——只解释原因，不提供「创建骨架」
-  // （v8 新建文档走宿主面板的 ＋，创建的是空正文的直接 ref）。
+  // （新建文档走宿主面板的 ＋，创建的是空正文的直接 ref）。
   if (doc.missing) {
     const shell = !!doc.kind;
     return (
@@ -474,14 +470,14 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     );
   }
 
-  // 只读文档：没有模式可选，渲染阅读视图（「阅读」不再是可选模式，#47）
+  // 只读文档：没有模式可选，渲染阅读视图（#47）
   const effMode = writable ? mode : 'read';
 
   return (
     <div className="mdw docp" data-mode={effMode} onClick={onNavClick} ref={rootRef}>
       <div className="mdw-main">
-        {/* 页头：#88 之后弹窗只负责"选哪篇"，编辑页只有这一个是 maincontent 里的 DocPanel。
-            面包屑 / 标题·路径 / 更多 · 保存 一条线，下面是编辑器本体。 */}
+        {/* 页头：编辑页唯一的 maincontent DocPanel——面包屑 / 标题·路径 / 更多 · 保存 一条线，
+            下面是编辑器本体。 */}
         {/* DocHead / IntroRail 尚未类型化：插槽 props 因 = null / = [] 默认值退化成 null / never[]，
             这里在调用边界上放宽，不改它们的实现（属他人负责文件） */}
         <DocHead
@@ -515,8 +511,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           ]) as unknown as never[]}
           onSave={save as unknown as null}
         />
-        {/* desc 是「快速定位」的一句话：标题下面直接可编辑（#107：不再点「改」），
-            失焦 / 回车保存，Esc 放弃；只读文档照旧显示成文字。 */}
+        {/* desc 是「快速定位」的一句话：标题下面直接可编辑（#107），失焦 / 回车保存，Esc 放弃；
+            只读文档照旧显示成文字。 */}
         <div className={'docp-desc' + (doc.desc ? '' : ' empty')}>
           <span className="k">描述</span>
           {writable ? (

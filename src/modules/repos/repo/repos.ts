@@ -1,12 +1,7 @@
 // 仓库 / 组 / 成员的窄仓储：一次调用 = 一条（或一小簇）语句。
-//
-// 与 localtask/repo 同一纪律：
-//   - 返回纯对象（driver 出站已 {...row}）；不存在返回 null / 空数组（不抛）；
-//   - 写路径经 txw（或由调用方包在外层事务里 —— 嵌套自动 SAVEPOINT）；
-//   - SQL 只出现在 repo 层，service 层不写 SQL 字符串。
-//
-// topics 的绑定也在这里（`topics.repo_key` 的外键指向 repos.key，绑定的
-// 前置校验属于 repos 域）：bindTopicToRepo 是 T05 才接通的写入口。
+// 纪律（同 localtask/repo）：返回纯对象，不存在返回 null / 空数组（不抛）；
+// 写路径经 txw（调用方包在外层事务里则嵌套 SAVEPOINT）；SQL 只出现在 repo 层。
+// topics 的绑定也在这里（topics.repo_key 指向 repos.key，绑定前置校验属 repos 域）。
 import { db, txw } from './open.js';
 import { SENTINEL_REPO_KEY } from './rows.js';
 import type { DbApi, Row } from '../../../core/db/driver.js';
@@ -239,7 +234,7 @@ export interface QueueStat {
 
 /** 仓库名下队列里的任务数（与 countTopicsOfRepo 同一口径：live 队列 + live 任务）。 */
 export function countTasksOfRepo(repoKey: unknown, conn: DbApi = db()): number {
-  // v17：任务挂 repo_topic_id（必填）+ group_topic_id（可空），不再有 topic_id
+  // 任务挂 repo_topic_id（必填）+ group_topic_id（可空）
   const row = conn.get(
     `SELECT count(*) AS c FROM tasks x
       WHERE x.deleted_at IS NULL
@@ -271,9 +266,7 @@ export function queueStatOfGroup(groupKey: unknown, conn: DbApi = db()): QueueSt
 
 /**
  * 硬删仓库名下的全部队列（任务 / 依赖 / presence 经 FK 级联清）。
- *
- * 只在用户**明确确认**（removeRepo 的 force）时调用：删登记默认被队列挡住的理由
- * 就是这一步会连带把活一起删掉，所以计数必须回给调用方写进回执。
+ * 只在用户**明确确认**（removeRepo 的 force）时调用——计数必须回给调用方写进回执。
  */
 export function purgeTopicsOfRepo(repoKey: unknown, conn: DbApi = db()): QueueStat {
   const r = String(repoKey || '');

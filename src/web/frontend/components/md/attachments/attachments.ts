@@ -1,12 +1,8 @@
-// MD 任务附件：贴图/文件一律走**本机附件仓**（上传落本机盘，正文嵌标准 markdown）。
-//
-// 图床路径（2026-11-03 任务 #8「本地任务支持附件」）最初传云端图床；任务 #15
-// 验收反馈改口径：**本地任务的贴图走本地存储，与云端零关联**——上传不发网
-// （本机 serve 落盘即回）、预览读本机文件、agent 领取直接拿本地路径。
-// 附件以 `![名](fileId)` / `[名](fileId)` 嵌进任务正文——正文即载体，附件跟着
-// 任务走（CLI / 其他机器认语法，本机仓按 id 给文件）。
-// 本机仓不可达（serve 没起来——面板本身也起不来）时退回 localStorage 老路：
-// 功能不中断，代价是这类附件只活在当前浏览器（界面会照常显示）。
+// MD 任务附件：贴图/文件一律走**本机附件仓**——上传不发网（本机 serve 落盘即回）、
+// 预览读本机文件、agent 领取直接拿本地路径，与云端图床零关联（任务 #15 口径）。
+// 附件以 `![名](fileId)` / `[名](fileId)` 嵌进任务正文——正文即载体，附件跟着任务走。
+// 本机仓不可达（serve 没起来）时退回 localStorage 老路：功能不中断，代价是这类附件
+// 只活在当前浏览器（界面会照常显示）。
 import { uploadMany } from '../../attach/upload.js';
 import type { Attachment } from './attach-common.js';
 
@@ -83,9 +79,8 @@ async function legacyFilesToAttachments(fileList: FileList | File[]): Promise<Fi
 
 /**
  * 文件 → 附件条目 + 正文嵌入片段。
- * 本地任务编辑器专条：**本机附件仓**（local: true——上传不发网，落 ~/.nx-kv
- * /attachments/local/，正文嵌 fileId）；本机仓不可达时整体退回 localStorage
- * 老路（items 带 dataURL，行为与旧版一致）。
+ * 本地任务编辑器专条：**本机附件仓**（local: true——上传不发网，落 ~/.nx-kv/attachments/local/，
+ * 正文嵌 fileId）；本机仓不可达时整体退回 localStorage 老路（items 带 dataURL）。
  * @returns {Promise<{items: object[], imageInserts: string[], fileInserts: string[]}>}
  */
 export async function filesToAttachments(

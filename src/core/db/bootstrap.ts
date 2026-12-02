@@ -1,28 +1,14 @@
-// 打开库并完成「探测 → 建表/导入/升级」的唯一入口。
+// 打开库并完成「探测 → 建表/导入/升级」的唯一入口——迁移逻辑只写这一份，
+// CLI 子命令 / serve / 测试夹具全部调同一个 `bootstrap()`。
 //
-// 为什么所有进程都只能走这一条路：迁移逻辑写两套是这类改造最常见的翻车点 ——
-// `nx-kv db migrate` 和「启动时自动迁移」各写一遍，两份最终会给出不同的库。
-// 所以 CLI 子命令、serve、测试夹具全部调这里的同一个 `bootstrap()`。
+// 并发首启（serve 与 CLI 同时）：两个进程都在 BEGIN IMMEDIATE 上排队等写锁；
+// 后到的那个拿到锁后**重新读** user_version / meta，已是当前版本就空事务 COMMIT。
+// 要点：① 锁必须拿在 BEGIN IMMEDIATE 上且**先于读版本**——先读后锁就是 TOCTOU，
+// 两个进程都读到"没有标志"都去导入（一个成功、一个撞 UNIQUE）；② 读版本放在事务内
+// 才是双检；③ 幂等来自「事务内 + 版本判定」；④ 成功后重命名 legacy 文件（不删）。
 //
-// ── 并发（serve 与 CLI 同时首启）──────────────────────────────────────
-//
-//   P1: BEGIN IMMEDIATE   ── 拿到写锁
-//   P2: BEGIN IMMEDIATE   ── busy_timeout 等 5s（阻塞在 BEGIN 上，不是阻塞在第一条 INSERT）
-//   P1: 校验 → 建表/导入 → 写 meta + user_version → COMMIT
-//   P2: 拿到锁 → **重新读** user_version / meta → 已是当前版本 → 空事务 COMMIT
-//
-// 四条要点：
-//   1. 锁必须拿在 `BEGIN IMMEDIATE` 上，**且必须在读版本之前** —— 先读后锁就是
-//      TOCTOU：两个进程都读到"没有标志"，都去导入（一个成功、一个撞 UNIQUE）。
-//   2. 读版本的动作放在事务内（tx 体的第一行），配合 1 才是双检。
-//   3. 幂等来源：所有动作都是「事务内 + 版本判定」，重复执行到已完成的版本上等于空转。
-//   4. 成功后重命名 legacy 文件（不删），让"再跑一次迁移"物理上不可能。
-//
-// ── 两种拒绝而不是猜的情况 ────────────────────────────────────────────
-//
-//   · 库比程序新（user_version > CURRENT）：**绝不降级写**。
-//   · 有表但没有 meta.store_kind（别人把 SQLite 文件改名成 nxkv.db）：
-//     **绝不自动建表** —— 那会把别人的库就地改成我们的结构。
+// 两种拒绝而不是猜：库比程序新（user_version > CURRENT）**绝不降级写**；
+// 有表但没有 meta.store_kind（别人的 SQLite 被改名成 nxkv.db）**绝不自动建表**。
 import { existsSync, rmSync, unlinkSync, writeFileSync, renameSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attachmentsRootFromEnv, dbPathFromEnv, backupsDirFromEnv, defaultStoreTarget, mdfileDirFromEnv } from '../paths.js';
@@ -202,10 +188,8 @@ export function bootstrap(
   };
 
   // ── 只读连接：只探测，不建表、不导入、不升级 ──
-  //
-  // 理由：诊断类命令（`db status`）不该有副作用；更重要的是**升级必须只发生在一个
-  // 地方** —— 拿着只读连接去跑迁移只会得到 "attempt to write a readonly database"，
-  // 一条完全指不出真因的报错。
+  // 诊断类命令（`db status`）不该有副作用；拿着只读连接跑迁移只会得到
+  // "attempt to write a readonly database" 这种指不出真因的报错。
   if (db.readOnly) {
     result.action = 'read-only';
     result.state = before;
@@ -295,7 +279,6 @@ export function bootstrap(
           return null;
         }
         const out = importLegacy(conn, { appDir, atMs });
-        // #197：导入已直接产出 v17 结构（组 topic 关联 + 剥正文头）
         // 导入的数据在本事务里落资源关系；失败则整段回滚，不会留下半套关系。
         syncTaskAttachmentIndex(conn, { atMs });
         syncDocAttachmentIndex(conn, { docsDir: migrationContext.docsDir, atMs });
@@ -322,10 +305,9 @@ export function bootstrap(
 /**
  * 打开库 + bootstrap，失败时把库文件回滚到"迁移前"（本次新建的直接删掉，可重建）。
  *
- * **并发首启的重试**：两个进程同时启动时，先到的那个在把库切到 WAL / 建表，
- * 后到的可能在第一次写时拿到 `attempt to write a readonly database`（瞬时的 WAL
- * 切换窗口，见 errors.isReadOnlyError）或 `database is locked`。这两种都是
- * 「等一等就好」，所以这里整段重来（关连接 → 重开 → 重新探测），而不是直接判失败。
+ * **并发首启的重试**：两个进程同时启动时，后到的可能在第一次写时拿到
+ * `attempt to write a readonly database`（WAL 切换窗口，见 errors.isReadOnlyError）
+ * 或 `database is locked`——都是「等一等就好」，所以整段重来（关连接 → 重开 → 重新探测）。
  * 重试用尽仍失败 → 走失败路径（回滚、日志、退出码 2）。
  *
  * @param {object} [opts]
@@ -381,10 +363,8 @@ function attemptOpen({ path, appDir, importLegacyData, dryRun, readOnly, atMs }:
     const rejection = err instanceof NotNxKvStoreError || err instanceof StoreTooNewError;
     if (rejection) throw err;
     // 迁移中途出错：JSON 一字节不动（我们从没写过它），库文件回滚到迁移前状态。
-    //
-    // **但不能无条件删**：并发首启时"文件在我打开之前不存在"不等于"库是我建的" ——
-    // 先到的进程可能刚建好表并且正在用。所以删之前探一次：库里没有已提交的 schema
-    // 才允许删（否则动别人的库 = 数据消失）。
+    // 但不能无条件删：并发首启时"文件在我打开之前不存在"不等于"库是我建的"——
+    // 先到的进程可能刚建好表并且正在用。删之前探一次：库里没有已提交的 schema 才允许删。
     if (!existedBefore && !hasCommittedSchema(path)) removeDbFiles(path);
     const logPath = writeFailureLog(appDir, err);
     // 统一成 StoreMigrationError：调用方只需认一个类型，退出码 2。
@@ -456,15 +436,11 @@ export function writeFailureLog(appDir: string, err: unknown): string | null {
 }
 
 /**
- * 迁移成功后把 legacy JSON **改名**（不删）。
+ * 迁移成功后把 legacy JSON **改名**（不删）——让"再跑一次迁移"物理上不可能，用户还能自己 diff。
  *
- * 改名而非删除的理由：① 让"再跑一次迁移"物理上不可能；② 用户能自己 diff；
- * ③ 一旦发现漏迁还有据可查 —— 删除则连证据都没了。
- *
- * **例外：`config.json` 不改名。** 它装的是 5 个凭据（token / baseUrl / email /
- * userId / groupId），迁移后**仍被运行时读取**（凭据留文件是 D4 的裁决）。
- * 改名等于把用户登出，而且下一次 `loadConfig()` 会拿默认值静默覆盖 ——
- * 那是"迁移成功、功能全坏"的最坏形状。它的偏好 4 项已经在 `settings` 表里了。
+ * **例外：`config.json` 不改名。** 它装的是 5 个凭据，迁移后**仍被运行时读取**
+ * （凭据留文件是 D4 的裁决）；改名等于把用户登出，下一次 `loadConfig()` 还会拿默认值
+ * 静默覆盖——那是"迁移成功、功能全坏"的最坏形状。
  *
  * @returns {{renamed: Array<{from: string, to: string, missing?: boolean}>}}
  */

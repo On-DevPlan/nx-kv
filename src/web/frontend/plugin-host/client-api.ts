@@ -1,5 +1,4 @@
 // PluginClientApi 的统一构造：插件整页（plugin-page）与任务页 dock 共用。
-//
 // 宿主只注入能力，不注入内部对象——插件拿到的是 ctx / rpc / host.get /
 // createDraft / navigate / toast 这组稳定接口。
 import { createElement } from 'react';

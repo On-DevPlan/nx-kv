@@ -1,14 +1,8 @@
-// Dart 发射器：契约快照 → 零依赖 Dart 包。
-//
-// 只认 IR（contract.ts 的 ContractSnapshot），不 import zod——这样 zod 内部结构
-// 变化不会波及生成器，生成的产物也能靠 JSON 快照独立复现。
-//
-// 三条刻意的取舍：
-//   1. **零依赖**：包只有 dart:core（+ 需要序列化数组入参时 dart:convert），
-//      传输层由调用方注入（fr 侧塞 MnWsAppClient，自带应用前缀与设备令牌）。
-//   2. **只做反序列化**：端侧是消费者，不需要 toJson。少一半代码、少一半漂移面。
-//   3. **信封只拆一次**：`{ok,data}` / `{ok,error}` 的拆解写死在生成物里，
-//      调用方永远拿强类型对象，也永远不需要知道 nx-kv 的信封长什么样。
+// Dart 发射器：契约快照（IR，contract.ts 的 ContractSnapshot）→ 零依赖 Dart 包。
+// 只认 IR 不 import zod——产物靠 JSON 快照独立复现，zod 内部变化不波及生成器。
+// 三条取舍：零依赖（传输层由调用方注入，fr 侧塞 MnWsAppClient）、
+// 只做反序列化（端侧是消费者，不需要 toJson）、信封只拆一次
+// （`{ok,data}` / `{ok,error}` 拆解写死在生成物里，调用方只拿强类型对象）。
 
 import type { ContractSnapshot } from './contract.js';
 import type { FieldDesc, TypeNode } from './zod-bridge.js';
@@ -54,13 +48,9 @@ function collect(output: TypeNode, models: Map<string, TypeNode & { k: 'model' }
 }
 
 /**
- * 入参去重：同一个 Dart 形参只能出现一次。
- *
- * 为什么会重名：action 的 input 允许「两种写法指向同一个字段」的别名
- * （`--goal-prompt` 与驼峰 `goalPrompt`，CLI 与 HTTP body 各用各的）。
- * 生成器按 camelCase 取形参名，两个别名就撞成同一个 `goalPrompt` ——
- * Dart 侧直接编译不过（duplicate parameter name）。这里按「优先没有连字符的写法」
- * 只留一个：发出去的 body 键名仍然是 action 声明过的，语义不变。
+ * 入参去重：同一 Dart 形参只能出现一次。重名源于 input 的别名——
+ * `--goal-prompt` 与驼峰 `goalPrompt` 按 camelCase 撞成同一个形参名，Dart 编译不过；
+ * 按「优先没有连字符的写法」只留一个，body 键名仍是 action 声明过的，语义不变。
  */
 function dedupeInput(input: FieldDesc[]): FieldDesc[] {
   const byName = new Map<string, FieldDesc>();
@@ -174,10 +164,8 @@ function paramOf(f: FieldDesc): string {
             : f.kind === 'enum'
               ? 'String'
               : 'String';
-  // **一律用命名参数**。位置参数是消费端的隐形炸弹：契约给某个 action 加一个字段，
-  // 所有既有调用点立刻「参数个数不对」编译失败 —— 这正是「消费端不用跟着变」站不住的
-  // 真正原因（不是版本号，是签名形状）。具名参数下新增字段只影响「想传它的人」，
-  // 旧调用一行都不用改。
+  // 一律命名参数：位置参数下契约加字段会让所有既有调用点编译失败（签名形状变了）；
+  // 命名参数下新增字段只影响「想传它的人」，旧调用一行不用改。
   return f.required ? `required ${type} ${dartName(f.name)}` : `${type}? ${dartName(f.name)}`;
 }
 
@@ -308,13 +296,9 @@ export function emitDartPackage(snapshot: ContractSnapshot): Record<string, stri
   ].join('\n');
 
   return {
-    // pubspec 的 description 只能是 ASCII —— 不是洁癖，是踩出来的：
-    // pub 读 **git 源**的 pubspec 时按系统 ANSI 码页解码（Windows 中文 = GBK），
-    // UTF-8 的多字节尾巴会把行尾 `\n` 一起吃进残缺的 GBK 字符里，于是
-    // description 与 version 被拼成一行，报「Mapping values are not allowed here」，
-    // 而错误信息指向的是 version 的冒号 —— 看着像缩进问题。
-    // 同一个包用 path 引入却完全正常（path 源走 UTF-8 读），所以这个坑只在
-    // 「锁 sha 的 git 依赖」这条真实消费路径上出现。
+    // pubspec 的 description 只能是 ASCII：pub 读 git 源的 pubspec 按 ANSI 码页解码
+    // （Windows 中文 = GBK），UTF-8 尾字节会吃进行尾 `\n`，把 description 与 version
+    // 拼成一行报错；path 引入正常，坑只在「锁 sha 的 git 依赖」这条消费路径上出现。
     'pubspec.yaml': [
       `name: ${pkg}`,
       `description: nx-kv contract client (${snapshot.hash}) - generated, zero deps.`,

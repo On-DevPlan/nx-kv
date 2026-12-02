@@ -1,14 +1,12 @@
-// 右侧定位轨的「拖动」（任务 #55 起，2026-11-12 抽公共）。
+// 右侧定位轨的「拖动」（任务 #55）。
 //
 // 语义（两条轨一致）：
 //   · 汉堡钮 = 拖把：按住拖动整条轨，>4px 才算拖（否则 pointerup 后的 click 照常展开/收起）；
 //   · 落点钳在容器内（clampRailPos），松手才写 localStorage；
 //   · 双击回默认钉位（清记录 = 回 CSS 的 right/top/bottom）。
 //
-// 为什么抽出来：文档页的目录轨（components/Introduction/rail.tsx）此前没有拖动，
-// 用户点了汉堡钮「无法拖动」——它和任务页 ack 轨（components/md/rails/ack-rail.tsx）
-// 是同一套 `.doc-rail` 视觉，拖动行为不该只长在一边。两处共用这一份，
-// 语义漂移就无从发生。
+// 为什么抽出来：文档页的目录轨此前没有拖动，而它和任务页 ack 轨是同一套
+// `.doc-rail` 视觉，拖动行为不该只长在一边——两处共用这一份，语义漂移就无从发生。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { clampRailPos, loadRailPos, saveRailPos } from '../modules/board/ack-rail-pos.js';

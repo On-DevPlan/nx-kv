@@ -21,11 +21,8 @@ const findGroupTaskBridge = findGroupTask as unknown as (
  * 路由 → 面包屑层级（仓库 / 页；组页单独一组）。
  * 纯函数，供面板与单测共用。
  *
- * #84：仓库是独立模块、项目组只是指向它的指针（侧栏 2026-11-03 语义化改版），
- * 但面包屑还按旧容器语义拼组名（[ nx/nx-kv/#81 ]）——侧栏里的「单独仓库」
- * 一进面板左上角又变回「组/仓库」，两个视图自相矛盾。现在仓库页/任务页的
- * 面包屑只到仓库（[ nx-kv/#81 ]）；组名只在组页（#/group/<id>）出现——
- * 那是组这个实体自己的页面，不是仓库的容器前缀。
+ * #84：仓库是独立模块、项目组只是指向它的指针——仓库页/任务页的面包屑只到仓库，
+ * 组名只在组页出现（组页是组实体自己的页面，不是仓库的容器前缀）。
  * #86：组任务详情路由 #/group/<boardId>?task=N 挂在组页之下（[ 组名 / #N ]）。
  * @param {object} route {view, key, task}
  * @param {object} ctx   {boardName, dirName, pageTitle}
@@ -72,12 +69,9 @@ export interface CrumbStep {
 
 /**
  * 路由 → **可导航**的面包屑层级（#190）。
- *
- * #97 曾把整段路径做成一个返回钮——结果 md 编辑器（DocPanel）里的面包屑
- * 「是返回而不是面包屑」：看着是路径，点哪都是返回，层级点不进去。
- * 现在语义拆开：每段路径独立可点、去它自己的层级（父段 hash 非空），
- * 最后一段是当前位置（hash 空 = 纯文本）；「返回」交给独立的 ← 钮。
- * crumbsOf 保留展示语义（纯 label 数组），两者不要互相取代。
+ * #97 的教训：整段路径做成一个返回钮——看着是路径，点哪都是返回，层级点不进去；
+ * 所以每段路径独立可点、去它自己的层级（父段 hash 非空），最后一段 hash 空 = 当前位置，
+ * 「返回」交给独立的 ← 钮。crumbsOf 保留展示语义（纯 label 数组），两者不要互相取代。
  */
 export function crumbTrailOf(route: Partial<AppRoute> | null | undefined, ctx: SpecCtx = {}): CrumbStep[] {
   if (!route || !route.view) return [];
@@ -147,9 +141,8 @@ export function parentRouteOf(route: Partial<AppRoute> | null | undefined, _ctx?
 
 /**
  * 面包屑上下文（组名 / 目录名 / 页标题）——由路由 + 队列 + 仓库登记算出。
- * 面包屑条现在挂在**各主面板内部**（#44：不该在窗口顶部），所以这段要能被面板共用。
- * boardName 只认 group 路由的 key（看板 id）——仓库路由不再向上挂组（#84 根因：
- * 之前从 repo.boards[0] 回落取组名，仓库只要登记过组，侧栏再独立面包屑也带组前缀）。
+ * 面包屑条挂在**各主面板内部**（#44：不该在窗口顶部），这段要能被面板共用。
+ * boardName 只认 group 路由的 key（看板 id）——仓库路由不向上挂组（#84）。
  * @param {object} route {view, key, task}
  * @param {object[]} rows   /api/localtasks 的裸 topic 列表
  * @param {object} repoData {boards, repos}

@@ -1,16 +1,12 @@
 // timegoal 队列级 store——`timegoal set --cwd` 的「每 cwd 一目标」落点与 CRUD。
 //
-// 落库形态：**settings 表 blob**（键 `tg.cwd.<topicKey>`，value 是 JSON：目标字段 +
-// checks 流水）。队列是容器、没有可挂的 task_id（goals.task_id NOT NULL 是 schema
-// 定稿），而 goal 恰是「按键取值、不做关系查询」的运行时状态 —— settings 表的硬规则
-// （WHERE 里的东西不进 settings）对它恰好不构成约束。
+// 落库形态：**settings 表 blob**（键 `tg.cwd.<topicKey>`，value 是 JSON：目标字段 + checks
+// 流水）。队列没有可挂的 task_id（goals.task_id NOT NULL 是 schema 定稿），而 goal 恰是
+// 「按键取值、不做关系查询」的运行时状态，对 settings 表的硬规则不构成约束。
 //
-// 不变量：
-//   - **不可变 prompt**：set 写进库之后 prompt 变成只读事实，check 永远从库原文回显
-//     （不让 agent 改 prompt 或从对话历史重新拼接——"避免偏移"的物理保证）。
-//   - **check 流水只增不改**：elapsed / remaining / overtime 存**当日快照**（deadline
-//     会被延期，查时重算会把历史改写）。行级追加没有 logTruncated 的概念（那是 JSON
-//     整份重写时代的产物）——总量用 totalChecks。
+// 不变量：**不可变 prompt**（set 之后 prompt 是只读事实，check 永远从库原文回显）；
+// **check 流水只增不改**——elapsed/remaining/overtime 存当日快照（deadline 会延期，
+// 查时重算会改写历史），总量用 totalChecks。
 import { badInput } from '../../../core/errors.js';
 import { readSettingRaw, writeSettingRaw, deleteSettingRaw, listSettingsByPrefix } from '../../../core/db/settings.js';
 import { tx } from '../../../core/db/index.js';
@@ -30,7 +26,7 @@ import {
 /** settings 表里队列级 goal 的键前缀。 */
 export const CWD_GOAL_PREFIX = 'tg.cwd.';
 
-// ─── 视图（与 JSON 时代同形状；logTruncated 已随 JSON store 一起消失）────
+// ─── 视图 ───
 
 function blobToGoal(blob: any): any | null {
   if (!blob || typeof blob !== 'object') return null;
@@ -94,8 +90,7 @@ function autoRecycleCwdBlob(blob: any, atNow: number): boolean | 'purge' {
     changed = true;
   }
   if (blob.archived) {
-    // 保留期从 deadline 起算（而不是从"归档那一刻"）：它是可推导的，
-    // 不依赖是否有人读过这个目标。
+    // 保留期从 deadline 起算（而不是从"归档那一刻"）：它是可推导的。
     const base = Number.isFinite(deadlineMs) ? deadlineMs : atNow;
     if (atNow - base >= retentionMs) {
       changed = 'purge'; // 调用方负责删键
@@ -139,16 +134,13 @@ function recycleAllCwdGoals({ persist = false }: { persist?: boolean } = {}): bo
 // ─── 只读探针 ──────────────────────────────────────────────────────────
 
 /**
- * 只读探针：这个 key 上的时间目标**到点了吗**。
+ * 只读探针：这个 key 上的时间目标**到点了吗**。没有目标 → null。
  *
- * 存在的理由：localtask 的 wait 是阻塞的，默认要等满自己的超时（最多 10 分钟）。
- * 但如果这个目录挂着时间目标，预算到点这一局就该结束了 —— agent 不该在预算外
- * 继续空等。wait 每轮轮询问一次这个探针，到点就立刻收尾（与用户点「关闭等待」
- * 同一条出口：status:"timeout" + cancelled:true）。
+ * 存在的理由：localtask 的 wait 默认等满自己的超时（最多 10 分钟）；挂着时间目标的目录
+ * 预算到点这局就该结束，wait 每轮问一次探针，到点立刻收尾（status:"timeout" +
+ * cancelled:true，与用户点「关闭等待」同一条出口）。
  *
- * 刻意**不写库、不归档**：探针是 500ms 轮询的热路径。到点归档由真正的写路径负责。
- *
- * @returns 没有目标 → null
+ * 刻意**不写库、不归档**：探针是 500ms 轮询热路径，到点归档由写路径负责。
  */
 export async function probeGoalExpiry(key: unknown): Promise<null | Record<string, any>> {
   if (!key) return null;
@@ -296,10 +288,9 @@ export interface CheckTimegoalOptions {
 
 /**
  * 时间运算 + 回显原 prompt，并追加一条状态日志。
- * - 每次有效 check 都要求调用方提供 `summary`（当前现状），空值、缺值、超长都
- *   拒绝，保证日志有用且可比较。
- * - 有 goal：日志先成功落库，再返回 reached/time/prompt 和本次日志记录。
- * - 无 goal：仍需要提交 summary，但不写日志（没有目标就不该有 goal 日志）。
+ * - 每次有效 check 都要求调用方提供 `summary`，空值、缺值、超长都拒绝。
+ * - 有 goal：日志先落库，再返回 reached/time/prompt 与本次日志记录。
+ * - 无 goal：仍需提交 summary，但不写日志（没有目标就不该有 goal 日志）。
  * `prompt` 永远从库原文回显 —— 不让 agent 在长对话里漂移。
  */
 export async function checkTimegoal({ cwd: rawCwd, summary: rawSummary }: CheckTimegoalOptions = {}): Promise<Record<string, any>> {
@@ -308,9 +299,8 @@ export async function checkTimegoal({ cwd: rawCwd, summary: rawSummary }: CheckT
   }
   const summary = normalizeLogField(rawSummary, 'summary', 2000);
   const { key, name, cwd } = normalizeCwd(rawCwd);
-  // ⚠️ check 是**写路径**（每轮都要写一条流水），"自动失效"（超过保留期 → 整条删掉）
-  // 在这里顺便落库。读路径（show / list / 面板的 /api/timegoals/all）刻意不写：
-  // 面板每 1.5s 轮询一次，读路径写库会把并发的 CLI 写入冲掉。
+  // ⚠️ check 是**写路径**，"自动失效"（超过保留期整条删掉）顺便在这里落库；读路径
+  // （show / list / 面板轮询）刻意不写——面板每 1.5s 轮询一次，写库会冲掉并发的 CLI 写入。
   recycleAllCwdGoals({ persist: true });
   return withCwdGoalDb((conn) => {
     const blob = readCwdGoal(conn, key);
@@ -359,18 +349,12 @@ export interface UpdateTimegoalOptions {
 /**
  * 更新本目录 timegoal 的 prompt（可选同时改时长），**不动 startedAt**。
  *
- * 这是"agent 自己优化提示词"与"用户在 web 上编辑 timegoal"的共同入口。
- * 与 `set` 的关键差异：
- *   - `set`    → 重置起点（计时从头算），适合"开一局新的"
- *   - `update` → 保留起点。改时长时 deadline = startedAt + 新时长，
- *                已用掉的时间仍然算数（不会因为拖了下时长就白赚一段）。
+ * 与 `set` 的关键差异：`set` 重置起点（开新一局），`update` 保留起点——改时长时
+ * deadline = startedAt + 新时长，已用掉的时间仍然算数。`durationSec` 省略 = 只换 prompt。
  *
- * `durationSec` 省略 = 时长不变，只换 prompt。
+ * ⚠️ **已到点（失效）的目标不能 update**：到期即失效，不可复活；继续这个目录的工作请用 `set`。
  *
- * ⚠️ **已到点（失效）的目标不能 update**：到期即失效，不可复活；要继续这个目录
- * 的工作请用 `set` 开新一局。
- *
- * 无 goal 时抛错（不存在就没有"更新"对象，与 clear 的宽容返回不同）。
+ * 无 goal 时抛错（与 clear 的宽容返回不同）。
  */
 export async function updateTimegoal({ cwd: rawCwd, prompt: rawPrompt, durationSec: rawDur }: UpdateTimegoalOptions = {}): Promise<Record<string, any>> {
   if (rawCwd === undefined || rawCwd === null || !String(rawCwd).trim()) {
@@ -428,8 +412,7 @@ export async function clearTimegoal({ cwd: rawCwd }: { cwd?: unknown } = {}): Pr
  * 到点即自动归档的活动目标不会再出现在这里——用户不必再手动点「回收已到点」。
  */
 export async function listTimegoals(): Promise<Record<string, any>> {
-  // 读路径不落库，但**归档态照样可见**：在内存副本上跑 recycle（与 JSON 时代的
-  // loadRecycledStore({persist:false}) 同语义），列表/归档区据此分类。
+  // 读路径不落库，但**归档态照样可见**：在内存副本上跑 recycle，列表/归档区据此分类。
   const byDeadline = (a: any, b: any): number => String(a.deadline).localeCompare(String(b.deadline));
   const active: any[] = [];
   const archived: any[] = [];
@@ -446,8 +429,6 @@ export async function listTimegoals(): Promise<Record<string, any>> {
   archived.sort(byDeadline);
   return {
     count: active.length,
-    // 列表**不返回完整 prompt**：每个 prompt 上限 20000 字，归档区 N 个目标就是
-    // N×20KB，而面板每 1.5s 拉一次 list。要看全文用 `timegoal show --cwd <目录>`。
     goals: active,
     archivedCount: archived.length,
     archived,

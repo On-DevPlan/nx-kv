@@ -1,7 +1,9 @@
-// git 封装：参考仓库唯一允许碰 git 的地方。
+// git 封装：参考仓库唯一允许执行 git 写操作的地方。
 //
-// 边界（service.js 头注释同步声明）：只有 type=ref 的仓库走这里——clone / pull / 读
-// origin 三件事；开发仓库（type=dev）绝不进来，git 状态/diff/push 依然归 git 自己。
+// 边界（service.js 头注释同步声明）：写操作（clone / pull）只服务 type=ref 的参考仓库——
+// 它的价值就是「把远程仓库抓到本机参考并保持新鲜」；开发仓库（type=dev）不做
+// 状态/diff/push/pull（git 客户端是无底洞）。只读命令（remote -v / ls-remote / 读 origin）
+// 对任何仓库开放——key 派生与 remote 对齐都依赖它们。
 // 错误一律归 EXTERNAL（core/errors.js 的既有码）——失败原因是外部命令，不是本工具的输入。
 import { execFile } from 'node:child_process';
 import fsp from 'node:fs/promises';
@@ -38,8 +40,8 @@ function run(args: string[], { cwd, timeoutMs }: { cwd?: string; timeoutMs?: num
   });
 }
 
-// SSH ↔ HTTPS 互变（只处理 github 形态——这是参考仓库的绝对主力；其它 host 原样返回 null）。
-// 来源是 mmx-research-gitclone 的既有教训：SSH 挂了别放弃，换 HTTPS 再试一次（反之亦然）。
+// SSH ↔ HTTPS 互变（只处理 github 形态——参考仓库的绝对主力；其它 host 返回 null）。
+// 教训：SSH 挂了别放弃，换 HTTPS 再试一次（反之亦然）。
 function altUrl(url: unknown): string | null {
   const s = String(url || '').trim();
   let m = /^git@([^:/]+):(.+?)(?:\.git)?$/i.exec(s);
@@ -130,11 +132,8 @@ export interface GitLsRemoteResult {
 
 /**
  * 检查远程仓库**是否存在**（只读，不落任何东西）。
- *
- * 用 `git ls-remote --heads <url>`：能列出分支 = 存在；报 "repository not found"
- * = 不存在；其它（超时/鉴权/DNS）= 不可达。三种结论必须分清——
- * 「不存在」和「连不上」对用户的行动完全不同（前者该换地址，后者该修网络）。
- *
+ * 用 `git ls-remote --heads <url>`：能列出分支 = 存在；"repository not found" = 不存在；
+ * 其它（超时/鉴权/DNS）= 不可达——「不存在」该换地址，「连不上」该修网络。
  * 返回 { status: 'exists' | 'missing' | 'unreachable', detail, branches }
  */
 export async function gitLsRemote(url: unknown, timeoutMs = 8000): Promise<GitLsRemoteResult> {

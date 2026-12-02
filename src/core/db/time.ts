@@ -1,16 +1,10 @@
 // 时间解析与格式化（库里一律 epoch ms，UTC 语义）。
 //
-// **三种精度必须分开命名，不得互替** —— 这是迁移里最容易静默出错的一处：
-//
-//   localtasks.json / timegoals.json → "YYYY-MM-DD HH:mm:ss"（**本地时区**字符串）
-//                                      → parseStampMs（本地构造）
-//   repos.json                       → "2026-11-04T02:46:56.431Z"（UTC ISO）
-//                                      → parseIsoMs（Date.parse）
-//   数字                             → epoch ms，直接用
-//
-// 用 `new Date("2026-11-04 02:46:56")` 解析本地串的后果：V8 在多数平台上把
-// 「不带时区的日期时间」当**本地**，但在部分形态（带 T、带毫秒）下又会按 UTC 解释，
-// 于是整体偏 8 小时 —— 表现是「时间不对」而不是报错，最难查。
+// **三种精度必须分开命名，不得互替**——迁移里最容易静默出错的一处：
+// localtasks/timegoals.json 是本地时区串 → parseStampMs（本地构造）；
+// repos.json 是 UTC ISO → parseIsoMs；数字是 epoch ms 直接用。
+// 别用 `new Date("2026-11-04 02:46:56")` 这类 Date.parse 捷径：V8 对不带时区的
+// 串时而按本地时而按 UTC，整体偏 8 小时且不报错，最难查。
 
 const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
 

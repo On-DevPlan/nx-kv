@@ -1,15 +1,12 @@
-// claim/wait.ts —— get 的阻塞编排（从 localtask/service.js 整体迁入）。
+// claim/wait.ts —— get 的阻塞编排。
 //
 // 边界（claim = 领取域，localtask = 队列本体）：
-//   - 队列读写、唤醒注册表、presence/面板注册表都在 localtask（serve 路由与
-//     panel-guard 的一半也长在那边），这里只做**队列编排**：快路径领取 → 阻塞窗口
-//     （跨进程轮询 / goal 到点收尾 / 用户关闭）。
-//   - 交付组装在本域 host.ts（宿主取数 → promptplug 的 assembleDelivery）——
-//     本文件在拿到任务的那一刻调 buildTaskDelivery，不碰模板与渲染。
-//   - 面板随行（确保主面板 / 深链 / 窗口重开防风暴）已拆到 panel-escort.js——
-//     这里只经 escortPanel({ stop() }) 一点相接。
-//   - 与队列的耦合全部走 localtask/service.js 的导出面；与计时目标的耦合走
-//     同模块的 timegoal.js（探针只读；goal 到点自动收尾本轮）。
+//   - 队列读写、唤醒注册表、presence/面板注册表都在 localtask，这里只做**队列编排**：
+//     快路径领取 → 阻塞窗口（跨进程轮询 / goal 到点收尾 / 用户关闭）。
+//   - 交付组装在本域 host.ts——本文件在拿到任务的那一刻调 buildTaskDelivery，不碰模板与渲染。
+//   - 面板随行在 panel-escort.js，这里只经 escortPanel({ stop() }) 一点相接。
+//   - 与队列的耦合走 localtask/service.js 的导出面；与计时目标的耦合走 timegoal.js
+//     （探针只读；goal 到点自动收尾本轮）。
 import { DEFAULT_PORT } from '../../core/paths.js';
 import {
   clampTimeoutSec,
@@ -35,11 +32,9 @@ const POLL_MS = 500;
 
 // ─── 时间目标探针（阻塞期间到点自动收尾本轮） ────────────────────────
 //
-// 与时间目标的融合（fail-open：timegoal 坏了绝不拖垮阻塞等待）：
-//   - 阻塞期间到点 → 本轮立刻收尾（goalPoll，见 waitForTask）；
-//   - 返回时刻把目标状态渲染进 instruction（goal 段）——那半边在本域 host.ts。
-// 探针按 key 服务于 500ms 轮询。读取时机是**阻塞开始**不是返回时刻：
-// 只认「等待开始时还在跑」的目标，已到点的不参与自动取消。
+// fail-open：timegoal 坏了绝不拖垮阻塞等待。探针按 key 服务于 500ms 轮询。
+// 读取时机是**阻塞开始**不是返回时刻：只认「等待开始时还在跑」的目标，已到点的不参与
+// 自动取消。返回时刻把目标状态渲染进 instruction（goal 段）——那半边在本域 host.ts。
 
 // 等待期到点探针（只读、不写盘）：返回该目录目标的截止 epoch ms；已到点/无目标 → 0
 async function readGoalDeadlineMs(key: unknown): Promise<number> {
@@ -107,13 +102,12 @@ export async function waitForTask({
   const summary = normalizeSummary(rawSummary, { optional: true }); // #171：现状不再必填
   // 领取方身份：记进 task.claimedBy（事后能看出"这条被谁领的"）
   const by = { key, cwd, name };
-  // 仓库上下文：这个目录属于哪个已登记仓库、周围关联哪些看板。
-  // 跟着领取结果一起给出去 —— agent 领到任务就知道自己的" surroundings"。
+  // 仓库上下文：这个目录属于哪个已登记仓库、周围关联哪些看板；跟着领取结果一起给出去。
   const repoIndex = await repoContextIndex();
   const repoCtx = repoCtxOf(repoIndex, cwd);
 
-  // 超时：显式 --timeout（秒/毫秒）优先；否则用页面配置；统一夹到 1-600
-  // T03：设置走 settings 表（repo/settings），不再有 JSON store 对象
+  // 超时：显式 --timeout（秒/毫秒）优先；否则用页面配置；统一夹到 1-600。
+  // 设置走 settings 表（repo/settings）。
   const startSettings = await getSettings();
   let sec: unknown;
   if (timeoutSec !== undefined && timeoutSec !== null) sec = timeoutSec;
@@ -166,17 +160,16 @@ export async function waitForTask({
   });
   const timer = setTimeout(() => resolveOutcome({ kind: 'timeout' }), tmo);
 
-  // 三个 500ms 节拍的轮询合一为一个 ticker（原 poll/cancelPoll/goalPoll 三个 setInterval）：
+  // 三个 500ms 节拍合一为一个 ticker：
   //   ① 跨进程兜底轮询：只查本地队列（#190 起不再查全局池）
   //   ② 关闭轮询：用户在面板点了「关闭」→ 立即收尾本轮（走与超时同一条出口，只多带
   //      cancelled 标记，agent 不必认识新状态，照常结束本轮）
   //   ③ 时间目标到点 → 立刻收尾本轮（等的是"下一条任务"，预算用完了就没必要等）。
   //      与②同一条出口：status:"timeout" + cancelled:true。
   //      只认"等待开始时还在跑"的目标（goalDeadlineMs>0）——已经过期的目标不参与。
-  // 同拍内①②各自异步，谁先 resolve 谁赢（resolveOutcome 幂等）——拆分前多个独立
-  // setInterval 的同拍相对顺序本就不保证，语义等价。unref 收尾：进程存活由 ref 的
-  // timeout timer 兜着，ticker 不必单独撑事件循环（面板窗口复查的 5s 节拍在
-  // panel-escort.js，自带起停，不并入）。
+  // 同拍内各自异步，谁先 resolve 谁赢（resolveOutcome 幂等）。unref 收尾：进程存活由 ref 的
+  // timeout timer 兜着，ticker 不必单独撑事件循环（面板窗口复查的 5s 节拍在 panel-escort.js，
+  // 自带起停，不并入）。
   const ticker = setInterval(() => {
     if (goalDeadlineMs && Date.now() >= goalDeadlineMs) {
       resolveOutcome({ kind: 'cancelled', reason: 'goal_expired' });

@@ -1,13 +1,9 @@
 // 分组选择器（#143/#145）：本地开发仓库是 `main`，每个项目组是一「支」来看——
-// 但界面上一律叫**分组**（用户口径：「分支只是我用来比喻的」）。
-//
-// 交互照 GitHub / GitLab 的 branch 下拉：点标题右侧的「◈ main ▾」展开浮层，
-// 顶部是过滤框（输入即筛分组名），下面是分组清单（main → 各组 → default），
-// 每行右侧报这一组里的仓库数，当前项打勾。底部一个「＋ 新建分组」。
-// Esc / 点外部关闭。
-//
+// 界面上一律叫**分组**（「分支」只是比喻，不作 UI 用词）。
+// 交互照 GitHub / GitLab 的 branch 下拉：点「◈ main ▾」展开浮层——过滤框 + 分组清单
+// （main → 各组 → default，每行报仓库数，当前项打勾，底部「＋ 新建分组」）；Esc / 点外部关闭。
 // 为什么不是左侧树：分组是**全局的维度**（同一批仓库会出现在多个分组里），
-// 放在标题旁让人一眼看出「我现在在看哪个分组」，也不会把表格挤窄。
+// 放在标题旁一眼看出当前在看哪个分组，也不把表格挤窄。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconBranch, IconCheck, IconChevron, IconGrid, IconPlus, IconSearch } from './icons.jsx';
 

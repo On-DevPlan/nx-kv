@@ -28,7 +28,7 @@ const store = await import('../../src/modules/docs/store.js');
 
 const GUIDE = '# 使用指南\n\n这是指南的正文，供内联测试使用。';
 
-// v8：自有文档的地址只有 refId（没有 rel / 路径）；正文进 ref_bodies。
+// 自有文档的地址只有 refId（没有 rel / 路径）；正文进 ref_bodies。
 let seq = 0;
 async function makeDoc(md) {
   seq += 1;
@@ -125,7 +125,7 @@ test('fail-open：文档缺失 → 内容留空，usage 退回 docs get 命令',
   const goneId = await makeDoc('# 会消失');
   const t = await addTask('# 缺文档');
   await attachToTask({ id: t.id, ref: goneId, inline: true });
-  // v8：正文在 ref_bodies，删镜像已无意义；refs 行也删掉才是「文档缺失」
+  // 正文在 ref_bodies；删 refs 行才是「文档缺失」
   getDb().run('DELETE FROM refs WHERE id = :id', { id: goneId });
   const att = await annotateTaskDelivery(await service.getTask({ id: t.id }), { inlineDocs: true });
   const a = att.task.attachments[0];

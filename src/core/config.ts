@@ -1,8 +1,5 @@
 // 本机偏好：全部进库（settings 表，`app.*` 键），不再有 config.json 凭据。
 //
-// 云端任务 / 登录移除后，config.json 里的 baseUrl / token / email / userId /
-// groupId 一并废弃；旧文件即使还在也不会被读取（多余键自然忽略）。
-//
 // 白名单纪律（#82 的教训）：PREF_KEYS 显式枚举每个字段；不在白名单里的字段
 // 不写 —— 新增配置项必须同时在 normalize 与 PREF_KEYS 里登记。
 //

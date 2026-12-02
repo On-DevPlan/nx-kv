@@ -88,10 +88,7 @@ export function listTaskAttachments(conn: any, taskId?: string | number): Linked
     .map((r: any) => ({ ...rowView(r), role: r.role, position: Number(r.position) || 0, note: r.note }));
 }
 
-/**
- * tasks 表指向队列的列名（#197 起是 repo_topic_id，之前是 topic_id）。
- * 迁移期（v2 等历史步骤）调到这里时表还是旧结构——按实际列探测，两个时代都能跑。
- */
+/** tasks 表指向队列的列名（#197 起是 repo_topic_id，迁移期的旧结构是 topic_id）——按实际列探测。 */
 export function taskTopicColumn(conn: any): string {
   const cols = conn.all('PRAGMA table_info(tasks)').map((c: any) => String(c.name));
   return cols.includes('repo_topic_id') ? 'repo_topic_id' : 'topic_id';

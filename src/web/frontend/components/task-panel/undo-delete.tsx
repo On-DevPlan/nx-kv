@@ -1,9 +1,7 @@
 // 撤销删除弹窗（#208）：软删成功后屏幕中央弹一个固定 5 秒的小窗，
 // 鼠标悬浮在窗口上时暂停计时（不消失），移开后继续走；满 5 秒渐出消失
 //（任务保持软删，可在回收站里找回）。多实例堆叠——连续删几条，每条都有独立窗口。
-//
-// 为什么做成全局 Provider（而不是页面局部组件）：删除入口在 task-ops / task-actions
-// 等多处（目录页/组页/任务页/进程页共用），弹窗要跨页面稳定在场——与 ToastProvider 同一模式。
+// 做成全局 Provider（与 ToastProvider 同一模式）：删除入口在目录/组/任务/进程等多页共用，弹窗要跨页面稳定在场。
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 

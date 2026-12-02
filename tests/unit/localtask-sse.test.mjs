@@ -119,13 +119,9 @@ test('watchEvents：无人回填到点 → resolved(timeout)', async () => {
 test('streamEventsSSE：连接即推 waiting 快照帧，断开干净结束', async () => {
   await reset();
   const dirC = join(tmp, 'projC');
-  // 写一个 waiting 状态（不实际开 wait）—— 直接调 setWaiting
-  // 由于 setWaiting 是 file-local，我们用 addTask+wait 启动一条等待
-  // 这里换一种方式：开一个 wait，把 store 写入
-  // 构造一个 waiting 主题
+  // 造一个 waiting 主题：加一条任务把队列领空，再直接写 presence（waiting + 截止）
   await svc.addTask({ cwd: dirC, text: 'T' });
   await svc.claimFirstPending(svc.topicKeyFor(dirC), ''); // 队列清空（key 由完整 cwd 派生）
-  // 直接写库设置 waiting=true + waitingUntil（presence 表）
   svc.repo.presence.setPresence(svc.topicKeyFor(dirC), {
     waiting: true,
     untilMs: Date.now() + 30_000,

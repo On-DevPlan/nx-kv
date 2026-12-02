@@ -1,22 +1,17 @@
 // 任务级 timegoal 的提示词模板（任务 #87）——**领取交付**与**每轮 check** 的同源代码。
-//
-// 为什么在 promptplug（#227 重构）：模板正文归提示词模板体系（出厂正文 / 兜底文案
-// 都在 promptplug/plugins/ 下）；taskgoal-store（领取路径）与 timegoal-task-store
-// （check 路径）作为 goals 域宿主从这里取用——依赖方向单一（goals → promptplug），
-// 两边变量口径永远一致，也不再依赖「模板夹在两个互相 import 的 store 之间」来防环。
+// 模板正文归提示词模板体系：taskgoal-store（领取路径）与 timegoal-task-store
+// （check 路径）作为 goals 域宿主从这里取用，依赖方向单一（goals → promptplug），
+// 两边变量口径永远一致。
 //
 // goals.prompt 落库的是**模板原文**（占位符保留），渲染发生在：
-//   - 领取交付：用「领取那一刻」的 ctx（输出与改造前逐字一致）；
-//   - 每轮 check：用「当下」的 ctx 重新渲染——于是每轮都能拿到实时时间目标
-//     与**任务实时原文**（{{task.text}}）。
+//   - 领取交付：用「领取那一刻」的 ctx；
+//   - 每轮 check：用「当下」的 ctx 重新渲染——每轮都拿到实时时间目标与**任务实时原文**。
 //
-// 可用占位符（与提示词模板同一套 Handlebars 引擎）：
-//   {{task.id}} {{task.text}}
-//   {{goal.goalKey}} {{goal.durationHuman}} {{goal.durationSec}}
-//   {{goal.startedAt}} {{goal.deadline}} {{goal.remainingHuman}} {{goal.remainingSec}}
-//   {{goal.elapsedHuman}} {{goal.elapsedSec}} {{goal.overtimeSec}} {{goal.reached}}
-//   {{goal.extra}}
-//   {{check.summary}} {{check.at}} {{check.count}}（仅 check 渲染时）
+// 可用占位符（Handlebars）：{{task.id}} {{task.text}} / {{goal.goalKey}}
+// {{goal.durationHuman}} {{goal.durationSec}} {{goal.startedAt}} {{goal.deadline}}
+// {{goal.remainingHuman}} {{goal.remainingSec}} {{goal.elapsedHuman}} {{goal.elapsedSec}}
+// {{goal.overtimeSec}} {{goal.reached}} {{goal.extra}} / {{check.summary}} {{check.at}}
+// {{check.count}}（仅 check 渲染时）
 import { formatDuration, renderInstruction } from '../../../core/instruction-template.js';
 
 export const TASK_GOAL_PROMPT_TEMPLATE = [
@@ -129,9 +124,8 @@ export function renderTaskGoalPrompt(ctx: unknown, template: unknown = TASK_GOAL
 }
 
 // ── #161：出厂正文已搬进 timecheck 段模板（promptplug），goals.prompt 只存「用户自定义」──
-//
-// 旧 goal 行落库里存的出厂原文（TASK_GOAL_PROMPT_TEMPLATE）不再视为自定义——
-// 否则段模板编辑会被 goal.check 双层遮住、对旧行永远失效。出厂原文 → 走段模板。
+// 旧 goal 行里存的出厂原文不再视为自定义——否则段模板编辑会被 goal.check 双层遮住、
+// 对旧行永远失效。出厂原文 → 走段模板。
 
 /** 落库的 goals.prompt 里「用户自定义」的部分：空 / 出厂原文 → ''（正文走 timecheck 段模板）。 */
 export function customGoalPromptOf(v: unknown): string {

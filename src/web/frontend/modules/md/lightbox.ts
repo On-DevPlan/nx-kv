@@ -1,12 +1,12 @@
 // 附件预览（任务 #71）：图片点击放大 + PDF 内置预览。
 //
-// 一个**文档级委托监听**覆盖全部渲染面（编辑预览 / 旁路原文 / 弹层 / 组页……），
-// 不往每个渲染点接线——md-parse 出来的 `img.md-att-img` / `a.md-att` 是稳定标记：
+// 一个**文档级委托监听**覆盖全部渲染面（编辑预览 / 旁路原文 / 弹层 / 组页……），不往每个渲染点接线——
+// md-parse 出来的 `img.md-att-img` / `a.md-att` 是稳定标记：
 //   - 点图片 → 灯箱放大（点任意处 / Esc 关闭）；
 //   - 点 PDF 附件 → 灯箱内嵌 iframe 预览（浏览器原生 PDF 查看器）+ 下载按钮；
 //   - 其它类型（docx/zip/…）维持默认下载，不拦。
-// 灯箱是命令式 DOM（非 React state）：预览是纯展示，不参与面板布局与路由，
-// state 化只会把「点了张图」抬进 App 的重渲染路径。useEffect 返回卸载函数，测试可清。
+// 灯箱是命令式 DOM（非 React state）：预览是纯展示，不参与布局与路由，state 化只会把
+// 「点了张图」抬进 App 的重渲染路径。useEffect 返回卸载函数，测试可清。
 
 declare global {
   interface Window {
@@ -78,10 +78,10 @@ export function installAttachmentPreview(): () => void {
   document.addEventListener(
     'click',
     (e) => {
-      // DOM 事件边界：target 声明为 EventTarget，点选判定要 Element
+      // DOM 事件边界：target 声明为 EventTarget，点选判定要 Element；closest 返回 Element，
+      // 图片节点才需要 HTMLImageElement 的 src/alt
       const t = e.target as Element | null;
       if (!t || !t.closest) return; // 非元素目标（文本节点等）不处理
-      // DOM 事件边界：closest 返回 Element，图片节点才需要 HTMLImageElement 的 src/alt
       const imgEl = t.closest('img.md-att-img') as HTMLImageElement | null;
       if (imgEl) {
         e.preventDefault();

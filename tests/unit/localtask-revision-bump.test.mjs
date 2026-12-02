@@ -76,7 +76,7 @@ test('过期快照落盘被 CAS 拦下，外部 blockBy 存活（端到端）', 
   );
 
   // T2：过期快照走 DB 版 topic-adapter 落盘（同一接口面；CAS 在 BEGIN IMMEDIATE 里
-  // 比较 topics.version —— 比旧「先读后写」更严：过期快照连写盘机会都没有）
+  // 比较 topics.version —— 过期快照连写盘机会都没有）
   const adapter = createTopicAdapter();
   const store = createSnapshotStore({ adapter });
   const staleSnap = { ...snapAtT0, revision: snapAtT0.revision };

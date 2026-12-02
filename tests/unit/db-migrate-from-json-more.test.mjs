@@ -100,7 +100,7 @@ test('正文超长按 MAX_BODY 截断 + ext_body_truncated 标记（不整体失
   }
 });
 
-// ════ db-migrate-from-json-status.test.mjs（#200 合并入本文件）════
+// ════ db-migrate-from-json-status.test.mjs ════
 test('ext 取证：archived / legacy_key / pickupSec / history / supersededBy 都在 ext 里', async () => {
   const s = await importFixture();
   try {
@@ -138,12 +138,12 @@ test('topics：key 由 (cwd, group) 派生、全局池行整行跳过、队列�
     assert.equal(topics.length, 2);
     for (const t of topics) {
       assert.equal(t.key, topicKeyOf(t.cwd, t.group_key || ''), 'key 必须是派生值');
-      // #197：队列必须绑真实仓库（按 cwd 匹配登记的仓库），不再有 __unbound__
+      // #197：队列必须绑真实仓库（按 cwd 匹配登记的仓库）
       assert.notEqual(t.repo_key, '__unbound__', '不允许哨兵仓库');
     }
     assert.equal(topics.find((t) => t.cwd === 'D:/work/web').repo_key, 'github.com/acme/web', 'cwd 匹配到 web 仓库');
     assert.equal(topics.find((t) => t.cwd === 'D:/work/api').repo_key, 'github.com/acme/api', 'cwd 匹配到 api 仓库');
-    // #190：全局池（cwd 为空）不再迁移进来
+    // #190：全局池（cwd 为空）不迁移进来
     assert.equal(topics.find((t) => t.cwd === ''), undefined, '全局池行不迁移');
     assert.equal(s.db.get("SELECT count(*) AS c FROM topics WHERE key = '__GLOBAL__'").c, 0);
 
@@ -180,8 +180,7 @@ test('repos：2 repo + 1 组（#197 无哨兵）；组 key 冻结为 group/<slug
     assert.equal(web.created_at, Date.parse('2026-09-01T02:00:00.000Z'));
 
     // 成员边：ghost 不存在 → 报告丢弃，边只有 2 条
-    // v13：repo_group_members.note 已 DROP（主体是成员关系本身，无显示位），
-    // 只校验组成员 key 集合 / 条数 / 顺序，不再 SELECT 或断言 note 列。
+    // v13：repo_group_members.note 已 DROP（主体是成员关系本身，无显示位）——只校验成员 key 集合 / 条数 / 顺序。
     const members = s.db.all('SELECT group_key, repo_key, position FROM repo_group_members ORDER BY position');
     assert.equal(members.length, 2);
     assert.deepEqual(

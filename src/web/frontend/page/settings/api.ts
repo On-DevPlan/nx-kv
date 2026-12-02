@@ -43,9 +43,8 @@ export function saveLocaltaskSettings(patch: LocaltaskSettingPatch): Promise<any
 
 /**
  * 提示词插件注册表（GET /api/prompt/registry）：
- * `{ groups: { get: [...], check: [...], done: [...] }, plugins: [...] }`——
- * 时机链 + 每段内置模板正文 + 变量目录，全部从插件类派生（#152）。
- * 设置页的段落导航、正文、变量清单都只读自这里，不写第二份。
+ * `{ groups: { get, check, done }, plugins: [...] }`——时机链 + 每段内置模板正文 +
+ * 变量目录，全部从插件类派生（#152）。设置页的段落导航、正文、变量清单都只读自这里。
  */
 export function getPromptRegistry(): Promise<any> {
   return api('/api/prompt/registry');

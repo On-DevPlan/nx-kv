@@ -1,19 +1,12 @@
 // 编排 compose（#152 按时机链；#153 取消共享 ctx）——四种语义各只有一处答案：
-//   顺序 → 链内按插件 order 升序（chainOf；顺序不再落库）
-//   数据 → **每段一份自己的 ctx**：seed + 本段 buildData() 的产出，用完即弃
-//   是否出段 → 渲染结果 trim() 为空即不出
-//   失败 → buildData()/渲染抛错 = 整次交付失败，不吞、不回落（运行期不兜底）
+//   顺序 → 链内按插件 order 升序；数据 → **每段一份自己的 ctx**（seed + 本段产出，用完即弃）；
+//   出段 → 渲染 trim() 为空即不出；失败 → 抛错 = 整次交付失败，不吞不回落（运行期不兜底）。
 //
-// 为什么不再 Object.assign 出一个大 ctx：那样每段的模板就能偷偷引用别的段的变量
-// （渲染顺序变成隐式依赖），白名单也被迫用「全局段集」放行跨段耦合。
-// 现在「谁的数据给谁用」是硬边界，跨段引用在启动期就被 assertPluginList 拒。
+// 「谁的数据给谁用」是硬边界：每段只引用自己的变量，跨段引用在启动期就被
+// assertPluginList 拒——共享 ctx 会让渲染顺序变成隐式依赖。
 //
-// group 是硬闸门：传 'get' 就只跑 get 链，'check'/'done' 同理——
-// 一个时机 = 一条链，链内顺序 = 插件类声明的 order。
-//
-// 一次触发可以要**多条链**（`groups`）：交付就是这样——领取（get）时也要把
-// 「每轮检查该做什么」（check）一并给出，否则 agent 永远看不到那段。多链合并后
-// 仍按各类声明的 order 全局排序，所以「get+check」与旧的单链顺序逐段一致。
+// group 是硬闸门：传 'get' 就只跑 get 链，'check'/'done' 同理；一次触发也可要多条链
+// （`groups`，如交付 = ['get','check']），合并后仍按各类声明的 order 全局排序。
 import { renderInstruction } from '../../core/instruction-template.js';
 import { wrapXmlBlocks, type XmlBlockPart } from '../../shared/prompt-blocks.js';
 import { assertPluginList, chainOf, type AnyPromptPlugin } from '../../shared/prompt-plugin.js';
@@ -29,7 +22,7 @@ export interface RenderTraceEntry {
   fellBack?: boolean;
 }
 
-/** 渲染告警（ctx 级别的非致命问题，如 ext 读取失败；模板错误已改为抛出）。 */
+/** 渲染告警（ctx 级别的非致命问题，如 ext 读取失败；模板错误直接抛出）。 */
 export interface RenderWarning {
   block: string;
   label: string;

@@ -1,14 +1,11 @@
 // 项目组详情（#/group/<看板 id>）：组是**操作单元**，不是树里的一层文件夹。
-//
-// 本页就是**本组任务面板**：一列列出全部「在本组创建」的任务——任务正文头部带
-// frontmatter（board/project，提交时自动写入），每条用项目 tag 标出归属；
-// 「新增任务」进 MD 编辑页，工具区选归属项目（限本组成员），提交按 frontmatter.project
-// 路由进对应项目的队列。
+// 本页就是**本组任务面板**：列出全部「在本组创建」的任务，每条用项目 tag 标出归属；
+// 「新增任务」进 MD 编辑页，工具区选归属项目（限本组成员），提交按归属项目路由进对应队列。
 //
 // #251：整页交互与目录任务页**同一份模板**（components/task-panel/task-page）——
 // 工具区 / 搜索 / 全选 / 多选批量条 / 行尾菜单 / 翻页 / 拖动排序不再各写一遍；
-// 行尾与批量动作的流程在 components/task-panel/task-ops。本页只做接线：
-// 把每个行 key 解析回「哪个成员队列 + 哪条任务」，动作层只认 scope。
+// 流程在 components/task-panel/task-ops；本页只做接线：把行 key 解析回
+// 「哪个成员队列 + 哪条任务」，动作层只认 scope。
 import { useMemo, useState } from 'react';
 import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
 import { readGroupProject } from './group-project-memo.js';
@@ -349,8 +346,7 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
     },
   ];
 
-  // #185：这个早退**必须排在所有 hook 之后**。它原来在 usePager / useTemplatesFor 之前，
-  // 于是「首帧 boards 还没到」与「boards 到了」两次渲染的 hook 数量不同 →
+  // #185：这个早退**必须排在所有 hook 之后**——boards 未到/已到的两次渲染 hook 数量不同，
   // React 抛 "Rendered more hooks than during the previous render" → 面板白屏。
   if (!board) {
     return (

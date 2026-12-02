@@ -36,8 +36,7 @@ const isExternal = (input: string): boolean =>
  * 有 locator 时先按 locator 命中；新建行的 id 由 locator 派生（外部）或随机（直接 ref）。
  *
  * 迁移链兼容：v2 的 apply 会调用本函数，那时 refs 还没有 origin 列（v6 才加），
- * 所以 INSERT 的列清单按 pragma_table_info 现取——这不是运行时兼容，是迁移步骤
- * 执行顺序的硬约束。
+ * 所以 INSERT 的列清单按 pragma_table_info 现取——这是迁移步骤执行顺序的硬约束。
  */
 export function ensureDocRef(conn: any, { ref, locator, atMs = Date.now() }: EnsureDocRefInput = {}): string | null {
   const refId = String(ref || '').trim();
@@ -110,7 +109,7 @@ export function forgetDocRef(conn: any, input?: string): number {
 // ─── 宿主绑定（ref_bindings）──────────────────────────────────────────
 //
 // ref_bindings 一行 = 「某个宿主（仓库 / 组 / 组内某仓库）的文档列表里的一项」。
-// v8 起宿主 ext（doc/docLinks/repoDocs）是语义，ref_bindings 是索引：
+// 宿主 ext（doc/docLinks/repoDocs）是语义，ref_bindings 是索引：
 // 写入统一走 docs/ref-sync 的整表重建，业务读路径只读这张表。
 
 export interface RefBindingRow {

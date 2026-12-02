@@ -1,16 +1,12 @@
-// （#54 自 service.js 拆出）等待生命周期事件流：轮询 store，从 waiting/waitingUntil 与
-// 已领取数的变化里派生 waiting/reminder/resolved 事件；SSE（streamEventsSSE）与
-// CLI（NDJSON）共用 watchEvents 生成器。
+// 等待生命周期事件流：轮询 store，从 waiting/waitingUntil 与「已领取数」的变化里派生
+// waiting / reminder（剩余 30s、10s）/ resolved（delivered 或 timeout）事件。
+//
+// wait 与常驻主面板通常是两个进程，内存 EventEmitter 跨不过进程，所以事件流不依赖
+// 进程内回调，而是轮询 store。SSE（streamEventsSSE）与 CLI（NDJSON）共用 watchEvents。
 import { normalizeCwd } from '../paths.js';
 import { openLocaltaskStore as openStore, topics as topicsRepo } from './repo/index.js';
 import { deadlineMsOf } from '../lifecycle/task-view.js';
 import { addEventStreamConn } from '../ui/panel-presence.js';
-// ─── 等待生命周期事件流（主面板及时通知，避免用户漏过超时）────────────
-//
-// wait 与常驻主面板通常是两个进程，内存 EventEmitter 跨不过进程，所以事件流
-// 不依赖进程内回调，而是轮询 store，从 waiting/waitingUntil 与「已领取数」的变化里
-// 派生事件：waiting / reminder（剩余 30s、10s）/ resolved（delivered 或 timeout）。
-// HTTP(SSE) 与 CLI(NDJSON) 共用本生成器。
 
 /** 派生事件（waiting / reminder / resolved；字段随事件类型变化）。 */
 export type WaitEvent = Record<string, any>;
@@ -31,8 +27,8 @@ export function remindersDue(remainSec: number, firedSet: Set<number>): number[]
  * 「已经离开待领取」的任务数 —— 用来判断一轮等待里有没有真的交出任务。
  *
  * 为什么不是所有非 pending：cancelled 是「作废」（reopen 取代 / 手动作废），
- * 它没有交给任何领取方；把它算进 delivered 会让一轮等待在任务被取消时
- * 误报 resolved（用户以为有人领了）。只有 claimed / done 算真的交出去。
+ * 它没有交给任何领取方；把它算进 delivered 会让一轮等待在任务被取消时误报 resolved。
+ * 只有 claimed / done 算真的交出去。
  */
 function deliveredCount(t: any): number {
   return (Array.isArray(t.tasks) ? t.tasks : []).filter(
@@ -98,9 +94,7 @@ export async function* watchEvents({ cwd: rawCwd, key: rawKey, pollMs = EVENT_PO
     const now = Date.now();
     for (const t of topics) {
       // 截止时刻走 deadlineMsOf()：优先毫秒精度的 waitingUntilMs，老数据才解析字符串。
-      // 之前这里自己解析 waitingUntil（秒级），短时限下截断误差会让「正在等」被判成
-      // 「没在等」→ 事件流永远推不出 waiting（tests/unit/localtask-sse.test.mjs 曾
-      // 因此有 ~4% 的 flake）。
+      // 秒级解析的截断误差会让「正在等」被判成「没在等」→ 永远推不出 waiting（曾致 ~4% flake）。
       const deadline = deadlineMsOf(t);
       const isWaiting = !!t.waiting && Number.isFinite(deadline) && deadline > now;
       let st = state.get(t.key);
@@ -138,7 +132,6 @@ export async function* watchEvents({ cwd: rawCwd, key: rawKey, pollMs = EVENT_PO
             cwd: t.cwd || '',
             name: t.name || '',
             summary: t.summary || '',
-            // #190 全局池已删除，字段保留给旧事件消费方（恒 false）
             waitingUntil: t.waitingUntil,
             remainSec: sec,
             remainMs: Math.max(0, st!.deadline! - now),
@@ -163,7 +156,6 @@ export async function* watchEvents({ cwd: rawCwd, key: rawKey, pollMs = EVENT_PO
             key: t.key,
             cwd: t.cwd || '',
             name: t.name || '',
-            // #190 全局池已删除，字段保留给旧事件消费方（恒 false）
             outcome: 'timeout',
             stale: true,
           };
@@ -189,14 +181,12 @@ export async function streamEventsSSE(req: any, res: any, { cwd, key }: StreamEv
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
     connection: 'keep-alive',
-    // 断线重连提示（浏览器 EventSource 默认 3s 重连，这里写明确一点）。
-    // 对齐 opencode 的 SSE 加固做法（event.ts:21-28）。
+    // 断线重连提示（浏览器 EventSource 默认 3s 重连）；对齐 opencode 的 SSE 加固做法（event.ts:21-28）。
     'x-accel-buffering': 'no',
   });
   res.write('retry: 3000\n\n');
   res.write(': connected\n\n');
-  // addEventStreamConn 内部已把 conn 加入 sseConns（panelPresence 据此统计活标签），
-  // 我们不再直接引用——心跳 / 失败剔除 / 断开清理都由它托管。
+  // 心跳 / 失败剔除 / 断开清理都由 addEventStreamConn 托管（它内部已把 conn 加入 sseConns）。
   addEventStreamConn(req, res);
   const ac = new AbortController();
   req.on('close', () => ac.abort());
@@ -223,10 +213,7 @@ export interface StreamEventsNDJSONOptions {
 }
 
 // CLI 传输：**逐行 NDJSON**（一行一个事件），与 HTTP 的 SSE 同源（都用 watchEvents）。
-//
-// 以前 CLI 跑 `localtask events` 必崩：那条 action 原本只做 SSE，
-// 直接摸 `ctx.__raw.req` —— 而 `__raw` 只在 HTTP 传输下才注入，CLI 进程里是 undefined。
-// 现在按传输方式分流，CLI 这条命令真能用（CHANGELOG 当初承诺的「CLI 等价逐行 NDJSON」）。
+// CLI 下 ctx.__raw 不存在（只在 HTTP 注入），所以这条路径必须自建 AbortController。
 //
 // 它是**长连**：命令会一直打印到用户 Ctrl+C（stdout 被关闭即结束）。
 export async function streamEventsNDJSON({ cwd, key, signal, timeoutSec, limit }: StreamEventsNDJSONOptions = {}): Promise<void> {

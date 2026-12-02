@@ -5,9 +5,8 @@ import { boardsOf, devReposOnly, nextRepoData, reposOf } from '../../src/web/fro
 import { buildTree } from '../../src/web/frontend/components/sidebar/model.js';
 
 // #194「创建完项目组后 侧边栏树会消失变空白」：侧栏树由仓库 + 看板两份清单共同构成，
-// 而它是**一次原子更新**（原实现 Promise.all + 一次 setState）——
-// 任一份失败（某仓库读盘出错让 /api/repos 500、慢盘扫 31 个仓库 git 超时）两半一起丢，
-// repoData 退回 {repos:[],boards:[]}，树整块空白；此后新建项目组成功也刷不出来。
+// 任一份失败（/api/repos 500、git 扫仓库超时）两半一起丢，repoData 退回
+// {repos:[],boards:[]}，树整块空白；此后新建项目组成功也刷不出来。
 // 这几条钉死新契约：两份清单各自成败、各自生效，形状认不出就保留旧值（绝不清空）。
 
 const REPOS = [
@@ -84,7 +83,7 @@ test('nextRepoData：新建看板后（只有 boards 变）新组立刻进侧栏
   assert.ok(tree.rows.some((r) => r.type === 'board' && r.name === 'new'));
 });
 
-// ── buildTree 不再因为载荷形状抛错（抛错 = 侧栏整块白屏）──
+// ── buildTree 不因载荷形状抛错（抛错 = 侧栏整块白屏）──
 
 test('buildTree：null / undefined 入参不抛错', () => {
   for (const [repos, boards, topics] of [

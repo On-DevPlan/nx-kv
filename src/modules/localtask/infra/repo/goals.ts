@@ -1,17 +1,11 @@
-// goals / goal_checks 的窄仓储（T06：timegoal 落库）。
+// goals / goal_checks 的窄仓储（timegoal 落库）。
 //
-// 一个任务一个目标（ux_goals_task：UNIQUE(task_id) WHERE deleted_at IS NULL，
-// 实例型 —— 软删后同一任务可重设目标）。时间一律 epoch ms；三个派生值
-// （elapsed / remaining / overtime）由调用方**存当日快照**，不许查时再算 ——
-// deadline 会被延期（update 加时长），重算会把历史「当时还剩多久」改掉。
+// 一个任务一个目标（ux_goals_task：UNIQUE(task_id) WHERE deleted_at IS NULL，实例型——软删后
+// 同一任务可重设目标）。时间一律 epoch ms；三个派生值（elapsed / remaining / overtime）由
+// 调用方**存当日快照**，不许查时再算——deadline 会被延期，重算会改掉历史。
 //
-// 归档语义：goals.state = 'archived' + updated_at = 归档时刻。归档不是软删 ——
-// 归档的目标仍可被 show/check 查到（agent 最后一轮要拿到 reached:true + prompt
-// 原文才能收尾）；超过保留期的「自动失效」才是真删（连 goal_checks 级联）。
-//
-// goal_checks.summary 一列一条内容：当轮总结（纯文本）。
-// 旧库可能存过 JSON `{summary, progress}` 编码（progress 已废）——读取侧做
-// 兼容解析（见 timegoal-task-store.getTaskGoalLog），新写入一律纯文本。
+// 归档语义：state='archived' + updated_at=归档时刻。归档不是软删——归档目标仍可被 show/check
+// 查到（agent 最后一轮要拿 reached:true + prompt 原文才能收尾）。
 import { db, txw } from './open.js';
 import { nowMs } from '../../../../core/db/time.js';
 import type { DbApi } from '../../../../core/db/driver.js';
@@ -141,7 +135,11 @@ export function purgeGoal(conn: DbApi, goalId: number): boolean {
   return Number(r.changes) > 0;
 }
 
-/** 追加一条 check 流水（只增不改）。@returns {{id: number}} */
+/**
+ * 追加一条 check 流水（只增不改）。summary 是当轮总结，新写入一律纯文本；旧库可能存过
+ * JSON `{summary, progress}` 编码（progress 已废），读取侧兼容解析见 timegoal-task-store.getTaskGoalLog。
+ * @returns {{id: number}}
+ */
 export function appendCheck(conn: DbApi, { goalId, atMs, elapsedSec, remainingSec, overtimeSec, reached, summary }: AppendCheckInput): { id: number } {
   const r = conn.run(
     `INSERT INTO goal_checks (goal_id, at, elapsed_sec, remaining_sec, overtime_sec, reached, summary)

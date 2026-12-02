@@ -1,11 +1,9 @@
-// skill-ref：第一个 gettask 案例插件。
+// skill-ref：扫描 .claude/skills，把技能绑定到任务；领取时渲染成要求 agent 强制加载的提示词区块。
 //
-// 能力：
-//   ① 扫描任务所在仓库 / 工作目录的 .claude/skills（组任务按任务落库的 repoKey 解析）；
-//   ② 在任务编辑页底部 dock 提供技能选择面板，选中结果按 task.id 绑定；
-//   ③ 领取交付时把选中的技能渲染成 nxkv.plugin.skill-ref.skills 区块，
-//      内置模板要求 agent 强制加载 SKILL.md；
-//   ④ 候选条目走宿主的 candidates 标准接口（面板 / 未来正文搜索与引用共用）。
+// ① 扫描任务所在仓库 / 工作目录的 .claude/skills（组任务按任务落库的 repoKey 解析）；
+// ② 任务编辑页底部 dock 提供技能选择面板，选中结果按 task.id 绑定；
+// ③ 领取交付时把选中的技能渲染成 nxkv.plugin.skill-ref.skills 区块；
+// ④ 候选条目走宿主的 candidates 标准接口。
 import { definePlugin, paramsOf, type PluginCandidate, type PluginContext } from '@nx-kv/plugin-sdk';
 import {
   migrateStorage,
@@ -73,8 +71,7 @@ export default definePlugin({
   defaultEnabled: true,
   storageVersion: STORAGE_VERSION,
   migrateStorage,
-  // 纯 gettask/candidates 插件：不占 pretask 槽位，entries/buildDraft 可整体省略
-  // （2026-11-30 起 definePlugin 必填跟占用走）。
+  // 纯 gettask/candidates 插件：不占 pretask 槽位，entries/buildDraft 可整体省略。
   gettask() {
     return [
       {

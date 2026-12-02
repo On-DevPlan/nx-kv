@@ -107,8 +107,7 @@ test('syncRefIndex 不抹掉直接绑定；unbind 后回 orphan（文档与正�
 });
 
 // #105：组视图的文档集 = 组本身 → 组内各仓库的组内文档 → 组内仓库自己的文档。
-// 口径来自「组的主题只认 repo / group，不认组下的 repo」——切到组时把整个组域的知识
-// 按重要度排出来；非成员仓库的文档不得混进来。
+// 口径：组的主题只认 repo / group，不认组下的 repo；非成员仓库的文档不得混进来。
 test('#105 docs.bindings --group：组本身 → 组内仓库文档 → 仓库自己的文档（非成员不混入）', async () => {
   await addRepo({ path: join(dir, 'ga'), name: 'ga', key: 'github.com/me/ga' });
   await addRepo({ path: join(dir, 'gb'), name: 'gb', key: 'github.com/me/gb' });
@@ -132,16 +131,15 @@ test('#105 docs.bindings --group：组本身 → 组内仓库文档 → 仓库�
   assert.deepEqual(descs, ['组级文档', 'ga 组内文档', 'ga 自己的文档'], '组 → 组内仓库 → 仓库自己');
   assert.deepEqual(out.bindings.map((b) => b.type), ['group', 'group_repo', 'repo']);
 
-  // #116：repo 级视图只给这个仓库**自己的**文档——组级文档与组内仓库文档
-  // 属于组域，混进仓库列表只会让人以为「这个仓库有两篇，其实一篇是组里的」。
+  // #116：repo 级视图只给这个仓库**自己的**文档——组级/组内仓库文档属于组域，混进来会让人以为「这个仓库有两篇」。
   const one2 = await act.run({ host: 'github.com/me/ga' }, { transport: 'http' });
   assert.deepEqual(one2.bindings.map((b) => b.desc), ['ga 自己的文档']);
   assert.deepEqual(one2.bindings.map((b) => b.type), ['repo']);
   assert.ok(!one2.bindings.some((b) => b.desc === 'ga 组内文档' || b.desc === '组级文档' || b.desc === 'gc 无关文档'));
 });
 
-// #114：GC 没有正文的 ref——默认只报数（dry-run），apply 才删；有正文的必须留下。
-// 口径：空文档没有展示价值，列表里也不再有「无正文」这种兼容态。
+// #114：空文档没有展示价值，列表里也不再有「无正文」这种兼容态——GC 默认只报数
+// （dry-run），apply 才删；有正文的必须留下。
 test('#114 docs gc：空正文 ref 默认只报数，apply 才删，有正文的不动', async () => {
   await addRepo({ path: join(dir, 'gd'), name: 'gd', key: 'github.com/me/gd' });
   const empty = await createRef({ owner: 'repo', repo: 'github.com/me/gd', desc: '空文档' });
@@ -163,8 +161,7 @@ test('#114 docs gc：空正文 ref 默认只报数，apply 才删，有正文的
 });
 
 // #119：组的身份是**冻结 key**，历史组的 key 可能是 `group/<name>`（新算出来是
-// `board/<name>`）。createRef 以前只比 id / 派生 key / 名字，拿 `group/nx` 建组文档
-// 会直接「组不存在」——web 上点「＋」加组文档就是一串红色报错。
+// `board/<name>`）；createRef 必须认这两种，不能只比 id / 派生 key / 名字。
 test('#119 createRef 认冻结组 key：group/<name> 能建组文档与组内文档', async () => {
   const legacy = await createBoard({ name: 'legacy-nx', key: 'group/legacy-nx' }, { seedDoc: false });
   await addRepo({ path: join(dir, 'lg'), name: 'lg', key: 'github.com/me/lg' });

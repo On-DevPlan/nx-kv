@@ -127,8 +127,7 @@ export function importRepos(db: DbApi, reposData: any, atMs: number, report: Imp
     if (!groupKey) return;
     let keys: any[] = Array.isArray(b.repoKeys) ? b.repoKeys : [];
     // 老结构（迁移前的存量数据）：成员存随机 id（repoIds 按 id）。
-    // repos 已全部入库（legacyIdToKey 齐），一次性换算成 key；换算不到的丢弃 + 报告
-    //（与 JSON 时代 keys.js migrateRelations 同一口径，只是搬进了导入事务）。
+    // repos 已全部入库（legacyIdToKey 齐），一次性换算成 key；换算不到的丢弃 + 报告。
     const oldIds = Array.isArray(b.repoIds) ? b.repoIds : null;
     if (!keys.length && oldIds && oldIds.length) {
       keys = [];

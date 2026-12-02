@@ -1,4 +1,4 @@
-// 槽位契约层（2026-11-30）：
+// 槽位契约层：
 //   ① definePlugin 必填跟占用走——纯 gettask 插件不需要 entries/buildDraft；
 //   ② 宿主 server 加载同口径放宽，纯 gettask 外部插件包可加载、listEntries 不崩；
 //   ③ nxkv 清单身份名片——产物加载失败时 listPlugins 仍显示 name/desc/icon/order；

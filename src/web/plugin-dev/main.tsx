@@ -1,10 +1,7 @@
-// 插件独立开发壳（nx-kv plugin dev 专用）。
-//
-// 它不是宿主 App，只复刻插件页所需的最小契约：
-//   · 注入 NxkvReact / NxkvReactDOM / NxkvJsxRuntime / NxkvPluginHost；
-//   · 加载 /plugins/<id>/client.js 与 style.css；
-//   · 用 Mock PluginClientApi 渲染插件注册的页面组件；
-//   · rpc / host.get 走 dev server，其余宿主能力给出明确提示。
+// 插件独立开发壳（nx-kv plugin dev 专用）：不是宿主 App，只复刻插件页所需的最小契约——
+// 注入 NxkvReact / NxkvReactDOM / NxkvJsxRuntime / NxkvPluginHost，
+// 加载 client.js 与 style.css，用 Mock PluginClientApi 渲染插件注册的页面组件；
+// rpc / host.get 走 dev server，其余宿主能力给出明确提示。
 import {
   StrictMode,
   Component,

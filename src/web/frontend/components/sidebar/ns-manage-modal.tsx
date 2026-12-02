@@ -1,8 +1,6 @@
-// 分区管理弹窗（#179）：命名空间是**切换器**——管理动作（重命名 / 排序 / 删除 / 新建）
-// 统一收进这里，侧栏里不再叠一排分区头行做管理入口。
-// #256 增补：顶部搜索框 + 每行「成员」展开该分区的条目清单（增删）+ 重命名走表单弹窗。
-// #264 验收：排序统一**拖拽**（行首把手，插入线指示落点，实时重排）——↑/↓ 箭头删除；
-// 行动作全部改纯 icon + title 气泡（对齐「所有按钮只显示 svg icon」方向）。
+// 分区管理弹窗（#179）：命名空间是**切换器**——重命名 / 排序 / 删除 / 新建统一收进这里，
+// 侧栏不叠分区头行做管理入口。每行可展开「成员」清单（增删），重命名走表单弹窗；
+// 排序统一**拖拽**（行首把手，插入线指示落点），行动作纯 icon + title 气泡（#264）。
 import { useRef, useState } from 'react';
 import { Modal } from '../popup/index.jsx';
 import { Button } from '../button/index.js';
@@ -14,7 +12,7 @@ export interface NsManageModalProps {
   /** 当前聚焦的命名空间 id（高亮） */
   focusNs?: string;
   onClose: () => void;
-  /** 重命名：打开标准表单弹窗（宿主负责关本弹窗），不再用原生 prompt */
+  /** 重命名：打开标准表单弹窗（宿主负责关本弹窗；不用原生 prompt） */
   onEditName: (id: string, name: string) => void;
   /** #264：拖拽排序——下标语义同 moveBlockInList（源先抽走再插入，to 为最终位） */
   onReorder: (from: number, to: number) => void;

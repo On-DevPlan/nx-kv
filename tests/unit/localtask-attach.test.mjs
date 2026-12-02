@@ -111,7 +111,6 @@ test('attachToTask：--path 落本机附件仓（零云端）→ 嵌入 + 清单
 });
 
 test('annotateTaskDelivery：本机仓命中 → 零云端标注绝对路径；未命中的 id 才走云端镜像语义', async () => {
-  // 本机仓条目（schema v2：attachments 行 + 落盘文件）
   const dir = join(sb, 'att', 'local');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '仓图.png'), 'png');

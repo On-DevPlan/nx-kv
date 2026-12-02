@@ -1,8 +1,6 @@
 // SVG 资产 · 分类：仓库与组。
-//
-// 语义区分是这批资产的核心用途：**组（分支）/ 开发仓库 / 参考仓库** 三者在
-// 侧栏与仓库页必须一眼可分。原实现里侧栏三种行统统画文件夹，用户只能靠
-// 名字猜；现在按语义取不同图形（见 catalog 的 where 与 sidebar 的 rowIcon）。
+// 语义区分是这批资产的核心用途：组（分支）/ 开发仓库 / 参考仓库 三者在侧栏与仓库页必须一眼可分
+//（取材见各条的 where 与 sidebar 的 rowIcon）。
 import type { SvgAsset } from './types.js';
 import { c, p, r } from './types.js';
 

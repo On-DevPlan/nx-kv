@@ -126,7 +126,6 @@ test('目标队列已有同号任务 → 重新编号，不撞号', async () => 
   assert.notEqual(upd.task.id, t1.task.id, '目标队列已有同号 → 换号');
   const inB = await svc.getTask({ cwd: dirB, id: upd.task.id });
   assert.ok(inB.text.includes('一号'));
-  // 同号让位后目标队列序号不重复
   const b = await svc.loadStore();
   const ids = (b.topics[bKey].tasks || []).map((x) => Number(x.id));
   assert.equal(new Set(ids).size, ids.length, 'B 队列内 id 不重复');

@@ -73,7 +73,7 @@ test('crumbCtxOf：仓库路由不再从 repo.boards 挂组名（#84 根因）',
   assert.equal(groupCtx.dirName, '');
 });
 
-// ─── #86：组任务详情路由 #/group/<boardId>?task=N ───
+// #86：组任务详情路由 #/group/<boardId>?task=N
 
 test('crumbsOf group+task：[ 组名 / #N ]（挂组页之下）', () => {
   assert.deepEqual(
@@ -106,7 +106,7 @@ test('crumbCtxOf group+task：成员队列里搜任务（组路由 key 不是队
   assert.equal(plain.pageTitle, '');
 });
 
-// ─── #190：crumbTrailOf——每段路径带自己的路由（真正的面包屑，层级点得进去）───
+// #190：crumbTrailOf——每段路径带自己的路由（层级点得进去）
 
 test('crumbTrailOf：任务页 [ 目录(可点→目录页) / #N(当前) ]', () => {
   assert.deepEqual(
@@ -167,7 +167,6 @@ test('crumbTrailOf：插件页面是顶层当前段；未知视图无可点段',
   assert.deepEqual(crumbTrailOf(null, {}), []);
 });
 
-// ════ breadcrumb.test.mjs（#200 合并入本文件）════
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const src = readFileSync(join(root, 'src/web/frontend/components/layout/breadcrumb.tsx'), 'utf-8');
 const css = readFileSync(join(root, 'src/web/frontend/styles-v2/dag.css'), 'utf-8');

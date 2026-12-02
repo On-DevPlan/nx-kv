@@ -5,12 +5,9 @@
 // 文档（含孤儿 ref）；组里没有文档区块，右侧「文档 N」按钮开组文档列表；
 // 没有组的落进前端虚拟分支 default（不落库）。
 //
-// 版面：头部（标题 + 分支下拉 + 工具动作条）→ 分支信息条 → 区块切换条（含搜索）→ 当前区块。
-// 视图区块按职责拆在同目录兄弟文件里，本文件只留数据面、共享动作与拼装：
-//   branch-picker（分支下拉）/ block-tabs（区块按钮 + 搜索）/ repo-table（仓库表）/
-//   ref-block（参考仓库表）/ doc-block（全部文档表）/ pending-section（待初始化）/
-//   ref-panel（参考仓库管理面板）/ board-admin（分组管理）/ repo-form-modal（登记编辑）/
-//   bind-modals（绑定）/ remote-modal（对齐 remote）。
+// 版面：头部 → 分支信息条 → 区块切换条 → 当前区块；视图区块拆在同目录兄弟文件
+// （branch-picker / block-tabs / repo-table / ref-block / doc-block / pending-section /
+// ref-panel / board-admin / repo-form-modal / bind-modals / remote-modal）。
 import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { assignBoard, bindRef, createBoard, fetchRefCheck, listBoards, listDocs, listRepos, openRepo, refSync, syncQueues, type RefCheckPayload } from './api.js';
@@ -57,8 +54,8 @@ export default function ReposView() {
   const { dialog, node: dialogNode } = useDialog();
   const app = useApp();
 
-  // 文档总数（分支下拉 / 文档区块按钮都读它）与「外部写了文档」的刷新计数——
-  // 特意放在数据面之前：loadDocCount 的 effect 依赖 docTick，声明顺序反了会 TDZ。
+  // docCount / docTick（刷新计数）特意放在数据面之前：loadDocCount 的 effect 依赖
+  // docTick，声明顺序反了会 TDZ。
   const [docCount, setDocCount] = useState<number | null>(null);
   /** 当前关键词命中的文档数（检索结果头与检索框上的数字） */
   const [docShown, setDocShown] = useState(0);
@@ -96,7 +93,7 @@ export default function ReposView() {
   }), [loadRepos, loadBoards, loadRefCheck]);
 
   // ---- 视图状态：分支 + 区块 + 检索 ----
-  // branch：'main'（全部）/ 'default'（未分组）/ 组的 id。组是分支，不再是筛选条件。
+  // branch：'main'（全部）/ 'default'（未分组）/ 组的 id。
   // #158：记住上次选的分支——重开面板不再回落 main；组已删时 branches 对齐逻辑会回落并写回。
   const [branch, setBranch] = useState<string>(() => loadBranchPref() || BRANCH_MAIN);
   /** 所有切分支都走这里：切换即持久化（#158）。 */
@@ -138,8 +135,7 @@ export default function ReposView() {
   // 看板清单（做分支下拉、绑定弹窗的勾选列表）
   const boardList = useMemo<BoardRecord[]>(() => (boards && boards.boards) || [], [boards]);
 
-  // 派生名单（仓库 / 参考仓库 / 分支 / 两张反向索引）都在 use-repos-derive 里，
-  // 这里只拿结果——页面本体留给「装配」。
+  // 派生名单（仓库 / 参考仓库 / 分支 / 两张反向索引）都在 use-repos-derive 里，这里只拿结果。
   const kw = q.trim().toLowerCase();
   const {
     devRepos, refRepos, branchBoard, branches,
@@ -377,8 +373,7 @@ export default function ReposView() {
           {branchBoard ? <IconBranch size={14} /> : <IconRepo size={14} />}
         </span>
         <span className="rp-branchbar-name">{branchBoard ? branchBoard.name : branch === BRANCH_DEFAULT ? 'default' : 'main'}</span>
-        {/* 右侧：一个主操作（+ 分组专属 ⋯）。#150：非分组视图原来还有一组 ⋯，
-            三项与头部「更多 ▾」完全相同，已收敛到头部，这里只留「刷新状态」。
+        {/* 右侧：一个主操作（+ 分组专属 ⋯）+「刷新状态」（#150：其余项已收敛到头部「更多 ▾」）。
             计数不在这里重复——区块按钮上已经各报一次，两边都写会让人以为数字不一致。 */}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />
         <span className="rp-branchbar-acts">

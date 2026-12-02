@@ -1,25 +1,12 @@
 // 段模板的用户数据（#161 / #238）：每段可有多条模板，启用哪条自己挑。
 //
 // 真相仍是插件类里的 `templates`（出厂内置，代码即真相）；这里只存**用户层**：
-//   - items：用户添加/复制的模板条目（builtin 永远在插件类里，不落盘）
-//   - activeId：该段当前启用的模板（'builtin' 或用户条目 id）
+// items（用户条目，builtin 永远在插件类里、不落盘）+ activeId（当前启用项）。
 //
 // 落点（#238 起）：settings 表，**一段一个键** `prompt.tpl.<segment>`，值是
-// `{ activeId, items[] }` 的 JSON。为什么按段拆而不是整份 Store 一个键：
-//   - 写一段只碰一个键。整份键的「读全量 → 改一段 → 写全量」在并发下是典型
-//     lost update：A 改 ack、B 改 timecheck，后提交的把前一个抹掉。
-//   - 读也小：装配时 `activeTemplateTextOf(id)` 每轮会被调十几次，按段取只解析
-//     这一小段，不再解析全量。
-//
-// 为什么不再细到「一条模板一个键」：settings 的硬规则（schema G2）是「凡需要
-// 出现在 WHERE 里的东西不许进 settings」，前缀列举只给整表导出/清理用。按条目
-// 拆键后「列某段的条目」只能靠前缀扫，等于把 k/v 当表查；且 activeId 与条目会
-// 散在多键，删除/启用要跨键维护一致。**段**正好是「按键精确取值」的粒度。
-//
-// 迁移（两条来源，都只跑一次，按库路径记账）：
-//   1. `prompt.tplStore`（本方案第一版写的整份键）→ 拆成按段键后删掉旧键；
-//   2. `~/.nx-kv/promptplug-templates.json`（#238 之前的裸文件）→ 写成按段键，
-//      文件改名 `.migrated`（不删，留档）。
+// `{ activeId, items[] }` 的 JSON。迁移（两条来源，各只跑一次，按库路径记账）：
+// `prompt.tplStore` 整份键 → 按段键后删旧键；`~/.nx-kv/promptplug-templates.json`
+// → 写成按段键，文件改名 `.migrated`（留档）。
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_DIR } from '../../core/paths.js';
@@ -30,7 +17,14 @@ import type { DbApi } from '../../core/db/driver.js';
 import { allPluginIds, pluginMeta } from './registry.js';
 import type { TemplateText } from './base.js';
 
-/** 按段键的前缀（导出/清理可据此列举；读取只用精确键）。 */
+/**
+ * 按段键的前缀（导出/清理可据此列举；读取只用精确键）。
+ *
+ * 一段一键而非整份键：整份键的「读全量 → 改一段 → 写全量」在并发下是典型 lost update
+ * （A 改 ack、B 改 timecheck，后提交的把前一个抹掉）；按段取还只解析这一小段，装配时每轮
+ * 要调十几次。也不按条目拆：settings 硬规则（schema G2）不许把要进 WHERE 的东西放进去，
+ * 列某段条目只能前缀扫，等于把 k/v 当表查——**段**正是「按键精确取值」的粒度。
+ */
 export const SEGMENT_KEY_PREFIX = 'prompt.tpl.';
 
 /** 某段在 settings 里的键。 */
@@ -71,13 +65,11 @@ function cloneSegment(seg: SegmentTemplates): SegmentTemplates {
 
 /**
  * #183 旧模板变量迁移：`40cb35d` 删掉了 context 段的 group.note / group.position /
- * peers[].note / hasNote 字段与内置模板引用，但**没升级已落库的用户模板**——
- * `6ac1074` 起每段模板只允许引用自己的 dataSchema，旧模板一被装配就在
- * `assertPluginList` 抛「context: 模板引用了本段没有的变量 group.note」，
- * 整条提示词链（预览 / 领取 / 设置页）随之不可用。
+ * peers[].note / hasNote 字段与内置模板引用，但没升级已落库的用户模板——旧模板一被装配
+ * 就在 `assertPluginList` 抛「模板引用了本段没有的变量」，整条提示词链随之不可用。
  *
- * 读时惰性升级：把废弃引用换成合法字段（组一句话描述），成员行里的裸 note
- * 引用直接去掉；返回 changed 供调用方一次性回写，之后不再重复处理。
+ * 读时惰性升级：废弃引用换成合法字段，成员行里的裸 note 引用去掉；返回 changed 供调用方
+ * 一次性回写，之后不再重复处理。
  */
 const LEGACY_VAR_FIXES: readonly [RegExp, string][] = [
   [/\bgroup\.position\b/g, 'group.introDesc'],  // = note 的旧别名
@@ -300,8 +292,7 @@ function sameTemplate(a: string, b: string): boolean {
  * 某段当前**启用模板的正文**（装配时传给插件构造；builtin → '' 用类内默认）。
  *
  * #185：**内置模板随代码发布更新**——用户若只是把内置「复制为新模板」却没改过，
- * 副本文本与新版内置实质相同 → 这里返回 '' 直接跟随内置，不会卡在旧版本上。
- * 只有真正自定义过的副本才用 `hit.text`。
+ * 副本与新版内置实质相同 → 返回 '' 直接跟随内置；只有真正自定义过的副本才用 hit.text。
  */
 export function activeTemplateTextOf(id: string, builtinFallback = ''): string {
   const seg = readSegment(id);

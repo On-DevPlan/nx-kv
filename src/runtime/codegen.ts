@@ -1,27 +1,14 @@
-// codegen：从同一份 action 契约生成两样东西——
-//   1. client.generated.ts：给前端用的类型安全 apiclient
-//   2. cli-tree.json：CLI 命令树快照（面板 / 文档可消费的事实源）
+// codegen：从同一份 action 契约生成 client.generated.ts（前端类型安全 apiclient）与
+// cli-tree.json（CLI 命令树快照，面板 / 文档可消费的事实源）。
 //
-// **「半自动化」的边界（模板 spike 的量化结论）：**
-// 自动：每个 action 一个方法（名字、入参/返回类型来自 zod schema）、路由模式、
-//       路径参数抽取、query/body 分流。
-// 手写：传输层（api/client.ts 的 api()——错误信封/超时已是现成的）、
-//       页面接线（哪个按钮调哪个 action）。
+// 自动 = 每 action 一个方法（名字与入参/返回类型来自 zod schema）、路由模式、路径参数抽取、
+// query/body 分流；手写 = 传输层（api/client.ts 的 api()）与页面接线。刻意偏差：生成的 client
+// **不在前端做 zod 运行时校验**（schema 只以 import type 出现，返回值 as 断言）；服务端仍在
+// zod-bridge 双端守 schema。只生成 zod 通道（@action 装饰）的 action。
 //
-// 刻意偏差：生成的 client **不在前端做 zod 运行时校验**（schema 只以 import type
-// 出现，返回值 as 断言）——省掉浏览器包里整个 zod；服务端仍在 zod-bridge 双端守
-// schema（CLI 与 HTTP 共用同一份）。
-//
-// 只生成 zod 通道（@action 装饰）的 action；legacy flags 通道的 action 继续由前端
-// 手写 client.js 调用（迁移完成后删除）。
-//
-// 入参 schema 常量**不再跨文件引用**：契约（zod）就声明在各自的 action 文件里，
-// 入参类型经基类泛型模板（ActionBase<typeof input> + 幻影字段 _input）流到前端——
-// 生成物只引 action 类（清单），不引契约文件，也不再依赖
-// `<camelCase(actionId)>Input` 命名约定。
-//
-// 出参没有 schema——**实现即契约**：返回类型直接从 action 类的方法签名推断，
-// 同一信息只声明一次，「两份声明漂移」无从发生。
+// 入参 schema 常量**不跨文件引用**：契约（zod）声明在各自 action 文件里，入参类型经基类
+// 泛型模板（ActionBase<typeof input> + 幻影字段 _input）流到前端。出参没有 schema——
+// **实现即契约**：返回类型直接从 action 类的方法签名推断。
 import { describeInput } from './zod-bridge.js';
 import { routeParams, type ZodBoundAction } from './action-decorator.js';
 import { cliPathsOf } from './spec.js';
@@ -50,14 +37,10 @@ export function clientMethodNames(actions: readonly ZodBoundAction[]): Map<strin
 }
 
 /**
- * 入参类型锚点：**从 action 类反推**——类上的泛型实参（基类模板封装的 schema 类型）
- * 经幻影字段 `_input` 露出，前端只引 action 类即可拿到入参形状：
- *
- *   z.input<InstanceType<typeof LocaltaskGetAction>['_input']>
- *
- * 契约常量因此降级为「文件内的实现细节」——不再有独立的 schemas.ts，
- * 也不再需要 `<camelCase(actionId)>Input` 命名约定（约定破了会生成指向不存在
- * 符号的代码，是旧方案最大的脆弱点）。
+ * 入参类型锚点：**从 action 类反推**——类上的泛型实参经幻影字段 `_input` 露出
+ * （`z.input<InstanceType<typeof LocaltaskGetAction>['_input']>`），前端只引 action 类
+ * 即可拿到入参形状：契约常量降级为「文件内的实现细节」，不再有独立的 schemas.ts，
+ * 也不再需要 `<camelCase(actionId)>Input` 命名约定。
  */
 function inputTypeOf(a: ZodBoundAction): string {
   return `z.input<InstanceType<typeof ${a.className}>['_input']>`;

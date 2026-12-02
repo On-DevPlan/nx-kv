@@ -1,4 +1,3 @@
-// 任务链（#74）单测：就地重开写入 history + taskChain.nodes；旧 forkOf 仍兼容。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -39,7 +38,6 @@ test('reopen 派生新任务：链 = task_links（R1→R2），节点 seq 做 ke
   assert.equal(chain.status, 'ok');
   assert.equal(chain.round, 2, 'R2');
   assert.equal(chain.derivedFrom && chain.derivedFrom.includes(added.task.id), true, '派生自 R1');
-  // 节点从根到叶：R1（done 保持）→ R2（当前尖）
   assert.equal(chain.nodes.length, 2, '每轮一条任务');
   assert.equal(chain.nodes[0].id, added.task.id);
   assert.equal(chain.nodes.at(-1).id, re.id);
@@ -99,7 +97,6 @@ test('clone：内容逐字复制，不带派生链、不继承约束，源任务
   assert.ok(c.task.id !== src.task.id, '新编号');
   assert.equal(c.task.text, '# 模板任务\n\n正文原样', '正文逐字复制');
   assert.equal(c.task.timegoal, null, '不继承 timegoal');
-  // 源任务不动
   const srcAfter = await svc.getTask({ cwd: dirA, id: src.task.id });
   assert.equal(srcAfter.status, 'pending');
   assert.equal(srcAfter.text, '# 模板任务\n\n正文原样');
@@ -117,7 +114,6 @@ test('fork：正文逐字复制，同时挂到源任务链下（#67）', async (
   assert.equal(chain.nodes[0].id, src.task.id, '源任务在链上');
   assert.equal(chain.nodes.at(-1).id, f.task.id);
   assert.equal(chain.nodes.at(-1).current, true);
-  // 源任务不动
   assert.equal((await svc.getTask({ cwd: dirA, id: src.task.id })).status, 'pending');
 });
 
@@ -171,7 +167,6 @@ test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉�
   const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 树根\n\n+二轮' });
   const sideA = await svc.addTask({ cwd: dirA, text: '# 旁支A', forkOf: `${keyA}:${r2.id}` });
   const sideB = await svc.addTask({ cwd: dirA, text: '# 旁支B', forkOf: `${keyA}:${r2.id}` });
-  // 旁支A 再开一轮：树深 +1
   const deep = await svc.addTask({ cwd: dirA, text: '# 旁支A的二轮', forkOf: `${keyA}:${sideA.task.id}`, forkKind: 'reopen' });
 
   const chain = await svc.taskChain({ cwd: dirA, id: r2.id });

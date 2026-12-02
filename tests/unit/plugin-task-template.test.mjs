@@ -72,7 +72,6 @@ test('插件宿主与 task-template：入口/草稿/CRUD/可见性/开关', asyn
     const def = await host.callRpc('task-template', 'setDefault', { id: entryId });
     assert.equal(def.defaultId, entryId);
     entries = await host.listEntries({});
-    // #286：插件级声明不再驱动主按钮（未显式配置 = 空白任务页）
     assert.equal(entries.defaultEntryId, '');
     assert.equal(entries.defaultExplicit, false);
     const removed = await host.callRpc('task-template', 'removeTemplate', { id: entryId });

@@ -1,11 +1,6 @@
 // codegen 产物的新鲜度对账：改了 action 声明却忘了跑 `pnpm gen` → 当场红。
 //
-// 两条产物：
-//   1. src/web/frontend/api/client.generated.ts —— 前端类型安全 apiclient
-//   2. src/web/frontend/api/cli-tree.json       —— CLI 命令树快照
-//
-// 对账方式：现场重新生成一遍，与入库的文件逐字比对。**不写盘**——
-// 测试只报告差异，避免测试过程污染工作区（真要写入由 pnpm gen 负责）。
+// **不写盘**：测试只报告差异，避免测试过程污染工作区（真要写入由 pnpm gen 负责）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

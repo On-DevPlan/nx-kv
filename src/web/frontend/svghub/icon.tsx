@@ -1,10 +1,8 @@
 // SVG 资产库 · 渲染层。
-//
 // 目录（catalog）只存数据，这里负责把数据画成 React 节点。两个入口：
 //   SvgIcon   —— 通用渲染（名字 + 尺寸 + 可选标题），资产库页与各处新代码用它；
 //   Icon      —— 旧接口（components/icons.tsx 的 14px/.ic 口径），调用点不动；
 //   glyph     —— 给「一个组件一个图标」的旧写法（page/repos/icons.tsx）做桥。
-//
 // 一条规则：**没有登记的名字不画**（返回 null）。这比回退到某个默认图标好——
 // 图标错了会让人以为「点的是另一件事」，漏画至少看得出来（单测也钉了这条）。
 import type { ReactNode, SVGProps } from 'react';

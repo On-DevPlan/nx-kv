@@ -1,10 +1,6 @@
 // v6 迁移（正文入库 / 外部 mdfile / 壳行语义）→ v8（去 rel）的连续性测试。
-//
-// 覆盖口径：
-//   ① v6：存量 id 保留、正文逐篇入库、盘上无文件的行保持空壳；
-//   ② v6：外部绝对路径文件仍在 → mdfile + ref_attach(role='source')；不在 → 只留空壳；
-//   ③ v8：refs.rel 被删除，地址只剩 id 与 locator（历史路径就是 locator）；
-//   ④ v8：约定路径在迁移期解析成显式 ref 绑定（repo 主篇），运行时按 refId 读正文。
+// 覆盖：v6 存量 id 保留、正文逐篇入库、盘上无文件的行保持空壳；外部文件仍在 → mdfile +
+// source 边，不在 → 只留空壳；v8 去 rel 后地址只剩 id 与 locator，约定路径在迁移期解析成显式 ref 绑定。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -37,7 +33,6 @@ test('v6 正文入库与壳行语义 → v8 去 rel 后按 refId 读取', async 
   try {
     buildV1Sample(s);
 
-    // 外部绝对路径：一份仍在、一份已不在
     const extDir = join(s.dir, 'ext');
     mkdirSync(extDir, { recursive: true });
     const extOk = join(extDir, 'external-ok.md');
@@ -58,7 +53,7 @@ test('v6 正文入库与壳行语义 → v8 去 rel 后按 refId 读取', async 
     add(EXT_OK, extOk);
     add(EXT_GONE, extGone);
 
-    // ── 显式迁移到 v6：此时 rel 还在，断言历史归位结果 ──
+    // 显式迁移到 v6：此时 rel 还在
     const context = {
       attachmentsRoot: process.env.NX_KV_ATTACHMENTS,
       docsDir: process.env.NX_KV_DOCS_DIR,
@@ -89,7 +84,6 @@ test('v6 正文入库与壳行语义 → v8 去 rel 后按 refId 读取', async 
     assert.equal(ghost.deleted_at, null);
     assert.equal(raw.get('SELECT count(*) AS c FROM ref_bodies WHERE ref_id = :id', { id: GHOST }).c, 0);
 
-    // 空 locator → legacy/<id>
     assert.equal(raw.get('SELECT rel FROM refs WHERE id = :id', { id: SHELL }).rel, 'legacy/' + SHELL);
 
     // 外部文件仍在 → mdfile + source 边；不在 → 只留空壳
@@ -103,13 +97,12 @@ test('v6 正文入库与壳行语义 → v8 去 rel 后按 refId 读取', async 
     assert.equal(raw.get("SELECT count(*) AS c FROM ref_attach WHERE ref_id = :id AND role = 'source'", { id: EXT_OK }).c, 1);
     const gone = raw.get('SELECT rel, origin FROM refs WHERE id = :id', { id: EXT_GONE });
     assert.match(gone.rel, /^external\//);
-    // 迁移证据落 meta
     const meta = JSON.parse(raw.get("SELECT value FROM meta WHERE key = 'refs_v6'").value);
     assert.equal(meta.files, 1);
     assert.equal(meta.bodies, 1);
     assert.equal(meta.relEmpty, 0);
 
-    // ── 继续迁移到 v8：rel 列删除，地址只剩 id / locator ──
+    // 继续迁移到 v8：rel 列删除，地址只剩 id / locator
     migrate(raw, { to: CURRENT_SCHEMA_VERSION, context: { atMs: at } });
 
     const cols = raw.all("SELECT name FROM pragma_table_info('refs')");
@@ -135,7 +128,7 @@ test('v6 正文入库与壳行语义 → v8 去 rel 后按 refId 读取', async 
     raw.close();
     raw = null;
 
-    // ── 运行时读路径：按 refId 读正文 / 区分壳行 ──
+    // 运行时读路径：按 refId 读正文 / 区分壳行
     s.db = s.core.openStore({ path: s.dbPath, appDir: s.appDir, importLegacyData: false });
 
     assert.equal(await store.readOwnDoc(sample.id), sampleBody);

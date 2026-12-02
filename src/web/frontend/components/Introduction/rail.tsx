@@ -1,10 +1,9 @@
 // 简介 / 文档右侧滚动目录：竖轨 + 展开名单 + 补充文档。
 // links 形状统一：[{ docId, label, main? }]
 //
-// 轨可拖动（2026-11-12 反馈「无法拖动」）：汉堡钮 = 拖把，与任务页 ack 轨
-// 共用 components/use-rail-drag.ts 的同一套语义（>4px 算拖、双击回默认位、
-// 落点按轨各存各的）。此前拖动只长在 ack 轨一边，同款 `.doc-rail` 视觉
-// 在文档页却拖不动——同一套视觉就该有同一套行为。
+// 轨可拖动：汉堡钮 = 拖把，与任务页 ack 轨共用 components/use-rail-drag.ts 的
+// 同一套语义（>4px 算拖、双击回默认位、落点按轨各存各的）——同款 `.doc-rail`
+// 视觉就该有同一套行为。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useRailDrag } from '../use-rail-drag.js';

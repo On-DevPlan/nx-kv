@@ -1,14 +1,12 @@
 // 本地附件仓：本机任务/文档的贴图与文件原件，字节落在本地磁盘，
-// **元数据唯一真相在 SQLite 的 attachments 表**（schema v2）。
+// **元数据唯一真相在 SQLite 的 attachments 表**。
 //
-// 口径（任务 #15 验收反馈 2026-11-04 起，2026-11-08 收口到 DB）：
+// 口径（任务 #15 验收反馈）：
 //   · 本地任务贴图走本地存储：上传不碰网、预览不透传、agent 领取直接读本地路径；
-//   · 云端任务/图床已移除，这里只服务本地附件；
 //   · 正文引用语法完全不变：`![名](fileId)` / `[名](fileId)`，fileId = attachments.id。
 //
 // 目录：~/.nx-kv/attachments/local/（NX_KV_ATTACHMENTS 可改根目录）。
-// 旧的 manifest.json 只在 schema v1→v2 迁移时读取一次，之后归档；运行时不再写它，
-// 杜绝「DB 与 JSON 两套真相」。
+// manifest.json 只在 schema v1→v2 迁移时读一次，运行时不再写——杜绝「DB 与 JSON 两套真相」。
 import { randomBytes } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -50,7 +48,7 @@ export function localDir(): string {
 const nowIso = (): string => new Date().toISOString();
 
 /**
- * 新条目的 id：32 位 hex（16 字节随机）。与云端 fileId 同构——
+ * 新条目的 id：32 位 hex（16 字节随机）。与历史 fileId 同构——
  * looksLikeFileId 照常认，正文语法零分叉。
  */
 function newFileId(): string {

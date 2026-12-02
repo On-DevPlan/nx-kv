@@ -64,19 +64,6 @@ export interface DocHeadProps {
   afterTitle?: ReactNode;
 }
 
-/**
- * @param {object} p
- * @param {string} [p.crumb]        面包屑区（DocPanel 传 <RouteBreadcrumb />）
- * @param {string} p.title          标题
- * @param {string} p.pathLabel      路径/归属行
- * @param {boolean} p.dirty         未保存
- * @param {boolean} p.writable      可写（false 时不给「保存」与编辑类菜单）
- * @param {() => void} p.onSave
- * @param {Array<{label: string, items: Array}>} p.menuGroups 额外菜单分组（按 id 并入编排）
- * @param {boolean} [p.saving]
- * @param {boolean} [p.external]    外部文档（页头给「外部 · 可写回」提示）
- * @param {React.ReactNode} [p.afterTitle] 标题行里追加的控件（模式切换等）
- */
 export default function DocHead({
   crumb = null,
   title,
@@ -162,9 +149,8 @@ export default function DocHead({
   })).filter((g) => g.items.length);
   const ungroupedMore = moreItems.filter((x) => !metaOf(KIND, x.id).menuGroup);
 
-  // 头部两行与任务页逐字同构（#183）：`.mdw-top` = 面包屑 + 标题/路径两行，
-  // 动作组另起 `.mdw-toolbar` 一行。此前把标题与路径压成一行塞在 `.docp-top`
-  // 里，标题被挤成 30px、动作组贴在路径右边——与任务页/组页一眼就不像同一个应用。
+  // 头部两行与任务页同构（#183）：`.mdw-top` = 面包屑 + 标题/路径两行，
+  // 动作组另起 `.mdw-toolbar` 一行。
   const head = (
     <div className="mdw-top">
       {crumb}

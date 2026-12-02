@@ -1,22 +1,14 @@
 // claim/host.ts —— 交付宿主：领域取数 → Supply → promptplug 的 assembleDelivery。
-//
-// #227 重构：从 wait.ts 拆出。wait.ts 只剩阻塞编排（跨进程轮询 / goal 到点收尾 /
-// 面板随行），本文件专管「交付一条任务时要把哪些领域数据取齐」：
-//   ① 附件标注（annotateTaskDelivery → attachTemplateCtx）
-//   ② 任务级 timegoal 起表（领取即计时；preview 走只读版）
-//   ③ 组上下文（readGroupContext，按任务的 group topic 关联决定组材料）
-//   ④ 目录级 goal 上下文（readGoalCtx）+ 时间运算字段补齐（enrichGoalTiming）
-//   ⑤ 队列余量（pendingQueueInfo）
-// 之后把数据装进 DeliveryHostData，调 promptplug/delivery.ts 的 assembleDelivery
-// 完成组装——模板正文、变量、三链合并、渲染全部在 promptplug。
-// 任何异常都降级为「只回任务」——wait 绝不能因渲染挂掉（fail-open 纪律）。
-//
-// preview / trace（任务 #65「预览 get 提示词」）：
-//   preview=true → **零副作用**：不启动任务级 timegoal 计时、不写库、不领取；
-//     timegoal 的 check 指令用声明现算（与真实领取同一份）。其余渲染路径与真实领取
-//     完全同一条代码，所以预览出来的字符串就是 agent 会拿到的那一份。
-//   trace=[]     → 按顺序记下每一段的来源（谁贡献的、开关是否开着），供面板展示
-//     「这段是哪来的」。真实领取不传 trace，行为与改造前逐字节一致。
+// 本文件专管「交付一条任务时要把哪些领域数据取齐」：
+//   ① 附件标注（annotateTaskDelivery → attachTemplateCtx）② 任务级 timegoal 起表
+//   （领取即计时；preview 走只读版）③ 组上下文（readGroupContext，按 group topic
+//   关联决定组材料）④ 目录级 goal 上下文（readGoalCtx）+ 时间运算字段补齐
+//   （enrichGoalTiming）⑤ 队列余量（pendingQueueInfo）
+// 数据装进 DeliveryHostData 后交给 promptplug/delivery.ts 的 assembleDelivery 组装
+// （模板正文、变量、三链合并、渲染全在 promptplug）。任何异常都降级为「只回任务」
+// ——wait 绝不能因渲染挂掉（fail-open 纪律）。
+// preview=true → **零副作用**：不起任务级 timegoal 计时、不写库、不领取；其余路径与
+// 真实领取同一条代码，预览即 agent 拿到的那份。trace=[] → 逐段记来源供面板展示。
 import { formatDuration, formatGoalTiming } from '../../core/instruction-template.js';
 import { chainBrief, pendingQueueInfo } from '../localtask/service.js';
 import { collectGetTaskBlocks, taskInfoOf, type GetTaskBlock } from '../plugin/gettask.js';
@@ -86,10 +78,9 @@ export function enrichGoalTiming(g: any): any {
   return g;
 }
 
-// get **返回时刻**的目标上下文（渲染 instruction 用）。fail-open：加载失败 /
-// 读不到 / 没目标 / 出错 → null，instruction 照常渲染（goal 段被整段丢弃）。
-// 绝不写盘：showTimegoal 走 loadRecycledStore({persist:false})——timegoals.json
-// 字节数不变，goal-expiry 单测字节比对钉着。
+// get **返回时刻**的目标上下文（渲染 instruction 用）。fail-open：加载失败 / 读不到 /
+// 没目标 / 出错 → null，instruction 照常渲染（goal 段被整段丢弃）。绝不写盘：
+// showTimegoal 走 loadRecycledStore({persist:false})，goal-expiry 单测字节比对钉着。
 async function readGoalCtx(cwd: unknown): Promise<Record<string, any> | null> {
   if (!cwd) return null; // 没有目录就没有组上下文（#190 起不再有全局池）
   try {
@@ -114,17 +105,15 @@ async function readGoalCtx(cwd: unknown): Promise<Record<string, any> | null> {
   }
 }
 
-// 组装 get 返回的任务载荷 + 指令。**单一路径**：
-//   所有段落（上下文 / 附件 / 时间目标 / ack / 持续 get）一律进返回载荷的
-//   instruction 字段；task.text 始终是库存原文，绝不把系统提示词拼进正文。
-//   旧 rule 区块已删除：done 指令与收尾要求统一由 ack 区块承载。
+// 组装 get 返回的任务载荷 + 指令。**单一路径**：所有段落（上下文 / 附件 / 时间目标 /
+// ack / 持续 get）一律进返回载荷的 instruction 字段；task.text 始终是库存原文，
+// 绝不把系统提示词拼进正文。done 指令与收尾要求由 ack 区块承载。
 export async function buildTaskDelivery(
   task: any,
   { source, summary, cwd, name, topicKey, taskKey, repoKey, params, preview = false, trace, getLoopEnabled = false, getLoopWaitMinutes = 0 }: DeliveryOptions = {},
 ): Promise<Record<string, any>> {
   // 附件标注（任务 #15：正文里的 ![名](fileId) 嵌入 → 附件清单 + 本地路径）。
-  // fail-open：标注失败绝不拖垮交付；正文没有引用时 annotateTaskDelivery 返回
-  // null，载荷与改造前**逐字节一致**（与 localtask 读任务的同一条纪律）。
+  // fail-open：标注失败绝不拖垮交付；正文没有引用时载荷与真实领取**逐字节一致**。
   let att: any = null;
   try {
     // inlineDocs（#162）：文档资料绑定（role=doc）随交付带全文——只读盘（自有树 /
@@ -163,9 +152,9 @@ export async function buildTaskDelivery(
     const goal = enrichGoalTiming(taskGoalCtx || (await readGoalCtx(cwd)));
 
     // 项目组上下文（组概念 + 本项目位置 + 兄弟成员 + 参考文件地址）：只进 instruction。
-    // #64 作用域：组材料只挂**组任务**；单 repo 主题里提交的纯项目任务只带项目介绍，
-    // 不把所属组的材料挂进来。#197 起归属来自库内关联（group topic 的 key），
-    // 不再解析正文 frontmatter——boardKey 由 normalizeTask 从 tasks.group_topic_id 带出。
+    // #64 作用域：组材料只挂**组任务**；单 repo 主题里提交的纯项目任务只带项目介绍。
+    // #197 归属来自库内关联（group topic 的 key），boardKey 由 normalizeTask 从
+    // tasks.group_topic_id 带出。
     const boardMark = String((task && (task.boardKey || task.boardMark)) || '').trim();
     const groupCtx = await readGroupContext(cwd as string, { board: boardMark });
 

@@ -1,10 +1,9 @@
-// （#54 自 service.js 拆出）全局主题常量 + 存储位置 + 「工作目录 → 主题 key」的纯解析。
+// 全局主题常量 + 存储位置 +「工作目录 → 主题 key」的纯解析。
 import { basename, join, resolve } from 'node:path';
 import { topicKeyOf } from '../../core/topic-key.js';
 import { APP_DIR } from '../../core/paths.js';
 import { badInput } from '../../core/errors.js';
-// #190：**全局任务池已删除**。队列一律绑定真实目录；CLI 不带 --cwd 时用当前工作目录。
-// 全局池的固定 key / 名称 / 空 cwd 语义全部下线（库里的 __GLOBAL__ 行按用户要求一并删除）。
+// #190：全局任务池已删除——队列一律绑定真实目录，CLI 不带 --cwd 时用当前工作目录。
 
 /** 解析要操作的目录：显式 --cwd 优先，缺省用当前进程工作目录。 */
 export function resolveCwd(cwd: unknown): string {
@@ -12,10 +11,10 @@ export function resolveCwd(cwd: unknown): string {
   return v ? resolve(v) : process.cwd();
 }
 
-// ─── 存储位置（历史兼容层已随 T07 下线；存储进 nxkv.db，见 repo/open.js）───
+// ─── 存储位置（存储进 nxkv.db，见 repo/open.js）───
 
 // 改名前的存储文件（sessiontasks.json）。显式覆盖（NX_KV_LOCALTASK_STORE）时
-// 不迁移；新文件缺失时读它（T07 收档改名后由 import-json 的 findLegacy 兜底）。
+// 不迁移；新文件缺失时读它（由 import-json 的 findLegacy 兜底）。
 export function legacyStorePath(): string | null {
   if (process.env.NX_KV_LOCALTASK_STORE) return null;
   return join(APP_DIR, 'sessiontasks.json');
@@ -46,15 +45,11 @@ export function normalizeCwd(raw?: unknown): NormalizedCwd {
   return { cwd, name, key: topicKeyOf(cwd, '') };
 }
 
-// 队列身份（T03 起与 topics.key 同一派生）：**完整 cwd**（小写折叠）+ 无组上下文。
-//
-// 旧版是 `sha1(目录名)`——同名目录共用一条队列，路径可能被另一个同名目录覆盖
-// （面板显示的路径跟着变，看着像队列跑到别处去了）。新版修正这个语义：
-// 不同路径 = 不同队列。**旧 key 一律失效、不做别名解析**（设计裁决）——
+// 队列身份：**完整 cwd**（小写折叠）+ 无组上下文——不同路径 = 不同队列。
+// **旧 key（`sha1(目录名)`）一律失效、不做别名解析**（设计裁决）：
 // 旧 key 只留在 topics.ext.ext_legacy_key 作取证，CLI 提示「旧版 key 请改用 --cwd」。
 export function topicKeyFor(name: unknown): string {
-  // 保留旧名（几个调用点按名字寻址），但**语义已变**：它只该用于「从 cwd 派生」，
-  // 不再接受裸目录名 —— 名字仍在是为了调用点少改一处。
+  // 保留旧名（几个调用点按名字寻址），但语义只该用于「从 cwd 派生」，不再接受裸目录名。
   return topicKeyOf(String(name ?? ''), '');
 }
 
@@ -64,11 +59,10 @@ export interface KeyResolveInput {
   cwd?: string;
 }
 
-// 任务级寻址：显式 key 优先（全局主题只能按 key 定位——它没有 cwd），否则按工作目录
+// 任务级寻址：显式 key 优先，否则按工作目录。
 //
-// ⚠️ 同时给了 --cwd 与 --key、且两者**指向不同主题**时，现在直接报错。
-// 以前是静默以 key 为准 —— 改错一个 key 就动到了别的目录的队列，没人会发现。
-// 两者指向同一个主题时（脚本常见写法）照常工作，不破坏既有用法。
+// ⚠️ 同时给了 --cwd 与 --key、且两者**指向不同主题**时直接报错（静默以 key 为准会误伤别的队列）。
+// 两者指向同一个主题时（脚本常见写法）照常工作。
 export function resolveTaskKey({ key: rawKey, cwd: rawCwd }: KeyResolveInput): string {
   if (rawKey && String(rawKey).trim()) {
     const k = String(rawKey).trim();
@@ -84,7 +78,6 @@ export function resolveTaskKey({ key: rawKey, cwd: rawCwd }: KeyResolveInput): s
   }
   return normalizeCwd(rawCwd).key;
 }
-// 定位主题 key：显式 --key 优先，否则按工作目录（目录名）推导
 // 与 resolveTaskKey 同一套规则（--cwd 与 --key 矛盾时报错），别再各写一份。
 export function resolveTopicKey({ key: rawKey, cwd: rawCwd }: KeyResolveInput): string {
   return resolveTaskKey({ key: rawKey, cwd: rawCwd });

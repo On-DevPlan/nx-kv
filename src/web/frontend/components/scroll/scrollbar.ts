@@ -1,17 +1,12 @@
-// 统一滚动条的**行为层**（视觉在 ./scrollbar.css）：只做一件事——在「真的在滚」的
-// 那一拍给滚动容器挂 `data-sb="active"`，停手 SB_HOLD_MS 后摘掉，CSS 靠这个属性做渐显。
+// 统一滚动条的**行为层**（视觉在 ./scrollbar.css）：只做一件事——在「真的在滚」的那一拍给
+// 滚动容器挂 `data-sb="active"`，停手 SB_HOLD_MS 后摘掉，CSS 靠这个属性做渐显。
 //
-// 为什么不能纯 CSS：
-//   CSS 没有「正在滚动」这类选择器（`animation-timeline: scroll()` 跟的是滚动**进度**，
-//   不是滚动手势）；而伪元素上的 opacity 在 Chromium 不生效，只能过渡 background-color
-//   ——触发时机仍然必须由 JS 给。
-//
-// 三种用法，按场景选一种，别在同一个容器上叠两套：
-//   installScrollbarFade()      应用级：document 捕获阶段收全站 scroll，装一次全覆盖（App 里装一次）；
-//   useAutoHideScrollbar(ref)   组件级：绑到已有的滚动容器（老代码不想包 ScrollArea 时用）；
-//   <ScrollArea>                新代码首选：容器 + 行为 + 统一 class 一次给全（scroll-area.tsx）。
-//
-// 这个文件不 import react、不 import css：纯逻辑（含计时续时）在 node 单测里可直接跑。
+// 为什么不能纯 CSS：CSS 没有「正在滚动」这类选择器（`animation-timeline: scroll()` 跟的是滚动
+// **进度**，不是滚动手势）；伪元素上的 opacity 在 Chromium 不生效，只能过渡 background-color
+// ——触发时机仍然必须由 JS 给。
+// 三种用法，按场景选一种，别在同一个容器上叠两套：installScrollbarFade() 应用级（装一次全站覆盖）；
+// useAutoHideScrollbar(ref) 组件级（绑已有的滚动容器）；<ScrollArea> 新代码首选（scroll-area.tsx）。
+// 本文件不 import react、不 import css：纯逻辑（含计时续时）在 node 单测里可直接跑。
 export const SB_ATTR = 'data-sb';
 export const SB_ACTIVE = 'active';
 /** 停止滚动后多久摘标记：约等于「手离开滚轮 → 条开始淡出」的停顿。 */

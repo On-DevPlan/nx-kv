@@ -1,8 +1,7 @@
 // 事务语义：同步体强制、嵌套 SAVEPOINT、回滚、dry-run、深度归零。
 //
-// 这个文件的第一条断言是全项目最重要的一条：`tx(async () => …)` 必须**立刻抛**，
-// 因为「第一个 await 之后 COMMIT 已执行」会让后续写入落到事务外且不报错 ——
-// 那是静默丢写，靠人工 review 是抓不住的。
+// `tx(async () => …)` 必须**立刻抛**——否则「第一个 await 之后 COMMIT 已执行」会让
+// 后续写入落到事务外且不报错（静默丢写，靠人工 review 抓不住）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestStore } from '../support/test-store.mjs';

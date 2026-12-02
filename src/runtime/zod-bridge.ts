@@ -1,25 +1,14 @@
 // zod 桥接层：zod schema ↔ CLI/HTTP 形态的转换。
 //
-// **zod 能替代「校验」，替代不了「归一化」。** zod 的 schema 面向「已成形的数据」：
-// HTTP JSON body 里 number 就是 number；CLI argv 里一切都是字符串，HTTP query 里
-// 也都是字符串。同一份 schema 要同时吃两种形态，中间必须有一层把文本归一成
-// schema 期待的形状——这一层只能从 schema 的内部结构反推（zod 没有公开的
-// 「CLI 形态」概念），所以：
+// **zod 能替代「校验」，替代不了「归一化」。** CLI argv 与 HTTP query 都是字符串，
+// 同一份 schema 要吃两种形态，中间必须有一层把文本归一成 schema 期待的形状。
+// 所以归一化规则是**代码**而非 schema：只能读 `_zod.def` 判字段是 number/boolean/
+// array/kv/raw（**内部 API，随版本可能变**——zod 升级先看这里）；`z.coerce` 不能
+// 直接用（`z.coerce.boolean()` 把 'false' 变 true、`z.coerce.number()` 把空串变 0）。
 //
-//   - 归一化规则是**代码**，不是 schema：随 schema 变化自动跟随，但规则本身写死；
-//   - 归一化必须知道每个字段是 number / boolean / array / kv / raw，
-//     而 zod 不暴露这个信息，只能读 `_zod.def.type`（**内部 API，随版本可能变**——
-//     zod 升级先看这里）；
-//   - `z.coerce` 不能直接用：`z.coerce.boolean()` 把字符串 'false' 变成 true，
-//     `z.coerce.number()` 把空串变成 0。两个都与既有 CLI 语义冲突，必须自己写。
-//
-// 与模板的一处刻意差异：kind 里没有 'json' 只有 **'raw'**——继承 legacy flags 的
-// 既有语义（原样透传，不做字符串化、也不 JSON.parse 字符串）。可见域 scope 这类
-// 「值本身是数组/对象」的字段靠它活着：走 'json' 会把 CLI 的裸字符串强行 parse，
-// 语义就变了。CLI 侧要传结构化值时用 `--set k=v`（kv）或显式 JSON 文本。
-//
-// 「用法:」前缀是**对外契约**：assets 文档教 agent 用错误文本里的「用法:」判定
-// 参数错误，不得丢。
+// kind 里没有 'json' 只有 **'raw'**（legacy flags 既有语义：原样透传，不字符串化、
+// 也不 JSON.parse）；CLI 侧传结构化值用 `--set k=v` 或显式 JSON 文本。
+// 「用法:」前缀是**对外契约**：assets 文档教 agent 靠它判定参数错误，不得丢。
 import { badInput } from '../core/errors.js';
 import type { FieldDesc, ModelField, TypeNode } from '../core/contract-types.js';
 import type { ZodType } from 'zod';

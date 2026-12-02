@@ -76,11 +76,9 @@ test('组上下文封装：交付文本带组概念/组介绍引导/兄弟成员
   assert.match(ins, /〔组介绍 · nx系列〕|组介绍文档：/, '组介绍引导行');
   assert.match(ins, /nx 工具链组合/, '组定位');
   assert.match(ins, /nx-kv docs get --ref ref_/, '组介绍 / 组文档按 refId 取用');
-  // 组内描述 note 已随模板上下文清理移除：位置行与成员描述不再出现
   assert.doesNotMatch(ins, /在组里的位置/, '组内位置行已移除');
   assert.doesNotMatch(ins, /组里的任务出入口/, 'note 不再进交付文本');
   assert.match(ins, /- beta（/, '兄弟成员行只剩名字与路径');
-  // 组文档标题取绑定 ref 文档正文首行；原 docLinks note「阻塞窗口」不再展示
   assert.match(ins, /- waitgoal 设计/, '组文档标题取正文首行');
   assert.doesNotMatch(ins, /阻塞窗口/, '组文档绑定 note 不再展示');
   // 上下文只进 instruction：task.text 保持库存原文（含归属 frontmatter）

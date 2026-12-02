@@ -1,8 +1,8 @@
 // 内置 skill 包：随 nx-kv 一起发布的 assets/<name>/（SKILL.md + references/…）
 // 负责列出与安装到用户/项目的 skills 目录，供 agent 一键获得 nx-kv 的使用说明。
 //
-// 多 skill（见脚手架 B04）：`assets/` 下可以有多个 skill，由 `assets/groups.json`
-// 归组；`skill install --group <key>` 一键装一组。groups.json 只是**便捷别名表**，
+// 多 skill：assets/ 下可以有多个 skill，由 assets/groups.json 归组，
+// `skill install --group <key>` 一键装一组。groups.json 只是**便捷别名表**，
 // 缺失/损坏时降级为「每个 assets/<x> 各成一组」——事实源永远只有 `assets/<x>/SKILL.md`。
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -90,11 +90,10 @@ async function pathExists(p: string): Promise<boolean> {
   }
 }
 
-// ─── B04：多 skill 的分组（assets/groups.json） ──────────────────────
+// ─── 多 skill 的分组（assets/groups.json） ──────────────────────
 //
-// 事实源只有一个：`assets/<name>/SKILL.md`。`groups.json` 只是「便捷别名表」——
-// 它缺失或损坏时降级成「每个 assets/<x> 各成一组」，用户照样能装，只是没了 --group。
-// 但 **schema 错**必须显式报错：那是作者/打包事故，静默吞掉只会让排查抓瞎。
+// groups.json 缺失或损坏时降级成「每个 assets/<x> 各成一组」；但 **schema 错**
+// 必须显式报错：那是作者/打包事故，静默吞掉只会让排查抓瞎。
 
 const GROUPS_REL = 'groups.json';
 
@@ -208,8 +207,7 @@ export async function listBundledSkills(): Promise<Array<{ name: string; dir: st
     const files = await diffTrees(dir, join(dir, '__nx_kv_missing__'));
     if (!files.length) continue;
 
-    // 描述解析复用 core/frontmatter.js —— 这里原本抄了一份简化正则，
-    // 于是 CRLF / 块标量 / 引号的处理与 skills 侧并不一致。
+    // 描述解析复用 core/frontmatter.js，保证 CRLF / 块标量 / 引号的处理与 skills 侧一致。
     const md = await fsp.readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null);
     const description = md ? parseFrontmatter(md).description : '';
     out.push({ name: e.name, dir, files: files.length, description });
@@ -217,8 +215,7 @@ export async function listBundledSkills(): Promise<Array<{ name: string; dir: st
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// 安装**一个**内置 skill。返回值形状与历史逐字节兼容，只多一个 `group` 字段
-// （B04 §实现要点：判别单/多 skill 必须用显式 `group` 字段，不做形状嗅探）。
+// 安装**一个**内置 skill。判别单/多 skill 必须用显式 `group` 字段，不做形状嗅探。
 async function installOne(name: string, { to, force }: { to?: string; force?: boolean } = {}): Promise<InstallResult> {
   name = assertSafeName(String(name || '').trim());
   const src = join(assetsRoot(), name);
@@ -249,9 +246,9 @@ async function installOne(name: string, { to, force }: { to?: string; force?: bo
 
 // `--all`：把 assets/ 下**所有**内置 skill 一次装齐，且**隐式覆盖**（不需要 --force）。
 //
-// 与 `--group` 的关键差别：范围由**目录扫描**决定，不由 groups.json 决定。组表只是
-// 便捷别名，`assets/<x>/SKILL.md` 才是事实源——新加一个 skill 忘了登记组时，
-// `--all` 照样装得上，`--group` 会漏。所以「本机装全」该用 --all 而不是列举组名。
+// 与 `--group` 的关键差别：范围由**目录扫描**决定，不由 groups.json 决定——
+// 新加一个 skill 忘了登记组时，`--all` 照样装得上，`--group` 会漏。
+// 所以「本机装全」该用 --all 而不是列举组名。
 async function installAll({ to }: { to?: string } = {}): Promise<InstallAllResult> {
   const names = await assetSkillDirs();
   if (!names.length) throw notFound('assets/ 下没有任何内置 skill（缺 SKILL.md？）');
@@ -273,7 +270,7 @@ async function installAll({ to }: { to?: string } = {}): Promise<InstallAllResul
 //
 // `group` 给定时装该组的**全部** skill，返回聚合形状 { status, group, skills:[…] }；
 // `all` 给定时装**目录里有的全部**，形状 { status, all, skills:[…] }（隐式 force）；
-// 都不给则装单个，形状与历史一致。判别一律靠显式字段，不做形状嗅探。
+// 都不给则装单个。判别一律靠显式字段，不做形状嗅探。
 export async function installBundledSkill({ name = DEFAULT_SKILL_NAME, group, all, to, force }: {
   name?: string;
   group?: unknown;
@@ -304,12 +301,11 @@ export async function installBundledSkill({ name = DEFAULT_SKILL_NAME, group, al
   return installOne(name, { to, force });
 }
 
-// ─── skill get：把内置 skill 全文交给外部 agent（A03 §三） ───────────
-// install 解决「本骨架的 agent 学得会用」，get 解决「外部 agent 一键拿全上下文」——
-// 两者互补，不是二选一。get 永远给文档：目标端 conflict 也照常输出，
-// 冲突信息放在 install 字段里让调用方自己决定要不要 --force。
+// ─── skill get：把内置 skill 全文交给外部 agent ───────────────────
+// install 解决「本骨架的 agent 学得会用」，get 解决「外部 agent 一键拿全上下文」。
+// get 永远给文档：目标端 conflict 也照常输出，冲突信息放在 install 字段里。
 
-// ref 解析（A03 §三）：缺省 → SKILL.md；裸名 → references/<名>.md 再 <名>.md；
+// ref 解析：缺省 → SKILL.md；裸名 → references/<名>.md 再 <名>.md；
 // 带分隔符 → 相对 assets/<name>/；含 .. 或绝对路径一律拒绝。
 async function listRefs(dir: string): Promise<string> {
   const out: string[] = [];

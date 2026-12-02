@@ -146,7 +146,6 @@ try {
       readFileSync(join(to, 'extra', 'SKILL.md'), 'utf8').includes('extra 的说明')
   );
 
-  // 幂等：刚装完再装一次全部 skipped，但仍然 status=ok
   const all2 = await svc.installBundledSkill({ all: true, to });
   check('--all 幂等：全部 skipped 且 status=ok',
     all2.status === 'ok' && all2.skills.every((r) => r.skipped === true), item(all2.skills));

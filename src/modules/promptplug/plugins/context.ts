@@ -1,6 +1,5 @@
 // context 插件（order 10）：组 / 项目上下文。
-// data() 搬自 claim/assemble.ts 的 deliveryCtxOf（原文件随 S1 删除），
-// 口径注释一并迁入——#81 空壳组过滤、#104 已登记无介绍可见、参考仓库去重并集。
+// 口径：#81 空壳组过滤、#104 已登记无介绍可见、参考仓库去重并集。
 import { z } from 'zod';
 import { PromptPlugin, supplied, type Supply, type TemplateText } from '../base.js';
 
@@ -71,7 +70,6 @@ const schema = z.strictObject({
 });
 
 /** 「项目文档 / 组文档」→ 结构化数组（模板用 {{#each}} 组织行）。 */
-// #216 合并远端 schema v12：ref 的「分类标签」tag 已整个退役，这里不再搬它。
 function docItems(links: any) {
   return (links || []).map((d: any) => ({
     refId: d.refId || '',
@@ -101,7 +99,6 @@ function refRepoItems(list: any) {
 /**
  * 组有没有值得交付的内容：定位 / 介绍 / 组文档 / 参考仓库，任一即可。
  * 纯「成员名单」不算——那只会喷出一排空标签（#81）。
- * （组内描述 note 已随模板上下文清理移除，不再参与判定。）
  */
 function groupHasContent(g: any): boolean {
   if (!g) return false;
@@ -178,7 +175,7 @@ export function deliveryCtxOf(groupCtx: any) {
   };
 }
 
-/** 内置模板（#152：正文进代码，不再有 JSON 注册表 / DB seed）。 */
+/** 内置模板（#152：正文进代码）。 */
 const BUILTIN: TemplateText = {
   id: 'builtin',
   name: '系统内置',

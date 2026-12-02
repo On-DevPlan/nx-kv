@@ -1,9 +1,7 @@
 // timegoal 模块单测：duration/prompt 边界、纯函数 evalTimegoal 全时段、
 // set/show/check/clear 链路、update 不动起点、不同 cwd 隔离、到点自动回收。
-//
-// 存储进库（T06）：队列级 goal 在 settings 表（`tg.cwd.<topicKey>` 一键一目标），
-// 任务级 goal 在 goals/goal_checks 表。测试用 NX_KV_DB 指到临时库文件；
-// 「到点」的模拟直接改库里的 started_at/deadline（JSON 时代是改文件）。
+// 存储进库：队列级 goal 在 settings 表（`tg.cwd.<topicKey>` 一键一目标），
+// 任务级 goal 在 goals/goal_checks 表；「到点」的模拟直接改库里的 started_at/deadline。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';

@@ -1,9 +1,8 @@
 // 弹窗原语（全站唯一出处）：Modal（模态卡）· useDialog（确认/输入，Promise 风格）
 // · PopMenu（坐标菜单）· RowMenu（锚定下拉）· useDismiss（关闭行为钩子）。
 //
-// 视觉统一在 .pp-*（style.css）；此前散在各处的 .dlg / .modal（两套互斥定义）/
-// .mdw-sheet / .gmenu 全部收编到这里。约定延续自 vanilla 版：无 emoji、
-// 不用浏览器原生弹窗（alert/confirm/prompt 一律页内实现）。
+// 视觉统一在 .pp-*（style.css）。约定：无 emoji、不用浏览器原生弹窗
+// （alert/confirm/prompt 一律页内实现）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Icon } from '../icons.jsx';
@@ -262,7 +261,7 @@ export function PopMenu({ x, y, items, onClose, width }: PopMenuProps) {
       const el = ref.current;
       if (!el) return;
       const btns = [...el.querySelectorAll('button')];
-      // DOM 事件边界：activeElement 声明为 Element|null，这里只与按钮数组比对
+      // DOM 边界：activeElement 声明为 Element|null，只能与按钮数组比对
       const i = btns.indexOf(document.activeElement as HTMLButtonElement);
       const n = btns.length;
       if (!n) return;
@@ -280,9 +279,8 @@ export function PopMenu({ x, y, items, onClose, width }: PopMenuProps) {
     }
   }, []);
 
-  // 视口内夹取：top 不低于视口顶 8px、且至少给菜单留 ~160px 可视（#261：
-  // 旧公式 innerHeight − 40 − items×30 在长清单下算出负数，整块菜单被顶出视口上方。
-  // 超高内容现在由 .pp-menu 的 max-height + 内部滚动兜底，定位只需保证可见。）
+  // 视口内夹取：top 不低于视口顶 8px、且至少给菜单留 ~160px 可视（#261）。
+  // 超高内容由 .pp-menu 的 max-height + 内部滚动兜底，定位只需保证可见。
   const style: CSSProperties = {
     left: Math.min(x ?? 0, window.innerWidth - 190),
     top: Math.min(Math.max(y ?? 0, 8), Math.max(8, window.innerHeight - 160)),
@@ -324,8 +322,7 @@ export function PopMenu({ x, y, items, onClose, width }: PopMenuProps) {
 /**
  * 锚定下拉菜单的一项。
  *
- * #143：`icon` / `hint` 是后加的（仓库页分支条要「图标 + 文字」的 ⋯ 菜单）。
- * 图标只表类别、文字说清动作——两条都留着，别只给一个图标让人猜。
+ * #143：`icon` / `hint` 都留着——图标只表类别、文字说清动作，别只给一个图标让人猜。
  */
 export interface RowMenuItem {
   label: string;

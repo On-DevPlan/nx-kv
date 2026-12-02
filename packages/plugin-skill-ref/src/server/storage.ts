@@ -5,7 +5,7 @@ import type { PluginDb } from '@nx-kv/plugin-sdk';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
-/** v2：草稿键表（历史数据只读保留；新任务一律按真实任务号落库）。 */
+/** v2：草稿键表（历史数据只读保留）。 */
 export const STORAGE_VERSION = 2;
 export const MAX_EXTRA_DIRS = 20;
 export const MAX_TASK_SKILLS = 100;

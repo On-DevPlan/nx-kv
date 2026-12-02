@@ -102,7 +102,7 @@ export default definePlugin({
         }),
       );
     }
-    // 管理页不再进「新建页」下拉：它是插件自管理页，入口在左下角侧栏（插件自注册）。
+    // 管理页不进「新建页」下拉：它是插件自管理页，入口在左下角侧栏（插件自注册）。
     return out;
   },
   async buildDraft(ctx, entryId, values): Promise<PretaskDraft> {

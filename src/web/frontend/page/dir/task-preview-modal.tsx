@@ -1,5 +1,4 @@
 // 预览弹层（任务 #65）：「agent 执行 get 会收到的提示词」。
-//
 // 只展示服务端渲染好的原文（data.rendered）+ 段落来源，**不在前端二次拼装**——
 // 前端一拼就会与真实交付漂移，而预览的全部价值就是「所见即所得」。
 import type { ReactNode } from 'react';
@@ -7,10 +6,7 @@ import { useToast } from '../../components/toast/index.jsx';
 import { Modal as ModalRaw } from '../../components/popup/index.jsx';
 import type { PreviewState } from './task-utils.js';
 
-/**
- * popup 原语的 props 里 `footer = null` 让 TS 把它推断成 null 类型（该文件尚未
- * 类型化完）；这里按实际契约声明一次，避免把 React 节点塞进 `null`。
- */
+/** popup 原语把 `footer = null` 推成 null 类型（该文件尚未类型化完）；按实际契约声明一次，避免把 React 节点塞进 `null`。 */
 interface ModalProps {
   title: ReactNode;
   onClose?: () => void;

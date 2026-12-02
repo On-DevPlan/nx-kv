@@ -1,12 +1,11 @@
 // 文档列表右侧面板（refs）——全站唯一的「列表」入口。
 //
-// 口径（v7 / 任务 #97）：ref 是 DB 实体（refs + ref_bodies + ref_bindings），
+// 口径（#97）：ref 是 DB 实体（refs + ref_bodies + ref_bindings），
 // 不是实体文件。列表只展示「desc（缺省标题）+ 归属」：
 //   · 列表数据来自 GET /api/docs/bindings（host=仓库 / group=组）；
 //   · 归属分色：repo（蓝）/ group（紫）/ group_repo（橙）；
-//   · #114：不再有「无正文」这种兼容态——空文档要么补正文，要么被 docs gc 清掉；
-//   · 点击行按 refId 打开（ref:<id>），不再用任何路径寻址；
-//   · 「＋」直接建一个空正文的 ref 并按当前面板位置默认归属，建完立即编辑。
+//   · #114：没有「无正文」兼容态——空文档要么补正文，要么被 docs gc 清掉；
+//   · 点击行按 refId 打开（ref:<id>）。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Model } from 'flexlayout-react';
 import {
@@ -75,8 +74,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
   //   host  → 换到路由指向的仓库 / 组，并记住（点开列表里的某一行后仍停在这里）；
   //   none  → 当前目录没登记仓库：显示未登记提示，不能拿旧宿主冒充；
   //   idle  → 打开文档页 / 总览 / 仓库页等：**完全不动**，不刷新列表也不改标题。
-  // 解析规则见 follow.ts（三态是 #109 的修复点：此前 doc 视图回落 config，
-  // 于是点一行就把列表刷回最初打开时的项目）。
+  // 解析规则见 follow.ts。
   const followedRes = useMemo<FollowResolution>(() => resolveFollowedHost(
     app.route,
     app.rows,
@@ -84,7 +82,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
     (app.repoData?.boards || []) as any[]
   ), [app.route, app.rows, app.repoData]);
 
-  // 记住最后一次「跟随到的」宿主：只被 dir/group/doc 的有效路由改写，idle 时保持不动。
+  // 记住最后一次「跟随到的」宿主。
   const [latched, setLatched] = useState<FollowedHost | null>(() => {
     if (repoKey) return { repoKey };
     if (boardKey) return { groupKey: boardKey, name: boardName };
@@ -100,7 +98,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
   }, [followedRes]);
 
   // #117：路由和文档宿主无关（仓库管理 / 总览等）时，**config 是显式意图**——
-  // 仓库管理页点「查看详情」必须切到那一行，不能被上一次的宿主钉住（此前就是这样点了没反应）。
+  // 仓库管理页点「查看详情」必须切到那一行，不能被上一次的宿主钉住。
   useEffect(() => {
     if (followedRes.kind !== 'idle') return;
     if (repoKey) setLatched({ repoKey });
@@ -189,7 +187,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
 
   const guard = (fn: () => Promise<unknown>) => fn().catch((e) => toast(String((e as Error).message || e)));
 
-  // ＋：直接建 ref（desc 空 + 当前宿主归属），建完立即打开编辑；不再弹窗、不拼任何文件名。
+  // ＋：直接建 ref（desc 空 + 当前宿主归属），建完立即打开编辑——不弹窗、不拼文件名。
   const addDoc = () => guard(async () => {
     if (!effRepoKey && !groupKey) return;
     const owner = effRepoKey && groupKey ? 'group_repo' : effRepoKey ? 'repo' : 'group';
@@ -200,7 +198,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
   });
 
   // ⋯ → 设为主篇（#144）：服务端**换位**——目标从附加篇摘出、原主篇退回附加篇，
-  // 两边都不丢归属（老的 `docs bind` 会把原主篇甩成孤儿，面板不走那条）。
+  // 两边都不丢归属（不走 `docs bind`：那会把原主篇甩成孤儿）。
   const setMain = (b: BindingRow) => guard(async () => {
     if (b.main) return;
     await promoteToMain(b);

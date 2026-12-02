@@ -1,16 +1,12 @@
-// 文档页底部「信息面板 + 状态栏」（#183 收口）。
+// 文档页底部「信息面板 + 状态栏」（#183）。
 //
 // 形态与任务页（page/dir/task-dock-panel.tsx + task-status-bar.tsx）逐项同构：
 //   · 上沿可拖高（双击最大化/还原），右上最大化 / 关闭，右下角常驻状态栏留入口；
 //   · 面板里的内容按 tab 切：附件 / 归属。
 //
-// 为什么改：此前文档页是「正文下面常驻一个附件块 + 正文上方一条归属头部」——
-// 附件块把编辑器往下挤，归属头又白吃一行，两处都跟任务页的同一个编辑器不像。
-// 现在正文只留编辑器本体，附件与归属都收进这个面板，入口在状态栏按钮上。
-//
-// host 必须是 'doc'（AttachHostKind 只有 task / doc）。历史上页面传的是 'ref'
-// 强转，落进 endpointOf / attachBodyOf 的 else 分支：「挂文档」发任务侧的 `ref`
-// 键（docs.attach 只认 `doc`）、「改说明」打任务端点，文档侧两个动作全废。
+// host 必须是 'doc'（AttachHostKind 只有 task / doc）：传 'ref' 会落进 endpointOf /
+// attachBodyOf 的 else 分支——「挂文档」发任务侧的 `ref` 键（docs.attach 只认
+// `doc`）、「改说明」打任务端点，文档侧两个动作全废。
 import type { ReactNode } from 'react';
 import { Icon } from '../../components/icons.jsx';
 import AttachArea from '../../components/md/attachments/attach-area.jsx';

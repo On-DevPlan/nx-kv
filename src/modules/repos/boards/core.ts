@@ -26,7 +26,7 @@ export interface IntroMainOut {
   desc: string;
 }
 
-/** 看板成员投影（memberView 的形状）。组内描述走绑定文档（noteDocId），不再有文本 note。 */
+/** 看板成员投影（memberView 的形状）。组内描述走绑定文档（noteDocId）。 */
 export interface BoardMemberView {
   key: string;
   name: string;
@@ -46,8 +46,6 @@ export interface BoardMemberView {
 /**
  * 成员投影。key 在前，名字/描述在后面——
  * 本地未拥有的成员没有登记，只有 key + （导入文件里的）名字。
- *   present   = 本地有没有这条登记
- *   clonable  = 有远程地址 → 可以一键 clone 补齐
  */
 function memberView(s: Store, b: BoardEntry, rkey: string, fallback: RepoHint | null): BoardMemberView {
   const local = s.repos.find((r) => deriveKey(r) === rkey);
@@ -68,8 +66,6 @@ function memberView(s: Store, b: BoardEntry, rkey: string, fallback: RepoHint | 
 }
 
 // 占位成员的线索（导入布局时记下的 name/remote/desc/type）。
-// 以前占位只留一个 key：既显示不出名字，也没有远程地址 —— 「克隆到本地」按钮
-// 永远不出现，「待初始化」于是成了一个只能看、不能救的清单。
 export const hintOf = (b: BoardEntry, rkey: string): RepoHint | null => (b.repoHints && b.repoHints[rkey]) || null;
 
 /** 看板成员（全是显式成员——前缀归组命令跑一次后也固化成显式成员） */

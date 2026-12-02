@@ -1,9 +1,7 @@
 // localtask prune 的 `--missing-dir`（#155）：清理「工作目录已不存在」的主题。
 //
-// 背景：用户库里有几条 `D:\Temp\tmp.xxxx` / `nx-kv-dbtest-xxx` 主题——11-14 的测试
-// 跑在了真实库上（当时夹具还没隔离），临时目录删掉后就成了「面板里看得见、左边树里
-// 没有」的幽灵。默认 prune 不碰它们（外接盘没挂载也会命中，不能擅自删），
-// 所以做成显式开关，并且**有待领任务的目录一律不清**。
+// 临时目录被删后就成了「面板里看得见、左边树里没有」的幽灵。默认 prune 不碰它们
+// （外接盘没挂载也会命中，不能擅自删），所以做成显式开关，并且**有待领任务的目录一律不清**。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';

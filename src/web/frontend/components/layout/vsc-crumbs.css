@@ -111,7 +111,8 @@
   white-space: nowrap;
 }
 .vsc-menu-title {
-  /* 段名可能很长（组名 = 仓库名）：截断，别把右侧提示挤没 */
+  /* 段名可能很长（组名 = 仓库名）：占满剩余宽度后截断，右侧提示不被挤没 */
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

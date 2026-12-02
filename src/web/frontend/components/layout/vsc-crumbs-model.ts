@@ -1,15 +1,19 @@
 // VS Code 式面包屑的数据模型（纯函数，单测直接吃——#254）。
 //
-// 三段：**命名空间 → 组/目录 → 任务**；点任一段弹「同级的其余」：
+// 三段：**命名空间 → 组/仓库 → 任务**；点任一段弹「同级的其余」：
 //   · ns 段下拉 = 其余命名空间（点击 = 侧栏切过去 + 落到它的首个成员页）
-//   · 组段下拉 = 该命名空间下**其余**目录（队列）；没有看板归属时本段就是目录本身
+//   · 组段下拉 = **该命名空间在左侧边栏里的条目**（组行 + 仓库行，不摊组成员 —— #301）；
+//     组行与仓库行**对称**：都是队列（topic）的容器，`›` 展开出的都是队列，队列再展开任务（#302）
 //   · 任务段下拉 = 同队列**其余**任务（pending→plan→claimed→done 序）
 //
 // 数据口径（都不新增后端字段）：
 //   · 命名空间 = prefs.namespaces（纯 UI 分区；items 键 'board:<id>' | '<仓库key>'）
-//   · 组 = 队列所属仓库登记的看板（topic.repo.boards[0]；组锚定路由用它自己解析到的看板）
-//   · 目录 = 一条本机队列（topic）；cwd 取 topic.cwd（复制寻址用）
+//   · 组 = ns items 里的 'board:<id>'（与侧栏同一份条目；成员仓库不展开成行 —— #301）
+//   · 仓库 / 队列 = 侧栏的仓库行 + 它的本机队列（topic）；cwd 取 topic.cwd（复制寻址用）
 //   · 未分组 = 不在任何 ns items 里的队列（伪分区，不进下拉的「其余」里）
+//   · 复制两路固定分工（#302，不再走偏好开关）：路径钮 = 原始寻址「cwd #任务号」；
+//     复制钮 / 下拉任务条目 = 访问提示词（CLI 指令块）——提示词自检：这条正是
+//     所在队列 get 会领到的队首可领任务时省掉 show（get 的返回自带原文）。
 import { findGroupTask } from '../../modules/board/board-view.js';
 import type { AppRoute, BoardRow, LocalTask, LocalTopic, Prefs, RepoData } from '../../types.js';
 
@@ -23,7 +27,8 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
     taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
-    children = #294/#295：目录行**展开**出的该目录任务（面板内缩进子层），点击落该目录的任务页。
+    children = 面板内的下一层（#294/#302）：**组 / 仓库 → 队列，队列 → 该队列的任务**，
+    点击落各自那一层的页面（组页 / 目录页 / 任务页）。
     preview = #297：任务行 hover 时浮出的预览卡片数据（标题 / 摘要 / 状态 / 时间）。 */
 export interface VscSibling {
   label: string;
@@ -35,12 +40,16 @@ export interface VscSibling {
   iconName?: string;
   /** 该目录队列的 key（判断「是不是当前队列」用——只有当前队列能旁路预览原文） */
   topicKey?: string;
+  /** 该行对应的仓库 key（#301：同一仓库只留一行，当前仓库不出现在自己的同级里） */
+  repoKey?: string;
   /** 子项的复制寻址：跨目录时不能借 trail.cwd，各自带自己的 cwd / 目录名 */
   cwd?: string;
   dirName?: string;
-  /** 目录行展开出的任务清单（#295：点 › 在面板内缩进列出） */
+  /** 复制提示词的自检：这条正是所在队列 get 会领到的队首可领任务 → 提示词省 show */
+  claimable?: boolean;
+  /** 该行展开出的下一层（组/仓库 → 队列；队列 → 任务）：点 › 在面板内缩进列出 */
   children?: VscSibling[];
-  /** 任务行的预览载荷（#297 Hover Card；目录行没有） */
+  /** 任务行的预览载荷（#297 Hover Card；容器 / 队列行没有） */
   preview?: TaskPreview;
 }
 
@@ -77,6 +86,8 @@ export interface VscTrail {
   cwd: string;
   /** '' = 目录页本身（没有任务段） */
   taskId: string;
+  /** get 将领到的队首可领任务号（'' = 没有）：复制提示词据此自检——当前任务正是它就省 show */
+  claimNextId: string;
   /** 组锚定路由的看板 id（#/group/<id>?task= 深链保持锚定） */
   boardId: string;
   isGroup: boolean;
@@ -212,6 +223,9 @@ export function taskSiblingsOf(
       (t) => t && !t.deletedAt && !t.migratedTo && String(t.id) !== excludeId
     )
   );
+  // 复制提示词的自检锚点：队列里 get 会领到的那条 = 数组序第一条「可领」的 pending
+  // （服务端每行都带 ready，与领取的 findFirstReadyPending 同一份判定；ready 缺省按无依赖看）。
+  const firstReadyId = String((list.find((t) => t.status === 'pending' && t.ready !== false) || {}).id ?? '');
   return list.slice(0, cap).map((t) => ({
     label: '#' + String(t.id) + statusNote(t),
     hash: anchor + '?task=' + encodeURIComponent(String(t.id)),
@@ -219,6 +233,7 @@ export function taskSiblingsOf(
     topicKey,
     cwd,
     dirName,
+    claimable: String(t.id) === firstReadyId,
     preview: taskPreviewOf(t) ?? undefined,
   }));
 }
@@ -259,14 +274,113 @@ function ungroupedDirs(rows: LocalTopic[], boards: BoardRow[], nsList: Array<{ i
   return (rows || []).filter((t) => t && t.key && !claimed.has(t.key));
 }
 
-/** 命名空间 → 落点路由：首个看板成员 → 组页；否则首个有队列的仓库 → 目录页；'' = 没有可落的。 */
-export function nsFirstTargetOf(ns: { items?: string[] } | null | undefined, rows: LocalTopic[], boards: BoardRow[]): string {
-  for (const t of nsDirsOf(ns, rows, boards)) {
-    const b = t.repo && Array.isArray(t.repo.boards) ? t.repo.boards[0] : null;
-    if (b && b.id && boards.some((x) => x && x.id === b.id)) {
-      return '#/group/' + encodeURIComponent(String(b.id));
+/**
+ * 命名空间条目（#301/#302）——**与左侧边栏同一份清单**。
+ *
+ * 侧栏的命名空间视图只渲染 `ns.items` 本身：`board:<id>` 渲染成**组行**（不铺成员），
+ * 仓库 key 渲染成**仓库行**。面包屑段 2 曾经把组展开成成员仓库，于是用户口径里的
+ * 「命名空间里的组」整层消失、只剩一堆 repo（#301 截图：侧栏有 wrapper-sys，
+ * 面板里只有 hcen-cloud-wrapper*）。
+ *
+ * #302 口径：**组与仓库对称**——两者都是「队列（topic）的容器」，子层都是队列：
+ *   · 组行   → 子层 = 成员仓库的队列
+ *   · 仓库行 → 子层 = 该仓库自己的队列（单条时融合成队列行本身，不必多点一层）
+ * 队列行再 `›` 展开自己的任务（#294 不变）。
+ */
+export interface VscNsEntry {
+  kind: 'board' | 'dir';
+  label: string;
+  hash: string;
+  boardId?: string;
+  board?: BoardRow;
+  repoKey?: string;
+  repoName?: string;
+  /** 该条目的队列（组行 = 成员仓库的队列；仓库行 = 自己的队列） */
+  queues: LocalTopic[];
+}
+
+/** 命名空间 → 条目清单（与侧栏对齐；items 序，按 hash / 仓库去重）。 */
+export function nsEntriesOf(
+  ns: { items?: string[] } | null | undefined,
+  rows: LocalTopic[],
+  repoData: Partial<RepoData> = {}
+): VscNsEntry[] {
+  const boards = repoData.boards || [];
+  const repos = repoData.repos || [];
+  const queuesByRepoKey = new Map<string, LocalTopic[]>();
+  for (const t of rows || []) {
+    const k = t && t.repo && t.repo.key ? String(t.repo.key) : '';
+    if (!k) continue;
+    const bucket = queuesByRepoKey.get(k);
+    if (bucket) bucket.push(t);
+    else queuesByRepoKey.set(k, [t]);
+  }
+  const repoNameOf = (key: string, fallback: string): string => {
+    const r = repos.find((x) => x && String(x.key) === key);
+    return r ? String(r.name || key) : fallback;
+  };
+  const out: VscNsEntry[] = [];
+  const seen = new Set<string>();
+  for (const k of (ns && Array.isArray(ns.items) ? ns.items : [])) {
+    const key = String(k || '');
+    if (!key) continue;
+    if (key.startsWith('board:')) {
+      const id = key.slice(6);
+      const b = boards.find((x) => x && String(x.id) === id);
+      if (!b) continue;
+      const hash = '#/group/' + encodeURIComponent(id);
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+      // 组行的子层 = 成员仓库的队列（与「仓库 → 队列」同构，#302）
+      const queues: LocalTopic[] = [];
+      for (const m of (Array.isArray(b.repos) ? b.repos : []) as Array<{ key?: string }>) {
+        const mk = m && m.key ? String(m.key) : '';
+        if (!mk) continue;
+        for (const t of queuesByRepoKey.get(mk) || []) if (t && t.key) queues.push(t);
+      }
+      out.push({ kind: 'board', label: String(b.name || id), hash, boardId: id, board: b, queues });
+      continue;
     }
-    return '#/dir/' + encodeURIComponent(String(t.key));
+    const queues = (queuesByRepoKey.get(key) || []).filter((t) => t && t.key);
+    // 单队列仓库：这一行**就是**那条队列（点行跳队列，点 › 展开任务）
+    if (queues.length === 1) {
+      const t = queues[0]!;
+      const hash = '#/dir/' + encodeURIComponent(String(t.key));
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+      out.push({
+        kind: 'dir',
+        label: String(t.name || t.key),
+        hash,
+        repoKey: key,
+        repoName: repoNameOf(key, String(t.name || key)),
+        queues,
+      });
+      continue;
+    }
+    // 0 条（登记了没队列）或多条（容器行）：hash 空 = 点行就地展开，不做跳转
+    if (seen.has('repo:' + key)) continue;
+    // 没有队列时只认「登记过的仓库」（与侧栏同一份清单）；条目里挂了个已删仓库就不出这行
+    if (!queues.length && !repos.some((r) => r && String(r.key) === key)) continue;
+    seen.add('repo:' + key);
+    out.push({
+      kind: 'dir',
+      label: repoNameOf(key, queues[0] ? String(queues[0].name || key) : key),
+      hash: '',
+      repoKey: key,
+      queues,
+    });
+  }
+  return out;
+}
+
+/** 命名空间 → 落点路由：**items 序第一个能打开的条目**（组行 → 组页，仓库行 → 它的队列页）。 */
+export function nsFirstTargetOf(ns: { items?: string[] } | null | undefined, rows: LocalTopic[], boards: BoardRow[]): string {
+  for (const e of nsEntriesOf(ns, rows, { boards })) {
+    if (e.hash) return e.hash;
+    // 容器行（多队列仓库）自己没有落点，就落它的第一条队列
+    const t = e.queues[0];
+    if (t && t.key) return '#/dir/' + encodeURIComponent(String(t.key));
   }
   return '';
 }
@@ -327,25 +441,73 @@ export function vscTrailOf(
     .filter((n) => !ns || n.id !== ns.id)
     .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id, iconName: 'flow' }));
 
-  // ── 段 2：组（无看板归属 = 目录本身）；下拉 = 同命名空间的其余目录 ──
-  // #294/#295：目录行带 children（该队列的任务清单），点 › 在面板内展开——「展开对应的
-  // 目录，显示该目录下的 topic 任务」。空目录不给 children（不出展开箭头）。
-  const dirs = ns ? nsDirsOf(ns, rows, boards) : ungroupedDirs(rows, boards, nsList);
-  const ownerSiblings: VscSibling[] = dirs
-    .filter((t) => t.key !== topic!.key)
-    .map((t) => {
-      const key = String(t.key);
-      const kids = taskSiblingsOf(t, '#/dir/' + encodeURIComponent(key), { cap: 30 });
-      const sib: VscSibling = {
-        label: String(t.name || key),
-        hash: '#/dir/' + encodeURIComponent(key),
-        topicKey: key,
-        cwd: String(t.cwd || ''),
-        dirName: String(t.name || key),
-      };
+  // ── 段 2：组 / 仓库（#301：清单 = **侧栏该命名空间的条目**，不把组摊成成员仓库）──
+  // #302：组与仓库**对称**——两者都是队列的容器，`›` 展开出的都是队列行；队列行再 `›`
+  // 展开自己的任务。单队列仓库融合成队列行（不插一档只看一次的中间层）。
+  const entries: VscNsEntry[] = ns
+    ? nsEntriesOf(ns, rows, repoData)
+    : ungroupedDirs(rows, boards, nsList).map((t) => ({
+        kind: 'dir' as const,
+        label: String(t.name || t.key),
+        hash: '#/dir/' + encodeURIComponent(String(t.key)),
+        repoKey: t.repo && t.repo.key ? String(t.repo.key) : '',
+        queues: [t],
+      }));
+
+  // 当前条目：组锚定路由 = 组行；目录路由 = 队列行（**永远显示队列名**，不拿组名顶替——
+  // 侧栏高亮的也是这一行，面包屑三段就是 ns → topic → task，与用户口径一致）。
+  const currentHash = isGroup && board ? '#/group/' + encodeURIComponent(String(board.id)) : '#/dir/' + encodeURIComponent(String(topic.key));
+
+  // 队列 → 面板行：点行跳该队列，点 › 展开任务（#294 口径不变）
+  // `isCurrent`：这一条就是当前所在队列（在组子层里出现时标出来，方便定位「我在哪」）
+  const queueRowOf = (t: LocalTopic, isCurrent = false): VscSibling => {
+    const key = String(t.key);
+    const hash = '#/dir/' + encodeURIComponent(key);
+    const label = String(t.name || key);
+    const repoName = t.repo && t.repo.name ? String(t.repo.name) : '';
+    const kids = taskSiblingsOf(t, hash, { cap: 30 });
+    const sib: VscSibling = {
+      label,
+      hash,
+      topicKey: key,
+      repoKey: t.repo && t.repo.key ? String(t.repo.key) : '',
+      cwd: String(t.cwd || ''),
+      dirName: label,
+    };
+    // 组里的队列来自不同仓库，名字撞车时用仓库名区分；当前队列额外标一下
+    const note = [repoName && repoName !== label ? repoName : '', isCurrent ? '（当前）' : ''].filter(Boolean).join(' ');
+    if (note) sib.note = note;
+    if (kids.length) sib.children = kids;
+    return sib;
+  };
+
+  const siblingOf = (e: VscNsEntry): VscSibling => {
+    const queues = e.queues.filter((t) => t && t.key);
+    const isCur = (t: LocalTopic) => !isGroup && String(t.key) === String(topic!.key);
+
+    if (e.kind === 'board') {
+      const kids = queues.map((t) => queueRowOf(t, isCur(t)));
+      const sib: VscSibling = { label: e.label, hash: e.hash, iconName: 'board' };
       if (kids.length) sib.children = kids;
+      else sib.note = '（无队列）';
       return sib;
-    });
+    }
+    // 单队列仓库 = 队列行本身
+    if (e.queues.length === 1 && e.hash) return queueRowOf(e.queues[0]!);
+    if (queues.length) {
+      const sib: VscSibling = { label: e.label, hash: '', repoKey: e.repoKey || '', note: `${queues.length} 条队列` };
+      sib.children = queues.map((t) => queueRowOf(t, isCur(t)));
+      return sib;
+    }
+    return { label: e.label, hash: '', repoKey: e.repoKey || '', note: '（无队列）' };
+  };
+
+  const ownerSiblings: VscSibling[] = entries
+    // 自己那一行不列（组路由排除组行、目录路由排除队列行）
+    .filter((e) => !(e.hash && e.hash === currentHash))
+    // 同一个仓库只留一行：多条队列 / 换过 key 时，也不会把「当前仓库」当成别的目录列出来
+    .filter((e) => !(!isGroup && e.kind === 'dir' && !!repoKey && e.repoKey === repoKey))
+    .map(siblingOf);
 
   // ── 段 3：任务；下拉 = 同队列其余任务 ──
   const taskSiblings: VscSibling[] = [];
@@ -356,12 +518,22 @@ export function vscTrailOf(
 
   const segments: VscSegment[] = [
     { kind: 'ns', label: ns ? String(ns.name || ns.id) : '未分组', siblings: nsSiblings },
-    { kind: 'owner', label: board ? String(board.name) : String(topic.name || topic.key), siblings: ownerSiblings },
+    {
+      kind: 'owner',
+      label: isGroup && board ? String(board.name) : String(topic.name || topic.key),
+      siblings: ownerSiblings,
+    },
   ];
   if (route.task) {
     const label = '#' + (taskRow ? String(taskRow.id) : taskId);
     segments.push({ kind: 'task', label, siblings: taskSiblings });
   }
+
+  // 复制提示词的自检锚点：get 实际会领到的那条 = 数组序第一条可领 pending
+  // （服务端每行带 ready，与领取判定同源；ready 缺省按无依赖看）。
+  const claimNext = (topic.tasks || []).find(
+    (t) => t && !t.deletedAt && !t.migratedTo && t.status === 'pending' && t.ready !== false
+  );
 
   return {
     segments,
@@ -369,32 +541,35 @@ export function vscTrailOf(
     dirName: String(topic.name || topic.key),
     cwd: String(topic.cwd || ''),
     taskId,
+    claimNextId: claimNext ? String(claimNext.id) : '',
     boardId: board ? String(board.id) : '',
     isGroup,
   };
 }
 
-/** 单个任务的复制载荷（#261：下拉任务条目 hover 复制用；无任务号时退回基础寻址）。 */
-export function taskCopyPayload(cwd: string, dirName: string, taskId: string, style: 'raw' | 'prompt' | undefined): string {
+/**
+ * 单个任务的复制载荷（#261 下拉条目 hover 复制用）——**访问提示词**（可直接执行的 CLI 指令块）。
+ * 自检（#302）：`claimable` = 这条正是所在队列 get 会领到的队首可领任务——get 的返回本身就带
+ * 原文，show 纯属多余，直接省掉；其余任务仍先 show 定位再 get。无任务号时退回基础寻址。
+ */
+export function taskCopyPayload(cwd: string, dirName: string, taskId: string, claimable = false): string {
   const base = cwd || dirName;
   if (!taskId) return base;
-  if (style !== 'prompt') return base + ' #' + taskId;
-  return [
-    `任务 #${taskId} 在队列「${dirName}」（cwd：${base}）`,
-    `查看：nx-kv localtask show --id ${taskId} --cwd "${base}" --json`,
-    `领取处理：nx-kv localtask get --cwd "${base}" --json`,
-  ].join('\n');
+  const lines = [`任务 #${taskId} 在队列「${dirName}」（cwd：${base}）`];
+  if (!claimable) lines.push(`查看：nx-kv localtask show --id ${taskId} --cwd "${base}" --json`);
+  lines.push(`领取处理：nx-kv localtask get --cwd "${base}" --json`);
+  return lines.join('\n');
 }
 
-/** 复制内容（#254 偏好两态）——当前任务即 trail 上的 taskCopyPayload。 */
-export function copyPayloadOf(trail: VscTrail, style: 'raw' | 'prompt' | undefined): string {
-  return taskCopyPayload(trail.cwd, trail.dirName, trail.taskId, style);
+/** 复制钮的载荷（#302 固定提示词态，不再走偏好开关）——当前任务正巧是队首可领时自动省 show。 */
+export function copyPayloadOf(trail: VscTrail): string {
+  return taskCopyPayload(trail.cwd, trail.dirName, trail.taskId, !!trail.taskId && trail.taskId === trail.claimNextId);
 }
 
 /**
  * 本地路径段（面包屑后面那段 `D:\…`）的复制载荷：#294 验收——「复制按钮把序号也复制一下」。
- * 路径钮始终给**原始寻址**（路径 + 任务号），不随 copyPathStyle 变成提示词块：
- * 它在这条顶条上的语义就是「把这一行地址带走」。
+ * 路径钮始终给**原始寻址**（路径 + 任务号）——它在这条顶条上的语义就是「把这一行地址带走」；
+ * 提示词由复制钮承担（#302：两路固定分工，路径 = 地址加任务号，复制钮 = CLI 提示词）。
  */
 export function pathCopyPayload(trail: VscTrail | null | undefined): string {
   const base = String((trail && trail.cwd) || (trail && trail.dirName) || '');

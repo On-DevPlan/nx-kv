@@ -1,15 +1,17 @@
-// 面包屑下拉面板（#294 / #295）：**在一列面板内部树形展开**，不再弹第二层浮层。
+// 面包屑下拉面板（#294 / #295 / #302）：**在一列面板内部树形展开**，不再弹第二层浮层。
 //
 // 结构对齐 VS Code 的资源管理器 / 大纲：
 //   · 面板只有一列（宽度 CRUMB_MENU_W），列出该段的同级；
-//   · 带任务的**目录行**，行首有展开箭头「›」，点它（或键盘激活）在原位展开——
-//     该目录队列的任务缩进列在下面（#id + 状态），再点收起；
-//   · 点行的其余部分是「跳过去」（目录页 / 命名空间切换 / 任务页），与展开互不干扰。
+//   · 带下级的行，行首有展开箭头「›」，点它（或键盘激活）在原位展开——**逐层**：
+//     组 / 仓库 → 队列（topic）；队列 → 该队列的任务（#id + 状态）；再点收起；
+//   · 点行的其余部分是「跳过去」（组页 / 队列页 / 任务页 / 命名空间切换），与展开互不干扰；
+//     容器行（多队列仓库、没有落点的行）没有可跳处，点整行就等同于展开。
 //
 // 为什么不用右侧浮层（#295 用户反馈）：鼠标一挪就换内容、位置乱跳，且两列并排看着像两个弹窗。
-// 展开状态按**业务 key**（topicKey / hash）记，不按下标——数据每 15s 刷新会重建 siblings 数组，
-// 按下标记会让展开项错位、按对象判等会自己收起（vsc-crumbs.tsx 也按段类型记面板）。
+// 展开状态按**业务 key + 层级路径**记（topicKey / hash），不按下标——数据每 15s 刷新会重建
+// siblings 数组，按下标记会让展开项错位、按对象判等会自己收起（vsc-crumbs.tsx 也按段类型记面板）。
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Icon } from '../icons.jsx';
 import { useDismiss } from '../popup/dismiss.js';
 import TaskHoverCard, { useTaskHoverPreview } from './task-hover-card.jsx';
@@ -34,12 +36,8 @@ export interface VscCrumbMenuProps {
   /** 面板标题（段名，如组名 / 目录名） */
   title: string;
   items: VscSibling[];
-  /** 复制偏好：raw = 路径 + 任务号；prompt = CLI 指令块 */
-  style: 'raw' | 'prompt';
-  /** 一级项点击（父组件决定：切命名空间 / 跳目录 / 跳任务） */
+  /** 一级项点击（父组件决定：切命名空间 / 跳组页 / 跳队列 / 跳任务） */
   onPick: (s: VscSibling) => void;
-  /** 展开出的任务条目点击（落该目录的任务页） */
-  onPickChild: (parent: VscSibling, child: VscSibling) => void;
   onCopy: (text: string, toast: string) => void;
   /** 只有**当前队列**的任务能旁路预览原文（别的目录要先把页面切过去） */
   onPreviewTask?: ((taskId: string) => void) | null;
@@ -59,29 +57,43 @@ function taskKeyOf(s: VscSibling): string {
 }
 
 /**
- * 按预览卡键找回当前行（含展开出的子行）——卡片内容始终从**当前 items** 现取，
+ * 收集面板内所有行的展开键（`层级:路径`）。
+ * 层级要进键里：同一 topicKey 既可能出现在顶层（当前仓库行），也可能出现在组子层，
+ * 只按业务 key 记会让「展开组的某条队列」连带展开顶层那一行。
+ */
+function collectRowKeys(list: VscSibling[], depth: number, prefix: string, out: Set<string>): void {
+  list.forEach((s, i) => {
+    const base = prefix + '|' + rowKeyOf(s, i);
+    out.add(depth + ':' + base);
+    if (s.children && s.children.length) collectRowKeys(s.children, depth + 1, base, out);
+  });
+}
+
+/**
+ * 按预览卡键找回当前行（含展开出的各层子行）——卡片内容始终从**当前 items** 现取，
  * 15s 刷新重建数组后卡片不会指到旧对象上。
  */
 function findTaskRow(items: VscSibling[], key: string): { item: VscSibling; parent?: VscSibling } | null {
-  for (const it of items) {
-    if (it.taskId && taskKeyOf(it) === key) return { item: it };
-    for (const c of it.children || []) {
-      if (c.taskId && taskKeyOf(c) === key) return { item: c, parent: it };
+  const walk = (list: VscSibling[], parent?: VscSibling): { item: VscSibling; parent?: VscSibling } | null => {
+    for (const it of list) {
+      if (it.taskId && taskKeyOf(it) === key) return parent ? { item: it, parent } : { item: it };
+      const sub = walk(it.children || [], it);
+      if (sub) return sub;
     }
-  }
-  return null;
+    return null;
+  };
+  return walk(items);
 }
 
-/** 行尾操作：复制（+ 仅当前队列可用的预览）。 */
+/** 行尾操作：复制（+ 仅当前队列可用的预览）。复制固定给**访问提示词**（#302）——
+    行上带 claimable（该队列的队首可领任务）时提示词自动省 show。 */
 function RowActions({
   s,
-  style,
   currentTopicKey,
   onCopy,
   onPreviewTask,
 }: {
   s: VscSibling;
-  style: 'raw' | 'prompt';
   currentTopicKey: string;
   onCopy: (text: string, toast: string) => void;
   onPreviewTask?: ((taskId: string) => void) | null;
@@ -92,12 +104,12 @@ function RowActions({
     <>
       <span
         role="button"
-        title={style === 'prompt' ? '复制该任务的访问提示词' : '复制该任务的路径 + 任务号'}
+        title="复制该任务的访问提示词"
         onClick={(e) => {
           e.stopPropagation();
           onCopy(
-            taskCopyPayload(s.cwd || '', s.dirName || '', s.taskId || '', style),
-            style === 'prompt' ? '已复制访问提示词' : '已复制路径'
+            taskCopyPayload(s.cwd || '', s.dirName || '', s.taskId || '', s.claimable === true),
+            '已复制访问提示词'
           );
         }}
       >
@@ -123,15 +135,13 @@ export default function VscCrumbMenu({
   anchor,
   title,
   items,
-  style,
   onPick,
-  onPickChild,
   onCopy,
   onPreviewTask,
   currentTopicKey,
   onClose,
 }: VscCrumbMenuProps) {
-  // 展开中的目录（业务 key 列表）——可同时展开多个，便于并排比较两个目录的任务
+  // 展开中的行（**层级路径**为键）——可同时展开多个，便于并排比较（组 → 队列 → 任务）
   const [open, setOpen] = useState<string[]>([]);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,11 +165,12 @@ export default function VscCrumbMenu({
     boxRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
   }, []);
 
-  // 清单换了（15s 刷新会重建数组）：只剔除**已经不存在的目录**，别整体重置
+  // 清单换了（15s 刷新会重建数组）：只剔除**已经不存在的行**，别整体重置
   useEffect(() => {
     setOpen((cur) => {
       if (!cur.length) return cur;
-      const alive = new Set(items.map((s, i) => rowKeyOf(s, i)));
+      const alive = new Set<string>();
+      collectRowKeys(items, 0, '', alive);
       const next = cur.filter((k) => alive.has(k));
       return next.length === cur.length ? cur : next;
     });
@@ -170,7 +181,7 @@ export default function VscCrumbMenu({
 
   const hoverHit = hp.hover ? findTaskRow(items, hp.hover.key) : null;
 
-  // ↑/↓ 在面板内换焦点（含展开出的子行）——VS Code 下拉的键盘手感；展开/收起用 ←/→ 或回车
+  // ↑/↓ 在面板内换焦点（含各层子行）——VS Code 下拉的键盘手感；展开/收起用 ←/→ 或回车
   const moveFocus = (e: { key: string; preventDefault: () => void }) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const rows = Array.from(boxRef.current ? boxRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]') : []);
@@ -180,6 +191,89 @@ export default function VscCrumbMenu({
     const i = e.key === 'ArrowDown' ? Math.min(rows.length - 1, cur + 1) : Math.max(0, cur - 1);
     rows[i]?.focus();
   };
+
+  /** 一行（任意层级）：点整行跳转（容器行没有落点 → 就地展开），行首箭头只管展开。 */
+  const renderRows = (list: VscSibling[], depth: number, prefix: string): ReactNode[] =>
+    list.map((s, i) => {
+      const base = prefix + '|' + rowKeyOf(s, i);
+      const key = depth + ':' + base;
+      const kids = s.children || [];
+      const isOpen = open.includes(key) && kids.length > 0;
+      const jumpable = !!s.hash;
+      const rowTitle =
+        s.label + (s.note || '') + (kids.length ? `（${kids.length} 项，点 › 展开）` : '') +
+        (!jumpable && kids.length ? '（点行展开）' : '');
+      return (
+        <div className="vsc-tree" key={key}>
+          <div
+            className={'pp-menu-item vsc-menu-row' + (depth ? ' is-child' : '') + (isOpen ? ' is-open' : '')}
+            role="menuitem"
+            tabIndex={0}
+            title={rowTitle}
+            onClick={() => {
+              // 容器行（组里有队列，但本行没有落点）点整行就是展开/收起
+              if (!jumpable && kids.length) toggle(key);
+              else onPick(s);
+            }}
+            onMouseEnter={(e) => hp.open(taskKeyOf(s), e.currentTarget, { enabled: !!s.taskId && !!s.preview, dirName: s.dirName })}
+            onMouseLeave={() => { if (s.taskId) hp.end(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (!jumpable && kids.length) toggle(key);
+                else onPick(s);
+              } else if (kids.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                e.preventDefault();
+                setOpen((cur) =>
+                  e.key === 'ArrowRight'
+                    ? cur.includes(key) ? cur : cur.concat(key)
+                    : cur.includes(key) ? cur.filter((k) => k !== key) : cur
+                );
+              }
+            }}
+          >
+            {kids.length ? (
+              <span
+                role="button"
+                className={'vsc-menu-twisty' + (isOpen ? ' is-open' : '')}
+                title={isOpen ? `收起「${s.label}」` : `展开「${s.label}」`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(key);
+                }}
+              >
+                <span className="vsc-menu-caret" aria-hidden>
+                  ›
+                </span>
+              </span>
+            ) : (
+              <span className="vsc-menu-twisty is-leaf" aria-hidden />
+            )}
+            {s.iconName ? (
+              <span className="pp-menu-item-ico">
+                <Icon name={s.iconName} size={12} />
+              </span>
+            ) : null}
+            <span className="vsc-menu-label">{s.label}</span>
+            {s.note ? <span className="vsc-menu-note">{s.note}</span> : null}
+            {kids.length ? <span className="vsc-menu-count vsc-menu-num">{kids.length}</span> : null}
+            <span className="pp-menu-acts">
+              <RowActions
+                s={s}
+                currentTopicKey={currentTopicKey}
+                onCopy={onCopy}
+                onPreviewTask={onPreviewTask}
+              />
+            </span>
+          </div>
+          {isOpen ? (
+            <div className="vsc-tree-kids" role="group" aria-label={s.label}>
+              {renderRows(kids, depth + 1, base)}
+            </div>
+          ) : null}
+        </div>
+      );
+    });
 
   return (
     <>
@@ -195,111 +289,13 @@ export default function VscCrumbMenu({
       <div className="pp-menu-heading vsc-menu-head">
         <span className="vsc-menu-title">{title}</span>
         {items.some((s) => s.children && s.children.length) ? (
-          <span className="vsc-menu-count">点 › 展开目录任务</span>
+          <span className="vsc-menu-count">点 › 逐层展开</span>
         ) : null}
       </div>
       {items.length === 0 ? (
         <div className="pp-menu-item is-empty">（没有同级）</div>
       ) : (
-        items.map((s, i) => {
-          const key = rowKeyOf(s, i);
-          const kids = s.children || [];
-          const isOpen = open.includes(key) && kids.length > 0;
-          return (
-            <div className="vsc-tree" key={key}>
-              <div
-                className={'pp-menu-item vsc-menu-row' + (isOpen ? ' is-open' : '')}
-                role="menuitem"
-                tabIndex={0}
-                title={s.label + (s.note || '') + (kids.length ? `（${kids.length} 条任务，点 › 展开）` : '')}
-                onClick={() => onPick(s)}
-                onMouseEnter={(e) => hp.open(taskKeyOf(s), e.currentTarget, { enabled: !!s.taskId && !!s.preview, dirName: s.dirName })}
-                onMouseLeave={() => { if (s.taskId) hp.end(); }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onPick(s);
-                  } else if (kids.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-                    e.preventDefault();
-                    setOpen((cur) =>
-                      e.key === 'ArrowRight'
-                        ? cur.includes(key) ? cur : cur.concat(key)
-                        : cur.includes(key) ? cur.filter((k) => k !== key) : cur
-                    );
-                  }
-                }}
-              >
-                {kids.length ? (
-                  <span
-                    role="button"
-                    className={'vsc-menu-twisty' + (isOpen ? ' is-open' : '')}
-                    title={isOpen ? `收起「${s.label}」的任务` : `展开「${s.label}」的任务`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggle(key);
-                    }}
-                  >
-                    <span className="vsc-menu-caret" aria-hidden>
-                      ›
-                    </span>
-                  </span>
-                ) : (
-                  <span className="vsc-menu-twisty is-leaf" aria-hidden />
-                )}
-                {s.iconName ? (
-                  <span className="pp-menu-item-ico">
-                    <Icon name={s.iconName} size={12} />
-                  </span>
-                ) : null}
-                <span className="vsc-menu-label">{s.label}</span>
-                {s.note ? <span className="vsc-menu-note">{s.note}</span> : null}
-                {kids.length ? <span className="vsc-menu-count vsc-menu-num">{kids.length}</span> : null}
-                <span className="pp-menu-acts">
-                  <RowActions
-                    s={s}
-                    style={style}
-                    currentTopicKey={currentTopicKey}
-                    onCopy={onCopy}
-                    onPreviewTask={onPreviewTask}
-                  />
-                </span>
-              </div>
-              {isOpen ? (
-                <div className="vsc-tree-kids" role="group" aria-label={s.label + ' 的任务'}>
-                  {kids.map((c, j) => (
-                    <div
-                      key={c.hash + j}
-                      className="pp-menu-item vsc-menu-row is-child"
-                      role="menuitem"
-                      tabIndex={0}
-                      title={c.label + (c.note || '')}
-                      onClick={() => onPickChild(s, c)}
-                      onMouseEnter={(e) => hp.open(taskKeyOf(c), e.currentTarget, { enabled: !!c.preview, dirName: c.dirName })}
-                      onMouseLeave={() => hp.end()}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onPickChild(s, c);
-                        }
-                      }}
-                    >
-                      <span className="vsc-menu-label">{c.label}</span>
-                      <span className="pp-menu-acts">
-                        <RowActions
-                          s={c}
-                          style={style}
-                          currentTopicKey={currentTopicKey}
-                          onCopy={onCopy}
-                          onPreviewTask={onPreviewTask}
-                        />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })
+        renderRows(items, 0, '')
       )}
     </div>
     {/* #297/#298：任务行 hover 320ms 浮出的预览卡——内容按「队列+任务号」从当前 items 现取 */}
@@ -312,10 +308,8 @@ export default function VscCrumbMenu({
         onEnter={hp.keep}
         onLeave={hp.close}
         onOpen={() => {
-          const { item, parent } = hoverHit;
           hp.close();
-          if (parent) onPickChild(parent, item);
-          else onPick(item);
+          onPick(hoverHit.item);
         }}
       />
     ) : null}

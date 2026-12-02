@@ -1,9 +1,10 @@
 // VS Code 式面包屑（任务页顶条，#254/#259/#261/#294/#295）：段间「>」分隔、点段弹同级下拉；
 // 下拉里**目录行点箭头原地展开**——该目录队列的任务缩进列在同一块面板内（#295）：
 // 不弹第二层浮层，鼠标不必挪到右边去追内容。
-// 悬浮整行亮出**复制**钮（路径复制偏好两态）；下拉里的**任务条目** hover 亮出双操作——
-// 复制该任务路径 + 预览（旁路打开该任务原文，onPreviewTask 由宿主任务页给）。
-// #261 明确：双按钮在下拉条目上，不在当前任务段上。
+// 复制两路固定分工（#302，不再走偏好开关）：**目录/路径钮**点一下 = 原始寻址（路径 + 任务号）；
+// 悬浮整行亮出的**复制钮** = 访问提示词（CLI 指令块；当前任务正巧是队首可领时自动省 show）。
+// 下拉里的**任务条目** hover 亮出双操作——复制该任务提示词 + 预览（旁路打开原文，
+// onPreviewTask 由宿主任务页给）；#261 明确：双按钮在下拉条目上，不在当前任务段上。
 // 旧 RouteBreadcrumb（[ 目录 / #N ] 方括号式）继续服务其余页面；任务页只换这条。
 import { useMemo, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
@@ -32,8 +33,6 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
   );
   if (!trail) return null;
 
-  const style = app.prefs && app.prefs.copyPathStyle === 'prompt' ? 'prompt' : 'raw';
-
   const copyText = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -50,6 +49,8 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
     setMenu({ anchor: { left: r.left, bottom: r.bottom }, kind: seg.kind });
   };
 
+  // #294/#295/#302：面板里每一层都走同一个 pick——它有 hash 就跳过去（组页 / 队列页 / 任务页），
+  // 容器行（没有落点）由面板自己就地展开，不会走到这里。
   const pickSibling = (s: VscSibling) => {
     setMenu(null);
     if (s.nsId) {
@@ -62,18 +63,12 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
       return;
     }
     if (s.hash && app.onNavigate) app.onNavigate(s.hash);
+    // #301：登记了但还没有队列的仓库照样列一行（与侧栏对齐），点了只提示，不当成跳转失败
+    else if (!s.hash) toast(`「${s.label}」还没有任务队列`);
   };
 
-  // #294/#295：展开出的任务条目，点击落该任务页（跨目录用各自的 hash）
-  const pickChild = (_parent: VscSibling, child: VscSibling) => {
-    setMenu(null);
-    if (child.hash && app.onNavigate) app.onNavigate(child.hash);
-  };
-
-  const copyTitle =
-    style === 'prompt'
-      ? '复制访问提示词（CLI 指令 + 引导）——设置 → 偏好可切换为原始路径'
-      : '复制路径 + 任务号——设置 → 偏好可切换为访问提示词';
+  // #302：复制钮固定提示词态；队首可领任务时载荷里自动省 show（copyPayloadOf 自检）
+  const copyTitle = '复制访问提示词（CLI 指令块，可直接交给 agent；队首待领任务自动省略 show）';
 
   // 面板内容按**段类型**从当前 trail 现取：数据刷新（行变化）时面板不闪关、内容跟着更新
   const menuSeg = menu ? trail.segments.find((s) => s.kind === menu.kind) || null : null;
@@ -92,7 +87,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
               type="button"
               className="vsc-crumb-t"
               disabled={!seg.siblings.length}
-              title={seg.siblings.length ? `显示「${seg.label}」的同级（目录行点 › 可展开任务）` : seg.label}
+              title={seg.siblings.length ? `显示「${seg.label}」的同级（点 › 逐层展开：组/仓库 → 队列 → 任务）` : seg.label}
               onClick={(e) => openSiblings(seg, e)}
             >
               {seg.label}
@@ -111,9 +106,9 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
           {trail.cwd}
         </button>
       )}
-      {/* #254：悬浮整行亮出复制钮（当前任务的路径 + 任务号，按偏好两态） */}
+      {/* #302：悬浮整行亮出复制钮——固定复制访问提示词（队首可领任务自动省 show） */}
       <button type="button" className="vsc-copy" title={copyTitle} aria-label={copyTitle}
-        onClick={() => copyText(copyPayloadOf(trail, style), style === 'prompt' ? '已复制访问提示词' : '已复制路径')}>
+        onClick={() => copyText(copyPayloadOf(trail), '已复制访问提示词')}>
         <Icon name="copy" size={13} />
       </button>
       {menu && menuSeg && (
@@ -122,10 +117,8 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
           anchor={menu.anchor}
           title={menuSeg.label}
           items={menuSeg.siblings}
-          style={style}
           currentTopicKey={trail.topicKey}
           onPick={pickSibling}
-          onPickChild={pickChild}
           onCopy={copyText}
           onPreviewTask={onPreviewTask}
           onClose={() => setMenu(null)}

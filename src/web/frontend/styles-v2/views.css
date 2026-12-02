@@ -221,6 +221,9 @@
 .rp-proj-task { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 4px 6px; border-radius: var(--r5); cursor: pointer; font-family:inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft-2); }
 .rp-proj-task:hover { background: var(--soft); }
 .rp-proj-task-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+/* #303：悬浮预览的**唯一触发区**（编号 + 归属 tag + 标题）。勾选框 / 拖把 / 行尾操作
+   都在它外面，批量勾选时扫过去不会浮卡；这层只分组，不改行内原有间距与伸缩。 */
+.rp-proj-hover { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
 .rp-proj-goal { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--wait); }
 .rp-proj-none { font-size: 12px; padding: 4px 6px; }
 

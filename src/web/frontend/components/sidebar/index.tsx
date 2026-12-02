@@ -28,7 +28,8 @@ import NsDialogs from './ns-dialogs.js';
 import TaskChildren from './task-children.jsx';
 import { ensureQueueAndGo } from './queue-nav.js';
 import PluginFootEntries from './plugin-foot.jsx';
-import type { AppRoute, BoardRow, LocalTopic, Prefs, RepoRow, ShellApi } from '../../types.js';
+import type { AppRoute, BoardRow, LocalTopic, LocalTask, Prefs, RepoRow, ShellApi } from '../../types.js';
+import type { TaskScope } from '../../api/tasks.js';
 
 /**
  * 行图标：按**行语义**取资产名（全库见 svghub 资产库）。
@@ -130,6 +131,13 @@ export default function Sidebar({
     }
     return hiddenKeys;
   }, [rows]);
+
+  // #303：组行任务来自多个成员队列，按**对象身份**反查 topics（跨队列同号很多，按 id 会删错）；
+  // 定位不到时 task-children 退回仓库 cwd。
+  const taskScopeOf = useCallback((task: LocalTask): TaskScope | null => {
+    const hit = (topics || []).find((tp) => (tp.tasks || []).some((x) => x === task));
+    return hit ? { key: hit.key } : null;
+  }, [topics]);
 
   // ─── 等待倒计时（#182）───
   // 第二个时间源：只要有一行在等就每秒推进一次，一行都没等就把定时器停掉（空闲时不跑无意义的 setState）。
@@ -437,7 +445,7 @@ export default function Sidebar({
                 </span>
               </button>
               {boardOpen && (
-                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} />
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} />
               )}
             </div>
           ) : (
@@ -484,7 +492,7 @@ export default function Sidebar({
               </button>
               {/* 展开键与 openRow 同源（topicKey，空则退仓库 key）——否则无队列仓库永远展不开 */}
               {expanded.has(row.topicKey || row.key) && (
-                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} />
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} />
               )}
             </div>
           )

@@ -9,7 +9,12 @@
 // 尾部「…还有 N 条」**点一次只多加载 10 条**，另有「收起」还原到 8 条。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
+import { PopMenu } from '../popup/index.jsx';
+import type { PopMenuItem } from '../popup/index.js';
 import { useToast } from '../toast/index.jsx';
+import { removeTaskItem, restoreTaskItem } from '../../api/tasks.js';
+import type { TaskScope } from '../../api/tasks.js';
+import { useUndoDelete } from '../task-panel/undo-delete.js';
 import { taskLabel } from './model.js';
 import type { SideRow } from './model.js';
 import { ensureQueueKey } from './queue-nav.js';
@@ -41,10 +46,17 @@ export interface TaskChildrenProps {
   route?: Partial<AppRoute>;
   onNavigate?: (hash: string) => void;
   refreshLocal?: () => Promise<void>;
+  /**
+   * 任务 → 所属队列（侧栏按 topics 现取）。组行的任务来自多个成员队列，
+   * 不能拿组行自己的 key 当 scope；定位不到就退回仓库行的 cwd。
+   */
+  taskScopeOf?: (task: LocalTask) => TaskScope | null;
 }
 
-export default function TaskChildren({ row, route, onNavigate, refreshLocal }: TaskChildrenProps) {
+export default function TaskChildren({ row, route, onNavigate, refreshLocal, taskScopeOf }: TaskChildrenProps) {
   const toast = useToast();
+  const undoDel = useUndoDelete();
+  const [taskMenu, setTaskMenu] = useState<{ x: number; y: number; task: LocalTask } | null>(null);
   // 仓库行：多个 topic 的 tasks 汇总；组行：model 已按「本组任务」口径（frontmatter.board）算好，直接铺（#85：组任务归组页管）
   const tasks = useMemo(() => {
     const list: LocalTask[] = row.type === 'board'
@@ -97,6 +109,46 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal }: T
     }, 1500);
     onNavigate?.(`${base}?task=${encodeURIComponent(id)}`);
   };
+
+  // ── 任务子行右键（#303）：与任务页行尾菜单同一删除口径——软删 + 5 秒撤回 + 刷新 ──
+  const scopeOf = (t: LocalTask): TaskScope | null =>
+    taskScopeOf?.(t) || (row.type === 'repo' && row.cwd ? { cwd: row.cwd } : null);
+  const deleteTask = async (t: LocalTask) => {
+    const scope = scopeOf(t);
+    if (!scope) {
+      toast('定位不到这条任务的队列，未删除');
+      return;
+    }
+    const label = taskLabel(t);
+    try {
+      await removeTaskItem({ ...scope, id: Number(t.id) });
+      toast(`已删除「${label}」`);
+      undoDel?.({
+        title: label,
+        restore: async () => {
+          await restoreTaskItem({ ...scope, id: Number(t.id) });
+          toast(`已撤回「${label}」`);
+          await refreshLocal?.();
+        },
+      });
+      await refreshLocal?.();
+    } catch (err) {
+      toast('删除失败: ' + (err as Error).message);
+    }
+  };
+  const taskMenuItems: PopMenuItem[] = taskMenu
+    ? [
+        { label: '打开任务', icon: 'folder', onClick: () => openTask(String(taskMenu.task.id)) },
+        'sep',
+        {
+          label: '删除此任务（可撤回 / 回收站可找回）',
+          icon: 'trash',
+          danger: true,
+          onClick: () => void deleteTask(taskMenu.task),
+        },
+      ]
+    : [];
+
   // 待点击的那条优先：切过去的过程中不能两条同时亮着。
   const activeId = pendingId || currentTaskId;
   // 侧栏「新建页」与目录页主按钮同口径：走本 topic 配置的默认入口（面板入口也会直接打开）；
@@ -150,6 +202,12 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal }: T
             title={isCurrent ? '中间页正在编辑这条任务' : undefined}
             onMouseEnter={(e) => hp.open('task:' + String(t.id), e.currentTarget)}
             onMouseLeave={hp.end}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              hp.close(); // 右键要开菜单，别让预览卡压在菜单上
+              setTaskMenu({ x: e.clientX, y: e.clientY, task: t });
+            }}
             onClick={(e) => {
               e.stopPropagation();
               openTask(String(t.id));
@@ -223,6 +281,14 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal }: T
           <span className="nm">新建页</span>
         </button>
       )}
+      {taskMenu ? (
+        <PopMenu
+          x={taskMenu.x}
+          y={taskMenu.y}
+          items={taskMenuItems}
+          onClose={() => setTaskMenu(null)}
+        />
+      ) : null}
       {hk && hoverPreview && hoverTask ? (
         <TaskHoverCard
           anchor={hk.rect}

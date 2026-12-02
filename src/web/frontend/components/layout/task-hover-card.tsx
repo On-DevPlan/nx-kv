@@ -27,6 +27,11 @@ const CARD_W = 340;
 /** 与行的间距 / 视口安全边距。 */
 const GAP = 8;
 const EDGE = 8;
+/**
+ * #303：宽行（任务列表）下方卡片要避开左侧交互列（拖把 + 勾选框）。
+ * 否则鼠标从上一行标题挪下来时卡片正好盖住下一行勾选框，批量勾选点不中。
+ */
+const WIDE_ROW_OFFSET = 180;
 /** 卡片最高占视口的多少 / 绝对上限：两个都算进纵向夹取，样式里用同一个值。 */
 const CARD_VH = 0.7;
 const CARD_H_MAX = 460;
@@ -159,7 +164,8 @@ export default function TaskHoverCard({
   const leftFits = !wideRow && candLeft >= EDGE;
   const below = !rightFits && !leftFits;
   const clampX = (x: number) => Math.max(EDGE, Math.min(x, window.innerWidth - CARD_W - EDGE));
-  const left = rightFits ? candRight : leftFits ? candLeft : clampX(anchor.left);
+  // 宽行走「下方」时整体右移，把行首的拖把 / 勾选列留空（#303）
+  const left = rightFits ? candRight : leftFits ? candLeft : below ? clampX(anchor.left + WIDE_ROW_OFFSET) : clampX(anchor.left);
   // 高度上限与 CSS 用同一个数（内联 max-height）：卡片再长也整块落在视口里，
   // 纵向夹取才不会按旧估算（320）把底部顶出去。
   const capH = Math.min(window.innerHeight * CARD_VH, CARD_H_MAX);

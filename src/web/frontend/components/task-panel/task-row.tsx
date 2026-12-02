@@ -118,8 +118,6 @@ export default function TaskRow({
     <div
       className={rowCls}
       ref={rowRef}
-      onMouseEnter={() => hp.open('task:' + String(t.id), rowRef.current)}
-      onMouseLeave={hp.end}
       {...(dragHandlers
         ? {
             onDragOver: dragHandlers.onDragOver,
@@ -136,6 +134,7 @@ export default function TaskRow({
           aria-label="拖动排序"
           onDragStart={dragHandlers?.onDragStart}
           onDragEnd={dragHandlers?.onDragEnd}
+          onMouseEnter={hp.close}
           onClick={(e) => e.stopPropagation()}
         >
           <Icon name="grip" size={12} />
@@ -146,6 +145,8 @@ export default function TaskRow({
       {selectable ? (
         <span
           className="rp-proj-pick"
+          // #303：批量勾选时鼠标从上方扫下来就落在这里——立即收卡，别让卡片盖住下一行勾选框
+          onMouseEnter={hp.close}
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -170,13 +171,22 @@ export default function TaskRow({
           }
         }}
       >
-        <span className="mono">#{t.id}</span>
-        {projectTag ? (
-          <span className="rp-ptag" title={`归属项目：${projectTitle || projectTag}`}>
-            {projectTag}
-          </span>
-        ) : null}
-        <span className="rp-proj-task-tx">{taskLabel(t)}</span>
+        {/* #303：预览只由「编号 + 归属 tag + 标题」这一小块触发；勾选框 / 拖把 /
+            行尾操作都不起表，鼠标挪过去立即收卡，批量勾选不再被预览挡住。
+            锚点仍传整行（rowRef），卡片位置与改前一致。 */}
+        <span
+          className="rp-proj-hover"
+          onMouseEnter={() => hp.open('task:' + String(t.id), rowRef.current)}
+          onMouseLeave={hp.end}
+        >
+          <span className="mono">#{t.id}</span>
+          {projectTag ? (
+            <span className="rp-ptag" title={`归属项目：${projectTitle || projectTag}`}>
+              {projectTag}
+            </span>
+          ) : null}
+          <span className="rp-proj-task-tx">{taskLabel(t)}</span>
+        </span>
         {t.timegoal && (
           <span
             className="rp-proj-goal"
@@ -217,7 +227,12 @@ export default function TaskRow({
         {/* 状态药丸：历史行也显示真实状态（已完成/已作废不再被吞成「已领取」） */}
         <StatusTag t={t} />
         {ops ? (
-          <span className="rp-proj-ops" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <span
+            className="rp-proj-ops"
+            onMouseEnter={hp.close}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             {ops}
           </span>
         ) : null}

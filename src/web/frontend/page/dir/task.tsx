@@ -21,11 +21,7 @@ import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
 import { pushHistory, redoHistory, undoHistory } from '../../modules/md/md-history.js';
-import {
-  liveBodyBlocks,
-  titleFromMd,
-  stripTitleHeading,
-} from '../../modules/md/md-parse.js';
+import { liveBodyBlocks, titleFromMd, stripTitleHeading } from '../../modules/md/md-parse.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
 import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import {

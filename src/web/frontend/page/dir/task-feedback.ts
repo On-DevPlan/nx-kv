@@ -11,12 +11,7 @@ import type { Attachment } from '../../components/md/attachments/attach-common.j
 import { titleFromMd, liveBodyBlocks } from '../../modules/md/md-parse.js';
 import { makeAnchor, resolveAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
-import {
-  buildReopenText,
-  FEEDBACK_HEADING,
-  PLAIN_FEEDBACK_HEADING,
-  quoteBlock,
-} from '../../modules/board/reopen-text.js';
+import { FEEDBACK_HEADING } from '../../modules/board/reopen-text.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import type { AppSlice, DocState, Guard, SelMenuState } from './task-utils.js';
 
@@ -52,7 +47,7 @@ interface UseFeedbackArgs {
 export function useFeedback({
   doc, task, taskRow, topicKey, topic, dirKey,
   groupAnchored, groupId, app, model, tabId, refreshLocal,
-  closeSelMenu, lastSel, selMenu, dirty, setDirty, guard,
+  closeSelMenu, lastSel, selMenu, setDirty, guard,
 }: UseFeedbackArgs) {
   const toast = useToast();
 
@@ -155,31 +150,9 @@ export function useFeedback({
     }
     const title = doc?.title || `#${task}`;
     guard(async () => {
-      // 纯文字 + 无未保存编辑 → 服务端拼装（不传 text，base = 服务端正文）
-      const serverCompose = !dirty && !inserts && !(attachments && attachments.length);
-      let text;
-      if (!serverCompose) {
-        const fresh = await fetchServerTask();
-        const baseText = String(fresh?.text ?? '').trim() || String(doc?.body ?? '').trim();
-        if (!baseText) {
-          toast('拿不到任务当前正文，已取消评论（防止丢内容）');
-          return;
-        }
-        const feedbackBody = [
-          quoteBlock(quoteText),
-          fb || '（见附件）',
-          inserts,
-        ].filter(Boolean).join('\n\n');
-        // 同 spawnFeedbackTask：参数形状由 reopen-text 的迁移节奏决定
-        const reopenArgs = {
-          base: baseText,
-          feedback: feedbackBody,
-          ackSummary: '',
-          feedbackHeading: PLAIN_FEEDBACK_HEADING,
-          bold: false,
-        };
-        text = buildReopenText(reopenArgs);
-      }
+      // 正文由**服务端**统一拼（与 reopen 同一条路）：父任务正文不再复制进评论正文，
+      // 客户端也不自拼——客户端那份会把原文带回来，两套拼装迟早分叉。
+      const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
       // 评论锚（P3）：引文 → 当前块索引定位（resolveAnchor 的引文兜底路径）。
       // 拿不到索引 / 引文找不到块时安静退化成 quote-only——评论不因锚失败。
       let anchor: import('../../../../shared/blocks/index.js').BlockAnchor | undefined;
@@ -203,11 +176,10 @@ export function useFeedback({
       const res = await postReopen({
         cwd: topic?.cwd,
         id: Number(task),
-        ...(text ? { text } : {}),
         kind: 'comment',
         quote: quoteText,
         ...(anchor ? { anchor } : {}),
-        feedback: fb,
+        feedback: feedbackBody,
         attachments: (attachments || []).map((a: Attachment) => ({
           id: a.id,
           name: a.name,
@@ -219,7 +191,7 @@ export function useFeedback({
       // 回写后的正文以服务端为准刷回编辑器（服务端拼装时新段只有服务端知道）
       const landedKey = res?.key || topicKey;
       const sameId = String(res?.task?.id ?? task);
-      const finalText = String(res?.task?.text ?? text ?? '');
+      const finalText = String(res?.task?.text ?? '');
       if (finalText) {
         saveDoc(docIdOf(scopeOf(landedKey), sameId), { title: titleFromMd(finalText), body: finalText });
       }
@@ -231,7 +203,7 @@ export function useFeedback({
       toast(`已回写评论「${title}」#${sameId}`);
       refreshLocal?.();
     });
-  }, [doc, task, topic, topicKey, model, tabId, refreshLocal, closeSelMenu, lastSel, dirty, setDirty, guard, toast, fetchServerTask]);
+  }, [doc, task, topic, topicKey, model, tabId, refreshLocal, closeSelMenu, lastSel, setDirty, guard, toast, fetchServerTask]);
 
   /** 工具栏「评论」：只用当前可见选区；**新开 md 编辑面板**（#104） */
   const openCommentFromToolbar = useCallback(() => {

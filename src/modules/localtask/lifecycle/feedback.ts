@@ -179,7 +179,15 @@ export async function deriveFeedback({
     }
   }
 
-  const parentRowId = tasksRepo.getTaskRow(curTopic.id, want)!.row.id;
+  const parentRow = tasksRepo.getTaskRow(curTopic.id, want)!.row;
+  const parentRowId = Number(parentRow.id);
+  // 组归属跟着活走（#197，与 relocateTask 同一条规则）：moveTo 带组就用新组，
+  // 否则继承父任务的组。组里的任务派生（reopen / comment）不带组归属的话，
+  // 派生出来的那条在组页面里看不见——「组评论不生效」就是这个漏项。
+  const groupTopicId =
+    moveTo && moveTo.groupKey
+      ? topicsRepo.ensureGroupTopic(String(moveTo.groupKey), String(moveTo.groupName || '')).id
+      : Number(parentRow.groupTopicId ?? 0) || null;
   const created = tx((conn) => {
     // 1. 派生新任务：round = 旧.round + 1，状态 pending 立即可领
     const hostTopic = topicsRepo.ensureTopic(hostKey, {
@@ -192,6 +200,7 @@ export async function deriveFeedback({
       round: plan.round, // 由模型的 roundDelta 决定（反馈 +1；搬队列这条不走本函数）
       fromSrc: task.from || '',
       timegoal: task.timegoal || null, // 时间目标声明跟着活走（再次领取重新计时）
+      groupTopicId, // 组归属跟着活走（moveTo 带组则换组，否则继承父任务）
       // 依赖/闸门跟着活走：同队列时本地 seq 仍然有效；跨队列只带 "key:seq" 绝对引用
       blockBy:
         hostKey === srcKey

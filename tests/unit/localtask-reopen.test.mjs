@@ -52,7 +52,7 @@ async function seedTask(text) {
   return { svc, id: task.id };
 }
 
-test('comment 不带 text：反馈段追加到服务端正文，锚定引用在评论之前', async () => {
+test('comment 不带 text：正文与 reopen 同构（标题行 + 锚定 + 本条意见），**不复制父任务正文**', async () => {
   const { svc, id } = await seedTask('---\nparent: "#9"\n---\n# 原任务\n\n第一段。\n\n第二段。');
   const res = await svc.reopenTask({
     cwd: CWD,
@@ -63,20 +63,11 @@ test('comment 不带 text：反馈段追加到服务端正文，锚定引用在�
   });
   assert.equal(res.status, 'ok');
   assert.equal(res.task.status, 'pending');
-  // 第一个区块仍是完整之前的任务（frontmatter + 原文），接着才是锚定与评论
+  // 与 reopen 同构：标题行 + 锚定引文 + 本条意见
   assert.equal(
     res.task.text,
     [
-      '---',
-      'parent: "#9"',
-      '---',
-      '# 原任务',
-      '',
-      '第一段。',
-      '',
-      '第二段。',
-      '',
-      '## 反馈修改',
+      '# 原任务 反馈第 2 轮',
       '',
       '> 锚定：',
       '> 第一段。',
@@ -85,6 +76,10 @@ test('comment 不带 text：反馈段追加到服务端正文，锚定引用在�
       '',
     ].join('\n')
   );
+  // 父任务正文**不复制**进评论正文：原文在父任务那里（唯一真相），
+  // 复制过来就是第二份会漂移的副本；agent 要读原文按链去读（提示词段给了 show 命令）。
+  assert.ok(!res.task.text.includes('第二段。'), '父任务正文没被复制进来');
+  assert.ok(!res.task.text.includes('## 反馈修改'), '不再用「反馈修改」段名（与 reopen 同构）');
   // T04：链 = task_links（type=comment）；#172 原则——评论是旁支批注，父任务保持活着
   assert.equal(res.parentId, id);
   const parent = await svc.getTask({ cwd: CWD, id });

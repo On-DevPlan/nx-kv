@@ -1,29 +1,28 @@
-// 划选评论（comment）：并行旁支，父任务照旧活着（同一任务可评论多次，得多个并行子节点）。
+// 划选评论（comment）：并行旁支，父任务照旧活着。
+//
 // 轮次 +1（链上第几楼与 reopen 一致）；不计入 childRoundCount（不是「派生出了下一轮」）。
-// 正文 = 父正文 + 反馈段（**保留父任务上下文**——评论是旁支、一次一跳，
-// 它需要在父任务的语境里被读懂）。
-// 与 reopen 的差别只有父处置与正文形态两处——差异是行为，所以分成两个子类，
-// 不在一个类里写 `if (kind === 'comment')`。
+//
+// 正文形态**与 reopen 同构**：标题行 + 锚定引文 + 本条意见——**不复制父任务正文**。
+// 原文在父任务那里（唯一真相），复制过来就是第二份会漂移的副本；agent 要读原文
+// 按链去读（提示词段 round.comment 给了 `localtask show --id <父>`）。
+// 引文（划选的那几句）留在正文里：它是评论的落点，人读要靠它。
 import { FeedbackModel, type DeriveInput } from './base.js';
-import { PLAIN_FEEDBACK_HEADING, appendFeedback } from './primitives.js';
+import { feedbackRoundBody } from './primitives.js';
 
 export class CommentFeedback extends FeedbackModel {
   readonly type = 'comment';
   readonly label = '评论';
-  readonly body = 'append';
+  readonly body = 'round';
   readonly roundDelta = 1;
   readonly countsRound = false;
   protected readonly parentAction = 'keep';
 
-  protected buildBody(input: DeriveInput): string {
-    const fb = this.feedbackOf(input);
-    if (!fb) return String(input.parent?.text ?? '');
-    return appendFeedback({
-      base: input.parent?.text,
-      heading: String(input.heading ?? '').trim() || PLAIN_FEEDBACK_HEADING,
+  protected buildBody(input: DeriveInput, round: number): string {
+    return feedbackRoundBody({
+      title: input.title,
+      round,
       quote: input.quote,
-      feedback: fb,
-      bold: input.bold ?? false,
+      feedback: this.feedbackOf(input),
     });
   }
 }

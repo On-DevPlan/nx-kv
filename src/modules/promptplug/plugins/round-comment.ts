@@ -23,7 +23,7 @@ const schema = z.strictObject({
 const BUILTIN: TemplateText = {
   id: 'builtin',
   name: '系统内置',
-  text: `{{#if (eq rounds.kind "comment")}}{{#if rounds.parent}}本条是任务 #{{rounds.parent.id}}「{{rounds.parent.title}}」的第 {{task.round}} 楼评论旁支：正文已含那条任务的完整上下文，末尾「## 反馈修改」段是本条意见。父任务仍在独立推进——你只处理这条批注，不要把父任务的活重做一遍；意见针对正文里「> 锚定：」引用的那段原文。完成总结写这条旁支的结论，不会回写父任务。父任务与链上其他节点：nx-kv localtask chain --id {{task.id}}
+  text: `{{#if (eq rounds.kind "comment")}}{{#if rounds.parent}}本条是任务 #{{rounds.parent.id}}「{{rounds.parent.title}}」的第 {{task.round}} 楼评论旁支：正文只写本条意见，父任务正文没有复制过来（原文在 #{{rounds.parent.id}} 那里，要读跑 nx-kv localtask show --id {{rounds.parent.id}}）。父任务仍在独立推进——你只处理这条批注，不要把父任务的活重做一遍；意见针对正文里「> 锚定：」引用的那段原文。完成总结写这条旁支的结论，不会回写父任务。父任务与链上其他节点：nx-kv localtask chain --id {{task.id}}
 {{/if}}{{/if}}`,
 };
 

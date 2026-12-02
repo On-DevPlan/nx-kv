@@ -30,11 +30,8 @@ import 'prosemirror-view/style/prosemirror.css';
 import './pm.css';
 
 /**
- * PM 内核开关：**默认开**（2026-12-02 起，真实在用的编辑器就是 ProseMirror 内核）。
- *
- * `?kernel=legacy` 回退旧双态编辑器（MdPanes：逐块 textarea + 实时预览）——
- * 留作回退通道，不删（PM 的斜杠菜单 / 查找 / 块侧栏还在补齐中）。
- * `?kernel=pm` 仍认（与默认一致，无副作用）。
+ * PM 内核开关：**默认开**；`?kernel=legacy` 回退旧双态编辑器（MdPanes）。
+ * 缺口（斜杠菜单 / 查找 / 块侧栏）与取舍见 docs/decisions/2026-12-02-*.
  */
 export function pmKernelEnabled(): boolean {
   return !/[?&]kernel=legacy/.test(`${window.location.search}${window.location.hash}`);
@@ -44,11 +41,7 @@ export function pmKernelEnabled(): boolean {
 const flashKey = new PluginKey<{ blockId: string | null }>('nxkv-flash-block');
 
 /**
- * 锚定闪烁（P3）：把「定位」命中的块闪一下。
- *
- * 为什么用**装饰**而不是手工加 class：PM 一次 updateState 就会重绘视图，
- * 手工加的 class 会被冲掉（2026-12-02 实测：class 加上了、DOM 里查不到）。
- * 装饰是 PM 的正规做法，跟着 state 走，刷新后仍在。
+ * 锚定闪烁：走 PM **装饰**——手工加的 class 会被下一次 updateState 冲掉。
  */
 function flashPlugin(): Plugin {
   return new Plugin({
@@ -78,10 +71,7 @@ function flashPlugin(): Plugin {
 }
 
 /**
- * 块 ID 守护（P2）：每个顶层块都必须有 id（评论锚定位用）。
- *   · 缺 ID（新建块 / splitBlock 出来的）→ 补发；
- *   · 重复 ID（文档内自复制粘贴）→ 第二份起换新 ID；
- *   · 块内打字不动 id（attr 随节点存活，事务天然保留）。
+ * 块 ID 守护：顶层块缺 id 补发、重复 id（自复制粘贴）换新；块内打字不动 id。
  */
 function blockIdsPlugin(): Plugin {
   return new Plugin({
@@ -128,10 +118,7 @@ function reportSelection(
 }
 
 /**
- * 光标 → 正文偏移（附件片段的落点）。
- *
- * 正文 = joinMdBlocks(块数组)，块之间隔两个换行——块起点可精确算；块内偏移用
- * **纯文本空间**（转义符会让序列化文本略长，差几字符：落点仍在同一块内，可接受）。
+ * 光标 → 正文偏移（附件片段落点）：块起点精确，块内用纯文本空间（转义符会差几字符）。
  */
 function bodyOffsetOf(view: EditorView): number {
   const doc = view.state.doc;

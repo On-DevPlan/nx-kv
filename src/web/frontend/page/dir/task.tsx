@@ -13,7 +13,7 @@ import { getTaskAttachments, getTaskBlocks, previewTask } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
 import ToolBar from '../../components/md/shell/tool-bar.jsx';
-import { MdPanes } from '../../components/md/panes/md-panes.jsx';
+import PmEditorHost from '../../components/md/pm/pm-editor-host.jsx';
 import SelMenu from '../../components/md/menus/sel-menu.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import ShortcutSheet from '../../components/md/shell/shortcut-sheet.jsx';
@@ -23,6 +23,7 @@ import type { AttachAreaHandle } from '../../components/md/attachments/attach-ar
 import { pushHistory, redoHistory, undoHistory } from '../../modules/md/md-history.js';
 import { onAnchorJump } from '../../modules/md/doc-bus.js';
 import { resolveAnchor } from '../../../../shared/blocks/index.js';
+import type { BlockIndexRow } from '../../../../shared/blocks/index.js';
 import {
   liveBodyBlocks,
   titleFromMd,
@@ -157,6 +158,26 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const fileAttRef = useRef<HTMLInputElement | null>(null);
   const attachAreaRef = useRef<AttachAreaHandle | null>(null);
   const articleRef = useRef<HTMLDivElement | null>(null);
+  // 正文块索引（PM 内核挂载用）：持久块 ID 回到编辑器 → 评论锚能精确命中
+  const [blocks, setBlocks] = useState<BlockIndexRow[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    if (task == null) {
+      setBlocks([]);
+      return undefined;
+    }
+    const q = `key=${encodeURIComponent(topicKey || '')}&id=${Number(task)}`;
+    getTaskBlocks(q)
+      .then((d) => {
+        if (!cancelled) setBlocks(Array.isArray(d?.blocks) ? d.blocks : []);
+      })
+      .catch(() => {
+        if (!cancelled) setBlocks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [task, topicKey]);
   const reviewBarRef = useRef<HTMLDivElement | null>(null);
   const editorApiRef = useRef<EditorApi | null>(null);
   const histRef = useRef<Map<string, HistorySnapshot>>(new Map());
@@ -190,7 +211,9 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
         const a = detail.anchor;
         if (!a) return;
         try {
-          const q = `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
+          // 寻址用 key（队列 key）而不是 cwd：cwd 可能为空（组队列 / 面板态），
+          // 空 cwd 会解析到别的队列 → 404 → 定位静默失败（2026-12-02 实测）。
+          const q = `key=${encodeURIComponent(topicKey || '')}&id=${Number(task)}`;
           const blk = await getTaskBlocks(q);
           if (a.target?.id && blk.taskId && String(a.target.id) !== String(blk.taskId)) {
             toast('这条评论锚在另一条任务上');
@@ -202,19 +225,28 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
             toast('锚点已漂移：引文在正文里找不到对应段落');
             return;
           }
-          const el = articleRef.current?.querySelector(`[data-i="${hit.seq}"]`);
+          // 落点：PM 的块（data-block-id）→ live preview 的块（data-i）
+          const el =
+            articleRef.current?.querySelector(`[data-block-id="${hit.blockId}"]`) ||
+            articleRef.current?.querySelector(`.mdw-lp-block[data-i="${hit.seq}"]`) ||
+            null;
           if (!el) {
             toast('找不到锚定段落');
             return;
           }
           el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          el.classList.add('is-anchor-hit');
-          window.setTimeout(() => el.classList.remove('is-anchor-hit'), 1800);
+          // 闪烁：PM 走**装饰**（手工加 class 会被 updateState 冲掉），旧编辑器走 DOM class
+          const api = editorApiRef.current;
+          if (api?.flashBlock) api.flashBlock(String(hit.blockId));
+          else {
+            el.classList.add('is-anchor-hit');
+            window.setTimeout(() => el.classList.remove('is-anchor-hit'), 1800);
+          }
         } catch (e) {
           toast(String((e as Error).message || e));
         }
       }),
-    [doc?.body, task, topic?.cwd, toast],
+    [doc?.body, task, topicKey, toast],
   );
 
   // 验收条 ack：agent 完成总结常带 md（加粗/列表/标题）——按正文同一套渲染，不要当纯文本。
@@ -480,8 +512,11 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           goalMenu={goalMenu}
         />
 
-        <MdPanes
+        {/* 正文编辑器：**PM 内核是默认**（?kernel=legacy 回退旧双态） */}
+        <PmEditorHost
           ref={articleRef}
+          writable
+          savedIndex={blocks}
           mode={editorMode}
           title={doc.title}
           body={doc.body}

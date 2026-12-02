@@ -1,12 +1,11 @@
-// 文档正文编辑器宿主：PM 内核试点开关的唯一决策点（#274 M1）。
+// 文档正文编辑器宿主：**PM 内核是默认**（2026-12-02 起），`?kernel=legacy` 回退旧双态。
 //
-// 决策口径：**默认仍是旧双态编辑器（MdPanes）**；URL 带 ?kernel=pm 且文档可写时
-// 切到单一实时文档编辑器（PmEditor）。开关判定放在这里而不是页面里——
-// 页面只管传参，M4 全量切换时改一处即可（把 pmKernelEnabled() 的返回值反过来
-// 或换成 settings 项）。
+// 决策口径：URL 带 `?kernel=legacy` 时用旧双态编辑器（MdPanes）；否则用单一实时文档
+// 编辑器（PmEditor）。开关判定放在这里而不是页面里——页面只管传参。
 //
-// 两个编辑器的对外契约完全一致（title/body 双向、EditorApi 命令面同形），
+// 两个编辑器的对外契约一致（title/body 双向、EditorApi 命令面同形），
 // 所以切换对页面其余部分透明。
+import { forwardRef } from 'react';
 import type { RefObject } from 'react';
 import { MdPanes } from '../panes/md-panes.jsx';
 import type { MdPanesProps } from '../panes/md-panes-root.jsx';
@@ -21,7 +20,10 @@ export interface PmEditorHostProps extends MdPanesProps {
   savedIndex?: BlockIndexRow[];
 }
 
-export default function PmEditorHost({ writable, savedIndex, ...rest }: PmEditorHostProps) {
+const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEditorHost(
+  { writable, savedIndex, ...rest },
+  ref,
+) {
   if (pmKernelEnabled() && writable) {
     return (
       <PmEditor
@@ -32,8 +34,13 @@ export default function PmEditorHost({ writable, savedIndex, ...rest }: PmEditor
         editorApiRef={rest.editorApiRef as RefObject<EditorApi | null> | null | undefined}
         docKey={rest.docKey}
         savedIndex={savedIndex}
+        onTextSel={rest.onTextSel ?? undefined}
+        onFiles={rest.onFiles ?? undefined}
+        rootRef={ref as RefObject<HTMLDivElement | null> | undefined}
       />
     );
   }
-  return <MdPanes {...rest} />;
-}
+  return <MdPanes {...rest} ref={ref as RefObject<HTMLElement | null> | undefined} />;
+});
+
+export default PmEditorHost;

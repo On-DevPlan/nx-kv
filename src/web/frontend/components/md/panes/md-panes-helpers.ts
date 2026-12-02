@@ -43,6 +43,8 @@ export interface EditorApi {
   deleteBlockRange?: (lo: number, hi: number) => boolean;
   /** 划选锚（P3，PM 内核提供）：当前选区 → {blockId,range,quote}；空选区返回 null */
   selectionAnchor?: () => import('../../../../../shared/blocks/index.js').BlockAnchor | null;
+  /** 锚定闪烁（P3，PM 内核提供）：闪一下指定块 */
+  flashBlock?: (blockId: string) => void;
 }
 
 /**

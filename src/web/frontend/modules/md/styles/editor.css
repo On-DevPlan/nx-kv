@@ -111,8 +111,9 @@
    视图态内部元素的 margin 归零、编辑态 textarea 的垂直 padding 归零，
    两态的盒高因此严格相等：点进一块只多一个光标，**不跳行高、不动 padding**
    （2026-11-04 任务 #31：点块后行高变化 → 底部 padding 增大 → 下方内容抖动）。 */
-/* 评论锚定位（P3）：命中的块闪一下（渐隐），别用边框跳动免得抖 */
-.mdw-lp-block.is-anchor-hit{
+/* 评论锚定位（P3）：命中的块闪一下（渐隐），别用边框跳动免得抖。
+   live preview 的块与 PM 的块都用这个类（PM 的块靠 data-block-id 定位）。 */
+.is-anchor-hit{
   animation:mdw-anchor-flash 1.8s ease-out;border-radius:4px;
 }
 @keyframes mdw-anchor-flash{

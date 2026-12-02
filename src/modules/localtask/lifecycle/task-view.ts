@@ -392,6 +392,8 @@ function chainLite(topic: any, t: any): Record<string, any> {
     forkOf: String(t.forkOf ?? ''),
     createdAt: String(t.createdAt ?? ''),
     excerpt: firstLine.replace(/^#+\s*/, '').slice(0, 100),
+    // 评论锚（P3）：有锚的评论节点才带（面板给「定位」按钮用）
+    anchor: t.anchor ?? undefined,
   };
 }
 
@@ -408,6 +410,7 @@ export type TaskChainResult = Awaited<ReturnType<typeof taskChain>>;
  */
 export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise<{
   round: number;
+  kind: string;
   parent: { id: number; round: number; title: string; summary: string } | null;
   root: { id: number; round: number; title: string } | null;
 } | null> {
@@ -445,6 +448,10 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   const rootBrief = rootLink.depth > 1 ? briefOf(rootLink) : parentBrief;
   return {
     round,
+    // 本任务由哪种边派生（reopen / comment / fork / move）——取「直接来源」那条边的类型，
+    // 零额外查询（chainOf 的祖先节点已带边类型）。交付侧按它选提示策略：
+    // 反馈轮 / 评论旁支 / 分支副本三套文案互不通用（见 promptplug/plugins/round-*.ts）。
+    kind: String(ancestors[0]?.type || ''),
     parent: parentBrief ? { ...parentBrief } : null,
     root: rootBrief ? { id: rootBrief.id, round: rootBrief.round, title: rootBrief.title } : null,
   };

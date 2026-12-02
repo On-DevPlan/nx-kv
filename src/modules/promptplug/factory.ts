@@ -13,7 +13,10 @@ import { AttachmentPlugin } from './plugins/attachment.js';
 import { ExtPlugin } from './plugins/ext.js';
 import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
-import { RoundsPlugin } from './plugins/rounds.js';
+import { RoundReopenPlugin } from './plugins/round-reopen.js';
+import { RoundCommentPlugin } from './plugins/round-comment.js';
+import { RoundForkPlugin } from './plugins/round-fork.js';
+import { LEGACY_ROUNDS_BUILTIN, LEGACY_ROUNDS_SEGMENT } from './plugins/rounds.js';
 import { DoneguardPlugin } from './plugins/doneguard.js';
 import { TimecheckPlugin } from './plugins/goalhint.js';
 import { TimegoalPlugin } from './plugins/timecheck.js';
@@ -43,6 +46,12 @@ export const EMPTY_DEPS: DeliveryPluginDeps = {
 /** 正文覆盖（模板预览 / 测试）：id → 模板正文；不给就用类里的内置模板。 */
 export type TemplateOverrides = Record<string, string | undefined>;
 
+/**
+ * 段改名后的旧段兼容：新段没有自定义时，沿用旧段那一份。
+ * 旧段 `rounds` → 新段 `round.reopen`（轮次上下文按派生 kind 拆分后的同名继任者）。
+ */
+const LEGACY_SEGMENT: Record<string, string> = { 'round.reopen': LEGACY_ROUNDS_SEGMENT };
+
 /** 按时机链构造插件（链内已按 order 升序）。 */
 export function buildPlugins(
   group: PluginGroup,
@@ -55,7 +64,13 @@ export function buildPlugins(
     // 显式 overrides（预览/测试）是开发者手写的，保持严格校验——#153 的
     // 「跨段引用启动期报错」契约不变。
     if (overrides[id] != null) return String(overrides[id]);
-    const raw = activeTemplateTextOf(id);
+    let raw = activeTemplateTextOf(id);
+    if (!raw) {
+      // 旧段回落：新段没有自定义时用旧段的（比对基准 = 旧内置正文，
+      // 用户只是复制内置没改过 → 仍跟随新内置）。
+      const legacy = LEGACY_SEGMENT[id];
+      if (legacy) raw = activeTemplateTextOf(legacy, LEGACY_ROUNDS_BUILTIN);
+    }
     if (!raw) return '';
     // #183 兜底：**用户层数据**（尤其历史模板）若仍引用本段没有的变量，装配前回退出厂内置模板
     // ——绝不让一条旧模板把整条提示词链抛成「读取失败」（设置页仍能看到用户模板原文）。
@@ -67,7 +82,10 @@ export function buildPlugins(
       return [
         new ContextPlugin(text('context'), { groupCtx: d.groupCtx }),
         new AttachmentPlugin(text('attachment'), { attach: d.attach }),
-        new RoundsPlugin(text('rounds')),
+        // 轮次上下文按派生 kind 分三段：反馈轮 / 评论旁支 / 分支副本
+        new RoundReopenPlugin(text('round.reopen')),
+        new RoundCommentPlugin(text('round.comment')),
+        new RoundForkPlugin(text('round.fork')),
         new ExtPlugin(text('ext'), { queueInfo: d.queueInfo }),
         new AckPlugin(text('ack')),
         new TimegoalPlugin(text('timegoal')),

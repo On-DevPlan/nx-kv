@@ -17,7 +17,9 @@ import type { GetTaskBlock } from '../plugin/gettask.js';
 export const DELIVERY_SEGMENTS: SegmentMeta[] = [
   { id: 'context', label: '组 / 项目上下文（模板）', traceId: 'delivery' },
   { id: 'attachment', label: '附件段（清单 / 本地路径）', traceId: 'attach' },
-  { id: 'rounds', label: '轮次上下文（第几轮 / 上一轮 / 根需求）', traceId: 'rounds' },
+  { id: 'round.reopen', label: '轮次上下文（反馈轮）', traceId: 'round.reopen' },
+  { id: 'round.comment', label: '轮次上下文（评论旁支）', traceId: 'round.comment' },
+  { id: 'round.fork', label: '轮次上下文（分支副本）', traceId: 'round.fork' },
   { id: 'timegoal', label: '时间目标启动（介绍 / 每轮怎么做）', traceId: 'goal' },
   { id: 'doneguard', label: '完成门禁提示（timegoal）', traceId: 'doneguard' },
   { id: 'ext', label: '待领取队列（ext）', traceId: 'ext' },
@@ -46,11 +48,13 @@ export interface DeliveryHostData {
   /** 附件段 ctx（attachTemplateCtx 产物）；无附件 → null */
   attachCtx: any | null;
   /**
-   * 轮次上下文（chainBrief 产物：父轮标题/总结 + 根标题）；第 1 轮或读不到 → null。
+   * 轮次上下文（chainBrief 产物：父轮标题/总结 + 根标题 + 派生 kind）；第 1 轮或读不到 → null。
    * rounds 段用它「一跳展开」——附上上一轮做到哪，agent 不必先跑一次 chain。
+   * kind 决定出哪套策略（round.reopen / round.comment / round.fork）。
    */
   roundCtx?: {
     round: number;
+    kind?: string;
     parent: { id: number; round: number; title: string; summary: string } | null;
     root: { id: number; round: number; title: string } | null;
   } | null;

@@ -1,16 +1,16 @@
-// PM 内核 M1 React 宿主（components 层）：单一实时文档编辑器。
-// 方案见《md 编辑器换内核：ProseMirror 迁移路线设计》——本组件是 LivePreview
-// 双态块编辑器的替身（?kernel=pm 试点开关，M4 起全量切换）：
+// PM 内核 React 宿主（components 层）：单一实时文档编辑器，LivePreview 双态块编辑器的
+// 替身（?kernel=pm 试点开关）。方案见《md 编辑器换内核：ProseMirror 迁移路线设计》。
 //   - 标题仍由 TitleArea 编辑（复用 md-panes 的结构钉实现，等高/宽度契约不动）；
 //   - 正文是一个 PM EditorView：阅读即编辑，无双态切换、无逐块 textarea；
 //   - 数据契约与 LivePreview 完全一致：进 body（含标题），出 joinMdBlocks(正文块)
 //     （标题不写回正文，composeText 落库时再拼）。
-// 已知 M1 边界（M3 收口）：斜杠/块侧栏/选区浮层/查找未接 PM（mdw-* 组件原地等桥）；
-// Ctrl+Z 走 PM 步骤级历史，页面级 histRef 栈对 PM 模式不再生效（宿主内消化）。
+// 边界：斜杠/块侧栏/选区浮层/查找未接 PM（mdw-* 组件原地等桥）；Ctrl+Z 走 PM
+// 步骤级历史，页面级 histRef 栈对 PM 模式不再生效（宿主内消化）。
 import { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import { EditorState, TextSelection } from 'prosemirror-state';
-import type { EditorState as EditorStateT, Plugin } from 'prosemirror-state';
+import { Plugin } from 'prosemirror-state';
+import type { EditorState as EditorStateT } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, chainCommands, setBlockType, splitBlock, toggleMark } from 'prosemirror-commands';
@@ -22,12 +22,41 @@ import { diffIndex } from '../../../modules/md/md-edit-ops.js';
 import type { EditorApi } from '../panes/md-panes-helpers.js';
 import { blocksToPmDoc, pmDocToBlocks } from '../../../modules/md/pm/adapter.js';
 import { mdMark, mdNode, mdSchema } from '../../../modules/md/pm/schema.js';
+import { newBlockId } from '../../../../../shared/blocks/index.js';
+import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import 'prosemirror-view/style/prosemirror.css';
 import './pm.css';
 
 /** M1 试点开关：URL 带 ?kernel=pm（search 或 hash 均认）显式开启；默认旧编辑器。 */
 export function pmKernelEnabled(): boolean {
   return /[?&]kernel=pm/.test(`${window.location.search}${window.location.hash}`);
+}
+
+/**
+ * 块 ID 守护（P2）：每个顶层块都必须有 id（评论锚定位用）。
+ *   · 缺 ID（新建块 / splitBlock 出来的）→ 补发；
+ *   · 重复 ID（文档内自复制粘贴）→ 第二份起换新 ID；
+ *   · 块内打字不动 id（attr 随节点存活，事务天然保留）。
+ */
+function blockIdsPlugin(): Plugin {
+  return new Plugin({
+    appendTransaction(transactions, _oldState, newState) {
+      if (!transactions.some((tr) => tr.docChanged)) return null;
+      const tr = newState.tr;
+      let changed = false;
+      const seen = new Set<string>();
+      newState.doc.forEach((node, off) => {
+        let id = node.attrs?.id as string | null;
+        if (!id || seen.has(id)) {
+          id = newBlockId();
+          tr.setNodeMarkup(off, undefined, { ...node.attrs, id });
+          changed = true;
+        }
+        seen.add(id);
+      });
+      return changed ? tr : null;
+    },
+  });
 }
 
 /** 插件集（工厂：宿主重建 state 时复用同一组实例形状）。 */
@@ -39,6 +68,7 @@ function buildPlugins(): Plugin[] {
   );
   return [
     inputRules({ rules: [headingRule] }),
+    blockIdsPlugin(),
     keymap({
       'Mod-b': (state, dispatch) => toggleMark(mdMark(mdSchema, 'strong'))(state, dispatch),
       'Mod-i': (state, dispatch) => toggleMark(mdMark(mdSchema, 'em'))(state, dispatch),
@@ -88,7 +118,8 @@ export interface PmEditorProps {
   title: string;
   body: string;
   onTitle?: (v: string, kind?: string) => void;
-  onBody?: (b: string, kind?: string) => void;
+  /** kind='typing' 时第三参带块索引（P2）：评论锚与未来的保存 payload 用 */
+  onBody?: (b: string, kind?: string, index?: BlockIndexRow[]) => void;
   editorApiRef?: RefObject<EditorApi | null> | null;
   docKey?: string;
   readOnly?: boolean;
@@ -124,9 +155,10 @@ export default function PmEditor({
         const next = view.state.apply(tx);
         view.updateState(next);
         if (!tx.docChanged) return;
-        const out = joinBlocksOf(next.doc);
+        const { blocks, index } = pmDocToBlocks(next.doc);
+        const out = joinMdBlocks(blocks);
         lastEmittedRef.current = out;
-        onBodyRef.current?.(out, 'typing');
+        onBodyRef.current?.(out, 'typing', index);
       },
     });
     viewRef.current = view;
@@ -142,7 +174,7 @@ export default function PmEditor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const mine = joinBlocksOf(view.state.doc);
+    const mine = joinMdBlocks(pmDocToBlocks(view.state.doc).blocks);
     if (body === mine || body === lastEmittedRef.current) return;
     lastEmittedRef.current = body;
     const nextDoc = blocksToPmDoc(liveBodyBlocks(body));
@@ -196,11 +228,6 @@ export default function PmEditor({
       <div className={`mdw-pm-view${readOnly ? ' is-readonly' : ''}`} ref={containerRef} />
     </div>
   );
-}
-
-/** 正文块数组序列化（宿主内统一出口）。 */
-function joinBlocksOf(doc: EditorStateT['doc']): string {
-  return joinMdBlocks(pmDocToBlocks(doc));
 }
 
 /** 全文正文剥标题（caretFromDiff 的 diff 空间与 PM 文档对齐）。 */

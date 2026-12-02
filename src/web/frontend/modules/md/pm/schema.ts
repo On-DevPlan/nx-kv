@@ -7,15 +7,14 @@
 //   - marks：strong(`**`) / em(`*`) / strike(`~~`) / code(反引号) / highlight(`==`)
 //            / link{href,kind}（外链 / 附件 fileId / nxkv 内链，同 mark 不同 kind）
 // 其余语法（列表/引用/代码块/表格/公式/脚注/双链/图片/分隔线）在 M1 全部走
-// rawBlock 兜底：原文逐字保存、逐字序列化——**从第一天起 round-trip 无损**，
-// M2 起逐个语法把 rawBlock 升级成真节点（每语法带 golden）。
+// rawBlock 兜底：原文逐字保存、逐字序列化——**从第一天起 round-trip 无损**。
 //
 // toDOM 有意复用阅读态渲染器的标签约定（b/em/del/code/mark/a），让现有
 // .mdw-* 样式能大部分直接套上；pm.css 只补布局与兜底块观感。
 import { Schema } from 'prosemirror-model';
 import type { DOMOutputSpec, Node as PMNode } from 'prosemirror-model';
 
-/** rawBlock 的 syntax 标签全集（M2 逐个消灭；M1 仅作兜底分类与样式钩子）。 */
+/** rawBlock 的 syntax 标签全集（M1 仅作兜底分类与样式钩子）。 */
 export type RawSyntax =
   | 'list'
   | 'quote'
@@ -30,7 +29,18 @@ export type RawSyntax =
 
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6];
 
-/** rawBlock → 阅读态样式的过渡映射（pre 系代码观感；M2 逐语法替换成真节点）。 */
+/**
+ * 顶层块的 toDOM：挂 `data-block-id`（评论锚的跳转定位靠它 DOM 查询）。
+ * id 缺省（理论上不出现——adapter 与 plugin 保证每个顶层块都有）就不挂属性。
+ */
+function blockDom(node: PMNode, tag: string): DOMOutputSpec {
+  const attrs: Record<string, string> = {};
+  const id = node.attrs?.id;
+  if (id) attrs['data-block-id'] = String(id);
+  return [tag, attrs, 0] as DOMOutputSpec;
+}
+
+/** rawBlock → 阅读态样式的过渡映射（pre 系代码观感）。 */
 function rawToDOM(node: PMNode): DOMOutputSpec {
   const syntax = String(node.attrs.syntax ?? 'unknown');
   return ['pre', { 'data-raw': syntax, class: `mdw-raw mdw-raw-${syntax}` }, 0];
@@ -43,35 +53,43 @@ export function createMdSchema(): Schema {
       paragraph: {
         group: 'block',
         content: 'inline*',
+        // id：块身份（16 hex，评论锚定位用）。由 adapter（parse）与 blockIds plugin
+        // （编辑期新建块）负责赋值；parseDOM 刻意**不读** data-block-id——
+        // 自复制粘贴出来的块应拿新身份，不是同一块。
+        attrs: { id: { default: null } },
         parseDOM: [{ tag: 'p' }],
-        toDOM: () => ['p', 0] as DOMOutputSpec,
+        toDOM: (node) => blockDom(node, 'p'),
       },
       heading: {
         group: 'block',
         content: 'inline*',
         defining: true,
-        attrs: { level: { default: 1 } },
+        attrs: { level: { default: 1 }, id: { default: null } },
         parseDOM: HEADING_LEVELS.map((level) => ({
           tag: `h${level}`,
           getAttrs: () => ({ level }),
         })),
-        toDOM: (node) => [`h${node.attrs.level as number}`, 0] as DOMOutputSpec,
+        toDOM: (node) => blockDom(node, `h${node.attrs.level as number}`),
       },
       // 兜底块：原文逐字保真（code:true 让视图按 pre 语义保留空白与换行）。
-      // M2 的每一步都是「某个 syntax 值从这棵兜底里搬出去、长成真节点」。
       rawBlock: {
         group: 'block',
         content: 'text*',
         code: true,
         defining: true,
-        attrs: { syntax: { default: 'unknown' } },
+        attrs: { syntax: { default: 'unknown' }, id: { default: null } },
         parseDOM: [
           {
             tag: 'pre[data-raw]',
             getAttrs: (el) => ({ syntax: (el as HTMLElement).getAttribute('data-raw') || 'unknown' }),
           },
         ],
-        toDOM: rawToDOM,
+        toDOM: (node) => {
+          const spec = rawToDOM(node) as [string, Record<string, string>, number];
+          const id = node.attrs?.id;
+          if (id) spec[1] = { ...spec[1], 'data-block-id': String(id) };
+          return spec;
+        },
       },
       text: { group: 'inline' },
       hardBreak: {

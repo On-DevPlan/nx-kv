@@ -1,15 +1,15 @@
 // PM 内核 M1 适配层测试：块数组 ↔ PM 文档双向 + round-trip 字节保真（#274 M1 门禁）。
-// 门禁口径：**同一份语料 split → blocksToPmDoc → pmDocToBlocks → join 逐字节相等**；
-// 兜底语法（列表/引用/代码块/表格/公式/脚注/图片/分隔线）逐字保真，
-// 结构断言钉住已解析语法（标题/段落/五标记/三类链接）的节点形态。
+// 门禁口径：同一份语料 split → blocksToPmDoc → pmDocToBlocks → join 逐字节相等；
+// 兜底语法（列表/引用/代码块/表格/公式/脚注/图片/分隔线）逐字保真。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blocksToPmDoc, pmDocToBlocks } from '../../src/web/frontend/modules/md/pm/adapter.js';
 import { parseInline, serializeInline } from '../../src/web/frontend/modules/md/pm/inline.js';
 import { mdSchema } from '../../src/web/frontend/modules/md/pm/schema.js';
 import { joinMdBlocks, liveBodyBlocks, splitMdBlocks } from '../../src/web/frontend/modules/md/md-parse.js';
+import { blockHash } from '../../src/shared/blocks/index.js';
 
-const roundTrip = (src) => joinMdBlocks(pmDocToBlocks(blocksToPmDoc(splitMdBlocks(src))));
+const roundTrip = (src) => joinMdBlocks(pmDocToBlocks(blocksToPmDoc(splitMdBlocks(src))).blocks);
 // 保真基准 = 块模型规范形（split→join 本尊；如 `## A\n## B` 无空行会被规范成 \n\n）。
 // 本测试钉的是 **PM 层零漂移**：PM 往返 == 块模型往返。
 const canonical = (src) => joinMdBlocks(splitMdBlocks(src));
@@ -66,23 +66,22 @@ test('round-trip 零漂移：混合文档 + 空块 ZWSP 往返 + 尾随空白', 
   ]);
   assert.equal(roundTrip(doc), doc);
 
-  // 空块经 join 编码成 ZWSP，split 还原为 ''：adapter 往返不吞空块
   const blocks = ['前块', '', '后块'];
   const body = joinMdBlocks(blocks);
   assert.ok(body.includes('​'), '空块应编码为 ZWSP');
-  const back = pmDocToBlocks(blocksToPmDoc(blocks));
+  const back = pmDocToBlocks(blocksToPmDoc(blocks)).blocks;
   assert.deepEqual(back, blocks, '空块往返应保持块数组一致');
 
   // 纯空白块（ZWSP+空格）同样保真
   const ws = ['  '];
-  assert.deepEqual(pmDocToBlocks(blocksToPmDoc(ws)), ws);
+  assert.deepEqual(pmDocToBlocks(blocksToPmDoc(ws)).blocks, ws);
 });
 
 test('round-trip：标题剥离契约（liveBodyBlocks 空间）', () => {
   const body = '# 文档标题\n\n正文内容';
   const blocks = liveBodyBlocks(body);
   assert.deepEqual(blocks, ['正文内容'], '首个 H1 块剥离给标题栏');
-  const out = joinMdBlocks(pmDocToBlocks(blocksToPmDoc(blocks)));
+  const out = joinMdBlocks(pmDocToBlocks(blocksToPmDoc(blocks)).blocks);
   assert.equal(out, '正文内容');
 });
 
@@ -176,7 +175,54 @@ test('行内：孤立语法字符最小转义（stable 快路 + escape 兜底）
 });
 
 test('空文档：块数组与 PM doc 的空口径', () => {
-  assert.deepEqual(pmDocToBlocks(blocksToPmDoc([])), ['']);
-  assert.deepEqual(pmDocToBlocks(blocksToPmDoc([''])), ['']);
+  assert.deepEqual(pmDocToBlocks(blocksToPmDoc([])).blocks, ['']);
+  assert.deepEqual(pmDocToBlocks(blocksToPmDoc([''])).blocks, ['']);
   assert.deepEqual(splitMdBlocks(''), ['']);
+});
+
+// ── P2：块身份（id）往返——评论锚的定位依据 ──────────────────────────
+
+test('块 ID：每个顶层块都有 16 hex 身份且互不相同', () => {
+  const doc = blocksToPmDoc(['第一段', '## 标题', '- 列表', '']);
+  const ids = [];
+  doc.forEach((n) => {
+    assert.ok(n.attrs.id, `顶层块 ${n.type.name} 缺 id`);
+    assert.match(n.attrs.id, /^[0-9a-f]{16}$/);
+    ids.push(n.attrs.id);
+  });
+  assert.equal(new Set(ids).size, ids.length, '块 ID 不得重复');
+});
+
+test('块 ID：serialize 吐出索引，hash 与块文本指纹一致、seq 对齐', () => {
+  const blocks = ['第一段', '## 标题'];
+  const { blocks: out, index } = pmDocToBlocks(blocksToPmDoc(blocks));
+  assert.deepEqual(out, blocks, '带 id 不该影响文本往返');
+  assert.equal(index.length, blocks.length);
+  assert.deepEqual(index.map((r) => r.seq), [0, 1]);
+  index.forEach((r, i) => assert.equal(r.hash, blockHash(out[i])));
+});
+
+test('块 ID：savedIndex 挂回——内容没变的块沿用旧 ID，新块拿新 ID', () => {
+  const blocks = ['第一段', '第二段'];
+  const saved = pmDocToBlocks(blocksToPmDoc(blocks)).index;
+  const { index } = pmDocToBlocks(blocksToPmDoc(['第一段', '插入段', '第二段'], mdSchema, saved));
+  const idOf = (text) => index.find((r) => r.excerpt === text)?.blockId;
+  assert.equal(idOf('第一段'), saved[0].blockId);
+  assert.equal(idOf('第二段'), saved[1].blockId);
+  assert.notEqual(idOf('插入段'), saved[0].blockId, '新块是新身份');
+});
+
+test('块 ID：改一个字 ID 跟随（与服务端同一份 shared reconcile）', () => {
+  const saved = pmDocToBlocks(blocksToPmDoc(['第一段内容说明'])).index;
+  const { index } = pmDocToBlocks(blocksToPmDoc(['第一段内容说眀'], mdSchema, saved));
+  assert.equal(index[0].blockId, saved[0].blockId, '改一个字不该换块身份');
+});
+
+test('块 ID：往返幂等（parse→serialize→parse，索引稳定）', () => {
+  const blocks = ['第一段', '## 标题', '- 列表'];
+  const first = pmDocToBlocks(blocksToPmDoc(blocks));
+  const second = pmDocToBlocks(blocksToPmDoc(first.blocks, mdSchema, first.index));
+  assert.deepEqual(second.blocks, first.blocks, '文本零漂移');
+  assert.deepEqual(second.index.map((r) => r.blockId), first.index.map((r) => r.blockId), 'ID 稳定');
+  assert.deepEqual(second.index.map((r) => r.hash), first.index.map((r) => r.hash), '指纹稳定');
 });

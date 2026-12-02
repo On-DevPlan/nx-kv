@@ -150,7 +150,7 @@ CLI docs set / patch task（agent 主写路径）─► { body } ─┤
 | 期 | 内容 | 验收 |
 |---|---|---|
 | **P1 ✅（已落地 2026-12-02）** | `src/shared/blocks/` 纯层（segment/hash/id/reconcile/anchor）+ v26 迁移（`body_blocks`）+ core 行 I/O（`src/core/attachmentdb/blocks.ts`）+ **写路径统一 reconcile**（docs `writeOwnDoc` / localtask `insertTask`+`updateTask`，与正文同事务）+ 单测 20 条 | 已验：reconcile 幂等/插入/改字/重排/重写、同内容双块、锚三级降级；DB 层「任务与文档改正文后老块 ID 不变」；tsc node+web 绿；lint 0 error；schema 决策门禁绿 |
-| P2 | PM schema `attrs.id` + `blockIds` plugin + adapter 索引往返 + `data-block-id`；**前端 md-blocks 切到 shared**（当前前端那份仍是自有实现，靠 §2 同源测试钉住） | `md-pm-adapter` golden：id 往返逐字节；PM 编辑→保存→重开 ID 不变 |
+| P2 ✅（内核侧落地 2026-12-02） | PM schema 三顶层块 `attrs.id`（toDOM 挂 `data-block-id`；parseDOM 刻意不读——粘贴=新身份）+ `blockIds` plugin（缺 ID 补发 / 重复去重）+ adapter 索引往返（parse 挂 savedIndex、serialize 吐 index）+ `onBody` 第三参带索引 | `md-pm-adapter` 15 条含 id 往返 5 条：identity/savedIndex 挂回/改字跟随/往返幂等。**余项**：读路径（docs get / task get 响应带 `blocks` + 契约再生成，等并行会话收口）后 pm-editor 挂载时传入 savedIndex；前端 md-blocks 切 shared（并行 WIP 占着文件，同源测试钉住） |
 | P3 | 划选锚采集（`editorApi.selectionAnchor()`；live 入口先 quote-only）+ reopen 写 `ext_anchor` + resolve + 「定位」跳转/高亮 | 面板实测：评论→定位回跳高亮；改正文后漂移降级正确 |
 | P4 | M3 UI 平齐（sel-menu/斜杠/查找接 PM）后 **flip 默认**（改 `pm-editor-host.tsx` 一处）+ 删 MdPanes ZWSP 路径 | 另行评估，不与本设计绑定 |
 

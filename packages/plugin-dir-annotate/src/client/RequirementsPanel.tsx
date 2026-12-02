@@ -379,17 +379,158 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
 
   return (
     <div className="daq-panel">
-      <div className="daq-head">
-        <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
-        <span className="daq-count">
-          本主题启用 {selected.size} 条
-          {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
-        </span>
-        <span className="daq-spacer" />
-        {/* 空态只留内联那一个主按钮（#220 的口径：同一动作不摆两个 CTA），表头入口在有条目后才出现。
-            表单开着的时候这两个入口都锁掉：新增会清空正在改的内容，刷新会重置表单，
-            静默丢改动比不给点更伤人。 */}
-        {repoKey && entries.length > 0 ? (
+      {/* 头 / 提示 / 表单 / 筛选 / 列表都在滚动层里；主操作在滚动层之外的底栏，
+          dock 被拖矮时「新增条目」也不会被滚走（沿用并行那条线的口径）。 */}
+      <div className="daq-scroll">
+        <div className="daq-head">
+          <b>目录要求{repoName ? ` · ${repoName}` : ''}</b>
+          <span className="daq-count">
+            本主题启用 {selected.size} 条
+            {entries.length > 0 ? ` · 仓库共 ${entries.length} 条` : ''}
+          </span>
+          <span className="daq-spacer" />
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={busy || formOpen}
+            onClick={() => void init()}
+          >
+            刷新
+          </button>
+        </div>
+
+        <div className="daq-hint">
+          条目按仓库保存；「启用」只记在当前主题下，同一主题的任务共享。
+        </div>
+
+        {!repoKey ? (
+          context?.topic.kind === 'group' && context.repos.length > 0 ? (
+            <div className="daq-pick">
+              <span>选择仓库：</span>
+              <select value="" disabled={busy} onChange={(e) => void switchRepo(e.target.value)}>
+                <option value="">请选择</option>
+                {context.repos.map((repo) => (
+                  <option key={repo.key} value={repo.key}>
+                    {repo.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="daq-empty">当前主题没有关联仓库，先在仓库页或组页选定仓库。</div>
+          )
+        ) : (
+          <>
+            {formView}
+
+            {entries.length > 0 ? (
+              <div className="daq-filter">
+                <input
+                  className="daq-input"
+                  value={query}
+                  placeholder="筛选条目：标题 / 路径 / 要求…"
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query ? (
+                  <button type="button" className="btn ghost xs" onClick={() => setQuery('')}>
+                    清除
+                  </button>
+                ) : null}
+                {editingId ? <span className="daq-filter-note">筛选只影响列表显示，正在编辑的条目始终保留</span> : null}
+              </div>
+            ) : null}
+
+            <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
+              {entries.length === 0 ? (
+                <div className="daq-empty">
+                  这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。用右下角「新增条目」加第一条。
+                </div>
+              ) : shownEntries.length === 0 ? (
+                <div className="daq-empty">没有匹配「{query}」的条目。</div>
+              ) : (
+                shownEntries.map((entry) => {
+                  const enabled = selected.has(entry.id);
+                  const isEditing = editingId === entry.id;
+                  return (
+                    <div
+                      className={'daq-row' + (enabled ? ' on' : '') + (isEditing ? ' editing' : '')}
+                      key={entry.id}
+                    >
+                      <div className="daq-main">
+                        <div className="daq-row-head">
+                          <span className="daq-title">{entry.title}</span>
+                          <span className={`daq-state${enabled ? ' on' : ''}`}>
+                            {enabled ? '已启用' : '未启用'}
+                          </span>
+                          {isEditing ? <span className="daq-state editing">编辑中</span> : null}
+                        </div>
+                        <span className="daq-dir">{entry.dir}</span>
+                        <span className="daq-detail">{entry.detail}</span>
+                      </div>
+                      <div className="daq-side">
+                        {confirmId === entry.id ? (
+                          <div className="daq-confirm">
+                            <span className="daq-confirm-text">删除这条？</span>
+                            <button
+                              type="button"
+                              className="btn ghost xs danger"
+                              disabled={busy}
+                              onClick={() => void removeEntry(entry.id)}
+                            >
+                              {busy ? '删除中…' : '确认删除'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost xs"
+                              disabled={busy}
+                              onClick={() => setConfirmId('')}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="daq-row-acts">
+                            <button
+                              type="button"
+                              className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
+                              disabled={busy || !topicKey}
+                              onClick={() => void toggleEnable(entry.id)}
+                            >
+                              {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost xs"
+                              disabled={busy}
+                              onClick={() => startEdit(entry)}
+                            >
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost xs danger daq-del"
+                              disabled={busy}
+                              onClick={() => setConfirmId(entry.id)}
+                            >
+                              删除
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 底栏：唯一主操作，固定在滚动层之外（#220 的口径：同一动作只摆一个 CTA） */}
+      {repoKey ? (
+        <div className="daq-foot">
+          <span className="daq-hint">新增 / 编辑 / 删除影响该仓库的所有主题。</span>
+          <span className="daq-spacer" />
           <button
             type="button"
             className="btn ghost sm daq-cta"
@@ -398,151 +539,8 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
           >
             + 新增条目
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn ghost sm"
-          disabled={busy || formOpen}
-          onClick={() => void init()}
-        >
-          刷新
-        </button>
-      </div>
-
-      <div className="daq-hint">
-        条目按仓库保存；「启用」只记在当前主题下，同一主题的任务共享。
-      </div>
-
-      {!repoKey ? (
-        context?.topic.kind === 'group' && context.repos.length > 0 ? (
-          <div className="daq-pick">
-            <span>选择仓库：</span>
-            <select value="" disabled={busy} onChange={(e) => void switchRepo(e.target.value)}>
-              <option value="">请选择</option>
-              {context.repos.map((repo) => (
-                <option key={repo.key} value={repo.key}>
-                  {repo.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="daq-empty">当前主题没有关联仓库，先在仓库页或组页选定仓库。</div>
-        )
-      ) : (
-        <>
-          {formView}
-
-          {entries.length > 0 ? (
-            <div className="daq-filter">
-              <input
-                className="daq-input"
-                value={query}
-                placeholder="筛选条目：标题 / 路径 / 要求…"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query ? (
-                <button type="button" className="btn ghost xs" onClick={() => setQuery('')}>
-                  清除
-                </button>
-              ) : null}
-              {editingId ? <span className="daq-filter-note">筛选只影响列表显示，正在编辑的条目始终保留</span> : null}
-            </div>
-          ) : null}
-
-          <div className={`daq-list${entries.length === 0 ? ' is-empty' : ''}`}>
-            {entries.length === 0 ? (
-              <div className="daq-empty">
-                这个仓库还没有目录要求条目。例如「docs 目录的文档必须随代码更新」。
-                {formOpen ? null : (
-                  <button type="button" className="btn ghost sm daq-cta" onClick={startAdd}>
-                    新增第一条
-                  </button>
-                )}
-              </div>
-            ) : shownEntries.length === 0 ? (
-              <div className="daq-empty">没有匹配「{query}」的条目。</div>
-            ) : (
-              shownEntries.map((entry) => {
-                const enabled = selected.has(entry.id);
-                const isEditing = editingId === entry.id;
-                return (
-                  <div
-                    className={'daq-row' + (enabled ? ' on' : '') + (isEditing ? ' editing' : '')}
-                    key={entry.id}
-                  >
-                    <div className="daq-main">
-                      <div className="daq-row-head">
-                        <span className="daq-title">{entry.title}</span>
-                        <span className={`daq-state${enabled ? ' on' : ''}`}>
-                          {enabled ? '已启用' : '未启用'}
-                        </span>
-                        {isEditing ? <span className="daq-state editing">编辑中</span> : null}
-                      </div>
-                      <span className="daq-dir">{entry.dir}</span>
-                      <span className="daq-detail">{entry.detail}</span>
-                    </div>
-                    <div className="daq-side">
-                      {confirmId === entry.id ? (
-                        <div className="daq-confirm">
-                          <span className="daq-confirm-text">删除这条？</span>
-                          <button
-                            type="button"
-                            className="btn ghost xs danger"
-                            disabled={busy}
-                            onClick={() => void removeEntry(entry.id)}
-                          >
-                            {busy ? '删除中…' : '确认删除'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost xs"
-                            disabled={busy}
-                            onClick={() => setConfirmId('')}
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="daq-row-acts">
-                          <button
-                            type="button"
-                            className={`btn ghost xs${enabled ? '' : ' daq-cta'}`}
-                            disabled={busy || !topicKey}
-                            onClick={() => void toggleEnable(entry.id)}
-                          >
-                            {busyId === entry.id ? '保存中…' : enabled ? '停用' : '启用'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost xs"
-                            disabled={busy}
-                            onClick={() => startEdit(entry)}
-                          >
-                            编辑
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost xs danger daq-del"
-                            disabled={busy}
-                            onClick={() => setConfirmId(entry.id)}
-                          >
-                            删除
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {entries.length > 0 ? (
-            <div className="daq-hint">新增 / 编辑 / 删除影响该仓库的所有主题。</div>
-          ) : null}
-        </>
-      )}
+        </div>
+      ) : null}
     </div>
   );
 }

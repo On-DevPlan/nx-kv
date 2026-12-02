@@ -93,12 +93,20 @@
 .da-setting-area:focus{outline:none;border-color:var(--mdw-accent-line,#B7D4C8)}
 
 /* 任务 dock 的「目录要求」面板（按主题勾选，条目按仓库管理）。
-   dock 视觉约束：只做浅绿边框强调（实线=启用 / 虚线=未启用），控件内外同色，不铺色块。 */
-.daq-panel{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;padding:2px 0;overflow-y:auto;
+   dock 视觉约束：只做浅绿边框强调（实线=启用 / 虚线=未启用），控件内外同色，不铺色块。
+
+   布局：面板 = flex 纵向两段（滚动层 .daq-scroll / 底部动作栏 .daq-foot），
+   只有 .daq-scroll 滚动；动作栏必须在**滚动层之外**——dock 被拖到 ~250px 时
+   「新增条目」否则会被滚出视野，用户想加条目却没有入口（沿用并行那条线的口径）。 */
+.daq-panel{display:flex;flex-direction:column;height:100%;min-height:0;padding:2px 0;
   --daq-edge:var(--mdw-accent,#2F6F5E);
   --daq-edge:color-mix(in srgb,var(--mdw-accent,#2F6F5E) 70%,#fff);
 }
-/* dock 默认高度很浅：整块面板滚动，列表不再抢 flex 高度（否则会被压成 0，行和操作栏叠在一起） */
+/* 头 / 提示 / 表单 / 筛选 / 列表都在这一层里滚。min-height 是兜底：dock 被拖到比
+   「头 + 动作栏」还矮时，宁可整块面板滚（overflow:auto），也不要把动作栏裁掉。 */
+.daq-scroll{flex:1;min-height:48px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+/* 底部动作栏：唯一主操作。固定在滚动层之外，dock 再矮也点得到。 */
+.daq-foot{flex:none;display:flex;align-items:center;gap:8px;padding:6px 0 0;margin-top:2px;border-top:1px solid var(--line,#E4E2DC)}
 .daq-list{flex:none;min-height:0;overflow:visible;display:flex;flex-direction:column;gap:4px;padding-right:2px}
 .daq-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .daq-head b{font-size:12.5px;color:var(--ink,#222)}

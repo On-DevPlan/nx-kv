@@ -1,8 +1,6 @@
 // 文档存储原语：自有文档 CRUD（DB 唯一真相）+ 外部绑定闭包。
 //
-// **自有文档**（v6 + DOCS_DIR 收口）：正文唯一真相在 `ref_bodies`，身份是 `refs.id`。
-// v8 起没有 rel / 路径：读写入口一律按 refId。
-// `~/.nx-kv/docs/` 不再是文档镜像，也不再承担外部 md 附件目录。
+// **自有文档**：正文唯一真相在 `ref_bodies`，身份是 `refs.id`；没有 rel / 路径，读写入口一律按 refId。
 // **外部绑定**：refs.locator 是绝对路径 / URL（origin='external'），只读引用——
 // 「绑定闭包」= 全部外部 locator 的集合，外部读取只允许落在闭包内：
 // 少了这道闸，`docs get path:D:\任意文件` 就成了任意文件读入口。
@@ -28,6 +26,8 @@ import {
   upsertRefBody,
 } from '../../core/attachmentdb.js';
 import type { DocKind } from '../../core/attachmentdb.js';
+import { clearBodyBlocks, listBodyBlocks, replaceBodyBlocks } from '../../core/attachmentdb/blocks.js';
+import { liveBodyBlocks, reconcileBlocks } from '../../shared/blocks/index.js';
 
 /** 自有文档的一行（正文可能不在库内：历史空壳 / 外部镜像 / 无正文）。 */
 export interface OwnDocRow {
@@ -35,7 +35,7 @@ export interface OwnDocRow {
   id: string;
   /** 外部文件/URL 的实际位置；自有直接 ref 为空串 */
   locator: string;
-  /** 短描述（v7）：列表 / 提示词模板的快速定位标签 */
+  /** 短描述：列表 / 提示词模板的快速定位标签 */
   desc: string;
   size: number;
   /** 正文 md5（列表默认口径需要；没有正文时缺省） */
@@ -57,7 +57,7 @@ export interface OwnDocState {
   kind: DocKind;
   origin: string;
   reason: string;
-  /** 短描述（v7） */
+  /** 短描述 */
   desc: string;
 }
 
@@ -73,7 +73,7 @@ export interface ClosureEntry {
 // 外部目录枚举的跳过名单（Obsidian vault 里也有 .obsidian / node_modules 这类噪音）
 const SKIP_DIRS = new Set(['node_modules', '.git', '.obsidian', '.trash', 'dist', 'build', '__pycache__', '.venv']);
 
-// ─── 自有文档 CRUD（v6：DB 唯一真相，不落盘）───────────────────────────
+// ─── 自有文档 CRUD（DB 唯一真相，不落盘）─────────────────────────────
 
 /**
  * 自有文档列表。默认只给「有正文且非 legacy/external」的正常文档
@@ -99,7 +99,7 @@ export async function listOwnDocs({ includeEmpty = false }: { includeEmpty?: boo
   });
 }
 
-/** 自有文档是否有正文（v6 起存在性 = ref_bodies 有行）。 */
+/** 自有文档是否有正文（存在性 = ref_bodies 有行）。 */
 export async function ownDocExists(refId: string): Promise<boolean> {
   return !!getDb().get(
     `SELECT 1 AS x FROM refs r JOIN ref_bodies b ON b.ref_id = r.id
@@ -152,6 +152,14 @@ export async function writeOwnDoc(refId: string, body: unknown): Promise<string>
       // 正文里用到的资源立刻进 ref_attach：不论从 CLI、面板还是别的模块写入，
       // 都在这个唯一入口同步，避免「有的入口写了关系、有的没写」。
       syncRefAttachments(conn, { refId: id, text });
+      // 块索引重算（v26）：旧索引 + 新正文 → reconcile，**与正文同事务**。
+      // 块 ID 跟内容走而不跟位置走——CLI / 面板 / agent 谁改正文都一样。
+      replaceBodyBlocks(
+        conn,
+        'ref',
+        id,
+        reconcileBlocks(listBodyBlocks(conn, 'ref', id), liveBodyBlocks(text)),
+      );
     },
     { db, mode: 'IMMEDIATE' }
   );
@@ -159,8 +167,7 @@ export async function writeOwnDoc(refId: string, body: unknown): Promise<string>
 }
 
 /**
- * 改短描述（v7）：只动 refs."desc"，不碰正文。
- * ref 是 DB 实体，desc 是列表 / 提示词模板的快速定位标签。
+ * 改短描述：只动 refs."desc"，不碰正文（desc 是列表 / 提示词模板的快速定位标签）。
  */
 export async function setOwnDocDesc(refId: string, desc: unknown): Promise<string> {
   const id = String(refId || '').trim();
@@ -179,7 +186,12 @@ export async function removeOwnDoc(refId: string): Promise<string> {
   const db = getDb();
   // 文档删除 = refs 行删除（ref_bodies / ref_bindings / ref_attach 由 FK CASCADE 跟着走），
   // 它引用过的资源因此变成可列出的孤儿，交给 file orphans / prune 回收。
-  const removed = tx((conn) => forgetDocRef(conn, id), { db, mode: 'IMMEDIATE' });
+  const removed = tx((conn) => {
+    // 块索引没有 FK 可级联（body_id 是多态键，同时指 tasks.id / refs.id），
+    // 硬删正文时必须在同一事务里清掉，否则留孤儿行。
+    clearBodyBlocks(conn, 'ref', id);
+    return forgetDocRef(conn, id);
+  }, { db, mode: 'IMMEDIATE' });
   if (!removed) throw notFound('文档不存在: ' + id);
   return id;
 }

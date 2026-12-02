@@ -82,6 +82,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 22, to: 23, file: 'v23.sql', title: 'task_links.type 扩 move（搬队列不再冒充 reopen）', apply: backfillMoveLinks },
   { from: 23, to: 24, file: 'v24.sql', title: 'task_links.type 删历史别名 feedback（并入 reopen）' },
   { from: 24, to: 25, file: 'v25.sql', title: 'task_links 删 note 列（反馈正文只在子任务正文里）' },
+  { from: 25, to: 26, file: 'v26.sql', title: '块索引表 body_blocks（评论锚的块身份；正文真相不变）' },
 ];
 
 // 人读版本说明（docs/decisions 是决策的唯一权威位置，里面对应一份 date 化的 .md）

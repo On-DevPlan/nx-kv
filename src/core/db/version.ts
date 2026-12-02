@@ -69,7 +69,14 @@
 //   （`# 标题 反馈第 N 轮` + 本轮反馈），边上那份是第三份副本，且零读取方
 //   （CLI chain 不打印、面板只读 type、交付 rounds 段不读）。move 的
 //   'moved to <key>' 属诊断字符串，归属真相在 ext_move_from 与目标队列。
-export const CURRENT_SCHEMA_VERSION = 25;
+// v26（2026-12-02）：新增块索引表 `body_blocks`——正文块的身份（16 hex block_id）
+//   与内容指纹。**正文真相不变**（tasks.body / ref_bodies.body 仍是 markdown TEXT）：
+//   块身份落旁路索引，保存正文时在同一事务里重算（旧索引 + 新正文 → reconcile，
+//   LCS 精确配对 + 相似度携带），ID 跟内容走而不跟位置走。表是纯派生物：随时可从
+//   正文重建，丢了只降级为「引文模糊锚」。用途：评论（划选反馈）能持久定位到
+//   正文某块，而不是只留一段引文文本等人肉对位。分段/hash/reconcile 三份纯函数
+//   住 src/shared/blocks/（前后端同源）；core 只做行 I/O（core 不 import shared）。
+export const CURRENT_SCHEMA_VERSION = 26;
 
 /**
  * 运行时最低 Node 版本。

@@ -20,16 +20,17 @@ const tablesOf = (db) =>
     .all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .map((r) => r.name);
 
-test(`全新目录：建 23 张表 / user_version=${CURRENT_SCHEMA_VERSION} / meta 三件套齐全`, async () => {
+test(`全新目录：建 24 张表 / user_version=${CURRENT_SCHEMA_VERSION} / meta 三件套齐全`, async () => {
   const s = await createTestStore();
   try {
     const tables = tablesOf(s.db);
-    // v18 的 20 张 + v19 新增 4 张插件宿主表 − v20 删 templates = 23
-    assert.equal(tables.length, 23, `实际: ${tables.join(',')}`);
+    // 表数 24：当前 schema 的快照，改 migrations/*.sql 要同步改这里
+    assert.equal(tables.length, 24, `实际: ${tables.join(',')}`);
     for (const t of [
       'meta', 'settings', 'topics', 'tasks', 'repos', 'refs', 'goals',
       'attachments', 'task_attach', 'ref_attach', 'group_refs', 'ref_bodies', 'ref_gc_log',
       'plugin_state', 'plugin_entry_visibility', 'plugin_legacy_data', 'plugin_storage_migrations',
+      'body_blocks',
     ]) {
       assert.ok(tables.includes(t), `缺表 ${t}`);
     }
@@ -44,11 +45,11 @@ test(`全新目录：建 23 张表 / user_version=${CURRENT_SCHEMA_VERSION} / me
     assert.match(meta.created_by, /^nx-kv\//);
     assert.equal(meta.migrated_from_json_at, undefined, '全新库不该有"从 JSON 迁来"的标志');
 
-    // 索引与触发器数量（v20 删 templates 连带删掉它的 2 个索引 → 28 索引 / 1 触发器）
+    // 索引 29 个 / 触发器 1 个：也是 schema 快照
     const idx = s.db.get(
       "SELECT count(*) AS c FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"
     );
-    assert.equal(idx.c, 28);
+    assert.equal(idx.c, 29);
     const trg = s.db.get("SELECT count(*) AS c FROM sqlite_master WHERE type = 'trigger'");
     assert.equal(trg.c, 1);
   } finally {
@@ -62,7 +63,7 @@ test('空文件（0 字节）当全新建库，不当"别人的库"', async () =
     writeFileSync(s.dbPath, '');
     s.open();
     assert.equal(s.core.inspectStore(s.db).storeKind, 'sqlite');
-    assert.equal(tablesOf(s.db).length, 23);
+    assert.equal(tablesOf(s.db).length, 24);
   } finally {
     s.reset();
   }
@@ -82,7 +83,6 @@ test('有表但没有 store_kind → 拒绝（不自动建表，不动别人的�
       assert.match(err.message, /缺 meta\.store_kind/);
       return true;
     });
-    // 原文件没被改：还是只有那一张表
     const check = openRaw(s.dbPath, { readOnly: true });
     try {
       assert.deepEqual(
@@ -191,7 +191,6 @@ test('schema 约束：topics.key UNIQUE / repos.ext 必须 JSON 对象 / 外键�
     insertTopic('t1', 'r1');
     assert.throws(() => insertTopic('t1', 'r1'), /唯一约束|UNIQUE/);
 
-    // repos.ext 必须是 JSON 对象（数组/字符串都拒）
     assert.throws(() => insertRepo('r2', '[]'), /constraint|CHECK/i);
     assert.throws(() => insertRepo('r3', 'not-json'), /constraint|CHECK/i);
 
@@ -252,7 +251,6 @@ test('库文件里的 PRAGMA 头被 migrator 过滤（DDL 里不能有 journal_m
   const ddl = ddlOf(raw);
   assert.doesNotMatch(ddl, /^PRAGMA\s+journal_mode/im);
   assert.doesNotMatch(ddl, /^PRAGMA\s+user_version/im);
-  // 正文里的表定义一条都不能少
   for (const t of ['topics', 'tasks', 'repos', 'meta', 'settings']) {
     assert.match(ddl, new RegExp(`CREATE TABLE ${t} `));
   }

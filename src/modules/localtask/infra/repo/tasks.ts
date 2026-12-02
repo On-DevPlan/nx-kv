@@ -21,6 +21,8 @@ import { ROUND_LINK_KINDS } from '../../../../shared/links/kinds.js';
  */
 const ROUND_KINDS_SQL = ROUND_LINK_KINDS.map((k) => `'${k}'`).join(',');
 import { syncTaskAttachments } from '../../../../core/attachmentdb.js';
+import { clearBodyBlocks, listBodyBlocks, replaceBodyBlocks } from '../../../../core/attachmentdb/blocks.js';
+import { liveBodyBlocks, reconcileBlocks } from '../../../../shared/blocks/index.js';
 import type { DbApi } from '../../../../core/db/driver.js';
 import type { TaskObject } from './rows.js';
 
@@ -201,6 +203,13 @@ export function insertTask(topicId: number, task: TaskPatch = {}): { id: number;
     writeLocalDeps(conn, topicId, Number(row.id), fields.depsLocal);
     // 正文里已经写了 fileId / nxkv 链接：入库即建资源关系，不等到领取才解析。
     syncTaskAttachments(conn, { taskId: Number(row.id), text: c.body ?? '', atMs: at });
+    // 块索引首建（v26）：新建任务也要有块身份——否则它的第一块评论无处可锚。
+    replaceBodyBlocks(
+      conn,
+      'task',
+      String(row.id),
+      reconcileBlocks(listBodyBlocks(conn, 'task', String(row.id)), liveBodyBlocks(String(c.body ?? ''))),
+    );
     return { id: seq, rowId: Number(row.id), task: getTaskRow(topicId, seq, conn)!.task };
   });
 }
@@ -454,11 +463,21 @@ export function updateTask(topicId: number, seq: number, patch: TaskPatch = {}):
     writeLocalDeps(conn, topicId, Number(cur.row.id), fields.depsLocal);
     // 只有正文真的变了才重写资源关系：status/feedback 更新不动 task_attach。
     if (patch.text !== undefined || patch.body !== undefined) {
+      const bodyText = String(merged.text ?? fields.columns.body ?? '');
       syncTaskAttachments(conn, {
         taskId: Number(cur.row.id),
-        text: merged.text ?? fields.columns.body ?? '',
+        text: bodyText,
         atMs: params.at,
       });
+      // 块索引重算（v26）：旧索引 + 新正文 → reconcile，**与正文同事务**。
+      // 块 ID 跟内容走而不跟位置走——面板 / CLI / agent 谁改正文都一样。
+      // 身份用 tasks.id（不是 seq）：seq 在队列内可见、搬队列会变，tasks.id 不会。
+      replaceBodyBlocks(
+        conn,
+        'task',
+        String(cur.row.id),
+        reconcileBlocks(listBodyBlocks(conn, 'task', String(cur.row.id)), liveBodyBlocks(bodyText)),
+      );
     }
     return getTaskRow(topicId, seq, conn)!.task;
   });
@@ -478,6 +497,8 @@ export function purgeTask(topicId: number, seq: number): boolean {
     if (!row) return false;
     conn.run('DELETE FROM task_deps WHERE task_id = :id', { id: row.id });
     conn.run('DELETE FROM task_deps WHERE dep_id = :id', { id: row.id });
+    // 块索引没有 FK 可级联（body_id 是多态键），硬删任务时同事务清掉。
+    clearBodyBlocks(conn, 'task', String(row.id));
     const r = conn.run('DELETE FROM tasks WHERE repo_topic_id = :t AND seq = :s', { t: topicId, s: seq });
     return Number(r.changes) === 1;
   });

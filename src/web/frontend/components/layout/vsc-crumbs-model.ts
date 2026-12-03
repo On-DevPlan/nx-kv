@@ -1,15 +1,14 @@
 // VS Code 式面包屑的数据模型（纯函数，单测直接吃——#254）。
 //
-// 三段：**命名空间 → 组/仓库 → 任务**；点任一段弹「同级的其余」：
+// 三段：**命名空间 → 队列（topic）→ 任务**；点任一段弹「同级的其余」：
 //   · ns 段下拉 = 其余命名空间（点击 = 侧栏切过去 + 落到它的首个成员页）
-//   · 组段下拉 = **该命名空间在左侧边栏里的条目**（组行 + 仓库行，不摊组成员 —— #301）；
-//     组行与仓库行**对称**：都是队列（topic）的容器，`›` 展开出的都是队列，队列再展开任务（#302）
+//   · 队列段下拉 = **该命名空间下的全部队列**（#309：topic/task 层次固定，不识别 repo——
+//     不再按「组行 / 仓库行」组织；每行 `›` 展开自己的任务）
 //   · 任务段下拉 = 同队列**其余**任务（pending→plan→claimed→done 序）
 //
 // 数据口径（都不新增后端字段）：
 //   · 命名空间 = prefs.namespaces（纯 UI 分区；items 键 'board:<id>' | '<仓库key>'）
-//   · 组 = ns items 里的 'board:<id>'（与侧栏同一份条目；成员仓库不展开成行 —— #301）
-//   · 仓库 / 队列 = 侧栏的仓库行 + 它的本机队列（topic）；cwd 取 topic.cwd（复制寻址用）
+//   · 队列 = ns items 展平（board 摊成员仓库的队列 + 仓库直挂队列，#309）；cwd 取 topic.cwd
 //   · 未分组 = 不在任何 ns items 里的队列（伪分区，不进下拉的「其余」里）
 //   · 复制两路固定分工（#302，不再走偏好开关）：路径钮 = 原始寻址「cwd #任务号」；
 //     复制钮 / 下拉任务条目 = 访问提示词（CLI 指令块）——提示词自检：这条正是
@@ -27,7 +26,7 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
     taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
-    children = 面板内的下一层（#294/#302）：**组 / 仓库 → 队列，队列 → 该队列的任务**，
+    children = 面板内的下一层（#294/#309）：**队列行 → 该队列的任务**，
     点击落各自那一层的页面（组页 / 目录页 / 任务页）。
     preview = #297：任务行 hover 时浮出的预览卡片数据（标题 / 摘要 / 状态 / 时间）。 */
 export interface VscSibling {
@@ -386,6 +385,47 @@ export function nsFirstTargetOf(ns: { items?: string[] } | null | undefined, row
 }
 
 /**
+ * 命名空间 → **队列清单**（#309 段 2 口径）：items 展平成队列——board 条目摊开成员仓库的
+ * 队列，仓库条目取它自己的队列；items 序、按 topicKey 去重。
+ * 不识别 repo：多队列仓库每条队列独立成行，没队列的登记仓库不出行（只画 topic/task 层次）。
+ */
+export function nsQueuesOf(
+  ns: { items?: string[] } | null | undefined,
+  rows: LocalTopic[],
+  repoData: Partial<RepoData> = {}
+): LocalTopic[] {
+  const boards = repoData.boards || [];
+  const queuesByRepoKey = new Map<string, LocalTopic[]>();
+  for (const t of rows || []) {
+    const k = t && t.repo && t.repo.key ? String(t.repo.key) : '';
+    if (!k) continue;
+    const bucket = queuesByRepoKey.get(k);
+    if (bucket) bucket.push(t);
+    else queuesByRepoKey.set(k, [t]);
+  }
+  const out: LocalTopic[] = [];
+  const seen = new Set<string>();
+  const push = (t: LocalTopic | undefined) => {
+    if (!t || !t.key || seen.has(String(t.key))) return;
+    seen.add(String(t.key));
+    out.push(t);
+  };
+  for (const k of (ns && Array.isArray(ns.items) ? ns.items : [])) {
+    const key = String(k || '');
+    if (key.startsWith('board:')) {
+      const b = boards.find((x) => x && String(x.id) === key.slice(6));
+      for (const m of (b && Array.isArray(b.repos) ? b.repos : []) as Array<{ key?: string }>) {
+        if (!m || !m.key) continue;
+        for (const t of queuesByRepoKey.get(String(m.key)) || []) push(t);
+      }
+    } else if (key) {
+      for (const t of queuesByRepoKey.get(key) || []) push(t);
+    }
+  }
+  return out;
+}
+
+/**
  * 路由 → VS Code 式三段面包屑（含每段同级清单）。
  * 非任务路由（无队列可锚定）返回 null——那些页面继续用旧 RouteBreadcrumb。
  */
@@ -441,30 +481,14 @@ export function vscTrailOf(
     .filter((n) => !ns || n.id !== ns.id)
     .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id, iconName: 'flow' }));
 
-  // ── 段 2：组 / 仓库（#301：清单 = **侧栏该命名空间的条目**，不把组摊成成员仓库）──
-  // #302：组与仓库**对称**——两者都是队列的容器，`›` 展开出的都是队列行；队列行再 `›`
-  // 展开自己的任务。单队列仓库融合成队列行（不插一档只看一次的中间层）。
-  const entries: VscNsEntry[] = ns
-    ? nsEntriesOf(ns, rows, repoData)
-    : ungroupedDirs(rows, boards, nsList).map((t) => ({
-        kind: 'dir' as const,
-        label: String(t.name || t.key),
-        hash: '#/dir/' + encodeURIComponent(String(t.key)),
-        repoKey: t.repo && t.repo.key ? String(t.repo.key) : '',
-        queues: [t],
-      }));
-
-  // 当前条目：组锚定路由 = 组行；目录路由 = 队列行（**永远显示队列名**，不拿组名顶替——
-  // 侧栏高亮的也是这一行，面包屑三段就是 ns → topic → task，与用户口径一致）。
-  const currentHash = isGroup && board ? '#/group/' + encodeURIComponent(String(board.id)) : '#/dir/' + encodeURIComponent(String(topic.key));
-
-  // 队列 → 面板行：点行跳该队列，点 › 展开任务（#294 口径不变）
-  // `isCurrent`：这一条就是当前所在队列（在组子层里出现时标出来，方便定位「我在哪」）
-  const queueRowOf = (t: LocalTopic, isCurrent = false): VscSibling => {
+  // ── 段 2：队列（#309：直接显示 topic/task 层次——下拉 = 该 ns 的队列清单，
+  // 每行 `›` 展开自己的任务；不识别 repo，没有组行 / 仓库行 / 容器行）──
+  // 未分组（不在任何 ns）时退回「ns 之外的其余队列」同一套行口径。
+  // 当前队列不列进自己的同级（label 已是它）。
+  const queueRowOf = (t: LocalTopic): VscSibling => {
     const key = String(t.key);
     const hash = '#/dir/' + encodeURIComponent(key);
     const label = String(t.name || key);
-    const repoName = t.repo && t.repo.name ? String(t.repo.name) : '';
     const kids = taskSiblingsOf(t, hash, { cap: 30 });
     const sib: VscSibling = {
       label,
@@ -474,40 +498,14 @@ export function vscTrailOf(
       cwd: String(t.cwd || ''),
       dirName: label,
     };
-    // 组里的队列来自不同仓库，名字撞车时用仓库名区分；当前队列额外标一下
-    const note = [repoName && repoName !== label ? repoName : '', isCurrent ? '（当前）' : ''].filter(Boolean).join(' ');
-    if (note) sib.note = note;
     if (kids.length) sib.children = kids;
     return sib;
   };
 
-  const siblingOf = (e: VscNsEntry): VscSibling => {
-    const queues = e.queues.filter((t) => t && t.key);
-    const isCur = (t: LocalTopic) => !isGroup && String(t.key) === String(topic!.key);
-
-    if (e.kind === 'board') {
-      const kids = queues.map((t) => queueRowOf(t, isCur(t)));
-      const sib: VscSibling = { label: e.label, hash: e.hash, iconName: 'board' };
-      if (kids.length) sib.children = kids;
-      else sib.note = '（无队列）';
-      return sib;
-    }
-    // 单队列仓库 = 队列行本身
-    if (e.queues.length === 1 && e.hash) return queueRowOf(e.queues[0]!);
-    if (queues.length) {
-      const sib: VscSibling = { label: e.label, hash: '', repoKey: e.repoKey || '', note: `${queues.length} 条队列` };
-      sib.children = queues.map((t) => queueRowOf(t, isCur(t)));
-      return sib;
-    }
-    return { label: e.label, hash: '', repoKey: e.repoKey || '', note: '（无队列）' };
-  };
-
-  const ownerSiblings: VscSibling[] = entries
-    // 自己那一行不列（组路由排除组行、目录路由排除队列行）
-    .filter((e) => !(e.hash && e.hash === currentHash))
-    // 同一个仓库只留一行：多条队列 / 换过 key 时，也不会把「当前仓库」当成别的目录列出来
-    .filter((e) => !(!isGroup && e.kind === 'dir' && !!repoKey && e.repoKey === repoKey))
-    .map(siblingOf);
+  const nsQueues = ns ? nsQueuesOf(ns, rows, repoData) : ungroupedDirs(rows, boards, nsList);
+  const ownerSiblings: VscSibling[] = nsQueues
+    .filter((t) => t && t.key && String(t.key) !== String(topic.key))
+    .map(queueRowOf);
 
   // ── 段 3：任务；下拉 = 同队列其余任务 ──
   const taskSiblings: VscSibling[] = [];
@@ -520,7 +518,8 @@ export function vscTrailOf(
     { kind: 'ns', label: ns ? String(ns.name || ns.id) : '未分组', siblings: nsSiblings },
     {
       kind: 'owner',
-      label: isGroup && board ? String(board.name) : String(topic.name || topic.key),
+      // 段 2 = 当前队列名（组页无 task 时 vscTrailOf 返回 null 走旧面包屑，组名分支不存在）
+      label: String(topic.name || topic.key),
       siblings: ownerSiblings,
     },
   ];

@@ -87,7 +87,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
               type="button"
               className="vsc-crumb-t"
               disabled={!seg.siblings.length}
-              title={seg.siblings.length ? `显示「${seg.label}」的同级（点 › 逐层展开：组/仓库 → 队列 → 任务）` : seg.label}
+              title={seg.siblings.length ? `显示「${seg.label}」的同级（点 › 逐层展开：队列 → 任务）` : seg.label}
               onClick={(e) => openSiblings(seg, e)}
             >
               {seg.label}

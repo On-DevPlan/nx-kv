@@ -74,27 +74,26 @@ test('ns 段同级 = 其余命名空间（不含当前），带 nsId', () => {
   assert.deepEqual(nsSeg.siblings, [{ label: 'b', hash: '', nsId: 'ns_b', iconName: 'flow' }]);
 });
 
-test('#301 组段同级 = 侧栏该命名空间的条目（组行在前，组成员不摊平）', () => {
+test('#309 队列段同级 = 该 ns 的队列清单（不含当前队列；组行 / 仓库行不再出现）', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
   const owner = t.segments[1];
-  // ns items = ['board:b_nx', 'github.com/on/solo']：当前是目录行 → 组行照常列出来
-  // （侧栏里也有这一行），成员仓库 nx-sk 属于组、不是条目 → **不出现**
+  // ns items = ['board:b_nx', 'github.com/on/solo'] → 队列 = [t_kv(当前，排除), t_sk, t_solo]
   assert.deepEqual(
     owner.siblings.map((s) => s.hash),
-    ['#/group/b_nx', '#/dir/t_solo']
+    ['#/dir/t_sk', '#/dir/t_solo']
   );
   assert.deepEqual(
     owner.siblings.map((s) => s.label),
-    ['nx', 'solo']
+    ['nx-sk', 'solo']
   );
   assert.equal(
-    owner.siblings.some((s) => s.label === 'nx-sk'),
+    owner.siblings.some((s) => s.label === 'nx'),
     false,
-    '组成员不该被摊平进同级清单'
+    '组行不再出现在队列段（不识别 repo，也不识别组容器）'
   );
 });
 
-test('#301 段 2 的口径：目录路由 = 目录名，组路由 = 组名', () => {
+test('#309 段 2 的口径：一律显示队列名（组锚定任务页也是它所在队列的名字）', () => {
   const inNs = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
   assert.equal(inNs.segments[1].label, 'nx-kv');
   // ns 只挂仓库（没有 board:<b_nx>）时也一样：段 2 不因为「仓库属于某个看板」就改口
@@ -102,12 +101,12 @@ test('#301 段 2 的口径：目录路由 = 目录名，组路由 = 组名', () 
     namespaces: [{ id: 'ns_nx', name: 'nx', items: ['github.com/on/nx-kv', 'github.com/on/solo'] }],
   });
   assert.equal(repoOnly.segments[1].label, 'nx-kv');
-  // 组锚定路由才是组名（组页本身就是「这个组」）
+  // 组锚定任务页：层次固定 topic/task，段 2 = 任务所在队列
   const group = vscTrailOf({ view: 'group', key: 'b_nx', task: '30' }, ROWS, REPO_DATA, PREFS);
-  assert.equal(group.segments[1].label, 'nx');
+  assert.equal(group.segments[1].label, 'nx-kv');
 });
 
-test('#302 组行 = 队列容器：› 展开成员队列（与仓库行对称），队列行再展开任务', () => {
+test('#309 队列行 = 队列本身：点行跳队列页，› 展开自己的任务', () => {
   const rows = [
     { ...TOPIC_NXKV, tasks: [{ id: 60, status: 'pending', deletedAt: '', migratedTo: null }] },
     TOPIC_NXSK,
@@ -115,33 +114,25 @@ test('#302 组行 = 队列容器：› 展开成员队列（与仓库行对称�
     TOPIC_FREE,
   ];
   const t = vscTrailOf({ view: 'dir', key: 't_solo' }, rows, REPO_DATA, PREFS);
-  const board = t.segments[1].siblings.find((s) => s.label === 'nx');
-  assert.ok(board, '组行应在同级清单里');
-  assert.equal(board.hash, '#/group/b_nx', '点行仍然进组页');
-  assert.equal(board.iconName, 'board');
+  const kv = t.segments[1].siblings.find((s) => s.label === 'nx-kv');
+  assert.ok(kv, '队列行应在同级清单里');
+  assert.equal(kv.hash, '#/dir/t_kv', '点行跳该队列');
+  assert.equal(kv.topicKey, 't_kv', '队列行要知道自己属于哪条队列（预览开关按它判）');
   assert.deepEqual(
-    board.children.map((c) => c.label),
-    ['nx-kv', 'nx-sk'],
-    '组子层 = 成员仓库的队列（与「仓库 → 队列」同构）'
-  );
-  assert.equal(board.children[0].hash, '#/dir/t_kv', '队列行点行跳该队列');
-  assert.equal(board.children[0].topicKey, 't_kv', '队列行要知道自己属于哪条队列（预览开关按它判）');
-  assert.deepEqual(
-    board.children[0].children.map((c) => c.label),
+    kv.children.map((c) => c.label),
     ['#60'],
-    '队列行再展开就是它的任务（#294 口径不变）'
+    '队列行 › 展开就是它的任务（#294 口径不变）'
   );
 });
 
-test('#302 组子层把当前队列标出来（不重复成同级，但子层里要看得出「我在哪」）', () => {
+test('#309 当前队列不列进自己的同级（段 2 的 label 就是它，无「（当前）」标记概念）', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv' }, ROWS, REPO_DATA, PREFS);
-  const board = t.segments[1].siblings.find((s) => s.label === 'nx');
-  assert.deepEqual(board.children.map((c) => c.label), ['nx-kv', 'nx-sk']);
-  assert.equal(board.children[0].note, '（当前）', '当前队列在组子层里带标记');
-  assert.equal(board.children[1].note, undefined, '别的队列不加噪声');
+  const labels = t.segments[1].siblings.map((s) => s.label);
+  assert.equal(labels.includes('nx-kv'), false, '当前队列不出现在同级里');
+  assert.deepEqual(labels, ['nx-sk', 'solo']);
 });
 
-test('#302 组页路由：当前组整行不列，别的组把队列列全', () => {
+test('#309 组锚定路由：同级清单也是 ns 的队列清单（当前队列除外）', () => {
   const rows = [
     { ...TOPIC_NXKV, tasks: TOPIC_NXKV.tasks.map((t) => (t.id === 30 ? { ...t, boardMark: 'b_nx' } : t)) },
     TOPIC_NXSK,
@@ -151,11 +142,15 @@ test('#302 组页路由：当前组整行不列，别的组把队列列全', () 
   const prefs = { namespaces: [{ id: 'ns_nx', name: 'nx', items: ['board:b_nx', 'board:b_other'] }] };
   const t = vscTrailOf({ view: 'group', key: 'b_nx', task: '30' }, rows, { boards }, prefs);
   assert.ok(t);
-  assert.deepEqual(t.segments[1].siblings.map((s) => s.label), ['other'], '当前组不出现在自己的同级里');
-  assert.deepEqual(t.segments[1].siblings[0].children.map((c) => c.label), ['solo'], '组页里别的组照样能展开队列');
+  assert.deepEqual(t.segments[1].siblings.map((s) => s.label), ['nx-sk', 'solo'], '当前队列不出现在同级里');
+  assert.deepEqual(
+    t.segments[1].siblings.map((s) => s.hash),
+    ['#/dir/t_sk', '#/dir/t_solo'],
+    '队列行一律落目录页（不识别组容器）'
+  );
 });
 
-test('#302 多队列仓库 = 容器行（没有落点，就地展开成队列行）', () => {
+test('#309 多队列仓库：每条队列独立一行（不聚合仓库容器行）', () => {
   const TOPIC_M1 = {
     key: 't_m1',
     name: 'multi',
@@ -174,27 +169,25 @@ test('#302 多队列仓库 = 容器行（没有落点，就地展开成队列行
   const repoData = { boards: BOARDS, repos: [{ key: 'github.com/on/multi', name: 'multi-repo' }] };
   const prefs = { namespaces: [{ id: 'ns_nx', name: 'nx', items: ['github.com/on/nx-kv', 'github.com/on/multi'] }] };
   const t = vscTrailOf({ view: 'dir', key: 't_kv' }, rows, repoData, prefs);
-  const multi = t.segments[1].siblings.find((s) => s.label === 'multi-repo');
-  assert.ok(multi, '多队列仓库按仓库名出一行（容器行）');
-  assert.equal(multi.hash, '', '容器行没有落点：点整行就地展开');
-  assert.equal(multi.note, '2 条队列');
-  assert.deepEqual(multi.children.map((c) => c.label), ['multi', 'multi-old'], '子层是它的队列（items 内按队列顺序）');
-  assert.equal(multi.children[0].hash, '#/dir/t_m1');
-  assert.deepEqual(multi.children[0].children.map((c) => c.label), ['#70'], '队列行再展开是该队列的任务');
+  assert.deepEqual(
+    t.segments[1].siblings.map((s) => s.label),
+    ['multi', 'multi-old'],
+    '同一仓库的两条队列各出一行（items 内按队列顺序）'
+  );
+  const m1 = t.segments[1].siblings[0];
+  assert.equal(m1.hash, '#/dir/t_m1');
+  assert.deepEqual(m1.children.map((c) => c.label), ['#70'], '队列行再展开是该队列的任务');
 });
 
-test('#301 登记了但还没有队列的仓库也列一行（与侧栏对齐），点击有提示位', () => {
+test('#309 登记了但还没有队列的仓库不出行（不识别 repo：只画 topic/task 层次）', () => {
   const repoData = { boards: BOARDS, repos: [{ key: 'github.com/on/nx-kv' }, { key: 'github.com/on/empty', name: 'empty-dir' }] };
   const prefs = { namespaces: [{ id: 'ns_nx', name: 'nx', items: ['github.com/on/nx-kv', 'github.com/on/empty'] }] };
   const t = vscTrailOf({ view: 'dir', key: 't_kv' }, ROWS, repoData, prefs);
-  const empty = t.segments[1].siblings.find((s) => s.label === 'empty-dir');
-  assert.ok(empty, '没有队列的仓库不该从清单里消失');
-  assert.equal(empty.hash, '');
-  assert.equal(empty.note, '（无队列）');
+  assert.deepEqual(t.segments[1].siblings.map((s) => s.label), []);
 });
 
-test('#301 当前仓库不出现在自己的同级里（同一仓库多条队列 / 换过 key）', () => {
-  // 两条队列挂同一仓库（旧 key 残留）：route 指向第二条，第一条也不能被当成「别的目录」列出来
+test('#309 当前队列不列，同仓库的其它队列照列（按 topic 身份排除，不按仓库）', () => {
+  // 两条队列挂同一仓库（旧 key 残留）：route 指向第二条，第一条按自己的 topic 身份照列
   const rows = [
     { ...TOPIC_NXKV, key: 't_kv_old' },
     { ...TOPIC_NXKV, key: 't_kv', tasks: [] },
@@ -204,8 +197,8 @@ test('#301 当前仓库不出现在自己的同级里（同一仓库多条队列
   const t = vscTrailOf({ view: 'dir', key: 't_kv' }, rows, REPO_DATA, prefs);
   assert.deepEqual(
     t.segments[1].siblings.map((s) => s.label),
-    ['nx', 'solo'],
-    '同仓库的其它队列行一律不列（否则就是「自己出现在自己的同级里」），组行照常列'
+    ['nx-kv', 'solo'],
+    '只排除当前队列这一条，不牵连同仓库的其它队列'
   );
 });
 
@@ -263,7 +256,7 @@ test('组锚定路由：board 用 findGroupTask 解析的看板，任务同级�
   assert.equal(t.boardId, 'b_nx');
   const taskSeg = t.segments[2];
   assert.ok(taskSeg.siblings.every((s) => s.hash.startsWith('#/group/b_nx?task=')));
-  assert.equal(t.segments[1].label, 'nx');
+  assert.equal(t.segments[1].label, 'nx-kv', '段 2 = 任务所在队列名（#309）');
 });
 
 test('nsDirsOf：board 成员展开 + 直挂仓库，按 items 序去重（未分组口径仍靠它）', () => {
@@ -349,10 +342,8 @@ test('#302 下拉任务行带 claimable（该队列的队首可领任务），�
   ];
   const t2 = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, rows, REPO_DATA, PREFS);
   const ownerSeg = t2.segments[1];
-  // 组行（owner 段顶层）→ 展开出成员队列行 → 队列行再展开任务子层
-  const boardRow = ownerSeg.siblings.find((s) => s.hash === '#/group/b_nx');
-  assert.ok(boardRow && boardRow.children, '组行应展开出成员队列');
-  const skRow = boardRow.children.find((s) => s.topicKey === 't_sk');
+  // 队列段顶层 = 队列行（#309）→ 队列行 › 展开任务子层
+  const skRow = ownerSeg.siblings.find((s) => s.topicKey === 't_sk');
   assert.ok(skRow && skRow.children, 'nx-sk 队列行应展开出任务子层');
   const c11 = skRow.children.find((s) => s.taskId === '11');
   const c12 = skRow.children.find((s) => s.taskId === '12');
@@ -381,7 +372,7 @@ test('#294 目录项展开：同级目录带 children（该目录的任务，状
     TOPIC_SOLO,
     TOPIC_FREE,
   ];
-  // #301 起同级清单 = ns 条目本身，所以 nx-sk 要**作为条目**出现在 ns 里
+  // #309 起同级清单 = ns 的队列清单，所以 nx-sk 要**作为队列行**出现在 ns 里
   const prefs = { namespaces: [{ id: 'ns_nx', name: 'nx', items: ['board:b_nx', 'github.com/on/nx-sk', 'github.com/on/solo'] }] };
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, rows, REPO_DATA, prefs);
   const owner = t.segments[1];

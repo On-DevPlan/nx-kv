@@ -11,7 +11,7 @@
 // **所有任务预览共用这一份**：面包屑下拉、任务列表行、侧栏任务子行都走
 // `useTaskHoverPreview()` + `<TaskHoverCard>`，别各自再写一遍计时器与版面。
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { TaskPreview } from './vsc-crumbs-model.js';
+import type { TaskPreview } from './task-preview.js';
 import { ScrollArea } from '../scroll/index.js';
 import './task-hover-card.css';
 

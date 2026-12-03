@@ -23,7 +23,7 @@ import { createTaskAndOpen } from '../../modules/task/create.js';
 import { statusTone, statusShort } from '../status-tag/model.js';
 import { sortTasksForDisplay, isGroupTask } from '../../modules/board/board-view.js';
 import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
-import { taskPreviewOf } from '../layout/vsc-crumbs-model.js';
+import { taskPreviewOf } from '../layout/task-preview.js';
 import type { AppRoute, LocalTask } from '../../types.js';
 
 // 任务行的单字状态徽标（侧栏太窄，只放一个字）：等=待领取 / 跑=进行中 / 完=已完成 / 档=收口。

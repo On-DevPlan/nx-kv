@@ -2,19 +2,22 @@
 //
 // 三段：**命名空间 → 队列（topic）→ 任务**；点任一段弹「同级的其余」：
 //   · ns 段下拉 = 其余命名空间（点击 = 侧栏切过去 + 落到它的首个成员页）
-//   · 队列段下拉 = **该命名空间下的全部队列**（#309：topic/task 层次固定，不识别 repo——
-//     不再按「组行 / 仓库行」组织；每行 `›` 展开自己的任务）
+//   · 队列段下拉 = **该命名空间下的全部 topic**（#309/#311：组也是一条 topic——
+//     `board:<id>` 出组行（展开本组任务），仓库条目摊成它的队列行；不识别 repo 容器行）
 //   · 任务段下拉 = 同队列**其余**任务（pending→plan→claimed→done 序）
 //
 // 数据口径（都不新增后端字段）：
 //   · 命名空间 = prefs.namespaces（纯 UI 分区；items 键 'board:<id>' | '<仓库key>'）
-//   · 队列 = ns items 展平（board 摊成员仓库的队列 + 仓库直挂队列，#309）；cwd 取 topic.cwd
+//   · 组 = items 里的 'board:<id>'，**自身一条 topic**（侧栏组行同样只展开本组任务）；
+//     仓库 = 它自己的队列，cwd 取 topic.cwd
 //   · 未分组 = 不在任何 ns items 里的队列（伪分区，不进下拉的「其余」里）
 //   · 复制两路固定分工（#302，不再走偏好开关）：路径钮 = 原始寻址「cwd #任务号」；
 //     复制钮 / 下拉任务条目 = 访问提示词（CLI 指令块）——提示词自检：这条正是
 //     所在队列 get 会领到的队首可领任务时省掉 show（get 的返回自带原文）。
-import { findGroupTask } from '../../modules/board/board-view.js';
+import { findGroupTask, taskInBoard } from '../../modules/board/board-view.js';
 import type { AppRoute, BoardRow, LocalTask, LocalTopic, Prefs, RepoData } from '../../types.js';
+import { taskPreviewOf } from './task-preview.js';
+import type { TaskPreview } from './task-preview.js';
 
 // 兄弟模块类型桥：board-view 尚未类型化（与 crumbs.ts 同一款桥），按真实契约收窄。
 const findGroupTaskBridge = findGroupTask as unknown as (
@@ -26,7 +29,7 @@ const findGroupTaskBridge = findGroupTask as unknown as (
 
 /** 同级下拉的一项：hash 直跳；nsId 特殊（先切侧栏命名空间再落它的首个成员页）。
     taskId = 任务段下拉的任务条目（#261：hover 双按钮用——复制该任务路径 / 旁路预览）。
-    children = 面板内的下一层（#294/#309）：**队列行 → 该队列的任务**，
+    children = 面板内的下一层（#294/#311）：**组行 → 本组任务，队列行 → 该队列的任务**，
     点击落各自那一层的页面（组页 / 目录页 / 任务页）。
     preview = #297：任务行 hover 时浮出的预览卡片数据（标题 / 摘要 / 状态 / 时间）。 */
 export interface VscSibling {
@@ -50,23 +53,6 @@ export interface VscSibling {
   children?: VscSibling[];
   /** 任务行的预览载荷（#297 Hover Card；容器 / 队列行没有） */
   preview?: TaskPreview;
-}
-
-/** 任务预览卡的内容（#297）：只放展示所需的纯数据，渲染交给组件。 */
-export interface TaskPreview {
-  id: string;
-  /** 标题：首个 markdown 标题，没有就用首行 */
-  title: string;
-  /** 正文全文（已去 markdown 标记，换行保留；卡片内滚动阅读） */
-  excerpt: string;
-  status: string;
-  /** 状态中文（待领取 / 草稿 / 进行中 / 已完成），未知态回落原始 status */
-  statusLabel: string;
-  createdAt: string;
-  doneAt: string;
-  round: number;
-  /** 正文内嵌图片数（![](...) 的个数）——卡片只报数，不拉附件 */
-  images: number;
 }
 
 /** 面包屑一段。 */
@@ -103,104 +89,20 @@ function statusNote(t: LocalTask): string {
 const STATUS_ORDER: Record<string, number> = { pending: 0, plan: 1, claimed: 2, done: 3 };
 
 /** 同队列任务排序：状态序（pending 最前），done 内按完成时间倒序。 */
-function sortTasks(list: LocalTask[]): LocalTask[] {
-  return [...list].sort((a, b) => {
-    const d = (STATUS_ORDER[String(a.status)] ?? 9) - (STATUS_ORDER[String(b.status)] ?? 9);
-    if (d !== 0) return d;
-    if (a.status === 'done' && b.status === 'done') {
-      return String(b.doneAt || '').localeCompare(String(a.doneAt || ''));
-    }
-    return 0;
-  });
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  pending: '待领取',
-  plan: '草稿',
-  claimed: '进行中',
-  done: '已完成',
-};
-
-/**
- * markdown → 近似纯文本（#297 摘要用）：保留换行与文字，去掉标记本身。
- * 图片退化成 `[图:名字]`（原文里的图片是附件引用，卡片不拉图，只留占位）。
- */
-export function taskPlainText(src: unknown): string {
-  let text = String(src ?? '').replace(/\r\n?/g, '\n');
-  text = text.replace(/<!--[\s\S]*?-->/g, '');
-  text = text.replace(/```[^\n]*\n?/g, '');
-  text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_m, name: string) => {
-    // 图名当占位，但别让一长串文件名独占一行
-    const n = String(name || '').trim();
-    return n ? `[图:${n.length > 16 ? n.slice(0, 16) + '…' : n}]` : '[图]';
-  });
-  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
-  text = text.replace(/<\/?[a-zA-Z][^>]*>/g, '');
-  text = text.replace(/^\s{0,3}#{1,6}\s+/gm, '');
-  text = text.replace(/^\s{0,3}>\s?/gm, '');
-  text = text.replace(/^\s{0,3}[-*+]\s+\[[ xX]\]\s*/gm, '');
-  text = text.replace(/^\s{0,3}[-*+]\s+/gm, '');
-  text = text.replace(/^\s{0,3}\d+[.)]\s+/gm, '');
-  text = text.replace(/^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/gm, ''); // 表格分隔行
-  text = text.replace(/^\s*[-*_]{3,}\s*$/gm, '');
-  text = text.replace(/`{1,3}/g, '');
-  text = text.replace(/(\*\*|__)([\s\S]*?)\1/g, '$2');
-  text = text.replace(/~~([\s\S]*?)~~/g, '$1');
-  text = text
-    .split('\n')
-    .map((l) => l.replace(/[ \t]+$/g, '').replace(/^[ \t]+/, ''))
-    .join('\n');
-  return text.replace(/\n{3,}/g, '\n\n').trim();
-}
-
-/** 拆出标题（首个 markdown 标题行；没有就用首个非空行）与「剩下的正文」。 */
-function splitTitle(raw: string): { title: string; rest: string } {
-  const text = raw.replace(/\r\n?/g, '\n');
-  const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const m = (lines[i] ?? '').match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
-    if (m) {
-      return {
-        title: taskPlainText(m[1]).slice(0, 80),
-        rest: [...lines.slice(0, i), ...lines.slice(i + 1)].join('\n'),
-      };
-    }
+function taskOrder(a: LocalTask, b: LocalTask): number {
+  const d = (STATUS_ORDER[String(a.status)] ?? 9) - (STATUS_ORDER[String(b.status)] ?? 9);
+  if (d !== 0) return d;
+  if (a.status === 'done' && b.status === 'done') {
+    return String(b.doneAt || '').localeCompare(String(a.doneAt || ''));
   }
-  const idx = lines.findIndex((l) => l.trim() !== '');
-  if (idx < 0) return { title: '', rest: '' };
-  return {
-    title: taskPlainText(lines[idx]).slice(0, 80),
-    rest: [...lines.slice(0, idx), ...lines.slice(idx + 1)].join('\n'),
-  };
+  return 0;
 }
 
-/**
- * 任务 → 预览卡数据（#297）。纯函数：卡片只吃这份结果，不自己碰正文。
- *
- * 默认给**整篇**正文（#298：卡片内可滚动看全文，不再按字数截断）——卡片有
- * `max-height` + 正文区 `overflow-y:auto` 兜着，长任务只是让正文里多出滚动条。
- * `maxLen` 仍保留给「只要开头几行」的调用方做硬上限。
- */
-export function taskPreviewOf(t: LocalTask | null | undefined, maxLen = Infinity): TaskPreview | null {
-  if (!t || t.id == null) return null;
-  const raw = String(t.text ?? '');
-  const { title, rest } = splitTitle(raw);
-  const plain = taskPlainText(rest);
-  return {
-    id: String(t.id),
-    title,
-    excerpt: plain.length > maxLen ? plain.slice(0, maxLen).trimEnd() : plain,
-    status: String(t.status || ''),
-    statusLabel: STATUS_LABEL[String(t.status || '')] || String(t.status || ''),
-    createdAt: String(t.createdAt || ''),
-    doneAt: String(t.doneAt || t.completedAt || ''),
-    round: Number(t.round) > 0 ? Number(t.round) : 1,
-    images: (raw.match(/!\[/g) || []).length,
-  };
+function sortTasks(list: LocalTask[]): LocalTask[] {
+  return [...list].sort(taskOrder);
 }
 
-/**
- * 一条队列 → 任务条目（`#id` + 状态后缀），`anchor` 是任务页路由前缀
+/** 一条队列 → 任务条目（`#id` + 状态后缀），`anchor` 是任务页路由前缀
  * （`#/dir/<key>` 或 `#/group/<id>`；点击后拼 `?task=`）。
  *
  * #294/#295：任务段下拉与**目录行展开的子层**共用这一份口径——软删 / 迁出过滤、
@@ -235,6 +137,60 @@ export function taskSiblingsOf(
     claimable: String(t.id) === firstReadyId,
     preview: taskPreviewOf(t) ?? undefined,
   }));
+}
+
+/**
+ * 组 → 本组任务条目（#311：组也是一条 topic，`›` 展开口径与队列行同构）。
+ *
+ * 组任务物理上落在成员项目的队列里（正文 frontmatter.board 指向本组），这里跨成员队列
+ * 汇总；每条的 cwd / 队列名取**它自己那条队列**（复制提示词要能直接跑），claimable 也按
+ * 各自队列的队首判——`get --cwd` 领的是那条队列的队首，不是"组的"。
+ */
+export function groupTaskSiblingsOf(
+  board: BoardRow | null | undefined,
+  rows: LocalTopic[],
+  opts: { excludeId?: string; cap?: number } = {}
+): VscSibling[] {
+  if (!board || !board.id) return [];
+  const anchor = '#/group/' + encodeURIComponent(String(board.id));
+  const excludeId = String(opts.excludeId || '');
+  const cap = opts.cap ?? 30;
+  // 成员 key 是**仓库 key**（/api/boards 的 repos[].key），行的桥是 r.repo.key——与 findGroupTask 同一套
+  const members = new Set(
+    ((board.repos || []) as Array<{ key?: string; id?: string }>)
+      .map((m) => m && (m.key || m.id))
+      .filter(Boolean)
+      .map(String)
+  );
+  const picks: Array<{ task: LocalTask; topic: LocalTopic; claimable: boolean }> = [];
+  for (const topic of rows || []) {
+    if (!topic || !topic.key) continue;
+    const keys = [topic.repo && topic.repo.key, topic.repo && topic.repo.id, topic.key]
+      .filter(Boolean)
+      .map(String);
+    if (members.size && !keys.some((k) => members.has(k))) continue;
+    const list = ((topic.tasks || []) as LocalTask[]).filter((t) => t && !t.deletedAt && !t.migratedTo);
+    const head = list.find((t) => t.status === 'pending' && t.ready !== false);
+    for (const t of list) {
+      if (String(t.id) === excludeId || !taskInBoard(t, board)) continue;
+      picks.push({ task: t, topic, claimable: !!head && String(head.id) === String(t.id) });
+    }
+  }
+  return picks
+    .sort((a, b) => taskOrder(a.task, b.task))
+    .slice(0, cap)
+    .map(({ task: t, topic, claimable }) => ({
+      label: '#' + String(t.id) + statusNote(t),
+      // 组任务来自多个成员队列：行尾标队列名，否则两条 #1 分不清是哪条
+      note: String(topic.name || topic.key),
+      hash: anchor + '?task=' + encodeURIComponent(String(t.id)),
+      taskId: String(t.id),
+      topicKey: String(topic.key),
+      cwd: String(topic.cwd || ''),
+      dirName: String(topic.name || topic.key),
+      claimable,
+      preview: taskPreviewOf(t) ?? undefined,
+    }));
 }
 
 /** ns items → 可打开目录队列（board 成员展开 + 仓库直挂；按 topicKey 去重，保持 items 序）。 */
@@ -384,16 +340,30 @@ export function nsFirstTargetOf(ns: { items?: string[] } | null | undefined, row
   return '';
 }
 
+/** ns items → 段 2 的行清单（#311）：组本身是一条 topic，仓库条目摊成它的队列。 */
+export interface VscOwnerRow {
+  kind: 'group' | 'queue';
+  /** 组行 = 组名；队列行 = 队列名 */
+  label: string;
+  /** 组行 = '#/group/<id>'；队列行 = '#/dir/<topicKey>' */
+  hash: string;
+  boardId?: string;
+  board?: BoardRow;
+  topic?: LocalTopic;
+}
+
 /**
- * 命名空间 → **队列清单**（#309 段 2 口径）：items 展平成队列——board 条目摊开成员仓库的
- * 队列，仓库条目取它自己的队列；items 序、按 topicKey 去重。
- * 不识别 repo：多队列仓库每条队列独立成行，没队列的登记仓库不出行（只画 topic/task 层次）。
+ * 命名空间 → 段 2 行清单（#311 口径）：items 序，逐个条目变成 topic 行。
+ *
+ * `board:<id>` = **组行（组本身就是一条 topic）+ 它的成员队列**——组行展开本组任务，
+ * 成员队列行展开自己的项目任务（与侧栏「组行 + 仓库行」同一份清单）；
+ * `<仓库key>` = 该仓库的队列（多队列各一行；没有队列就不出行，不画 repo 容器行）。
  */
-export function nsQueuesOf(
+export function nsOwnerRowsOf(
   ns: { items?: string[] } | null | undefined,
   rows: LocalTopic[],
   repoData: Partial<RepoData> = {}
-): LocalTopic[] {
+): VscOwnerRow[] {
   const boards = repoData.boards || [];
   const queuesByRepoKey = new Map<string, LocalTopic[]>();
   for (const t of rows || []) {
@@ -403,24 +373,44 @@ export function nsQueuesOf(
     if (bucket) bucket.push(t);
     else queuesByRepoKey.set(k, [t]);
   }
-  const out: LocalTopic[] = [];
+  const out: VscOwnerRow[] = [];
   const seen = new Set<string>();
-  const push = (t: LocalTopic | undefined) => {
-    if (!t || !t.key || seen.has(String(t.key))) return;
-    seen.add(String(t.key));
-    out.push(t);
+  const pushQueues = (repoKeys: string[]) => {
+    for (const rk of repoKeys) {
+      for (const t of queuesByRepoKey.get(rk) || []) {
+        if (!t || !t.key || seen.has('queue:' + String(t.key))) continue;
+        seen.add('queue:' + String(t.key));
+        out.push({
+          kind: 'queue',
+          label: String(t.name || t.key),
+          hash: '#/dir/' + encodeURIComponent(String(t.key)),
+          topic: t,
+        });
+      }
+    }
   };
   for (const k of (ns && Array.isArray(ns.items) ? ns.items : [])) {
     const key = String(k || '');
+    if (!key) continue;
     if (key.startsWith('board:')) {
-      const b = boards.find((x) => x && String(x.id) === key.slice(6));
-      for (const m of (b && Array.isArray(b.repos) ? b.repos : []) as Array<{ key?: string }>) {
-        if (!m || !m.key) continue;
-        for (const t of queuesByRepoKey.get(String(m.key)) || []) push(t);
-      }
-    } else if (key) {
-      for (const t of queuesByRepoKey.get(key) || []) push(t);
+      const id = key.slice(6);
+      const b = boards.find((x) => x && String(x.id) === id);
+      if (!b || seen.has('group:' + id)) continue;
+      seen.add('group:' + id);
+      out.push({
+        kind: 'group',
+        label: String(b.name || id),
+        hash: '#/group/' + encodeURIComponent(id),
+        boardId: id,
+        board: b,
+      });
+      const memberKeys = (Array.isArray(b.repos) ? b.repos : [])
+        .map((m) => (m && m.key ? String(m.key) : ''))
+        .filter(Boolean);
+      pushQueues(memberKeys);
+      continue;
     }
+    pushQueues([key]);
   }
   return out;
 }
@@ -481,10 +471,10 @@ export function vscTrailOf(
     .filter((n) => !ns || n.id !== ns.id)
     .map((n) => ({ label: String(n.name || n.id), hash: '', nsId: n.id, iconName: 'flow' }));
 
-  // ── 段 2：队列（#309：直接显示 topic/task 层次——下拉 = 该 ns 的队列清单，
-  // 每行 `›` 展开自己的任务；不识别 repo，没有组行 / 仓库行 / 容器行）──
+  // ── 段 2：topic（#311：组也是一条 topic——下拉 = 该 ns 的行清单：组行 + 队列行，
+  // 每行 `›` 展开自己的任务；不识别 repo 容器行）──
   // 未分组（不在任何 ns）时退回「ns 之外的其余队列」同一套行口径。
-  // 当前队列不列进自己的同级（label 已是它）。
+  // 当前那条不列进自己的同级：目录路由排它自己，组路由排当前组。
   const queueRowOf = (t: LocalTopic): VscSibling => {
     const key = String(t.key);
     const hash = '#/dir/' + encodeURIComponent(key);
@@ -502,24 +492,51 @@ export function vscTrailOf(
     return sib;
   };
 
-  const nsQueues = ns ? nsQueuesOf(ns, rows, repoData) : ungroupedDirs(rows, boards, nsList);
-  const ownerSiblings: VscSibling[] = nsQueues
-    .filter((t) => t && t.key && String(t.key) !== String(topic.key))
-    .map(queueRowOf);
+  const groupRowOf = (b: BoardRow): VscSibling => {
+    const kids = groupTaskSiblingsOf(b, rows, { cap: 30 });
+    const sib: VscSibling = {
+      label: String(b.name || b.id),
+      hash: '#/group/' + encodeURIComponent(String(b.id)),
+      iconName: 'board',
+    };
+    if (kids.length) sib.children = kids;
+    return sib;
+  };
 
-  // ── 段 3：任务；下拉 = 同队列其余任务 ──
+  const ownerRows: VscOwnerRow[] = ns
+    ? nsOwnerRowsOf(ns, rows, repoData)
+    : ungroupedDirs(rows, boards, nsList).map((t) => ({
+        kind: 'queue' as const,
+        label: String(t.name || t.key),
+        hash: '#/dir/' + encodeURIComponent(String(t.key)),
+        topic: t,
+      }));
+  // 当前那条不列进自己的同级：目录路由排它自己，组路由排当前组（任务所在队列不是「当前」）
+  const currentQueueKey = isGroup ? '' : String(topic.key);
+  const ownerSiblings: VscSibling[] = ownerRows
+    .filter((r) =>
+      r.kind === 'group'
+        ? !(isGroup && board && String(board.id) === String(r.boardId))
+        : !!r.topic && String(r.topic.key) !== currentQueueKey
+    )
+    .map((r) => (r.kind === 'group' ? groupRowOf(r.board!) : queueRowOf(r.topic!)));
+
+  // ── 段 3：任务；下拉 = 同队列其余任务（组路由 = 本组其余任务）──
   const taskSiblings: VscSibling[] = [];
   if (route.task) {
-    const anchor = isGroup && board ? '#/group/' + encodeURIComponent(String(board.id)) : '#/dir/' + encodeURIComponent(String(topic.key));
-    taskSiblings.push(...taskSiblingsOf(topic, anchor, { excludeId: taskId }));
+    if (isGroup && board) {
+      taskSiblings.push(...groupTaskSiblingsOf(board, rows, { excludeId: taskId }));
+    } else {
+      taskSiblings.push(...taskSiblingsOf(topic, '#/dir/' + encodeURIComponent(String(topic.key)), { excludeId: taskId }));
+    }
   }
 
   const segments: VscSegment[] = [
     { kind: 'ns', label: ns ? String(ns.name || ns.id) : '未分组', siblings: nsSiblings },
     {
       kind: 'owner',
-      // 段 2 = 当前队列名（组页无 task 时 vscTrailOf 返回 null 走旧面包屑，组名分支不存在）
-      label: String(topic.name || topic.key),
+      // 组路由 = 组名（组也是一条 topic）；目录路由 = 队列名
+      label: isGroup && board ? String(board.name || board.id) : String(topic.name || topic.key),
       siblings: ownerSiblings,
     },
   ];

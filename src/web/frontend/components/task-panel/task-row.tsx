@@ -9,7 +9,7 @@ import { useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } fr
 import { Icon } from '../icons.jsx';
 import StatusTag from '../status-tag/index.jsx';
 import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
-import { taskPreviewOf } from '../layout/vsc-crumbs-model.js';
+import { taskPreviewOf } from '../layout/task-preview.js';
 import { taskLabel } from '../sidebar/model.js';
 import { contextOf, type SearchContext } from '../../modules/board/task-search.js';
 import type { LocalTask } from '../../types.js';

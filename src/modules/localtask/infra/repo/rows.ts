@@ -98,7 +98,7 @@ export function rowToTask(row: any): TaskObject {
     reopenCount: reopenCountOfRound(row.round),
     // 派生子任务数（#144）
     childCount: Number(row.childCount ?? 0),
-    // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）
+    // 派生的「下一轮」数（#172）：feedback 边数（旧称 reopen）——>0 = 本条已被下一轮取代（不是链尖）
     childRoundCount: Number(row.childRoundCount ?? 0),
     // 评论锚（P3）：划选评论记的块锚（面板「定位」跳转用）
     anchor: ext[EXT.ANCHOR] ?? undefined,
@@ -146,7 +146,7 @@ export interface TaskObject {
   reopenCount: number;
   /** 派生子任务数（#144）：>0 = 链上已有后续轮次，反馈入口只在链尖显示 */
   childCount: number;
-  /** 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）；comment / feedback 边不计入 */
+  /** 派生的「下一轮」数（#172）：feedback 边数（旧称 reopen）——>0 = 本条已被下一轮取代（不是链尖）；comment / fork / move 边不计入 */
   childRoundCount: number;
   /** 迁出 tombstone（本机 → 云端） */
   migratedTo: any;
@@ -202,7 +202,7 @@ export function splitTaskFields(t: any): SplitTaskFields {
       fromSrc: t.from !== undefined ? String(t.from ?? '') : undefined,
       groupTopicId: t.groupTopicId !== undefined ? (t.groupTopicId == null ? null : Number(t.groupTopicId)) : undefined,
       blocksFollowing: t.blocksFollowing !== undefined ? (t.blocksFollowing ? 1 : 0) : undefined,
-      // round 显式优先（派生 reopen：新.round = 父.round + 1，不走 reopenCount 换算）
+      // round 显式优先（派生 feedback：新.round = 父.round + 1，不走 reopenCount 换算）
       round: t.round !== undefined ? Number(t.round) : t.reopenCount !== undefined ? roundOfReopenCount(t.reopenCount) : undefined,
       createdAtMs: t.createdAt !== undefined ? msOf(t.createdAt) : undefined,
     },

@@ -11,14 +11,14 @@ import {
   closeManyTasks,
   findTaskItem,
   patchTaskItem,
-  postReopen,
+  postFeedback,
   removeManyTasks,
   removeTaskItem,
   restoreTaskItem,
   setPlanStatus,
 } from '../../api/tasks.js';
 import type { TaskScope } from '../../api/tasks.js';
-import { FEEDBACK_HEADING, PLAIN_FEEDBACK_HEADING } from '../../modules/board/reopen-text.js';
+import { FEEDBACK_HEADING, PLAIN_FEEDBACK_HEADING } from '../../modules/board/feedback-text.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import type { DialogFn } from '../../components/popup/index.js';
 import type { LocalTask } from '../../types.js';
@@ -106,17 +106,17 @@ export async function runFeedbackTask(deps: TaskOpsDeps, scope: TaskScope, t: Lo
     }
 
     if (acked) {
-      // #75：反馈 = 派生下一轮。**走服务端**（localtask.reopen）而不是 add+forkOf：
+      // #75：反馈 = 派生下一轮。**走服务端**（localtask.feedback）而不是 add+forkOf：
       // 正文由服务端在盘上最新正文上追加，顺链走尖、父任务定格、回执（before/moved）
       // 都由服务端给；客户端拼装会在「旧任务已被取代」时挂到死节点上。
       if (!fb) {
         toast('写一下反馈');
         return;
       }
-      const res = await postReopen({
+      const res = await postFeedback({
         ...scope,
         id: t.id,
-        kind: 'reopen',
+        kind: 'feedback',
         feedback: fb,
         feedbackHeading: FEEDBACK_HEADING,
         feedbackBold: true,
@@ -129,10 +129,10 @@ export async function runFeedbackTask(deps: TaskOpsDeps, scope: TaskScope, t: Lo
     }
 
     // #74 就地回写：#79 纯反馈不传 text——服务端把反馈段原子追加到盘上当前正文
-    const res = await postReopen({
+    const res = await postFeedback({
       ...scope,
       id: t.id,
-      kind: 'reopen',
+      kind: 'feedback',
       ...(fb ? { feedback: fb, feedbackHeading: PLAIN_FEEDBACK_HEADING, feedbackBold: false } : {}),
     });
     const sameId = String(res?.task?.id ?? t.id);

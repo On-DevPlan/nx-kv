@@ -239,7 +239,7 @@ test('get：#182 起仓库传 template 不再影响交付（文案归全局 getl
 test('修改反馈 → 重开：派生新任务，旧任务 done 定格（#74 派生口径）', async () => {
   const localtask = await import('../../src/modules/localtask/service.js');
   const { waitForTask } = await import('../../src/modules/claim/wait.js');
-  const cwd = join(dir, 'reopen-proj');
+  const cwd = join(dir, 'feedback-proj');
   await localtask.addTask({ text: '改登录页', cwd });
 
   const first = await waitForTask({ cwd, summary: '开干', timeoutSec: 1, open: false });
@@ -250,7 +250,7 @@ test('修改反馈 → 重开：派生新任务，旧任务 done 定格（#74 �
   assert.equal(done.status, 'ok');
   assert.ok(done.task.completedAt);
 
-  const re = await localtask.reopenTask({ cwd, id, text: '改登录页（不对，要加暗色模式）' });
+  const re = await localtask.feedbackTask({ cwd, id, text: '改登录页（不对，要加暗色模式）' });
   assert.equal(re.status, 'ok');
   assert.notEqual(re.id, id, '派生新编号（R2）');
   assert.equal(re.parentId, id);
@@ -307,8 +307,8 @@ test('修改反馈 / 编辑任务：换正文只换 markdown（#197 归属在关
   assert.ok(!up.task.text.includes('---'), '正文不再有 frontmatter 头');
   assert.match(up.task.text, /新正文/);
 
-  const re = await localtask.reopenTask({ cwd, id: 1, text: '# 再改\n再改的正文' });
-  assert.ok(!re.task.text.includes('---'), 'reopen 的正文同样没有 frontmatter');
+  const re = await localtask.feedbackTask({ cwd, id: 1, text: '# 再改\n再改的正文' });
+  assert.ok(!re.task.text.includes('---'), 'feedback 派生的正文同样没有 frontmatter');
   assert.match(re.task.text, /再改的正文/);
 });
 

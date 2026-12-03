@@ -1365,6 +1365,21 @@
           "children": []
         },
         {
+          "name": "feedback",
+          "path": [
+            "localtask",
+            "feedback"
+          ],
+          "action": {
+            "id": "localtask.feedback",
+            "module": "localtask",
+            "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links",
+            "usage": "localtask feedback",
+            "http": "POST /api/localtasks/feedback"
+          },
+          "children": []
+        },
+        {
           "name": "fork",
           "path": [
             "localtask",
@@ -1466,21 +1481,6 @@
             "summary": "删除一条任务（按 --id，定位到 --cwd 主题或 --key）；删除是**可恢复**的（软删除），加 --purge 彻底清除",
             "usage": "localtask remove",
             "http": "DELETE /api/localtasks/item"
-          },
-          "children": []
-        },
-        {
-          "name": "reopen",
-          "path": [
-            "localtask",
-            "reopen"
-          ],
-          "action": {
-            "id": "localtask.reopen",
-            "module": "localtask",
-            "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links",
-            "usage": "localtask reopen",
-            "http": "POST /api/localtasks/reopen"
           },
           "children": []
         },

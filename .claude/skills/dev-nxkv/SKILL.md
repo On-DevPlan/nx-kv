@@ -51,6 +51,7 @@ description: "nx-kv 仓库的动作手册。A 序列 = 标准 SOP（照着做：
 | `B07-契约与生成.md` | `pnpm gen` / `gen:dart`、contract guard 四条底线 | 改了 action 声明、对外契约面变了 |
 | `B08-交付门禁与红线.md` | 五道 lint、typecheck/test/build、汇报六问、提交规矩、模块边界红线 | 收尾前、提交前 |
 | `B09-插件架构与契约.md` | 插件包发现、definePlugin / EntryView / PluginClientApi / PretaskContext、宿主 HTTP 能力、独立开发宿主（`plugin dev`）、生命周期表、文件地图与红线；SDK 只放通用契约 | 开发插件、独立调试插件或核对插件边界 |
+| `B10-CLI-向导与渐进引导.md` | `--wizard` 交互向导：问题从 zod 入参声明来；分层（扫描 / 计划 / 渲染 / 交互 / 编排 / 接线）、非交互回落、改动落点 | 命令参数记不住、要交互式补参；要改向导行为或提问文案 |
 
 > **A 引用 B，不复制内容**：机械细节（迁移写法、action 骨架、探针坑位）都在 B 里，
 > A 只说「做这步 → 见 B0x」。否则 11 条垂直 SOP 会膨胀回知识库

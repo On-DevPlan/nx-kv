@@ -26,7 +26,7 @@ export function remindersDue(remainSec: number, firedSet: Set<number>): number[]
 /**
  * 「已经离开待领取」的任务数 —— 用来判断一轮等待里有没有真的交出任务。
  *
- * 为什么不是所有非 pending：cancelled 是「作废」（reopen 取代 / 手动作废），
+ * 为什么不是所有非 pending：cancelled 是「作废」（feedback 派生取代 / 手动作废），
  * 它没有交给任何领取方；把它算进 delivered 会让一轮等待在任务被取消时误报 resolved。
  * 只有 claimed / done 算真的交出去。
  */

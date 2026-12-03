@@ -1,18 +1,19 @@
-// 搬队列的边类型与派生判据（v23）。
+// 搬队列 = **原地换归属**（v28 定案）。
 //
-// 锁四件事（正是「reopen 冒充搬队列」造成的三个矛盾）：
-//   ① 搬队列写的是 `type='move'`，不再污染 `reopen`；
-//   ② 旧任务的 childRoundCount **不变 0**（换队列不是「又做了一轮」）；
-//   ③ 旧任务的 supersededBy 为空（它没有被取代，只是搬走了）；
-//   ④ 新旧任务的 round **相同**（同一轮换了队列）。
-// 对照组：真正的反馈仍然写 `reopen`，childRoundCount=1、supersededBy 非空、round +1。
+// task_links 的语义是谱系——只记「一件活儿派生出另一件活儿」。搬队列不满足：
+// 搬完还是那件活儿、同一轮、同一份正文，它是属性变更不是关系。所以：
+//   ① 整行换 (repo_topic_id, seq)，**rowid 不变**——子记录与谱系边自动跟行走；
+//   ② 不写任何 task_links 边；
+//   ③ 旧 seq 在源队列退役（不产生 tombstone 行）；
+//   ④ ext_move_from 记来源审计。
+// 对照组：真正的反馈仍然写 `feedback` 边（计一轮、取代旧任务、round +1）。
 import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const sb = mkdtempSync(join(tmpdir(), 'nx-kv-move-link-'));
+const sb = mkdtempSync(join(tmpdir(), 'nx-kv-relocate-'));
 process.env.NX_KV_REPOS_STORE = join(sb, 'repos.json');
 process.env.NX_KV_LOCALTASK_STORE = join(sb, 'localtasks.json');
 process.env.NX_KV_DOCS_DIR = join(sb, 'docs');
@@ -23,7 +24,7 @@ const boards = await import('../../src/modules/repos/boards.js');
 const svc = await import('../../src/modules/localtask/service.js');
 const mod = (await import('../../src/modules/localtask/index.js')).default;
 const updateAction = mod.actions.find((a) => a.id === 'localtask.update');
-const reopenAction = mod.actions.find((a) => a.id === 'localtask.reopen');
+const feedbackAction = mod.actions.find((a) => a.id === 'localtask.feedback');
 const { submitTask } = await import('../../src/modules/localtask/lifecycle/add.js');
 const { db } = await import('../../src/modules/localtask/infra/repo/open.js');
 
@@ -56,34 +57,56 @@ function inboundLinkTypes(key, seq) {
     .map((x) => String(x.type));
 }
 
-test('搬队列写 move 边：不计轮次、不取代旧任务、round 不变', async () => {
+test('搬队列原地换归属：rowid 不变、不写边、旧号退役、审计在位', async () => {
   const r = await submitTask({ text: '# A 任务\n正文', board: board.id, project: repoA.key });
   const oldId = r.task.id;
+  const aKey = svc.normalizeCwd(dirA).key;
+  const topicA = db().get('SELECT id FROM topics WHERE key = :k', { k: aKey });
+  const before = db().get('SELECT id, seq, round, status, body FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
+    t: topicA.id,
+    s: oldId,
+  });
+  const linksBefore = db().get('SELECT count(*) AS c FROM task_links').c;
 
   const upd = await updateAction.run({ id: oldId, cwd: dirA, project: repoB.key });
   assert.equal(upd.moved, true, '归属变了必须搬家');
 
-  const aKey = svc.normalizeCwd(dirA).key;
-  assert.deepEqual(inboundLinkTypes(aKey, oldId), ['move'], '搬队列的边类型必须是 move');
+  const bKey = svc.normalizeCwd(dirB).key;
+  const topicB = db().get('SELECT id FROM topics WHERE key = :k', { k: bKey });
+  const after = db().get('SELECT id, round, status, body, ext FROM tasks WHERE repo_topic_id = :t AND seq = :s', {
+    t: topicB.id,
+    s: upd.task.id,
+  });
+  assert.ok(after, '任务落在目标队列');
 
-  const oldTask = await svc.getTask({ cwd: dirA, id: oldId });
-  assert.equal(oldTask.childRoundCount, 0, '换队列不是「又做了一轮」——不能计入 childRoundCount');
-  assert.equal(oldTask.supersededBy, null, '搬队列没有取代旧任务（它只是换了队列）');
-  assert.equal(oldTask.childCount, 1, '但确实派生了一条（面板据此收起旧任务的入口）');
+  assert.equal(after.id, before.id, 'rowid 不变——子记录与谱系边自动跟行走');
+  assert.equal(after.round, before.round, '同一轮换了队列，round 不变');
+  assert.equal(after.status, before.status, '状态原样（不再 cancelled tombstone）');
+  assert.equal(after.body, before.body, '正文原样');
+  assert.ok(
+    !db().get('SELECT 1 FROM tasks WHERE repo_topic_id = :t AND seq = :s', { t: topicA.id, s: oldId }),
+    '旧号在源队列退役',
+  );
+  assert.equal(db().get('SELECT count(*) AS c FROM task_links').c, linksBefore, '不写 task_links——搬队列不是派生');
+  assert.deepEqual(inboundLinkTypes(bKey, upd.task.id), [], '新地址没有任何谱系边');
 
-  const newTask = await svc.getTask({ cwd: dirB, id: upd.task.id });
-  assert.equal(newTask.round, oldTask.round, '同一轮换了队列，round 不变');
+  const ext = JSON.parse(after.ext);
+  assert.equal(ext.ext_move_from.key, aKey, 'ext_move_from 记来源队列');
+  assert.equal(ext.ext_move_from.seq, oldId, 'ext_move_from 记来源 seq');
+
+  // 源队列里查旧号：任务已不存在（不再有 tombstone 可查）
+  await assert.rejects(() => svc.getTask({ cwd: dirA, id: oldId }), /没有 #/);
 });
 
-test('对照：反馈写 reopen 边，计一轮、取代旧任务、round +1', async () => {
+test('对照：反馈写 feedback 边，计一轮、取代旧任务、round +1', async () => {
   const r = await submitTask({ text: '# 另一条\n正文', board: board.id, project: repoA.key });
   const oldId = r.task.id;
   const aKey = svc.normalizeCwd(dirA).key;
 
-  const re = await reopenAction.run({ id: oldId, cwd: dirA, feedback: '这里不对', kind: 'reopen' });
-  assert.equal(re.kind, 'reopen');
+  const re = await feedbackAction.run({ id: oldId, cwd: dirA, feedback: '这里不对', kind: 'feedback' });
+  assert.equal(re.kind, 'feedback');
 
-  assert.deepEqual(inboundLinkTypes(aKey, oldId), ['reopen'], '反馈的边类型仍是 reopen');
+  assert.deepEqual(inboundLinkTypes(aKey, oldId), ['feedback'], '反馈的边类型是 feedback');
 
   const oldTask = await svc.getTask({ cwd: dirA, id: oldId });
   assert.equal(oldTask.childRoundCount, 1, '反馈派生的是下一轮');
@@ -91,12 +114,12 @@ test('对照：反馈写 reopen 边，计一轮、取代旧任务、round +1', a
   assert.equal(re.task.round, Number(oldTask.round) + 1, '新一轮 round +1');
 });
 
-test('评论仍是 reopen 编外的旁支：type=comment、不计轮次', async () => {
+test('评论是反馈域里不计轮次的旁支：type=comment', async () => {
   const r = await submitTask({ text: '# 评论对象\n正文', board: board.id, project: repoA.key });
   const oldId = r.task.id;
   const aKey = svc.normalizeCwd(dirA).key;
 
-  await reopenAction.run({ id: oldId, cwd: dirA, feedback: '一处批注', kind: 'comment', quote: '正文' });
+  await feedbackAction.run({ id: oldId, cwd: dirA, feedback: '一处批注', kind: 'comment', quote: '正文' });
 
   assert.deepEqual(inboundLinkTypes(aKey, oldId), ['comment']);
   const oldTask = await svc.getTask({ cwd: dirA, id: oldId });

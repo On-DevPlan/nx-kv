@@ -103,8 +103,8 @@ void main() {
     await tester.tap(find.text('提交评价'));
     await tester.pumpAndSettle();
 
-    expect(host.lastReopen?['kind'], 'comment');
-    expect(host.lastReopen?['quote'], '复现步骤：');
-    expect(host.lastReopen?['feedback'], '这段少了重试按钮');
+    expect(host.lastFeedback?['kind'], 'comment');
+    expect(host.lastFeedback?['quote'], '复现步骤：');
+    expect(host.lastFeedback?['feedback'], '这段少了重试按钮');
   });
 }

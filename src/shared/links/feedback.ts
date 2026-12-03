@@ -1,4 +1,4 @@
-// 验收反馈（reopen）：对着已交付的任务提意见，派生下一轮。
+// 验收反馈（feedback）：对着已交付的任务提意见，派生下一轮。
 // 轮次 +1；父任务未完成则被取代（cancelled + superseded_by；done 保持 done，基类 plan 处理）；
 // 计入 childRoundCount（「本条已被下一轮取代」的判据）。
 // 正文 = 标题行（原题 + 反馈第 N 轮）+ 本轮反馈，**不带历史**——反馈域只编排上下文，
@@ -6,8 +6,8 @@
 import { FeedbackModel, type DeriveInput } from './base.js';
 import { FEEDBACK_HEADING, appendFeedback, feedbackRoundBody } from './primitives.js';
 
-export class ReopenFeedback extends FeedbackModel {
-  readonly type = 'reopen';
+export class AcceptFeedback extends FeedbackModel {
+  readonly type = 'feedback';
   readonly label = '反馈';
   readonly body = 'round';
   readonly roundDelta = 1;

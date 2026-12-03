@@ -38,3 +38,7 @@ jobs:
 
       - name: 端到端冒烟
         run: pnpm run test:smoke
+
+      # 向导是交互式的，CI 没有终端——用假 TTY 跑一遍真实 CLI 通路。
+      - name: 向导冒烟（假 TTY 交互）
+        run: pnpm run test:wizard

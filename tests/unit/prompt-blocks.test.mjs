@@ -37,14 +37,12 @@ const makeCompose = (overrides = {}, deps = {}, seed = {}) => {
   return compose({ plugins, group: 'get', seed, mode: deps.mode ?? 'xml' });
 };
 
-test('get 链：九段（context / attachment / round.{reopen,comment,fork} / ext / ack / timegoal / getloop），链内按 order 升序', () => {
+test('get 链：七段（context / attachment / round / ext / ack / timegoal / getloop），链内按 order 升序', () => {
   const ids = buildPlugins('get').map((p) => p.id);
   assert.deepEqual(ids, [
     'context',
     'attachment',
-    'round.reopen',
-    'round.comment',
-    'round.fork',
+    'round',
     'ext',
     'ack',
     'timegoal',
@@ -209,9 +207,8 @@ test('wrapXmlBlocks：无段落 / 空文本都不产出空根标签', () => {
 
 // ─── 轮次上下文段：一跳展开 + 按派生 kind 分策略 ────────────────────────
 // 正文只写当前轮之后，agent 靠这一段拿「上一轮做到哪 / 原始需求在哪」。
-// **三种派生边的正文形态不同，策略不能混用**（2026-12-02）：
-//   reopen  —— 正文只写这一轮要改什么；comment —— 正文是父任务全文 + 本条意见；
-//   fork    —— 正文是父任务副本。三者各出一段：round.reopen / round.comment / round.fork。
+// **一个段、模板内按 kind 分支**（2026-12-03）：feedback / comment / fork 的正文形态不同，
+// 分支下面是共享段（完成总结 → 父轮原文 → 任务树收尾），变量三种共用；任务树固定在原文结束之后。
 
 test('轮次段：第 1 轮不出段（正文就是需求本身）', async () => {
   const text = await makeCompose({}, {}, { task: { id: 5, round: 1, text: '# 原任务' } });
@@ -219,74 +216,103 @@ test('轮次段：第 1 轮不出段（正文就是需求本身）', async () =>
   assert.ok(!text.includes('本轮是第'), '第 1 轮不该说「第几轮」');
 });
 
-test('round.reopen：反馈轮给「本轮第几轮 + 上一轮标题 + 上一轮总结 + 根需求」', async () => {
+test('round · feedback：分支只讲本轮，任务树与父轮原文由共享段给', async () => {
   const text = await makeCompose({}, {}, {
     task: { id: 9, round: 3, text: '# 把滚动改成瞬时 反馈第 3 轮' },
     rounds: {
       round: 3,
-      kind: 'reopen',
-      parent: { id: 8, round: 2, title: '把滚动改成瞬时 反馈第 2 轮', summary: '已改用 transform 合成层' },
+      kind: 'feedback',
+      parent: {
+        id: 8,
+        round: 2,
+        title: '把滚动改成瞬时 反馈第 2 轮',
+        summary: '已改用 transform 合成层',
+        text: '# 把滚动改成瞬时 反馈第 2 轮\n\n把 300ms 的过渡改成瞬时，别动画',
+      },
       root: { id: 1, round: 1, title: '把滚动改成瞬时' },
     },
   });
-  assert.ok(text.includes('<nx-kv.round.reopen>'), '段要有 XML 包裹');
+  assert.ok(text.includes('<nx-kv.round>'), '段要有 XML 包裹');
   assert.ok(text.includes('本轮是第 3 轮'), '第几轮');
-  assert.ok(text.includes('上一轮 #8（第 2 轮）标题：把滚动改成瞬时 反馈第 2 轮'), '上一轮标题');
-  assert.ok(text.includes('上一轮完成总结：已改用 transform 合成层'), '上一轮总结——这是原来要多跑一次 chain 才拿到的东西');
-  assert.ok(text.includes('原始需求在 #1：把滚动改成瞬时'), '根需求坐标');
-  assert.ok(text.includes('localtask chain --id 9'), '更早的轮次仍给自查命令');
-  assert.ok(!text.includes('nx-kv.round.comment'), '别的 kind 的段不该出');
+  assert.ok(text.includes('任务树：#1《把滚动改成瞬时》 → #8《把滚动改成瞬时 反馈第 2 轮》 → #9（本轮）'), '共享任务树');
+  assert.ok(text.includes('直接来源任务 #8（第 2 轮）正文原文'), '上一轮身份');
+  assert.ok(text.includes('把 300ms 的过渡改成瞬时，别动画'), '上一轮正文原文内联——不用再跑 show');
+  assert.ok(text.includes('直接来源任务 #8 的完成总结：已改用 transform 合成层'), '上一轮总结');
+  assert.ok(!text.includes('localtask chain --id 9'), '原文已内联，不再递「去查」的命令（O(1)）');
+  assert.ok(
+    text.indexOf('—— 原文 · 结束 ——') < text.lastIndexOf('任务树：'),
+    '任务树收尾在原文结束之后',
+  );
+  assert.ok(!text.includes('评论旁支'), '别的 kind 的分支不该出');
 });
 
-test('round.comment：评论旁支说「只处理这条批注」，不套反馈轮那句', async () => {
+test('round · comment：分支只讲这条批注，任务树同样共享', async () => {
   const text = await makeCompose({}, {}, {
     task: { id: 14, round: 5, text: '# 字段type' },
     rounds: {
       round: 5,
       kind: 'comment',
-      parent: { id: 8, round: 4, title: '字段type', summary: '上轮已落地' },
+      parent: {
+        id: 8,
+        round: 4,
+        title: '字段type',
+        summary: '上轮已落地',
+        text: '# 字段type\n\n把 type 字段收成枚举',
+      },
       root: null,
     },
   });
-  assert.ok(text.includes('<nx-kv.round.comment>'), '评论旁支段');
   assert.ok(text.includes('评论旁支'), '旁支语义');
   assert.ok(text.includes('不要把父任务的活重做一遍'), '防跑偏：别把父任务的活重做一遍');
+  assert.ok(text.includes('任务树：#8《字段type》 → #14（本轮）'), 'root 缺失时任务树只到直接来源');
+  assert.ok(text.includes('直接来源任务 #8（第 4 轮）正文原文'), '父任务身份');
+  assert.ok(text.includes('把 type 字段收成枚举'), '父任务正文原文内联——不用再跑 show');
   assert.ok(text.includes('> 锚定：'), '指出意见针对锚定原文');
+  assert.ok(!text.includes('localtask show --id 8'), '不再递 show 命令');
   assert.ok(!text.includes('本轮是第 5 轮'), '评论旁支不是反馈轮，不套「正文只写这一轮」');
-  assert.ok(!text.includes('nx-kv.round.reopen'), '反馈轮段不该同时出');
 });
 
-test('round.fork：分支副本说「正文即完整需求、与父并行」', async () => {
+test('round · fork：正文是副本，任务树照出但不重复内联父原文', async () => {
   const text = await makeCompose({}, {}, {
     task: { id: 21, round: 2, text: '# 字段type' },
-    rounds: { round: 2, kind: 'fork', parent: { id: 8, round: 1, title: '字段type', summary: '' }, root: null },
+    rounds: { round: 2, kind: 'fork', parent: { id: 8, round: 1, title: '字段type', summary: '', text: '父正文' }, root: null },
   });
-  assert.ok(text.includes('<nx-kv.round.fork>'), '分支副本段');
   assert.ok(text.includes('分支副本'), '副本语义');
   assert.ok(text.includes('并行推进'), '与父任务并行、互不取代');
-  assert.ok(!text.includes('nx-kv.round.reopen'), '反馈轮段不该同时出');
+  assert.ok(text.includes('任务树：#8《字段type》 → #21（本轮）'), '共享任务树');
+  assert.ok(!text.includes('父正文'), '正文就是副本，不再重复内联');
+  assert.ok(text.includes('localtask chain --id 21'), '链上其他节点给自查命令');
+  assert.ok(text.indexOf('localtask chain --id 21') < text.lastIndexOf('任务树：'), '任务树收尾在链命令之后');
 });
 
-test('move 派生（同一轮换队列）：三段都不出——正文完整、轮次没变', async () => {
+test('退役 kind move（v28 搬队列不再写边）：fail-closed 整段不出', async () => {
   const text = await makeCompose({}, {}, {
     task: { id: 20, round: 2, text: '# 原任务' },
     rounds: { round: 2, kind: 'move', parent: { id: 19, round: 2, title: '原任务', summary: '' }, root: null },
   });
-  assert.ok(!text.includes('nx-kv.round'), '搬队列不出轮次上下文');
+  assert.ok(!text.includes('nx-kv.round'), '未知 kind 不出轮次上下文');
 });
 
-test('round.reopen：总结为空不输出空标签；缺 parent（读不到）也不炸', async () => {
+test('round：空总结不留标签；父正文缺失/缺 rounds 各自降级；缺 parent.round 不留空轮次', async () => {
+  // 父行在、但没带正文（老宿主）→ 退回「去 show 那一条」，仍不编内容
   const text = await makeCompose({}, {}, {
     task: { id: 4, round: 2, text: '# T 反馈第 2 轮' },
-    rounds: { round: 2, kind: 'reopen', parent: { id: 3, round: 1, title: 'T', summary: '' }, root: null },
+    rounds: { round: 2, kind: 'feedback', parent: { id: 3, round: 1, title: 'T', summary: '' }, root: null },
   });
-  assert.ok(!text.includes('上一轮完成总结：'), '空总结不留空标签');
-  assert.ok(!text.includes('原始需求在'), 'root 缺失时不说根需求');
-  assert.ok(text.includes('上一轮 #3（第 1 轮）标题：T'), '上一轮标题仍在');
+  assert.ok(!text.includes('的完成总结：'), '空总结不留空标签');
+  assert.ok(!text.includes('任务树：#1'), 'root 缺失时不编根节点');
+  assert.ok(text.includes('直接来源任务 #3 的正文读不到：nx-kv localtask show --id 3'), '缺正文给单条自查');
 
-  // 整块缺失（老宿主 / 读不到）：退化为「第几轮 + 自查命令」，不崩
+  // 整块缺失（老宿主 / 读不到）：退化为「第几轮 + 链条自查」，不崩
   const bare = await makeCompose({}, {}, { task: { id: 6, round: 2, text: '# T 反馈第 2 轮' } });
   assert.ok(bare.includes('本轮是第 2 轮'), '没有 rounds 也要说第几轮');
   assert.ok(bare.includes('localtask chain --id 6'), '至少给出自查命令');
-  assert.ok(!bare.includes('上一轮 #'), '没有数据就不编内容');
+  assert.ok(!bare.includes('任务树：'), '没有数据就不编内容');
+
+  // 父行缺 round（schema 允许）→ 不渲染成「（第  轮）」
+  const noRound = await makeCompose({}, {}, {
+    task: { id: 12, round: 2, text: '# T' },
+    rounds: { round: 2, kind: 'comment', parent: { id: 11, title: 'T', text: '父正文' }, root: null },
+  });
+  assert.ok(!/（第\s*轮）/.test(noRound), '缺 parent.round 不能留空轮次');
 });

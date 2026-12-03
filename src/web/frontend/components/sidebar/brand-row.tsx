@@ -15,7 +15,6 @@ export interface BrandRowProps {
   onDropHere: (key: string) => void;
   shell?: ShellApi;
   onCollapse?: () => void;
-  onClose?: () => void;
 }
 
 export default function BrandRow(p: BrandRowProps) {
@@ -36,9 +35,6 @@ export default function BrandRow(p: BrandRowProps) {
       </button>
       <button className='iconbtn collapse' title='收起目录' aria-label='收起目录' onClick={p.onCollapse}>
         <Icon name='back' size={14} />
-      </button>
-      <button className='iconbtn collapse' title='关闭目录' aria-label='关闭目录' onClick={p.onClose}>
-        <Icon name='x' size={13} />
       </button>
     </div>
   );

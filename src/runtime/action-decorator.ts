@@ -18,6 +18,22 @@ import type { ZodType } from 'zod';
  */
 export type CliPaths = readonly string[] | readonly (readonly string[])[];
 
+/**
+ * 向导提示：声明「哪些字段即使不是必填也要问」。
+ *
+ * 为什么要它：zod 表达不了「不给就报错，但有替代路径」——
+ * `localtask add` 的正文 `text` 是 optional（因为 `--file` 是替代），
+ * 可它一个都不给就会报错。向导默认只问必填字段，于是这条最常用的命令
+ * 反而「没有向导」。这里给命令一个显式开口：ask 里的字段照问，
+ * skipIfProvided 里的字段给了就不问（`--file` 给了就别问正文）。
+ */
+export interface WizardHint {
+  /** 即使不是必填也要问的字段名 */
+  ask?: string[];
+  /** 给了其中任一个，就不问 ask 里的字段 */
+  skipIfProvided?: string[];
+}
+
 /** 装饰式 action 绑定到实例后的公共形状（registry.actions 的元素类型之一）。 */
 export interface BoundAction {
   id: string;
@@ -25,6 +41,8 @@ export interface BoundAction {
   cli: CliPaths;
   http?: readonly [string, string] | null;
   summary?: string;
+  /** 向导提示（见 WizardHint） */
+  wizard?: WizardHint;
   // meta 形参刻意与 legacy 的 run(ctx, { transport }) 同形（宽松 string 而非字面量联合）：
   // Registry / CliApp / ApiRouter 把两通道 action 装进同一个数组，run 必须可互相赋值。
   run: (input: unknown, meta?: ActionRunMeta) => unknown;
@@ -40,6 +58,8 @@ export interface ActionMeta {
   http?: readonly [string, string] | null;
   /** 一句话说明，进 help 与面板 */
   summary?: string;
+  /** 向导提示：哪些字段即使不是必填也要问（见 WizardHint） */
+  wizard?: WizardHint;
   /** 位置参数字段名（按声明顺序消费 argv） */
   args?: readonly string[];
   /** 尾部收参：剩余全部位置参数收进这个字段（z.array(z.string())） */
@@ -114,6 +134,8 @@ export interface ZodBoundAction extends BoundAction {
   /** 纯 CLI 命令显式为 null（与 legacy 的两态约定一致） */
   http: readonly [string, string] | null;
   summary?: string;
+  /** 向导提示（见 WizardHint） */
+  wizard?: WizardHint;
   /** 位置参数字段名（describeInput 的排序依据） */
   args?: readonly string[];
   /** 尾部收参字段名（剩余位置参数全收进来） */
@@ -180,6 +202,7 @@ export function zodActionsOf(instance: object): ZodBoundAction[] {
       cli: meta.cli,
       http: meta.http ?? null,
       summary: meta.summary,
+      wizard: meta.wizard,
       args,
       restArg: meta.restArg,
       fields,

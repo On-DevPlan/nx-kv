@@ -76,69 +76,29 @@
   color: var(--ink-2); font-family:inherit;
 }
 .nx-rail-act:hover { background: var(--soft); color: var(--ink); }
+.nx-rail-act.active { background: var(--soft); color: var(--mdw-accent, #2F6F5E); }
 .nx-rail-act:disabled { opacity: .4; cursor: default; }
 .nx-rail-act:disabled:hover { background: none; color: var(--ink-2); }
 
-/* 关闭态：tabset 占位条透明（几乎看不见）；展开入口是 portal 到工作区的半圆弧把手 */
-.nx-side-closed-host {
-  width: 100%; height: 100%;
-  background: transparent;
-  pointer-events: none;
+/* 侧栏宽度拖拽：直接用**原生 splitter 那条线**（panel.tsx 按视口几何拦下它的 pointerdown
+   接管为自定义手感），不另设 grip 线。grip 只是 host 右缘的无形热区；拖拽期间按阶段给
+   splitter 线配色。 */
+.nx-side-host, .nx-rail-host { position: relative; }
+.nx-side-grip {
+  position: absolute; top: 0; right: 0; width: 12px; height: 100%;
+  cursor: col-resize; z-index: 30;
 }
-body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host),
-body.nx-side-is-closed .flexlayout__tab:has(.nx-side-closed-host),
-body.nx-side-is-closed .flexlayout__tab_content:has(.nx-side-closed-host) {
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 0 !important;
-  min-width: 0 !important;
+.flexlayout__splitter.nx-sp-drag { background-color: #4A9B83; }
+.flexlayout__splitter.nx-sp-detent { background-color: var(--wait, #a86a12); }
+.flexlayout__splitter.nx-sp-cross { background-color: var(--danger, #b3261e); }
+.nx-side-tip {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  background: var(--ink); color: var(--on-ink, #ffffff); font-size: 11px; line-height: 1;
+  padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
 }
-/* 关闭后页签条即使库层还留节点，也不要露出来抢视觉 */
-body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host) .flexlayout__tabset_tabbar_outer,
-body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host) .flexlayout__tabset_tabbar_inner,
-body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host) .flexlayout__tab_button,
-body.nx-side-is-closed .flexlayout__tabset:has(.nx-side-closed-host) .flexlayout__tab_toolbar {
-  display: none !important;
-}
-.nx-side-fab-layer {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 80; /* 盖过 FlexLayout 内容，关闭后一定摸得到 */
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  pointer-events: none; /* 层本身不挡；子按钮重新打开 */
-}
-/* 壳层救援把手：钉在视口左缘，不吃 workarea / tabset 的 overflow */
-.nx-side-fab-fixed {
-  position: fixed;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10000;
-}
-.nx-side-fab,
-.nx-side-fab-gear { pointer-events: auto; }
-/* 关闭态左缘把手：与设置按钮同尺寸 */
-.nx-side-fab,
-.nx-side-fab-gear {
-  width: 32px; height: 32px; margin: 0; padding: 0;
-  border: 0;
-  border-radius: 0 10px 10px 0;
-  background: var(--paper); color: var(--ink-2);
-  cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center;
-  box-shadow: 2px 0 12px rgba(20, 22, 26, 0.16);
-}
-.nx-side-fab:hover,
-.nx-side-fab:focus-visible,
-.nx-side-fab-gear:hover,
-.nx-side-fab-gear:focus-visible {
-  background: var(--mdw-accent-soft, #E8F2EE); color: var(--ink); outline: none;
-}
+.nx-side-tip.warn { background: var(--wait, #a86a12); }
+.nx-side-tip.danger { background: var(--danger, #b3261e); }
 
 /* 品牌区（侧栏头部第一行）：logo + 全局动作（设置） */
 .brandrow { display: flex; align-items: center; gap: 2px; padding: 0 0 8px; }

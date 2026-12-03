@@ -86,9 +86,9 @@ test('#123 主文档引用的 ref 必须存在（断链会让 agent 照着做时
   }
 });
 
-// reopen 的名实之辨（T04 派生模型）：名字叫「重开」，源码里其实是**派生一条新编号任务**，
+// feedback 的名实之辨（T04 派生模型）：旧名 reopen 叫「重开」，源码里其实是**派生一条新编号任务**，
 // 旧 done 保持 done。文档和 CLI 帮助都曾写成「就地回写 / 已完成→pending」，属于误导。
-test('#123 reopen 文案必须与源码的派生模型一致（旧任务定格，不复活）', async () => {
+test('#123 feedback 文案必须与源码的派生模型一致（旧任务定格，不复活）', async () => {
   // 「完成与重开」并进了 A01（领取闭环）
   const a03 = read(join(refDir, 'A01-领取任务.md'));
   const b02 = read(join(refDir, 'B02-CLI速查.md'));
@@ -100,7 +100,7 @@ test('#123 reopen 文案必须与源码的派生模型一致（旧任务定格�
   assert.match(a03, /done.*保持 done/, 'A01: 必须写明旧 done 保持终态');
 
   const { ACTIONS } = await import('../../src/runtime/registry.js');
-  const reopen = ACTIONS.find((a) => a.id === 'localtask.reopen');
-  assert.match(reopen.summary, /派生/, 'CLI 帮助也必须与源码一致');
-  assert.doesNotMatch(reopen.summary, /history|回到 pending/, 'CLI 帮助不应再提 history / 复活');
+  const fbAct = ACTIONS.find((a) => a.id === 'localtask.feedback');
+  assert.match(fbAct.summary, /派生/, 'CLI 帮助也必须与源码一致');
+  assert.doesNotMatch(fbAct.summary, /history|回到 pending/, 'CLI 帮助不应再提 history / 复活');
 });

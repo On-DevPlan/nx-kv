@@ -1,5 +1,8 @@
 # 轮次上下文按派生 kind 分策略
 
+> **段结构已被 `2026-12-03-round-single-segment.md` 取代**：三个段合回单段 `round`，
+> kind 分支写在同一模板里。本文的 kind 文案策略仍然有效，段 id / 段数量以新文档为准。
+
 **日期**：2026-12-02
 **范围**：`task_links` 四种派生边在**交付提示词**里的策略分家（`round.reopen` / `round.comment` / `round.fork`）
 **前序**：`docs/decisions/2026-12-01-feedback-architecture.md`（派生边模型层）、`versions/2026-12-01-v25.md`（边不再存 note）
@@ -24,14 +27,19 @@
 
 | 段 id | order | tag | 触发 | 策略 |
 |---|---|---|---|---|
-| `round.reopen` | 15 | `nx-kv.round.reopen` | 派生边 = reopen（第 1 轮不出段） | 本轮第几轮 + 上一轮标题/总结 + 根需求 + 更早轮次的自查命令 |
-| `round.comment` | 16 | `nx-kv.round.comment` | 派生边 = comment | 旁支语义：父任务仍在推进、只处理这条批注、意见针对「> 锚定：」那段原文、总结不回写父任务 |
+| `round.reopen` | 15 | `nx-kv.round.reopen` | 派生边 = reopen（第 1 轮不出段） | 本轮第几轮 + 上一轮总结 + 根需求 + **上一轮正文原文（段末）** |
+| `round.comment` | 16 | `nx-kv.round.comment` | 派生边 = comment | 旁支语义：父任务仍在推进、只处理这条批注、意见针对「> 锚定：」那段原文、总结不回写父任务；**父任务正文原文内联** |
 | `round.fork` | 17 | `nx-kv.round.fork` | 派生边 = fork | 分支副本：正文即完整需求、与父并行推进、互不取代 |
 | （move） | — | — | 派生边 = move | 不出段：正文完整、轮次没变，轮次上下文没有新信息 |
 
-数据来源一处：`chainBrief()` 的出站形状加 `kind`（=「直接来源」那条边的类型，
-`chainOf` 的祖先节点已带边类型，**零新增查询**）；`claim/host.ts` 原样透传，
+数据来源一处：`chainBrief()` 的出站形状带 `kind`（=「直接来源」那条边的类型，
+`chainOf` 的祖先节点已带边类型，**零新增查询**）与 `parent.text`（父任务正文原文，
+与 `roundSummary` 同一次行读取，同样**零新增查询**）；`claim/host.ts` 原样透传，
 `assembleDelivery` 放进 seed 的 `rounds` 段，三段各自声明自己用到的字段。
+
+> 2026-12-03 修订：`reopen` / `comment` 的正文都不复制父任务，原先只给「标题 + 摘要 + `chain` 命令」，
+> 导致每领一轮都要多跑 `chain` / `show`。现在两段直接内联父轮正文原文，**领取一次即自包含**，
+> 查询次数恒为 O(1)；命令指引只在数据缺失时保留（见 §5.1）。
 
 ## 3. 兼容
 

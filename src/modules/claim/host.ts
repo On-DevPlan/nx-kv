@@ -223,8 +223,8 @@ export async function buildTaskDelivery(
       });
     }
 
-    // ⑤ 轮次上下文（一跳展开）：第 2 轮起才有意义——给上一轮标题/总结与根任务标题，
-    //    让 agent 不必先跑一次 chain/show。fail-open：读不到就退回 rounds 段的命令指引。
+    // ⑤ 轮次上下文（第 2 轮起）：feedback / comment 的正文不带父任务，原文必须在交付里内联，
+    //    否则 agent 每次都要多跑一次 chain / show。fail-open：读不到退回命令指引。
     let roundCtx: any = null;
     if (task && Number(task.round) > 1 && topicKey) {
       try {

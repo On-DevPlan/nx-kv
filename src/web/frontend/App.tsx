@@ -41,7 +41,6 @@ import { loadPrefs } from './prefs.js';
 // #180：侧栏命名空间配置持久化到 settings 表（hook 内聚，App 只留一行接线）
 import { useNsPersist } from './use-ns-persist.js';
 import { nextRepoData } from './repo-data.js';
-import SidebarRescueFab from './components/sidebar/rescue-fab.jsx';
 import { pushRoute } from './components/layout/route-history.js';
 import { sameRoute } from './routes/route-eq.js';
 import type { AppRoute, BoardRow, LocaltasksData, LocalTask, LocalTopic, Prefs, RepoData, RepoRow, SpecCtx } from './types.js';
@@ -540,8 +539,6 @@ export default function App() {
                   ),
                 }}
               />
-              {/* 关闭态把手挂在壳层：侧栏 weight≈0 时 panel 不挂载也能展开 */}
-              <SidebarRescueFab model={model} />
               {/* 壳层弹窗（.dlg 是 fixed 全屏蒙层，挂哪一层都盖住整窗）——
                   目前只有页签条「清空本组」的确认框用 */}
               {dialogNode}

@@ -1,6 +1,6 @@
 // 队列出口的任务生命周期：claimFirstPending（D-first 领取，跳过被依赖/闸门挡住的
 // pending）、completeTask（完成门禁：timegoal 未到点返回 blocked 业务值而不是抛错）。
-// 反馈派生（reopenTask）在 `lifecycle/feedback.ts`（见 `deriveFeedback`）——
+// 反馈派生（feedbackTask）在 `lifecycle/feedback.ts`（见 `deriveFeedback`）——
 // 「领走一条任务」和「用户提意见派生新任务」是两件事。
 import { badInput, notFound } from '../../../core/errors.js';
 import { formatDuration, renderInstruction } from '../../../core/instruction-template.js';
@@ -45,8 +45,8 @@ function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; ta
   }
 }
 
-/** 重新开放一条任务（用户的修改反馈 / 重做 / 划选评论）。 */
-export async function reopenTask(params: any = {}): Promise<Record<string, any>> {
+/** 派生一条反馈任务（用户的修改反馈 / 重做 / 划选评论）。 */
+export async function feedbackTask(params: any = {}): Promise<Record<string, any>> {
   return deriveFeedback(params);
 }
 

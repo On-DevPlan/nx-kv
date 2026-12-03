@@ -69,8 +69,8 @@ test('appendFeedback：base 空 → 只返回反馈段；反馈空 → base 原�
   assert.equal(appendFeedback({ base: '', feedback: '' }), '');
 });
 
-test('段名常量与前端 reopen-text.js 的 re-export 一致（两处不许分叉）', async () => {
-  const fe = await import('../../src/web/frontend/modules/board/reopen-text.js');
+test('段名常量与前端 feedback-text.js 的 re-export 一致（两处不许分叉）', async () => {
+  const fe = await import('../../src/web/frontend/modules/board/feedback-text.js');
   assert.equal(fe.ACK_SUMMARY_HEADING, ACK_SUMMARY_HEADING);
   assert.equal(fe.FEEDBACK_HEADING, FEEDBACK_HEADING);
   assert.equal(fe.PLAIN_FEEDBACK_HEADING, PLAIN_FEEDBACK_HEADING);

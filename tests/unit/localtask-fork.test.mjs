@@ -44,7 +44,7 @@ test('重开派生新任务：新编号接着做，父保持 done，task_links �
   const cwd = join(dir, 'p1');
   const { localtask, first, done } = await seed(cwd);
 
-  const re = await localtask.reopenTask({ cwd, id: first.task.id, text: '# 第二轮\n\n加暗色模式' });
+  const re = await localtask.feedbackTask({ cwd, id: first.task.id, text: '# 第二轮\n\n加暗色模式' });
   assert.equal(re.status, 'ok');
   assert.notEqual(re.id, first.task.id, '派生 = 新编号（每轮一个号）');
   assert.equal(re.forked, false);
@@ -59,14 +59,14 @@ test('重开派生新任务：新编号接着做，父保持 done，task_links �
   assert.equal(re.task.reopenCount, 1, 'round = 父.round + 1（视图 reopenCount = round-1）');
   assert.equal(re.parentId, first.task.id);
 
-  // 链：task_links(src=新, dst=旧, type=reopen)
+  // 链：task_links(src=新, dst=旧, type=feedback)
   const { links: linksRepo } = await import('../../src/modules/localtask/infra/repo/index.js');
   const topicId = localtask.repo.topics.getTopic(localtask.normalizeCwd(cwd).key).id;
   const parentRow = localtask.repo.tasks.getTaskRow(topicId, first.task.id);
   assert.equal(linksRepo.hasParent(parentRow.row.id), false, '父没有来源');
   const kids = linksRepo.childLinks(parentRow.row.id);
   assert.equal(kids.length, 1, '父派生了一条');
-  assert.equal(kids[0].type, 'reopen');
+  assert.equal(kids[0].type, 'feedback');
   assert.equal(kids[0].seq, re.id, '子任务 = 新派生的那条');
   // 链查询：一次递归拿整条
   const chain = linksRepo.chainOf(parentRow.row.id);
@@ -77,9 +77,9 @@ test('重开派生新任务：新编号接着做，父保持 done，task_links �
 test('cancelled 不能重开；done 可多次重开成链 R1→R2→R3', async () => {
   const cwd = join(dir, 'p2');
   const { localtask, first } = await seed(cwd);
-  const re1 = await localtask.reopenTask({ cwd, id: first.task.id, text: '# 第二轮' });
+  const re1 = await localtask.feedbackTask({ cwd, id: first.task.id, text: '# 第二轮' });
   assert.notEqual(re1.id, first.task.id, '派生新编号');
-  const re2 = await localtask.reopenTask({ cwd, id: re1.id, text: '# 第三轮' });
+  const re2 = await localtask.feedbackTask({ cwd, id: re1.id, text: '# 第三轮' });
   assert.notEqual(re2.id, re1.id, 'R2 再派生 R3');
   assert.equal(re2.task.reopenCount, 2, 'round 每轮 +1');
 
@@ -95,13 +95,13 @@ test('cancelled 不能重开；done 可多次重开成链 R1→R2→R3', async (
   // cancelled 行不能再重开（防止死记录复活）
   const cwd2 = join(dir, 'p2b');
   const seed2 = await seed(cwd2);
-  const rr = await localtask.reopenTask({ cwd: cwd2, id: seed2.first.task.id, text: '# 先取消' });
+  const rr = await localtask.feedbackTask({ cwd: cwd2, id: seed2.first.task.id, text: '# 先取消' });
   // 用 tombstone 语义函数定格（status 已从 updateTask 通用 patch 移出——
   // 测试不能再借通用口子直写状态，否则守卫护栏测的是假前提）
   const tid2 = localtask.repo.topics.getTopic(localtask.normalizeCwd(cwd2).key).id;
   localtask.repo.tasks.tombstoneAsCancelled(tid2, rr.id);
   await assert.rejects(
-    () => localtask.reopenTask({ cwd: cwd2, id: rr.id, text: '# 不行' }),
+    () => localtask.feedbackTask({ cwd: cwd2, id: rr.id, text: '# 不行' }),
     /已取消/,
   );
 });
@@ -146,7 +146,7 @@ test('就地重开保留时间目标声明（再次领取重新计时）', async
   const added = await localtask.addTask({ text: '带时限的活', cwd, timegoal: { duration: '2h' } });
   assert.equal(added.task.timegoal.duration, '2h');
 
-  const re = await localtask.reopenTask({ cwd, id: added.task.id, text: '# 第二轮' });
+  const re = await localtask.feedbackTask({ cwd, id: added.task.id, text: '# 第二轮' });
   assert.notEqual(re.id, added.task.id, '派生新编号');
   assert.equal(re.task.timegoal.duration, '2h', '时间目标声明跟着活走');
 });
@@ -156,7 +156,7 @@ test('comment kind 也派生新任务（type=comment），反馈段跟正文走'
   const cwd = join(dir, 'p5');
   mkdirSync(cwd, { recursive: true });
   const added = await localtask.addTask({ text: '# 原文\n\n做某事', cwd });
-  const re = await localtask.reopenTask({
+  const re = await localtask.feedbackTask({
     cwd,
     id: added.task.id,
     kind: 'comment',
@@ -186,29 +186,29 @@ test('搬队列：带链任务（R1→R2）搬后链完整，全局 id 不变', 
   await localtask.addTask({ text: 'R1', cwd: cwdA });
   const r1 = await waitForTask({ cwd: cwdA, summary: 's', timeoutSec: 1, open: false });
   await localtask.completeTask({ cwd: cwdA, id: r1.task.id, summary: 'R1 完成' });
-  const r2 = await localtask.reopenTask({ cwd: cwdA, id: r1.task.id, text: 'R2' });
+  const r2 = await localtask.feedbackTask({ cwd: cwdA, id: r1.task.id, text: 'R2' });
 
   const upd = await localtask.updateTask({ cwd: cwdA, id: r2.id, moveTo: { cwd: cwdB } });
   assert.equal(upd.moved, true);
 
-  // 链完整性：全局 id 不变（单条 UPDATE 保留 id，task_links/task_deps 自动跟随）
+  // 链完整性：原地换归属（v28），rowid 不变——feedback 链边自动跟行走，无 move 边
   const { db: dbFn } = await import('../../src/modules/localtask/infra/repo/index.js');
   const bid = localtask.repo.topics.ensureTopic(localtask.normalizeCwd(cwdB).key, { cwd: cwdB }).id;
-  // 搬队列的链：type='move'（用 type 定位，别依赖文本）
-  const moveLink = dbFn().get(
-    "SELECT src_id, dst_id FROM task_links WHERE type = 'move' ORDER BY created_at DESC LIMIT 1"
+  assert.equal(
+    dbFn().get("SELECT count(*) AS c FROM task_links WHERE type = 'move'").c,
+    0,
+    '搬队列不写 task_links——谱系表只有派生边',
   );
-  assert.ok(moveLink, '搬队列链存在');
-  const srcInB = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: moveLink.src_id });
-  assert.equal(srcInB.repo_topic_id, bid, 'src 已搬到 B');
 
-  // 原始 reopen 链（R1→R2）也没被 CASCADE 删掉：全局 id 保留了
-  const reopenLink = dbFn().get(
-    "SELECT src_id, dst_id FROM task_links WHERE type = 'reopen' ORDER BY created_at LIMIT 1"
+  // 原始 feedback 链（R1→R2）原样在位：src（R2）已随行搬到 B，dst（R1）仍在 A
+  const feedbackLink = dbFn().get(
+    "SELECT src_id, dst_id FROM task_links WHERE type = 'feedback' ORDER BY created_at LIMIT 1"
   );
-  assert.ok(reopenLink, 'R1→R2 链仍存在');
-  const dstOfReopen = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: reopenLink.dst_id });
-  assert.notEqual(dstOfReopen.repo_topic_id, bid, 'dst 仍在 A');
+  assert.ok(feedbackLink, 'R1→R2 链仍存在');
+  const srcOfFeedback = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: feedbackLink.src_id });
+  assert.equal(srcOfFeedback.repo_topic_id, bid, 'src（R2）已搬到 B');
+  const dstOfFeedback = dbFn().get('SELECT repo_topic_id FROM tasks WHERE id = :id', { id: feedbackLink.dst_id });
+  assert.notEqual(dstOfFeedback.repo_topic_id, bid, 'dst（R1）仍在 A');
 
   // taskChain 从搬入任务查：整条链可达（R1 在祖先里）
   const chain = await localtask.taskChain({ cwd: cwdB, id: upd.task.id });

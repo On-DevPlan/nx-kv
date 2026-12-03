@@ -1,10 +1,10 @@
 // 派生边词汇表：锁住「有几种边、各自什么语义、与数据库 CHECK 是否对齐」。
 //
 // 三条要害：
-//   - 反馈域**只有** reopen / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
+//   - 反馈域**只有** feedback / comment —— `fork`/`move` 属提交域，不得出现在特性表里；
 //   - `LINK_KINDS`（现行四值）与**最新一次** task_links 重建脚本的 CHECK **完全相等**
 //     —— 两侧有差额，写入就会被 CHECK 拒；
-//   - `ROUND_LINK_KINDS` 只有 reopen —— 这是 childRoundCount 的唯一判据来源，
+//   - `ROUND_LINK_KINDS` 只有 feedback —— 这是 childRoundCount 的唯一判据来源，
 //     搬队列（move）与分支（fork）绝不能混进来。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,8 +38,8 @@ function latestTaskLinksCheck() {
   assert.fail('迁移目录里找不到重建 task_links 的脚本——表结构被改道了？');
 }
 
-test('反馈域只有 reopen / comment，fork 与 move 都不在其中', () => {
-  assert.deepEqual([...FEEDBACK_KINDS], ['reopen', 'comment']);
+test('反馈域只有 feedback / comment，fork 与 move 都不在其中', () => {
+  assert.deepEqual([...FEEDBACK_KINDS], ['feedback', 'comment']);
   assert.equal(isFeedbackKind('fork'), false, 'fork 是提交任务的派生边，不是反馈行为');
   assert.equal(isFeedbackKind('move'), false, 'move 是同一轮换队列，不是反馈行为');
   assert.equal(Object.prototype.hasOwnProperty.call(FEEDBACK_TRAITS, 'fork'), false);
@@ -57,7 +57,7 @@ test('LINK_KINDS 与最新的 task_links CHECK 完全相等（双向、无差额
   assert.deepEqual(
     [...dbKinds].sort(),
     [...LINK_KINDS].sort(),
-    `${file} 的 CHECK 与 LINK_KINDS 必须逐值相等（v24 起没有历史别名）`
+    `${file} 的 CHECK 与 LINK_KINDS 必须逐值相等（v27 起没有历史别名）`
   );
   // 这份标签被 CLI chain、面板链视图、Markdown 链图共用，漏一个就有一处拿到裸串。
   for (const k of LINK_KINDS) {
@@ -65,26 +65,26 @@ test('LINK_KINDS 与最新的 task_links CHECK 完全相等（双向、无差额
   }
 });
 
-test('feedback 已彻底删除：不可识别、无标签、不在任何词表里', () => {
-  assert.equal(isLinkKind('feedback'), false, 'feedback 在 v24 并入 reopen，不再是取值');
-  assert.equal(isFeedbackKind('feedback'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(LINK_LABEL, 'feedback'), false, '词表里不该再有这一格');
-  assert.equal(linkLabelOf('feedback'), 'feedback', '未知值原样返回（迁移后不该再出现，出现即脏数据）');
-  assert.deepEqual([...LINK_KINDS].filter((k) => k === 'feedback'), []);
+test('reopen 已彻底删除（v27 更名继任）：不可识别、无标签、不在任何词表里', () => {
+  assert.equal(isLinkKind('reopen'), false, 'reopen 在 v27 更名为 feedback，不再是取值');
+  assert.equal(isFeedbackKind('reopen'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(LINK_LABEL, 'reopen'), false, '词表里不该再有这一格');
+  assert.equal(linkLabelOf('reopen'), 'reopen', '未知值原样返回（迁移后不该再出现，出现即脏数据）');
+  assert.deepEqual([...LINK_KINDS].filter((k) => k === 'reopen'), []);
 });
 
-test('只有 reopen 计入轮次：move 与 fork 不得混进 childRoundCount 判据', () => {
-  assert.deepEqual([...ROUND_LINK_KINDS], ['reopen']);
+test('只有 feedback 计入轮次：move 与 fork 不得混进 childRoundCount 判据', () => {
+  assert.deepEqual([...ROUND_LINK_KINDS], ['feedback']);
   assert.equal(ROUND_LINK_KINDS.includes('move'), false, '搬队列不改轮次（round 不变）');
   assert.equal(ROUND_LINK_KINDS.includes('fork'), false, '分支是同一代的另一支');
   assert.equal(ROUND_LINK_KINDS.includes('comment'), false, '评论是并行旁支，父任务照旧是链尖');
 });
 
 test('两条既有语义：取代 / 保留', () => {
-  assert.equal(FEEDBACK_TRAITS.reopen.parent, 'supersede');
-  assert.equal(FEEDBACK_TRAITS.reopen.round, 'increment');
-  assert.equal(FEEDBACK_TRAITS.reopen.body, 'envelope');
-  assert.equal(FEEDBACK_TRAITS.reopen.countsAsRound, true);
+  assert.equal(FEEDBACK_TRAITS.feedback.parent, 'supersede');
+  assert.equal(FEEDBACK_TRAITS.feedback.round, 'increment');
+  assert.equal(FEEDBACK_TRAITS.feedback.body, 'envelope');
+  assert.equal(FEEDBACK_TRAITS.feedback.countsAsRound, true);
 
   assert.equal(FEEDBACK_TRAITS.comment.parent, 'keep');
   assert.equal(FEEDBACK_TRAITS.comment.round, 'increment');
@@ -103,30 +103,31 @@ test('特性表的组合不出现自相矛盾的项', () => {
   }
 });
 
-test('反馈接口的词汇面：只有 comment 是特例，其余按 reopen 容错', () => {
+test('反馈接口的词汇面：只有 comment 是特例，其余按 feedback 容错', () => {
   assert.equal(parseFeedbackKind('comment'), 'comment');
-  assert.equal(parseFeedbackKind('reopen'), 'reopen');
-  assert.equal(parseFeedbackKind('fork'), 'reopen', 'fork 不从 reopen 入口进');
-  assert.equal(parseFeedbackKind('move'), 'reopen', 'move 不从 reopen 入口进');
-  assert.equal(parseFeedbackKind('feedback'), 'reopen', '已删除的别名从入口进来也只是普通反馈');
-  assert.equal(parseFeedbackKind(undefined), 'reopen');
-  assert.equal(parseFeedbackKind(''), 'reopen');
-  assert.equal(parseFeedbackKind('COMMENT'), 'reopen', '大小写不敏感会放行拼错的入参');
+  assert.equal(parseFeedbackKind('feedback'), 'feedback');
+  assert.equal(parseFeedbackKind('fork'), 'feedback', 'fork 不从 feedback 入口进');
+  assert.equal(parseFeedbackKind('move'), 'feedback', 'move 不从 feedback 入口进');
+  assert.equal(parseFeedbackKind('reopen'), 'feedback', '更名前的旧值从入口进来也只是普通反馈');
+  assert.equal(parseFeedbackKind(undefined), 'feedback');
+  assert.equal(parseFeedbackKind(''), 'feedback');
+  assert.equal(parseFeedbackKind('COMMENT'), 'feedback', '大小写不敏感会放行拼错的入参');
 });
 
 test('窄化与标签查询：现行 / 脏值两档', () => {
-  assert.equal(isLinkKind('move'), true);
+  // v28：move 退出词表（搬队列改原地换归属、不写边），与其它脏串同档
+  assert.equal(isLinkKind('move'), false);
   assert.equal(isLinkKind('fork'), true);
   assert.equal(isLinkKind('nope'), false);
-  assert.equal(linkLabelOf('move'), '搬队列');
+  assert.equal(linkLabelOf('move'), 'move', '已退役的值按未知处理，原样返回');
   assert.equal(linkLabelOf('fork'), '分支');
   assert.equal(linkLabelOf('nope'), 'nope', '未知值原样返回，渲染层不该崩');
   assert.equal(linkLabelOf(null), '');
 });
 
-test('未知 kind 退回 reopen 的特性，脏数据不炸读取方', () => {
-  assert.equal(traitsOf('feedback'), FEEDBACK_TRAITS.reopen);
-  assert.equal(traitsOf(null), FEEDBACK_TRAITS.reopen);
-  assert.equal(traitsOf('fork'), FEEDBACK_TRAITS.reopen, 'fork 无反馈特性，按未知处理');
-  assert.equal(traitsOf('move'), FEEDBACK_TRAITS.reopen, 'move 无反馈特性，按未知处理');
+test('未知 kind 退回 feedback 的特性，脏数据不炸读取方', () => {
+  assert.equal(traitsOf('reopen'), FEEDBACK_TRAITS.feedback, '旧名 reopen 无独立特性，按未知处理');
+  assert.equal(traitsOf(null), FEEDBACK_TRAITS.feedback);
+  assert.equal(traitsOf('fork'), FEEDBACK_TRAITS.feedback, 'fork 无反馈特性，按未知处理');
+  assert.equal(traitsOf('move'), FEEDBACK_TRAITS.feedback, 'move 已退役（v28），按未知处理');
 });

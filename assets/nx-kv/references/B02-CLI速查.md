@@ -16,7 +16,7 @@
 | `localtask show` | `--id N` | 看单条（只读，**不领取**） |
 | `localtask list` | — | 全部主题概览（目录、现状、等待中、待领取数） |
 | `localtask done` | `--id N` `--summary "…"` | 标完成；summary 记为本轮终态 + timegoal 日志 |
-| `localtask reopen` | `--id N` `--text` `--kind reopen\|comment` `--quote` `--feedback` | **按反馈派生新任务**（新编号、pending）；旧 done 保持 done，链记在 task_links。只给 `--feedback` 时新正文 = 旧正文 + 完成总结 callout + 反馈段 |
+| `localtask feedback` | `--id N` `--text` `--kind feedback\|comment` `--quote` `--feedback` | **按反馈派生新任务**（新编号、pending）；旧 done 保持 done，链记在 task_links。只给 `--feedback` 时新正文 = 旧正文 + 完成总结 callout + 反馈段 |
 | `localtask chain` | `--id N` | 任务链（origin / reopen / comment / current） |
 | `localtask update` | `--id` `--text` `--duration` `--goal-prompt` `--clear-goal` `--block-by` `--clear-block-by` `--gate true\|false` | 改正文 / 时间目标 / DAG 依赖 / 闸门（`--text` 仅未领取时） |
 | `localtask reorder` | `--id N` `--before-id M` / `--after-id M` | 调序（领指定编号时用） |
@@ -138,7 +138,7 @@ nx-kv health               # 服务与版本（纯本机）
 
 1. `get` 是领取、`show` 是查看——两个不同子命令，别拿 `show` 当领取。
 2. `wait` 不要再用：`get --timeout N` 等价，且只有一条路可维护。
-3. `update --text` 在任务被领取后无效（先 `reopen`）。
+3. `update --text` 在任务被领取后无效（先 `feedback`）。
 4. `add --cwd` 是**接收方**目录，缺省 = 当前目录（#190 起没有全局共享池）。
 5. 追加附件会改写正文，连续操作一律用 `--id` 定位。
 6. `docs` 的 ref 没有路径；读文件只有附件。

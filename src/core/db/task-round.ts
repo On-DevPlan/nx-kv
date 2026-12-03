@@ -28,7 +28,7 @@ export function nextRound(parentRound: unknown): number {
   return Math.max(1, Number(parentRound) || 1) + 1;
 }
 
-/** 派生但**轮次不变**（搬队列 / 分支 / 并行评论）。 */
+/** 派生但**轮次不变**（分支 / 并行评论）。 */
 export function sameRound(parentRound: unknown): number {
   return Math.max(1, Number(parentRound) || 1);
 }

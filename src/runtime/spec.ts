@@ -8,6 +8,7 @@
 import { badInput } from '../core/errors.js';
 import { APP_NAME } from '../core/paths.js';
 import type { FieldDesc } from './zod-bridge.js';
+import type { WizardHint } from './action-decorator.js';
 
 export type LegacyFlagType = 'string' | 'number' | 'boolean' | 'array' | 'raw';
 
@@ -40,6 +41,8 @@ export interface AnyAction {
   cli: unknown;
   http?: readonly [string, string] | null;
   summary?: string;
+  /** 向导提示：哪些字段即使不是必填也要问（见 WizardHint） */
+  wizard?: WizardHint;
   module?: string;
   args?: readonly ArgSpecInput[];
   flags?: Record<string, FlagSpec>;

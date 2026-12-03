@@ -41,8 +41,9 @@
     "lint": "eslint . && node scripts/check-tdz.mjs --all && node scripts/check-schema-decisions.mjs && node scripts/check-lines.mjs && node scripts/check-skill-sop.mjs && node scripts/check-test-isolation.mjs && node scripts/check-service-calls.mjs && node scripts/check-plugin-isolation.mjs",
     "check:schema": "node scripts/check-schema-decisions.mjs",
     "check:skill": "node scripts/check-skill-sop.mjs",
-    "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:unit",
+    "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:wizard && pnpm run test:unit",
     "test:smoke": "node --import tsx tests/smoke.mjs",
+    "test:wizard": "node --import tsx scripts/wizard-smoke.mjs",
     "test:unit": "node --import tsx --test tests/unit/*.test.mjs",
     "test:db": "node --import tsx --test tests/unit/db-*.test.mjs"
   },
@@ -82,6 +83,7 @@
     "vite": "^8.3.0"
   },
   "dependencies": {
+    "@clack/prompts": "^1.9.0",
     "flexlayout-react": "0.11.1",
     "handlebars": "^4.7.10",
     "prosemirror-commands": "^1.7.2",

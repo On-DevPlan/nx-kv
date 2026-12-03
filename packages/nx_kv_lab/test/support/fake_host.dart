@@ -25,8 +25,8 @@ base class FakeHost extends NxKvHost {
   /// 面板向宿主索取过的附件 id（断言「取字节确实走了宿主」）。
   final List<String> askedAttachments = [];
 
-  /// 最近一次 reopen / comment 的请求体（断言 kind + quote 有没有带出去）。
-  Map<String, Object?>? lastReopen;
+  /// 最近一次 feedback / comment 的请求体（断言 kind + quote 有没有带出去）。
+  Map<String, Object?>? lastFeedback;
 
   @override
   NxKvTransport get transport => _send;
@@ -182,13 +182,13 @@ base class FakeHost extends NxKvHost {
         return ok({'status': 'ok', 'taskId': 42, 'name': '工程 A', 'summary': '排队中'});
       case '/api/localtasks/done':
         return ok({'status': 'ok', 'completed': true});
-      case '/api/localtasks/reopen':
-        lastReopen = (body as Map?)?.cast<String, Object?>();
+      case '/api/localtasks/feedback':
+        lastFeedback = (body as Map?)?.cast<String, Object?>();
         return ok({
           'status': 'ok',
           'id': 43,
           'parentId': 42,
-          'kind': lastReopen?['kind'] ?? 'reopen',
+          'kind': lastFeedback?['kind'] ?? 'feedback',
           'name': '工程 A',
         });
     }

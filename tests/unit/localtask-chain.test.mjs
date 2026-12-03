@@ -20,16 +20,16 @@ const dirA = join(tmp, 'projA');
 const dirB = join(tmp, 'projB');
 const keyA = svc.normalizeCwd(dirA).key;
 
-test('reopen 派生新任务：链 = task_links（R1→R2），节点 seq 做 key', async () => {
+test('feedback 派生新任务：链 = task_links（R1→R2），节点 seq 做 key', async () => {
   const added = await svc.addTask({ cwd: dirA, text: '# 原任务\n\n做某事' });
-  const re = await svc.reopenTask({
+  const re = await svc.feedbackTask({
     cwd: dirA,
     id: added.task.id,
     text: '# 原任务\n\n+用户反馈：这里不对',
     feedback: '这里不对',
   });
   assert.notEqual(re.id, added.task.id, '派生 = 新编号');
-  assert.equal(re.kind, 'reopen');
+  assert.equal(re.kind, 'feedback');
   assert.equal(re.parentId, added.task.id);
   assert.equal(re.task.status, 'pending', '新任务立即可领');
   assert.match(re.task.text, /这里不对/, '反馈段跟正文走');
@@ -120,8 +120,8 @@ test('fork：正文逐字复制，同时挂到源任务链下（#67）', async (
 test('addTask --fork-of：楼数跟随链（派生 = 父 round + 1，#122）', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 楼数根' });
   assert.equal(root.task.round, 1, '根任务 = 1楼');
-  const r2 = await svc.addTask({ cwd: dirA, text: '# 二轮', forkOf: root.task.id, forkKind: 'reopen' });
-  assert.equal(r2.task.round, 2, '派生 = 父 + 1（以前 add 路径落盘默认 1，与 reopen 口径不一致，#122 修正）');
+  const r2 = await svc.addTask({ cwd: dirA, text: '# 二轮', forkOf: root.task.id, forkKind: 'feedback' });
+  assert.equal(r2.task.round, 2, '派生 = 父 + 1（以前 add 路径落盘默认 1，与 feedback 口径不一致，#122 修正）');
   const r3 = await svc.addTask({ cwd: dirA, text: '# 三轮', forkOf: r2.task.id });
   assert.equal(r3.task.round, 3, '链继续 + 1');
   // 链查询的 round 与任务行一致（taskChain 自己也算一份，两处不能漂）
@@ -129,10 +129,10 @@ test('addTask --fork-of：楼数跟随链（派生 = 父 round + 1，#122）', a
   assert.equal(chain.round, 3);
 });
 
-test('childRoundCount：reopen 边算「下一轮」，comment 边不算（#172 链尖判据）', async () => {
+test('childRoundCount：feedback 边算「下一轮」，comment 边不算（#172 链尖判据）', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 反馈链根' });
-  const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 反馈链根\n\n+第二轮' });
-  const r3 = await svc.reopenTask({ cwd: dirA, id: r2.id, text: '# 反馈链根\n\n+第三轮' });
+  const r2 = await svc.feedbackTask({ cwd: dirA, id: root.task.id, text: '# 反馈链根\n\n+第二轮' });
+  const r3 = await svc.feedbackTask({ cwd: dirA, id: r2.id, text: '# 反馈链根\n\n+第三轮' });
   // comment 边 = 旁支新活（评论派生），**不**取代父任务
   const side = await svc.addTask({ cwd: dirA, text: '# 旁支新活', forkOf: `${keyA}:${r3.id}` });
 
@@ -150,13 +150,13 @@ test('childRoundCount：reopen 边算「下一轮」，comment 边不算（#172 
 
 test('chain 节点带链边类型（#172：面板链上区分「反馈」轮次与「评论」旁支）', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 带类型的链' });
-  const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 带类型的链\n\n+反馈' });
+  const r2 = await svc.feedbackTask({ cwd: dirA, id: root.task.id, text: '# 带类型的链\n\n+反馈' });
   const side = await svc.addTask({ cwd: dirA, text: '# 评论旁支', forkOf: `${keyA}:${r2.id}` });
 
   const chain = await svc.taskChain({ cwd: dirA, id: r2.id });
   assert.equal(chain.ancestors.length, 1);
   assert.equal(chain.ancestors[0].id, root.task.id);
-  assert.equal(chain.ancestors[0].forkKind, 'reopen', '反馈轮次 = reopen 边');
+  assert.equal(chain.ancestors[0].forkKind, 'feedback', '反馈轮次 = feedback 边');
   assert.equal(chain.children.length, 1);
   assert.equal(chain.children[0].id, side.task.id);
   assert.equal(chain.children[0].forkKind, 'comment', '评论旁支 = comment 边');
@@ -164,10 +164,10 @@ test('chain 节点带链边类型（#172：面板链上区分「反馈」轮次�
 
 test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉成树（不是链）', async () => {
   const root = await svc.addTask({ cwd: dirA, text: '# 树根' });
-  const r2 = await svc.reopenTask({ cwd: dirA, id: root.task.id, text: '# 树根\n\n+二轮' });
+  const r2 = await svc.feedbackTask({ cwd: dirA, id: root.task.id, text: '# 树根\n\n+二轮' });
   const sideA = await svc.addTask({ cwd: dirA, text: '# 旁支A', forkOf: `${keyA}:${r2.id}` });
   const sideB = await svc.addTask({ cwd: dirA, text: '# 旁支B', forkOf: `${keyA}:${r2.id}` });
-  const deep = await svc.addTask({ cwd: dirA, text: '# 旁支A的二轮', forkOf: `${keyA}:${sideA.task.id}`, forkKind: 'reopen' });
+  const deep = await svc.addTask({ cwd: dirA, text: '# 旁支A的二轮', forkOf: `${keyA}:${sideA.task.id}`, forkKind: 'feedback' });
 
   const chain = await svc.taskChain({ cwd: dirA, id: r2.id });
   const tree = chain.tree;
@@ -183,7 +183,7 @@ test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉�
   const kidA = self.children.find((c) => c.id === sideA.task.id);
   assert.equal(kidA.children.length, 1, '旁支的下一轮挂在旁支下');
   assert.equal(kidA.children[0].id, deep.task.id);
-  assert.equal(kidA.children[0].forkKind, 'reopen');
+  assert.equal(kidA.children[0].forkKind, 'feedback');
   // 树节点总数 = 平铺 nodes 总数（5 条），两种形状不漂
   const countTree = (n) => 1 + (n.children || []).reduce((s, c) => s + countTree(c), 0);
   assert.equal(countTree(tree), chain.nodes.length);

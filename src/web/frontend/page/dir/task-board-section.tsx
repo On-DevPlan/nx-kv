@@ -6,7 +6,7 @@ import { rememberGroupProject } from '../group/group-project-memo.js';
 interface BoardSectionProps {
   boardCtx: BoardCtx | null;
   docFm: DocFm;
-  /** 归属项目是否可改：草稿 / 待领取 / 草稿态 plan 都能改（已领取 / 已完成先 reopen） */
+  /** 归属项目是否可改：草稿 / 待领取 / 草稿态 plan 都能改（已领取 / 已完成先 feedback） */
   projectEditable: boolean;
   doc: DocState;
   id: string;

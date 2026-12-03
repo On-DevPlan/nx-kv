@@ -1,11 +1,11 @@
 // 反馈派生（重开 / 评论）：一次「用户提意见 → 新任务」的完整编排。
 //
 // **T04 派生模型**：重开 = 派生一条新任务，不再就地改写旧行。
-//   · 旧任务定格：由模型的 parentAction 决定（reopen=取代，comment=保留，done 恒保留）
+//   · 旧任务定格：由模型的 parentAction 决定（feedback=取代，comment=保留，done 恒保留）
 //     （旧的执行历史不该被抹掉——它记录的是"那一轮实际发生了什么"）
 //   · 新任务：round = 父.round + 模型的 roundDelta；正文由模型的 buildBody 给出
-//     （reopen 只有「标题 + 本轮反馈」两块，comment 追加到父正文）。状态 pending，立即可领
-//   · task_links(src=新, dst=旧, type=reopen|comment) 是链的唯一来源（history[] 下线）
+//     （feedback 只有「标题 + 本轮反馈」两块，comment 追加到父正文）。状态 pending，立即可领
+//   · task_links(src=新, dst=旧, type=feedback|comment) 是链的唯一来源（history[] 下线）
 //   · 落点：默认同主题；带 moveTo 就直接落在目标主题（派生不需要先建后搬）
 //
 // **行为差异在模型里，不在这个文件里**：每种边类型是 `shared/links/` 下的一个子类，
@@ -70,7 +70,7 @@ function supersederRef(raw: unknown, sameKey: string): SupersederRef | null {
 /**
  * 派生一条反馈任务（验收反馈 / 重做 / 划选评论）。
  *
- * 唯一写入口：CLI `localtask reopen`、`POST /api/localtasks/reopen`、
+ * 唯一写入口：CLI `localtask feedback`、`POST /api/localtasks/feedback`、
  * 任务页面板、划选评论都走这里，差别只在 `kind`（见 shared/links/kinds.ts）。
  */
 export async function deriveFeedback({
@@ -143,9 +143,9 @@ export async function deriveFeedback({
   // ── 派生计划：正文 / 轮次 / 父任务处置，三件事由模型一次给出 ──
   //
   // kind 只决定「取哪个模型」，差异是行为，写在类里（见 shared/links/）：
-  // ReopenFeedback 整篇重建正文并取代父任务；CommentFeedback 追加段落并保留父任务。
+  // AcceptFeedback 整篇重建正文并取代父任务；CommentFeedback 追加段落并保留父任务。
   //
-  // 正文口径（reopen）：`# <原题> 反馈第 N 轮` + 本轮反馈，历史不复制——
+  // 正文口径（feedback）：`# <原题> 反馈第 N 轮` + 本轮反馈，历史不复制——
   // 原始需求在父任务行、历轮总结在各自行的 `tasks.feedback`、历轮正文在各自行。
   const model = modelOf(kind);
   const plan = model.plan({
@@ -182,7 +182,7 @@ export async function deriveFeedback({
   const parentRow = tasksRepo.getTaskRow(curTopic.id, want)!.row;
   const parentRowId = Number(parentRow.id);
   // 组归属跟着活走（#197，与 relocateTask 同一条规则）：moveTo 带组就用新组，
-  // 否则继承父任务的组。组里的任务派生（reopen / comment）不带组归属的话，
+  // 否则继承父任务的组。组里的任务派生（feedback / comment）不带组归属的话，
   // 派生出来的那条在组页面里看不见——「组评论不生效」就是这个漏项。
   const groupTopicId =
     moveTo && moveTo.groupKey
@@ -235,7 +235,7 @@ export async function deriveFeedback({
       atMs: Date.now(),
     });
     // 3. 旧任务定格：**由模型的 parentAction 决定**，不再按 kind 写分支。
-    //    - supersede（reopen）：未完成的父任务作废并标取代者；done 由 plan 改成 keep
+    //    - supersede（feedback）：未完成的父任务作废并标取代者；done 由 plan 改成 keep
     //    - keep（comment）：并行旁支，父任务继续活着（同一任务可评论多次）
     if (plan.parentAction === 'supersede') {
       // supersededBy 必须带上绝对地址：搬到别的队列后，光写目标队列的 seq 会被
@@ -261,7 +261,7 @@ export async function deriveFeedback({
   const live = hostView.tasks.find((x: any) => Number(x.id) === created.id) || null;
   return {
     status: 'ok',
-    reopened: true,
+    feedback: true,
     forked: false,
     id: created.id,
     parentId: want,

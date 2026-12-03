@@ -310,7 +310,7 @@ class NxKvLabController extends ChangeNotifier {
     });
   }
 
-  Future<String> feedback(int id, String markdown, {String? quote, String kind = 'reopen'}) async {
+  Future<String> feedback(int id, String markdown, {String? quote, String kind = 'feedback'}) async {
     final key = openKey ?? selected?.key ?? '';
     if (key.isEmpty) return '先选一条队列';
     return _guard(() async {

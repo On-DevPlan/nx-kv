@@ -13,9 +13,7 @@ import { AttachmentPlugin } from './plugins/attachment.js';
 import { ExtPlugin } from './plugins/ext.js';
 import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
-import { RoundReopenPlugin } from './plugins/round-reopen.js';
-import { RoundCommentPlugin } from './plugins/round-comment.js';
-import { RoundForkPlugin } from './plugins/round-fork.js';
+import { RoundPlugin } from './plugins/round.js';
 import { LEGACY_ROUNDS_BUILTIN, LEGACY_ROUNDS_SEGMENT } from './plugins/rounds.js';
 import { DoneguardPlugin } from './plugins/doneguard.js';
 import { TimecheckPlugin } from './plugins/goalhint.js';
@@ -48,9 +46,9 @@ export type TemplateOverrides = Record<string, string | undefined>;
 
 /**
  * 段改名后的旧段兼容：新段没有自定义时，沿用旧段那一份。
- * 旧段 `rounds` → 新段 `round.reopen`（轮次上下文按派生 kind 拆分后的同名继任者）。
+ * 旧段 `rounds` → 新段 `round`（单段 + 模板内按 kind 分支）。
  */
-const LEGACY_SEGMENT: Record<string, string> = { 'round.reopen': LEGACY_ROUNDS_SEGMENT };
+const LEGACY_SEGMENT: Record<string, string> = { round: LEGACY_ROUNDS_SEGMENT };
 
 /** 按时机链构造插件（链内已按 order 升序）。 */
 export function buildPlugins(
@@ -82,10 +80,8 @@ export function buildPlugins(
       return [
         new ContextPlugin(text('context'), { groupCtx: d.groupCtx }),
         new AttachmentPlugin(text('attachment'), { attach: d.attach }),
-        // 轮次上下文按派生 kind 分三段：反馈轮 / 评论旁支 / 分支副本
-        new RoundReopenPlugin(text('round.reopen')),
-        new RoundCommentPlugin(text('round.comment')),
-        new RoundForkPlugin(text('round.fork')),
+        // 轮次上下文：单段，模板内按派生 kind 分支
+        new RoundPlugin(text('round')),
         new ExtPlugin(text('ext'), { queueInfo: d.queueInfo }),
         new AckPlugin(text('ack')),
         new TimegoalPlugin(text('timegoal')),

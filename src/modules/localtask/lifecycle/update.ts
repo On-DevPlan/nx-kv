@@ -79,11 +79,11 @@ export async function updateTask(params: UpdateTaskParams): Promise<Record<strin
   return { ...result, promoted: false };
 }
 
-/** 重开任务（用户的修改反馈；--text 可能带着改过的归属，同样搬家）。 */
-export async function reopenTask(params: UpdateTaskParams): Promise<Record<string, any>> {
+/** 反馈派生（用户的修改反馈；--text 可能带着改过的归属，同样搬家）。 */
+export async function feedbackTask(params: UpdateTaskParams): Promise<Record<string, any>> {
   const plan = await resolveAttributionChange(params);
-  if (!plan) return service.reopenTask(params);
+  if (!plan) return service.feedbackTask(params);
   const patch: Record<string, any> = { ...params, moveTo: plan.moveTo };
   if (plan.text) patch.text = plan.text;
-  return service.reopenTask(patch);
+  return service.feedbackTask(patch);
 }

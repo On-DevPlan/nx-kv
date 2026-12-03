@@ -83,6 +83,8 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 23, to: 24, file: 'v24.sql', title: 'task_links.type 删历史别名 feedback（并入 reopen）' },
   { from: 24, to: 25, file: 'v25.sql', title: 'task_links 删 note 列（反馈正文只在子任务正文里）' },
   { from: 25, to: 26, file: 'v26.sql', title: '块索引表 body_blocks（评论锚的块身份；正文真相不变）' },
+  { from: 26, to: 27, file: 'v27.sql', title: 'task_links.type 把 reopen 更名为 feedback（动作层同步 localtask feedback）' },
+  { from: 27, to: 28, file: 'v28.sql', title: 'move 退出词表：搬队列改原地换归属（advanceSeq），墓碑边重指回填' },
 ];
 
 // 人读版本说明（docs/decisions 是决策的唯一权威位置，里面对应一份 date 化的 .md）
@@ -112,6 +114,9 @@ export const VERSION_NOTES = {
   23: 'docs/decisions/versions/2026-12-01-v23.md',
   24: 'docs/decisions/versions/2026-12-01-v24.md',
   25: 'docs/decisions/versions/2026-12-01-v25.md',
+  26: 'docs/decisions/versions/2026-12-02-v26.md',
+  27: 'docs/decisions/versions/2026-12-03-v27.md',
+  28: 'docs/decisions/versions/2026-12-03-v28.md',
 };
 
 const keyOf = (from: number, to: number): string => `${from}->${to}`;

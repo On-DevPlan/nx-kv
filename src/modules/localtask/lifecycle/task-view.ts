@@ -9,7 +9,7 @@ import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
 import { isLinkKind } from '../../../shared/links/kinds.js';
-import { roundOfReopenCount, sameRound } from '../../../core/db/task-round.js';
+import { roundOfReopenCount } from '../../../core/db/task-round.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
 import type { ChainLinkNode } from '../infra/repo/links.js';
@@ -65,11 +65,13 @@ export function queueRelationsOf(topic: any, task: TaskInput): string[] {
 }
 
 /**
- * 把任务行从源主题搬进目标主题（改归属项目 = 换队列）。同一主题 → 原样返回 null（不搬）。
+ * 把任务行搬到目标主题（改归属项目 = 换队列）。同一主题 → 原样返回 null（不搬）。
  * **必须在调用方的事务里**（repo 方法嵌套进外层 tx 自动降级 SAVEPOINT）。
  *
- * 派生模型：旧任务软删 + cancelled，目标队列派生新任务（新 seq、链 type='move' + ext_move_from
- * 标记"这是搬队列不是真 reopen"）；返回值同时带旧号与新号。
+ * 原地搬（v28 定案）：`advanceSeq` 整行换一对 (repo_topic_id, seq)，行主键不变——
+ * 附件 / 正文块 / 目标 / 谱系边全部自动跟行走。**不派生、不写 task_links**：搬队列
+ * 不是派生（同一件活儿换地址，不产生新的工作单元），谱系表只记「产生了新活儿」的边
+ * （feedback / comment / fork）。ext_move_from 记来源审计；旧 seq 在源队列退役。
  *
  * 引用修复：本地 id 依赖在搬前已被守卫拒绝；跨队列引用（含指向旧地址的 "fromKey:oldSeq"）
  * 在搬完统改写到新地址，编排连线不断。
@@ -84,55 +86,18 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
   const src = tasksRepo.getTaskRow(fromTopic.id, oldSeq);
   if (!src) return null;
 
-  // 1. 派生新任务到目标队列（新 seq 由事务内 takeSeq 分配；round/正文/timegoal 跟着走）
-  const inserted = tasksRepo.insertTask(target.id, {
-    text: src.task.text,
-    status: src.task.status,
-    round: sameRound(roundOfReopenCount(src.task.reopenCount)), // 搬队列不改轮次
-    fromSrc: src.task.from || '',
-    timegoal: src.task.timegoal || null,
-    createdAt: src.task.createdAt,
-    consumedAt: src.task.consumedAt || '',
-    completedAt: src.task.completedAt || '',
-    roundSummary: src.task.roundSummary || '',
-    moveFrom: { key: fromTopic.key, seq: oldSeq, at: stampNow() },
-    blocksFollowing: !!src.task.blocksFollowing,
-    fixedDraft: !!src.task.fixedDraft,
-    blockBy: (src.task.blockBy || []).filter((d: unknown) => String(d).includes(':')).map(String),
-    // #197：moveTo 带组就用新组（改组），否则组归属跟着任务走（只换仓库队列）
-    groupTopicId: moveTo?.groupKey
-      ? topicsRepo.ensureGroupTopic(String(moveTo.groupKey), String(moveTo.groupName || '')).id
-      : ((src.task as any).groupTopicId ?? null),
-  });
-  const newId = inserted.id;
-  const newRowId = inserted.rowId;
+  // 1. 原地换归属：新号在目标队列原子取号，rowid 不变
+  const newSeq = tasksRepo.advanceSeq(src.row.id, target.id);
 
-  // 2. 源任务定格：status 走 tombstone 语义函数（原子守卫，done 保持 done）；
-  //    软删与"搬去哪了"审计字段照旧走通用 patch——它们不是状态。
-  tasksRepo.tombstoneAsCancelled(fromTopic.id, oldSeq);
-  tasksRepo.updateTask(fromTopic.id, oldSeq, {
-    deletedAt: stampNow(),
-    moveFrom: { key: toKey, seq: newId, at: stampNow() },
-  });
-
-  // 3. 链：新 → 旧，type='move'（独立类型，不能再冒充 reopen——否则 childRoundCount
-  //    会把「换了个队列」算成「又做了一轮」）
-  linksRepo.addLink({
-    srcId: newRowId, // 行主键由 insertTask 直接带出（#200 对抗审查：不再重查）
-    dstId: src.row.id,
-    type: 'move',
-    atMs: Date.now(),
-  });
-
-  // 4. 跨队列引用改写：指向旧地址的 "fromKey:oldSeq" → 新地址
-  // #200 对抗审查：只取两列（不再把全部正文拖进内存）；子串命中后再按 blockBy 精确过滤
+  // 2. 跨队列引用改写：指向旧地址的 "fromKey:oldSeq" → 新地址。
+  //    #200 对抗审查：只取两列（不再把全部正文拖进内存）；子串命中后再按 blockBy 精确过滤
   for (const row of db().all('SELECT repo_topic_id FROM tasks WHERE ext LIKE :pat', {
     pat: '%' + fromTopic.key + ':' + oldSeq + '%',
   })) {
     for (const other of tasksRepo.listTaskRowsByTopic(Number(row.repo_topic_id))) {
       if (!Array.isArray(other.task.blockBy) || !other.task.blockBy.some((d: unknown) => String(d).includes(':'))) continue;
       const from = fromTopic.key + ':' + oldSeq;
-      const to = toKey + ':' + newId;
+      const to = toKey + ':' + newSeq;
       if (!other.task.blockBy.some((d: unknown) => String(d) === from)) continue;
       tasksRepo.updateTask(Number(row.repo_topic_id), other.task.id, {
         blockBy: other.task.blockBy.map((d: unknown) => (String(d) === from ? to : d)),
@@ -140,13 +105,22 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
     }
   }
 
-  // 5. 队列顺序：源摘除、目标追加
+  // 3. 审计 + 改组（#197：moveTo 带组就改组，否则组归属跟着行走——rowid 不变自动带上）。
+  //    放在引用改写之后：moveFrom 里含旧地址，先写会让上面的 LIKE 扫描命中本行。
+  tasksRepo.updateTask(target.id, newSeq, {
+    moveFrom: { key: fromTopic.key, seq: oldSeq, at: stampNow() },
+    ...(moveTo?.groupKey
+      ? { groupTopicId: topicsRepo.ensureGroupTopic(String(moveTo.groupKey), String(moveTo.groupName || '')).id }
+      : {}),
+  });
+
+  // 4. 队列顺序：源摘除、目标追加
   topicsRepo.mutateOrder(fromTopic.key, (order) => order.filter((x) => x !== oldSeq));
   topicsRepo.mutateOrder(toKey, (order) => {
     const list = [...order];
-    const at = list.indexOf(newId);
+    const at = list.indexOf(newSeq);
     if (at >= 0) list.splice(at, 1);
-    list.push(newId);
+    list.push(newSeq);
     return list;
   });
 
@@ -154,9 +128,9 @@ export function relocateTask(fromTopic: any, seq: number | string, moveTo: any):
   topicsRepo.updateTopic(toKey, { bumpRevision: true });
   return {
     topic: topicsRepo.getTopic(toKey),
-    task: tasksRepo.getTaskRow(target.id, newId)!.task,
+    task: tasksRepo.getTaskRow(target.id, newSeq)!.task,
     oldId: oldSeq,
-    newId,
+    newId: newSeq,
   };
 }
 
@@ -228,7 +202,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     feedback: String(t.roundSummary ?? ''),
     // 重开轨迹（#74）：就地重开，历史进 history[]（origin / reopen / comment 链节点）。
     //   forkOf / forkKind / supersededBy / archived* 是旧派生与归档残留字段，仅兼容旧数据；
-    //   新 reopen 不再写 forkOf。
+    //   新反馈派生不再写 forkOf。
     // 被取代标记：派生模型里 = 取代本任务的新任务编号（数字）；迁移来的旧数据可能是对象
     supersededBy:
       typeof t.supersededBy === 'object' && t.supersededBy !== null
@@ -243,7 +217,7 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
     reopenCount: Number(t.reopenCount) || 0,
     // 派生子任务数（#144）：>0 = 已有后续轮次/评论派生——反馈入口只在链尖显示
     childCount: Number(t.childCount) || 0,
-    // 派生的「下一轮」数（#172）：reopen 边数——>0 = 本条已被下一轮取代（不是链尖）。
+    // 派生的「下一轮」数（#172）：feedback 边数（旧称 reopen）——>0 = 本条已被下一轮取代（不是链尖）。
     // 进程面板据此只留链尖；comment / feedback 边（旁支新活）不计入。
     childRoundCount: Number(t.childRoundCount) || 0,
     // 链上第几轮（#122 进程面板「楼数」）：根任务 = 1，派生 = 来源 + 1。库里存 round 列，
@@ -401,17 +375,14 @@ function chainLite(topic: any, t: any): Record<string, any> {
 export type TaskChainResult = Awaited<ReturnType<typeof taskChain>>;
 
 /**
- * 交付用的「轮次上下文」：一跳展开——只给上一轮与根，不给整条链。
- *
- * why：反馈派生的正文只写当前轮，agent 拿不到「上一轮做到哪」「原始需求是什么」；
- * 一跳展开让这两个常见问题不用查库就能回答。
- *
- * @returns 第 1 轮或读不到 → null（那两件事对首轮无意义）
+ * 交付用的轮次上下文：一跳展开（直接父 + 根），父行带正文原文。
+ * 父行本就要读 summary，text 是同字段 → 零新增查询。
+ * @returns 第 1 轮或读不到 → null
  */
 export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise<{
   round: number;
   kind: string;
-  parent: { id: number; round: number; title: string; summary: string } | null;
+  parent: { id: number; round: number; title: string; summary: string; text: string } | null;
   root: { id: number; round: number; title: string } | null;
 } | null> {
   const want = Number(id);
@@ -441,6 +412,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
       round: roundOfReopenCount(w.task.reopenCount),
       title: firstLine.replace(/^#+\s*/, '').slice(0, 80),
       summary: String(w.task.roundSummary ?? '').trim(),
+      text: String(w.task.text ?? '').trim(),
     };
   };
   const parentBrief = briefOf(ancestors[0]!);
@@ -448,9 +420,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   const rootBrief = rootLink.depth > 1 ? briefOf(rootLink) : parentBrief;
   return {
     round,
-    // 本任务由哪种边派生（reopen / comment / fork / move）——取「直接来源」那条边的类型，
-    // 零额外查询（chainOf 的祖先节点已带边类型）。交付侧按它选提示策略：
-    // 反馈轮 / 评论旁支 / 分支副本三套文案互不通用（见 promptplug/plugins/round-*.ts）。
+    // 直接来源边的类型，决定交付段用哪套文案；chainOf 已带出，零额外查询。
     kind: String(ancestors[0]?.type || ''),
     parent: parentBrief ? { ...parentBrief } : null,
     root: rootBrief ? { id: rootBrief.id, round: rootBrief.round, title: rootBrief.title } : null,
@@ -473,7 +443,7 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
 
   // 节点 = 链上每一代任务（每轮一条，seq 做面板 key），从根排到叶；自己是"当前尖"
   // wrapper = getTaskRowById 的返回（{ row, task }）；row.topicId 是主题内部 id
-  // 链边类型（reopen=反馈轮次 / comment=评论旁支）从**边**上取——旧 forkKind 字段多半是空的，
+  // 链边类型（feedback=反馈轮次 / comment=评论旁支）从**边**上取——旧 forkKind 字段多半是空的，
   // 空着的话面板每格都显示成「起点」（#172）。
   const nodeOf = (wrapper: any, linkType?: string): Record<string, any> => {
     const owner = topicsRepo.getTopicById(wrapper.row.topicId);
@@ -533,7 +503,7 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
     // T04：轮次与派生来源（CLI localtask chain 输出用）
     round: roundOfReopenCount(self.reopenCount),
     derivedFrom: upNodes.length
-      ? `${upNodes.at(-1)!.id} @ ${upNodes.at(-1)!.name}（${ancestorLinks.at(-1)?.type || 'reopen'}）`
+      ? `${upNodes.at(-1)!.id} @ ${upNodes.at(-1)!.name}（${ancestorLinks.at(-1)?.type || 'feedback'}）`
       : null,
     childCount: children.length,
   };

@@ -22,7 +22,7 @@ const boards = await import('../../src/modules/repos/boards.js');
 const svc = await import('../../src/modules/localtask/service.js');
 const mod = (await import('../../src/modules/localtask/index.js')).default;
 const updateAction = mod.actions.find((a) => a.id === 'localtask.update');
-const reopenAction = mod.actions.find((a) => a.id === 'localtask.reopen');
+const feedbackAction = mod.actions.find((a) => a.id === 'localtask.feedback');
 const { submitTask } = await import('../../src/modules/localtask/lifecycle/add.js');
 
 // 两个项目 + 一个组（顶层 setup，测试间共用登记）
@@ -59,13 +59,11 @@ test('归属改了 → 任务迁到新项目队列，旧队列不再有它，介
   assert.ok(samePath(upd.cwd, dirB), `落点应为 B 的登记路径（实际 ${upd.cwd}）`);
   assert.equal(upd.movedFrom.key, aKey);
   assert.equal(upd.movedFrom.id, r.task.id);
-  // T04 派生模型：搬队列 = 旧任务软删 + cancelled，新任务落 B
+  // v28 原地换归属：整行搬到 B，旧 seq 在 A 退役（不产生 tombstone 行）
   // （目标队列空 → seq 保留同号；有占用 → 换号。两种都合法，不变式是"搬走了"）
   assert.equal(upd.movedFrom.id, r.task.id, '返回值带旧号（movedFrom.id）');
-  // A 队列里它变成 tombstone（cancelled + deletedAt），不再是可领任务
-  const tombstone = await svc.getTask({ cwd: dirA, id: r.task.id });
-  assert.equal(tombstone.status, 'cancelled', '旧任务 cancelled');
-  assert.ok(tombstone.deletedAt, '旧任务软删');
+  // A 队列里旧号已不存在
+  await assert.rejects(() => svc.getTask({ cwd: dirA, id: r.task.id }), /没有 #/);
   // B 队列里有它，归属是 DB 关联：repoKey = B、group topic 仍是本组
   const inB = await svc.getTask({ cwd: dirB, id: upd.task.id });
   assert.equal(inB.repoKey, repoB.key, '归属仓库由 repo topic 关联给出');
@@ -108,9 +106,8 @@ test('plan 任务改归属：fixedDraft 随迁；promotePlan 作用在搬家后�
   assert.equal(inB2.status, 'pending', '保存后默认转待领取');
   assert.equal(inB2.fixedDraft, false);
   assert.equal(inB2.repoKey, repoB.key);
-  // 旧任务在 A 队列是 tombstone，不再可领
-  const old = await svc.getTask({ cwd: dirA, id: r2.task.id });
-  assert.equal(old.status, 'cancelled');
+  // 旧号在 A 队列已退役（v28 原地搬：不产生 tombstone 行）
+  await assert.rejects(() => svc.getTask({ cwd: dirA, id: r2.task.id }), /没有 #/);
 });
 
 test('目标队列已有同号任务 → 重新编号，不撞号', async () => {
@@ -220,11 +217,11 @@ test('跨队列引用（"key:id"）指向别的队列 → 搬家不受影响', a
   assert.deepEqual(upd.task.blockBy, [`${bKey}:99`], '跨队列引用原样保留');
 });
 
-test('reopen 带着改过的归属 → 同样搬家', async () => {
+test('feedback 带着改过的归属 → 同样搬家', async () => {
   const r = await submitTask({ text: '# 待重开\nx', board: board.id, project: repoA.key });
   const key = svc.normalizeCwd(dirA).key;
   await claimUntil(key, r.task.id);
-  const re = await reopenAction.run({ id: r.task.id, cwd: dirA, ...toB });
+  const re = await feedbackAction.run({ id: r.task.id, cwd: dirA, ...toB });
   assert.equal(re.moved, true);
   assert.equal(re.key, bKey, '落到 B 的队列');
   assert.equal(re.task.status, 'pending', '重开语义不变：回到待领取');

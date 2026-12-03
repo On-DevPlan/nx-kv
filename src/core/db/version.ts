@@ -76,7 +76,18 @@
 //   正文重建，丢了只降级为「引文模糊锚」。用途：评论（划选反馈）能持久定位到
 //   正文某块，而不是只留一段引文文本等人肉对位。分段/hash/reconcile 三份纯函数
 //   住 src/shared/blocks/（前后端同源）；core 只做行 I/O（core 不 import shared）。
-export const CURRENT_SCHEMA_VERSION = 26;
+// v27（2026-12-03）：task_links.type 把 `reopen` 更名为 `feedback`，动作层同步
+//   （`localtask feedback` / `POST /api/localtasks/feedback`）。对 v24 二选一的翻案：
+//   feedback 才是这条边的自然名，动作名与词表一致。存量 reopen 行 UPDATE 归一后
+//   12-step 重建扩 CHECK。对外 JSON 形态的 `reopenCount` 字段不改名（旧 store
+//   兼容字段，与边词表是两个层面）。
+// v28（2026-12-03）：`move` 退出 task_links 词表——搬队列改**原地换归属**
+//   （advanceSeq 整行换 (repo_topic_id, seq)，rowid 不变），不派生、不写边。
+//   task_links 回归纯谱系（feedback / comment / fork）：move 不是「一件活儿派生出
+//   另一件活儿」，是属性变更；v23 给独立 type 只是让排除成为可能，没有消除排除本身。
+//   历史回填：墓碑行的出入边重指到活行（链史连续），move 边删除，墓碑行保留
+//   （旧地址 show 的「已搬到哪」指引靠 ext_move_from 继续工作）。
+export const CURRENT_SCHEMA_VERSION = 28;
 
 /**
  * 运行时最低 Node 版本。

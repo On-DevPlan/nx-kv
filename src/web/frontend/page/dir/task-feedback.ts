@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Actions } from 'flexlayout-react';
 import type { Model } from 'flexlayout-react';
-import { findTaskItem, getTaskBlocks, postReopen } from './api.js';
+import { findTaskItem, getTaskBlocks, postFeedback } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import { persistAtt } from '../../components/md/attachments/attachments.js';
@@ -11,7 +11,7 @@ import type { Attachment } from '../../components/md/attachments/attach-common.j
 import { titleFromMd, liveBodyBlocks } from '../../modules/md/md-parse.js';
 import { makeAnchor, resolveAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
-import { FEEDBACK_HEADING } from '../../modules/board/reopen-text.js';
+import { FEEDBACK_HEADING } from '../../modules/board/feedback-text.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import type { AppSlice, DocState, Guard, SelMenuState } from './task-utils.js';
 
@@ -89,14 +89,14 @@ export function useFeedback({
     }
     const title = doc?.title || `#${task}`;
     guard(async () => {
-      // 走 `localtask.reopen`：服务端在**盘上最新正文**上追加轮次 callout，顺链走到链尖、
+      // 走 `localtask.feedback`：服务端在**盘上最新正文**上追加轮次 callout，顺链走到链尖、
       // 定格父任务、回执 before/moved —— 客户端拼装在「旧任务已被取代」时会把反馈挂到死节点上，
       // 也拿不到回执。只把客户端独有的输入（编辑器插入的片段 / 附件）一并带上。
       const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
-      const res = await postReopen({
+      const res = await postFeedback({
         cwd: topic?.cwd,
         id: Number(task),
-        kind: 'reopen',
+        kind: 'feedback',
         feedback: feedbackBody,
         feedbackHeading: FEEDBACK_HEADING,
         feedbackBold: true,
@@ -150,7 +150,7 @@ export function useFeedback({
     }
     const title = doc?.title || `#${task}`;
     guard(async () => {
-      // 正文由**服务端**统一拼（与 reopen 同一条路）：父任务正文不再复制进评论正文，
+      // 正文由**服务端**统一拼（与 feedback 派生同一条路）：父任务正文不再复制进评论正文，
       // 客户端也不自拼——客户端那份会把原文带回来，两套拼装迟早分叉。
       const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
       // 评论锚（P3）：引文 → 当前块索引定位（resolveAnchor 的引文兜底路径）。
@@ -173,7 +173,7 @@ export function useFeedback({
       } catch {
         /* quote-only（旧行为） */
       }
-      const res = await postReopen({
+      const res = await postFeedback({
         cwd: topic?.cwd,
         id: Number(task),
         kind: 'comment',

@@ -276,23 +276,13 @@ export function healSidebarLayout(json: LayoutJson | null): boolean {
 
   if (sidebarTs) {
     const w = Number(sidebarTs.weight);
-    // 读盘时若处于关闭档（含被拖到近 0）：直接展开。
-    // 关掉后把手看不见时，刷新就能回来——比卡死在无侧栏强。
-    if (!Number.isFinite(w) || w < 2) {
-      const attrs = sideStateAttrs('expanded');
-      if (sidebarTs.weight !== attrs.weight || sidebarTs.enableTabStrip !== attrs.enableTabStrip) {
-        sidebarTs.weight = attrs.weight;
-        sidebarTs.enableTabStrip = attrs.enableTabStrip;
-        changed = true;
-      }
-    } else {
-      const next = normalizeSidebarWeight(w);
-      if (w !== next) {
-        sidebarTs.weight = next;
-        const st = next < 8 ? 'collapsed' : 'expanded';
-        sidebarTs.enableTabStrip = sideStateAttrs(st).enableTabStrip;
-        changed = true;
-      }
+    // 读盘归一：病态小值（含旧布局关闭档 / 被拖到近 0）拉回 icon 轨；
+    // 展开档的手拖宽度原样保留（normalize 不吸附回缺省 16）。
+    const next = normalizeSidebarWeight(w);
+    if (w !== next) {
+      sidebarTs.weight = next;
+      sidebarTs.enableTabStrip = sideStateAttrs(next < 8 ? 'collapsed' : 'expanded').enableTabStrip;
+      changed = true;
     }
   }
   return changed;

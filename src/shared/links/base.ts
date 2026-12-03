@@ -7,22 +7,21 @@
 // 拼行为（那样任何一处改了另两处不改，链尖判定与正文形态就分叉）。
 //
 // 只有一个中间层，因为只有「反馈」有分派点：全仓唯一的 `modelOf(kind).plan()` 在
-// `lifecycle/feedback.ts`。提交侧 fork / move 各自知道自己是哪个入口（addTask 的
-// forkOf 分支 / relocateTask），不按 kind 分派，直接继承 LinkModel——没有分派点
-// 就不需要多态容器（曾有的 SubmitModel / domain 字段已删）。
+// `lifecycle/feedback.ts`。提交侧 fork 自己知道是哪个入口（addTask 的 forkOf 分支），
+// 不按 kind 分派，直接继承 LinkModel——没有分派点就不需要多态容器
+// （曾有的 SubmitModel / domain 字段已删；v28 起 move 不再是边，见 kinds.ts 头注）。
 //
 //   LinkModel（抽象）
 //     ├─ FeedbackModel（抽象）   = 对着已交付的任务提意见 → 只编排上下文
-//     │    ├─ ReopenFeedback     验收反馈（派生下一轮）
+//     │    ├─ AcceptFeedback      验收反馈（派生下一轮）
 //     │    └─ CommentFeedback    划选评论（并行旁支）
-//     ├─ ForkLink                分支（逐字复制正文另起一条）
-//     └─ MoveLink                搬队列（同一轮换归属）
+//     └─ ForkLink                分支（逐字复制正文另起一条）
 //
 // 纯计算、零依赖：不碰 db、不碰 node:、不碰 doc-title（标题由调用方提取后传入），
 // 服务端、CLI、前端 import 同一份。详见 docs/decisions/2026-12-01-feedback-architecture.md。
 
-/** 父任务处置：取代（作废并记取代者）/ 保留（继续活着）/ 定格（链尖不再延伸）。 */
-export type ParentAction = 'supersede' | 'keep' | 'freeze';
+/** 父任务处置：取代（作废并记取代者）/ 保留（继续活着）*/
+export type ParentAction = 'supersede' | 'keep';
 
 /** 正文字形：只写本轮 / 追加到父正文 / 逐字复制 / 不改。 */
 export type BodyShape = 'round' | 'append' | 'verbatim' | 'none';
@@ -44,7 +43,7 @@ export interface DeriveInput {
   parent: ParentSnapshot;
   /** 原题（从父正文提取的纯文本标题）；模型不碰提取逻辑，保持零依赖 */
   title?: string;
-  /** 显式正文：给了就整篇替换，不跑 buildBody（`localtask reopen --text`） */
+  /** 显式正文：给了就整篇替换，不跑 buildBody（`localtask feedback --text`） */
   explicitText?: string;
   /** 本轮反馈正文 */
   feedback?: string;
@@ -88,7 +87,7 @@ export abstract class LinkModel {
   abstract readonly label: string;
   /** 正文字形（自述用；行为由 buildBody 实现） */
   abstract readonly body: BodyShape;
-  /** 轮次增量：新一轮 +1；搬队列不变 0 */
+  /** 轮次增量：新一轮 +1；分支 / 评论不变 0 */
   abstract readonly roundDelta: 0 | 1;
   /** 是否计入 childRoundCount（「本条已被下一轮取代」的判据） */
   abstract readonly countsRound: boolean;

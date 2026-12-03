@@ -1,4 +1,4 @@
-// 派生（reopen / comment）继承组归属——组里的任务派生后仍在组里。
+// 派生（feedback / comment）继承组归属——组里的任务派生后仍在组里。
 //
 // 「组评论不生效」的根因：deriveFeedback 落新任务时**没带 groupTopicId**，
 // 组里的任务一派生就掉出组（组页面按 group_topic_id 关联，派生出来的那条不在）。
@@ -19,7 +19,7 @@ process.env.NX_KV_WORKFLOW_STORE = join(sb, 'workflows');
 const repos = await import('../../src/modules/repos/service.js');
 const boards = await import('../../src/modules/repos/boards.js');
 const mod = (await import('../../src/modules/localtask/index.js')).default;
-const reopenAction = mod.actions.find((a) => a.id === 'localtask.reopen');
+const feedbackAction = mod.actions.find((a) => a.id === 'localtask.feedback');
 const { submitTask } = await import('../../src/modules/localtask/lifecycle/add.js');
 
 process.on('exit', () => {
@@ -43,20 +43,20 @@ test('组里的任务 comment 派生：派生任务继承组归属（组页面�
   const r = await submitTask({ text: '# 组里的任务\n正文', board: board.id, project: repoA.key });
   assert.ok(r.task.groupTopicId, '前置：父任务有组归属');
 
-  const res = await reopenAction.run({ id: r.task.id, cwd: dirA, kind: 'comment', feedback: '一处批注' });
+  const res = await feedbackAction.run({ id: r.task.id, cwd: dirA, kind: 'comment', feedback: '一处批注' });
   assert.equal(res.status, 'ok');
   assert.equal(res.task.groupTopicId, r.task.groupTopicId, '评论派生继承组归属');
 });
 
-test('组里的任务 reopen 派生：同样继承组归属', async () => {
+test('组里的任务 feedback 派生：同样继承组归属', async () => {
   const r = await submitTask({ text: '# 组里的任务 2\n正文', board: board.id, project: repoA.key });
-  const res = await reopenAction.run({ id: r.task.id, cwd: dirA, kind: 'reopen', feedback: '再改一次' });
+  const res = await feedbackAction.run({ id: r.task.id, cwd: dirA, kind: 'feedback', feedback: '再改一次' });
   assert.equal(res.task.groupTopicId, r.task.groupTopicId, '反馈派生继承组归属');
 });
 
 test('纯仓库任务派生：不会凭空造组', async () => {
   const r = await submitTask({ text: '# 仓库任务\n正文', project: repoB.key });
   assert.ok(!r.task.groupTopicId, '前置：父任务没有组归属');
-  const res = await reopenAction.run({ id: r.task.id, cwd: dirB, kind: 'comment', feedback: '一点意见' });
+  const res = await feedbackAction.run({ id: r.task.id, cwd: dirB, kind: 'comment', feedback: '一点意见' });
   assert.ok(!res.task.groupTopicId, '派生任务也没有组归属');
 });

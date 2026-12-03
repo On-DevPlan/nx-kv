@@ -1,8 +1,11 @@
 # 派生边与反馈域：最终架构
 
 **日期**：2026-12-01（v25 / OOP 模型层 / 右栏任务链 同日定案）
-**范围**：`task_links` 的四种派生边、反馈派生（reopen / comment）、轮次、链导航
+**范围**：`task_links` 的四种派生边、反馈派生（feedback / comment）、轮次、链导航
 **前序**：`2026-12-01-feedback-responsibility-audit.md`（八项违规）、`versions/2026-12-01-v23.md`、`versions/2026-12-01-v25.md`
+
+> **2026-12-03 更名**：边类型 `reopen` 已更名为 `feedback`（v27，动作层同步 `localtask feedback`），
+> 本文按新名书写；涉及 v23 / v24 迁移史的段落保留旧名。
 
 ## 1. 一句话
 
@@ -14,18 +17,19 @@
 
 | type | 模型类 | 语义域 | 唯一写入入口 | 父任务处置 | round | childRoundCount | 正文字形 |
 |---|---|---|---|---|---|---|---|
-| `reopen` | `ReopenFeedback` | 反馈 | `localtask.reopen`（kind 缺省） | **取代**（done 保持，其余 cancelled + `ext_superseded_by`） | +1 | **计入** | 只写本轮 |
-| `comment` | `CommentFeedback` | 反馈 | `localtask.reopen --kind comment` | **保留**（并行旁支） | +1 | 不计 | 追加到父正文 |
+| `feedback` | `AcceptFeedback` | 反馈 | `localtask.feedback`（kind 缺省） | **取代**（done 保持，其余 cancelled + `ext_superseded_by`） | +1 | **计入** | 只写本轮 |
+| `comment` | `CommentFeedback` | 反馈 | `localtask.feedback --kind comment` | **保留**（并行旁支） | +1 | 不计 | 追加到父正文 |
 | `fork` | `ForkLink` | 提交 | `localtask fork` / `localtask add --fork-of`（都落 `addTask` 的 forkOf 分支） | **不动**（正文逐字复制） | +1 | 不计 | 逐字复制 |
-| `move` | `MoveLink` | 提交 | `localtask update --project`（`relocateTask`） | **定格**（cancelled + `ext_move_from`） | **不变** | 不计 | 不改（搬行） |
+| ~~move~~ | ~~MoveLink~~ | — | **v28 退役**：搬队列改原地换归属（`advanceSeq`），不派生、不写边 | — | 不变 | — | — |
 
 两条边界：
 
-- **反馈 ≠ 所有派生。** 反馈的共同形态是「对着一条已交付任务提意见」，只有 reopen / comment；
-  fork 与 move 是提交侧顺手记下的来源边，两者之间没有共同行为（一个保留父任务、一个定格，
+- **反馈 ≠ 所有派生。** 反馈的共同形态是「对着一条已交付任务提意见」，只有 feedback / comment；
+  fork 是提交侧顺手记下的来源边（保留父任务、
   一个 round +1、一个不变）。**这条分水岭是语义分类，不是类层级**——只有反馈域有中间层，
   因为只有它有分派点（详见 §9）。
-- **`reopen` 与 `move` 必须分开。** 两者共用 type 时，「这条是否已有下一轮」有三个矛盾答案（见 v23 文档）。
+- **v28：move 退出谱系表。** 搬队列不是「一件活儿派生出另一件活儿」，是属性变更——
+  原地换归属（advanceSeq，rowid 不变），不写边；v23 的独立 type 只是让排除成为可能。
 
 > 历史别名 `feedback` 已在 **v24 删除**（并入 `reopen`）：零写入方、存量实测 0 行。
 > `note` 列已在 **v25 删除**：反馈正文在子任务正文里、轮次在 `tasks.round` 里、
@@ -43,15 +47,15 @@
 ```
 LinkModel（抽象，模板方法 plan()）
   ├─ FeedbackModel（抽象）  = 对着已交付任务提意见 → 只编排上下文
-  │    ├─ ReopenFeedback     验收反馈（派生下一轮）
+  │    ├─ AcceptFeedback     验收反馈（派生下一轮）
   │    └─ CommentFeedback    划选评论（并行旁支）
   ├─ ForkLink               分支（逐字复制正文另起一条）—— 提交侧独立动作
-  └─ MoveLink               搬队列（同一轮换归属）—— 提交侧独立动作
+  （MoveLink 已于 v28 退役——搬队列原地换归属，不再写边）
 ```
 
 **只有一个中间层。** 中间层的价值是给分派点提供多态，而全仓唯一的
 `modelOf(kind).plan()` 在 `deriveFeedback` 里——提交侧没有分派点（`fork` 走 `addTask`、
-`move` 走 `relocateTask`，各自都知道自己是谁）。曾经有一个 `SubmitModel`，零方法、
+）。曾经有一个 `SubmitModel`，零方法、
 `plan()` 永不被调用，唯一内容是 `domain='submit'`，即「不是反馈」的否定定义——已删除。
 
 **目录名为什么是 `links` 而不是 `feedback`**：这个单元里装着四种边，其中两种从来不是反馈
@@ -75,10 +79,10 @@ LinkModel（抽象，模板方法 plan()）
 |---|---|---|
 | `LINK_KINDS` / `LINK_LABEL` | `LINK_MODELS.map(m => m.type / m.label)` | `task_links.type` 全集与标签（**唯一词表**，与 CHECK 逐值相等） |
 | `FEEDBACK_KINDS` / `FEEDBACK_TRAITS` | `FEEDBACK_MODELS` | 反馈行为及其正交特性（父处置 / 轮次 / 字形 / 计轮） |
-| `ROUND_LINK_KINDS` | `.filter(m => m.countsRound)` | **计入 childRoundCount 的类型集**（目前只有 `reopen`），被仓储层拼进 SQL |
-| `modelOf(kind)` / `findModel(kind)` | 注册表 `BY_TYPE` | 取模型：前者脏值退回 reopen，后者返回 null |
-| `parseFeedbackKind` | 只有 `comment` 是特例 | `localtask.reopen` 的 kind 归一 |
-| `traitsOf(kind)` | 只查反馈域 | 非反馈值（fork / move / 脏串）一律退回 reopen traits |
+| `ROUND_LINK_KINDS` | `.filter(m => m.countsRound)` | **计入 childRoundCount 的类型集**（目前只有 `feedback`），被仓储层拼进 SQL |
+| `modelOf(kind)` / `findModel(kind)` | 注册表 `BY_TYPE` | 取模型：前者脏值退回 feedback，后者返回 null |
+| `parseFeedbackKind` | 只有 `comment` 是特例 | `localtask.feedback` 的 kind 归一 |
+| `traitsOf(kind)` | 只查反馈域 | 非反馈值（fork / 脏串）一律退回 feedback traits |
 | `isLinkKind` / `linkLabelOf` | `LINK_KINDS` / `LINK_LABEL` | 窄化与标签查询（脏值不炸读取方） |
 
 消费方：`repo/links.ts`（写入校验）、`tasks.ts`（SQL 判据）、`ui/action-render.ts`（CLI 标签）、
@@ -89,7 +93,7 @@ LinkModel（抽象，模板方法 plan()）
 
 - 「这条是否已有下一轮」= `childRoundCount`，由 `infra/repo/tasks.ts` 一处计算，类型集来自 `ROUND_LINK_KINDS`；
 - 「这条被谁取代了」= `ext_superseded_by`，由 `lifecycle/feedback.ts` 顺链走尖读取；
-- 两者一致性的结构性保证：**`ReopenFeedback` 是唯一同时 `parentAction='supersede'` 且 `countsRound=true` 的模型**。
+- 两者一致性的结构性保证：**`AcceptFeedback` 是唯一同时 `parentAction='supersede'` 且 `countsRound=true` 的模型**。
   其余三个都不写 `superseded_by`、都不计轮。这条以前靠人记，现在靠 `FEEDBACK_TRAITS` 两列同时为真。
 
 ### L3 换算 —— `src/core/db/task-round.ts`
@@ -98,8 +102,8 @@ LinkModel（抽象，模板方法 plan()）
 |---|---|
 | `roundOfReopenCount(n)` | 对外形态 `reopenCount` → 库内 `round`（根 = 1） |
 | `reopenCountOfRound(r)` | 反向投影 |
-| `nextRound(parentRound)` | **下一轮**（+1）：reopen、fork 派生 |
-| `sameRound(parentRound)` | **轮次不变**：搬队列 |
+| `nextRound(parentRound)` | **下一轮**（+1）：feedback、fork 派生 |
+| `sameRound(parentRound)` | **轮次不变**：分支 / 评论（搬队列已不派生，不走本函数） |
 
 函数名即语义，调用处不再出现 `+1 + 1`。模型侧的 `roundDelta`（`0 | 1`）是它的声明式版本，
 `plan()` 里只做 `roundOf(parentRound) = parent + roundDelta`。
@@ -122,7 +126,7 @@ LinkModel（抽象，模板方法 plan()）
 CREATE TABLE task_links (
   src_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,  -- 派生出的新任务
   dst_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,  -- 来源任务
-  type       TEXT    NOT NULL CHECK (type IN ('comment','reopen','fork','move')),
+  type       TEXT    NOT NULL CHECK (type IN ('comment','feedback','fork','move')),
   created_at INTEGER NOT NULL,
   PRIMARY KEY (src_id, dst_id, type),
   CHECK (src_id <> dst_id)                  -- 不能从自己派生
@@ -145,7 +149,7 @@ CREATE INDEX ix_task_links_children ON task_links (dst_id);        -- 反查子�
 一份没有读取方的副本只会与正文漂移——v23 注释里已写明「不依赖 note 文本」，v25 把它删掉。
 
 删列必须走 SQLite 12-step（不能 ALTER CHECK、不能直接 DROP 带 CHECK 的列）：
-建新表 → 拷四列 → 换名 → 重建两个索引。真实库迁移后 354 条边（331 reopen / 11 move / 8 comment / 4 fork）一条不少。
+建新表 → 拷四列 → 换名 → 重建两个索引。真实库迁移后 354 条边（331 feedback / 11 move / 8 comment / 4 fork）一条不少。
 
 ### tasks 上承载派生语义的两处
 
@@ -158,7 +162,7 @@ round INTEGER NOT NULL DEFAULT 1
 // tasks.ext（JSON），键名集中定义在 infra/repo/rows.ts 的 EXT 常量
 {
   "ext_superseded_by": 42,                 // 取代本任务的是谁（同主题 seq，跨队列为 "key:seq"）
-  "ext_move_from": { "key": "…", "seq": 7 } // 搬家来源 / 去向（双向写，用于识别搬队列）
+  "ext_move_from": { "key": "…", "seq": 7 } // 搬家来源（v28 起单向：任务记来源审计）
 }
 ```
 
@@ -170,13 +174,13 @@ round INTEGER NOT NULL DEFAULT 1
 | 调用 | type | 走模型？ |
 |---|---|---|
 | `lifecycle/feedback.ts` `deriveFeedback` | `plan.linkType`（kind 归一后取模型） | **是**（`modelOf(kind).plan()`） |
-| `lifecycle/task-ops.ts` `addTask` 的 `forkOf` 分支（`forkTask` 是它的包装，固定 `fork`） | `forkKind`：`reopen` / `fork`，其余一律 `comment` | 否（提交域，提交时才记来源） |
-| `lifecycle/task-view.ts` `relocateTask` | **`move`** | 否（只搬行，不产生正文） |
+| `lifecycle/task-ops.ts` `addTask` 的 `forkOf` 分支（`forkTask` 是它的包装，固定 `fork`） | `forkKind`：`feedback` / `fork`，其余一律 `comment` | 否（提交域，提交时才记来源） |
+| `lifecycle/task-view.ts` `relocateTask` | —（v28 起不写边，原地 `advanceSeq`） | 否（只搬行） |
 
 **`cloneTask` 不在此列**：克隆只复制正文内容，「从哪来」对它无意义，所以它**不写边**
 （`task-ops.ts` 的注释明写「不写 forkOf / forkKind」）。旧版本这份清单把它列成 `fork` 是错的。
 
-`import-json/links.ts` 是第四处，但它**不做类型判定**：原值写入，`CHECK` 拒收时退回 `reopen`
+`import-json/links.ts` 是第四处，但它**不做类型判定**：原值写入，`CHECK` 拒收时退回 `feedback`
 重试并记 warning（core 不认识业务词表）。
 
 ## 6. 审计八项 → 收口结果
@@ -186,22 +190,22 @@ round INTEGER NOT NULL DEFAULT 1
 | V1 六份词汇表 | `LINK_TYPES`/`CHAIN_KIND`/`KIND_TAG`/导入白名单全部改为引用 `kinds.ts`；`CHAIN_KIND` 删除；`KIND_TAG` 只留渲染态 `origin`/`current`；测试从最新迁移脚本抽 CHECK 双向比对 | 已收口；v25 起 `kinds.ts` 自己也只是注册表的投影 |
 | V2 八处轮次换算 | 归一到 `core/db/task-round.ts`；模型侧只声明 `roundDelta` | 已收口 |
 | V3 三套「已取代」判据 | v23 给搬队列独立 type，`childRoundCount` 与 `superseded_by` 恢复一致 | 已收口 |
-| V4 `reopen` 承载两义 | 同上，`relocateTask` 改写 `move` | 已收口 |
+| V4 `feedback` 承载两义 | 同上，`relocateTask` 改写 `move` | 已收口 |
 | V5 `forkKind` 两个口径 | `chainLite` 不再吞 `fork`/`move`（改用 `isLinkKind`），与 `nodeOf` 同为「原始 type 字符串」 | 已收口 |
-| V6 正文两份实现 | reopen 的全部入口（`spawnFeedbackTask`、`runFeedbackTask` 的 acked 分支）改走 `postReopen`；客户端拼装只剩「本地有未保存编辑 / 附件插入」的评论分支 | 已收口（§7.1 保留了唯一例外） |
-| V7 两条反馈入口 | 全仓不再有 `addTask({forkOf, forkKind:'reopen'})` | 已收口 |
+| V6 正文两份实现 | feedback 的全部入口（`spawnFeedbackTask`、`runFeedbackTask` 的 acked 分支）改走 `postFeedback`；客户端拼装只剩「本地有未保存编辑 / 附件插入」的评论分支 | 已收口（§7.1 保留了唯一例外） |
+| V7 两条反馈入口 | 全仓不再有 `addTask({forkOf, forkKind:'feedback'})` | 已收口 |
 | V8 三套链渲染 | 弹窗与进程页链视图删除，只剩 CLI + 右栏面板，共享 `LINK_LABEL` | **已收口**（v25 同期） |
 
 ## 7. 剩余边界（明确不修的）
 
 1. **客户端拼装仍存在一处**：`submitCommentInPlace` 在 `dirty || 附件 || 插入` 时用
    `shared/links/text.ts` 的 `appendFeedback`/`appendAckFeedback` 拼装。这不是重复实现——
-   差异在 **base 来源**（客户端有服务端看不到的未保存内容）。服务端可算的路径一律走 `postReopen`。
+   差异在 **base 来源**（客户端有服务端看不到的未保存内容）。服务端可算的路径一律走 `postFeedback`。
 2. **`fork` 的 round 是 +1**：`round` 定义为「链上第几楼」，不是「第几轮反馈」。分支确实加深了一层链。
 3. **两份渲染不合并**：输出载体不同（ANSI / DOM），共享词表已足够。右栏宽度只有 16%，
    缩进树比 SVG 树图更实用（横向树图在窄栏里必然要左右滚）。
 4. **旧段名正文不追溯改写**：`## 上一轮完成总结` / `## 验收反馈` 形态的存量正文原样保留
-   （读取方只读兼容，不做批量重写）。`reopen` 的 `buildBody` 在 `heading !== FEEDBACK_HEADING`
+   （读取方只读兼容，不做批量重写）。`feedback` 的 `buildBody` 在 `heading !== FEEDBACK_HEADING`
    时退回 `appendFeedback`，就是为了这类历史形状不当场变形。
 5. **`note` 不补回**：需要「这一轮的意见」读子任务正文，需要「上一轮的总结」读父行
    `tasks.feedback`，需要「被谁取代」读 `ext_superseded_by`。三个问题各有归属，边只记拓扑。
@@ -220,34 +224,47 @@ round INTEGER NOT NULL DEFAULT 1
 
 | 历史 | 唯一存储 | 谁能拿到 |
 |---|---|---|
-| 第 k 轮完成总结 | 该任务行 `tasks.feedback`（`roundSummary`） | `localtask show` / `chain` 的人读输出、反馈回执的 `before`、**交付侧的 rounds 段** |
+| 第 k 轮完成总结 | 该任务行 `tasks.feedback`（`roundSummary`） | `localtask show` / `chain` 的人读输出、反馈回执的 `before`、**交付侧的 round 段** |
 | 第 k 轮验收反馈 | 该任务行**自己的** `tasks.text` | `localtask show --id k` |
 | 第 k 轮完整正文 | 同上 | 同上 |
 
 正文再抄一份就是第 N 份副本；累积式正文还会逼交付侧再压一遍（同一件事做两遍，第二遍靠正则猜段）。
 
-### 交付侧的 `rounds` 段：一跳展开（2026-12-01 改）
+### 交付侧的轮次段：单段 + kind 分支，父轮**正文原文**内联（2026-12-03 改）
 
-只在 `round > 1` 时出段（`promptplug/plugins/rounds.ts`，get 链 order 15）：
+只在 `round > 1` 时出段。**一个段 `round`**（`promptplug/plugins/round.ts`，get 链 order 15），
+模板内按派生 kind 分支：feedback / comment / fork 的措辞不同，未知 kind fail-closed 不出段
+（v28 起 move 已退役，不会再出现）。
+**分支之后是与 kind 无关的共享段**——任务树坐标 + 直接来源任务正文原文
+（fork 跳过内联：它的正文本就是父任务副本）：
 
 ```
-<nx-kv.rounds>
+<nx-kv.round>
 本轮是第 4 轮（由反馈派生）：正文只写这一轮要改什么，不是完整需求。
-上一轮 #3（第 3 轮）标题：<父任务标题>
-上一轮完成总结：<父行 roundSummary>
-原始需求在 #1：<根任务标题>
-需要更早的轮次或某轮的完整正文：nx-kv localtask chain --id 4
-</nx-kv.rounds>
+任务树：#1《<根任务标题>》 → #3《<父任务标题>》 → #4（本轮）
+直接来源任务 #3 的完成总结：<父行 roundSummary>
+直接来源任务 #3（第 3 轮）正文原文（已内联，不用再查）：
+—— 原文 · 开始 ——
+# <父任务标题> 反馈第 3 轮
+
+<第 3 轮反馈原文>
+—— 原文 · 结束 ——
+</nx-kv.round>
 ```
+
+段内顺序固定为「本轮语义（kind 分支）→ 任务树 → 上一轮结论 → **父轮正文原文（段末）**」。
+原文挂在段末是有意的：agent 先读到这一轮要改什么、上一轮做到哪，需要追上下文时
+原文就在手边；把长原文塞在段中间会把本轮任务和它的语境切开。
 
 数据来自 `lifecycle/task-view.ts` 的 `chainBrief()`：一次递归查询取 ancestors，
-depth 1 = 直接父、depth 最大 = 链根，**只读一跳**。成本 O(1)——父任务正文本身也只有
-「标题 + 它那轮反馈」两块，不随轮次增长。
+depth 1 = 直接父、depth 最大 = 链根，**只读一跳**。父行本来就要读（取 `roundSummary`），
+`text` 是同一行的字段 → **内联原文是零新增查询**。
 
-**为什么从「只给命令」改成「直接给内容」**：原设计让 agent 自查（`chain` / `show`），
-代价是**每次反馈都多一次工具往返**。而 ②「上一轮做到哪」、③「原始需求在哪」恰好是
-agent 最常问的两件事，答案又只有一两行——用一次检索换这两行是亏的。更早的轮次仍给命令，
-因为那才是真的需要翻。
+**为什么从「只给标题 + 摘要 + chain 命令」改成「内联父轮原文」**：
+`feedback` / `comment` 的正文都不复制父任务（§8 的判据：一轮只写这一轮），所以 agent 想知道
+「上一轮到底要我做成什么样」，只能跑 `chain` + `show` —— 每领一次多 2 次工具往返，
+且轮次越深越难凑。原文内联后**领取一次 = 上下文自包含，查询次数恒为 O(1)**；
+段里也不再出现 `chain` / `show` 的命令指引（只在数据缺失时才退回）。
 
 **为什么不用 md note 块把历轮显示在正文里**（三条理由，缺一不可）：
 1. **它是副本，不是事实**。note 块一旦写进正文，就得每轮重写一遍，谁保证它与真实历史一致？
@@ -256,11 +273,15 @@ agent 最常问的两件事，答案又只有一两行——用一次检索换�
 3. **它会抢注意力**。`[!WARNING]` 是醒目色块，用来看「现在要改什么」；历史不该用同一个视觉权重
    占同一个位置，否则最新一轮反而不显眼（这正是 #157 当初要在交付侧重排的原因）。
 
+> 第 3 条也是「原文只进**交付提示词**、不进**任务正文**」的原因：提示词是给人读的一次性上下文，
+> 正文是可沉淀的事实。同一个字句在两边承担的角色不同，不能互相替代。
+
 **取舍与代价**（明确记录）：
-- 提示词变长有限（实测第 3 轮交付的 rounds 段 155 字），换掉的是每次都发生的一次检索。
+- 提示词变长 = 父轮正文长度（实测第 2 轮交付 513 字 / 评论旁支 492 字，父轮正文是 3 条约束的规格），换掉的是每次 2 次检索。
+- 只内联**一跳**：第 3 轮起，原始需求仍只有 `#id + 标题`。再往上翻才需要 `chain`，属真需要翻的场景。
 - 老正文（累积式 / callout 形态）不改写：`reorderRoundsForDelivery` 仍是交付侧的兼容层，
   遇到老数据照旧「倒序聚焦 + 历史精简」；新数据它是恒等变换。
-- `comment`（划选评论）仍走追加：并行旁支、一次一跳，正文该带着父任务的完整上下文。
+- `comment`（划选评论）与 `feedback` 同口径内联父正文；`fork` 的正文本来就是父任务的逐字副本，不内联。
 
 ## 9. OOP 模型层（v25 落点）
 
@@ -300,7 +321,7 @@ plan(input: DeriveInput): DerivePlan {
 
 三条固定规则收在基类，任何 kind 都走同一条路：
 
-- **显式正文整篇替换**：`localtask reopen --text` 给了正文就不跑 `buildBody`；
+- **显式正文整篇替换**：`localtask feedback --text` 给了正文就不跑 `buildBody`；
 - **done 是终态**：上一轮的交付事实不因派生消失，`supersede` 在 done 上降级为 `keep`；
 - **出站形状统一**：调用方拿 `plan` 直接落盘，不再自己判断 kind。
 
@@ -308,14 +329,14 @@ plan(input: DeriveInput): DerivePlan {
 
 | 类 | type | body | roundDelta | countsRound | parentAction | buildBody 要点 |
 |---|---|---|---|---|---|---|
-| `ReopenFeedback` | `reopen` | `round` | 1 | `true` | `supersede` | `# <原题> 反馈第 N 轮` + 本轮反馈；自定义 heading 时退回 `appendFeedback`（历史兼容） |
+| `AcceptFeedback` | `feedback` | `round` | 1 | `true` | `supersede` | `# <原题> 反馈第 N 轮` + 本轮反馈；自定义 heading 时退回 `appendFeedback`（历史兼容） |
 | `CommentFeedback` | `comment` | `append` | 1 | `false` | `keep` | 父正文 + 反馈段（含划选引用） |
 | `ForkLink` | `fork` | `verbatim` | 1 | `false` | `keep` | 逐字复制父正文 |
-| `MoveLink` | `move` | `none` | 0 | `false` | `freeze` | 不产生正文（搬行） |
+| ~~MoveLink~~ | — | — | — | — | — | **v28 退役**（搬队列原地换归属） |
 
 提交侧两个模型（`ForkLink` / `MoveLink`）直接继承 `LinkModel`，它们的 `plan()` **没有调用方**：
 提交侧写边不经模型（`addTask` 与 `relocateTask` 都在手边，再绕一层没有收益）。这两个类现在的
-作用是让 `LINK_KINDS` / `LINK_LABEL` / `ROUND_LINK_KINDS` 由一份注册表生成（否则 fork/move 的
+作用是让 `LINK_KINDS` / `LINK_LABEL` / `ROUND_LINK_KINDS` 由一份注册表生成（否则 fork 的
 标签与「不计轮」又得手写回词表）。接 `plan()` 的时机是「提交侧需要派生正文」那天。
 **不要因为「它们没被调用」就再给它们加一个中间层**——没有分派点的族不需要容器，加回去只会
 让「域」这个概念重新变成两份手写分类。
@@ -325,7 +346,7 @@ plan(input: DeriveInput): DerivePlan {
 `FEEDBACK_MODELS` 不手写，由注册表过滤得出：
 
 ```ts
-export const LINK_MODELS = Object.freeze([new ReopenFeedback(), new CommentFeedback(), new ForkLink(), new MoveLink()]);
+export const LINK_MODELS = Object.freeze([new AcceptFeedback(), new CommentFeedback(), new ForkLink(), new MoveLink()]);
 export const FEEDBACK_MODELS = Object.freeze(LINK_MODELS.filter((m) => m instanceof FeedbackModel));
 ```
 
@@ -341,7 +362,7 @@ export const FEEDBACK_MODELS = Object.freeze(LINK_MODELS.filter((m) => m instanc
 （`import { appendAckFeedback } from 'shared/links/text.js'` 仍然有效）。
 
 `traits` 缓存成实例字段（`this._traits ??= {...}`）也是被这个结构逼出来的：调用方习惯用
-引用比较（`assert.equal(traitsOf('reopen'), FEEDBACK_TRAITS.reopen)`），getter 每次新建对象会让
+引用比较（`assert.equal(traitsOf('feedback'), FEEDBACK_TRAITS.feedback)`），getter 每次新建对象会让
 「同一种类型的特性」不再恒等。
 
 ## 10. 任务链导航：右栏标签（v25 落点）

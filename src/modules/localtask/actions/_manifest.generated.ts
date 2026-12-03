@@ -21,6 +21,7 @@ import { LocaltaskConfigAction } from './localtask-config.js';
 import { LocaltaskDetachAction } from './localtask-detach.js';
 import { LocaltaskDoneAction } from './localtask-done.js';
 import { LocaltaskEventsAction } from './localtask-events.js';
+import { LocaltaskFeedbackAction } from './localtask-feedback.js';
 import { LocaltaskForkAction } from './localtask-fork.js';
 import { LocaltaskListAction } from './localtask-list.js';
 import { LocaltaskPlanAction } from './localtask-plan.js';
@@ -28,7 +29,6 @@ import { LocaltaskPresenceAction } from './localtask-presence.js';
 import { LocaltaskPruneAction } from './localtask-prune.js';
 import { LocaltaskRemoveManyAction } from './localtask-remove-many.js';
 import { LocaltaskRemoveAction } from './localtask-remove.js';
-import { LocaltaskReopenAction } from './localtask-reopen.js';
 import { LocaltaskReorderAction } from './localtask-reorder.js';
 import { LocaltaskShowAction } from './localtask-show.js';
 import { LocaltaskSyncQueuesAction } from './localtask-sync-queues.js';
@@ -57,6 +57,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   LocaltaskDetachAction,
   LocaltaskDoneAction,
   LocaltaskEventsAction,
+  LocaltaskFeedbackAction,
   LocaltaskForkAction,
   LocaltaskListAction,
   LocaltaskPlanAction,
@@ -64,7 +65,6 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   LocaltaskPruneAction,
   LocaltaskRemoveManyAction,
   LocaltaskRemoveAction,
-  LocaltaskReopenAction,
   LocaltaskReorderAction,
   LocaltaskShowAction,
   LocaltaskSyncQueuesAction,
@@ -93,6 +93,7 @@ export { LocaltaskConfigAction };
 export { LocaltaskDetachAction };
 export { LocaltaskDoneAction };
 export { LocaltaskEventsAction };
+export { LocaltaskFeedbackAction };
 export { LocaltaskForkAction };
 export { LocaltaskListAction };
 export { LocaltaskPlanAction };
@@ -100,7 +101,6 @@ export { LocaltaskPresenceAction };
 export { LocaltaskPruneAction };
 export { LocaltaskRemoveManyAction };
 export { LocaltaskRemoveAction };
-export { LocaltaskReopenAction };
 export { LocaltaskReorderAction };
 export { LocaltaskShowAction };
 export { LocaltaskSyncQueuesAction };

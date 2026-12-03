@@ -1,10 +1,11 @@
-// 轮次上下文按派生 kind 分策略（2026-12-02）：三种派生边的正文形态不同，
-// 提示策略不能混用——round.reopen / round.comment / round.fork 各一段。
+// 轮次上下文 = **一个段**（`round`），模板内按派生 kind 分支（2026-12-03）。
+// 三种 kind 是同一份 chainBrief 数据的三种写法，分支下面是共享段（完成总结 → 父轮原文 → 任务树收尾）——
+// 所以变量只声明一次、只渲染一次，不再有「三份 schema 各描述一半」的漂移。
 //
-// 本文件锁两件事：
-//   1. 段拆分与触发条件（正文形态不同 → 出不同段；move 不出段；第 1 轮不出段）；
-//   2. **旧段兼容**：段 id 从 `rounds` 改成 `round.reopen` 后，用户给旧段定制过的
-//      模板要能沿用（新段没自定义时回落旧段那份；只是复制内置没改过的仍跟随新内置）。
+// 本文件锁三件事：
+//   1. kind 分支互不串台；move / 第 1 轮不出段；
+//   2. **旧段兼容**：id 从 `rounds` 改成 `round` 后，用户给旧段定制过的模板要能沿用；
+//   3. 共享段对三种 kind 都出（同一段只出现一次）。
 //
 // 模板用户层落 settings 表，隔离靠 NX_KV_HOME（APP_DIR 在模块加载时固化）——
 // 必须在动态 import 之前设置。
@@ -27,42 +28,47 @@ const composeGet = async (seed) => {
   return compose({ plugins, group: 'get', seed });
 };
 
-test('三种派生边各出各的段，互不串台', async () => {
-  const reopen = await composeGet({
-    task: { id: 9, round: 3, text: '# T' },
-    rounds: { round: 3, kind: 'reopen', parent: { id: 8, round: 2, title: 'T', summary: 's' }, root: null },
-  });
-  assert.ok(reopen.includes('<nx-kv.round.reopen>'), '反馈轮出 reopen 段');
-  assert.ok(!reopen.includes('nx-kv.round.comment'), '不串到 comment 段');
+const parent = { id: 8, round: 2, title: '父任务', summary: '已收口', text: '父正文' };
 
-  const comment = await composeGet({
-    task: { id: 14, round: 5, text: '# T' },
-    rounds: { round: 5, kind: 'comment', parent: { id: 8, round: 4, title: 'T', summary: 's' }, root: null },
-  });
-  assert.ok(comment.includes('<nx-kv.round.comment>'), '评论旁支出 comment 段');
-  assert.ok(!comment.includes('nx-kv.round.reopen'), '不串到 reopen 段');
-
-  const fork = await composeGet({
-    task: { id: 21, round: 2, text: '# T' },
-    rounds: { round: 2, kind: 'fork', parent: { id: 8, round: 1, title: 'T', summary: '' }, root: null },
-  });
-  assert.ok(fork.includes('<nx-kv.round.fork>'), '分支副本出 fork 段');
+test('一个段：三种 kind 走各自分支，任务树只出现一次', async () => {
+  const cases = [
+    { kind: 'feedback', id: 9, round: 3, own: '本轮是第 3 轮', others: ['评论旁支', '分支副本'] },
+    { kind: 'comment', id: 14, round: 5, own: '评论旁支', others: ['本轮是第', '分支副本'] },
+    { kind: 'fork', id: 21, round: 2, own: '分支副本', others: ['本轮是第', '评论旁支'] },
+  ];
+  for (const c of cases) {
+    const text = await composeGet({
+      task: { id: c.id, round: c.round, text: '# T' },
+      rounds: { round: c.round, kind: c.kind, parent, root: { id: 1, round: 1, title: '根' } },
+    });
+    assert.equal(text.split('<nx-kv.round>').length - 1, 1, `${c.kind}：整段只出一次`);
+    assert.ok(text.includes(c.own), `${c.kind}：走自己的分支`);
+    for (const other of c.others) assert.ok(!text.includes(other), `${c.kind}：不串到「${other}」`);
+    assert.ok(text.includes('任务树：#1《根》 → #8《父任务》 → #' + c.id), `${c.kind}：共享任务树`);
+    assert.ok(
+      text.indexOf('任务树：') > Math.max(text.indexOf('的完成总结：'), text.indexOf('链上其他节点：')),
+      `${c.kind}：任务树收尾在总结/链命令之后`,
+    );
+  }
 
   const moved = await composeGet({
     task: { id: 20, round: 2, text: '# T' },
     rounds: { round: 2, kind: 'move', parent: { id: 19, round: 2, title: 'T', summary: '' }, root: null },
   });
-  assert.ok(!moved.includes('nx-kv.round'), '搬队列不出轮次上下文');
+  assert.ok(!moved.includes('nx-kv.round'), '退役 kind（move，v28 搬队列不写边）fail-closed 不出段');
+
+  const first = await composeGet({ task: { id: 5, round: 1, text: '# T' } });
+  assert.ok(!first.includes('nx-kv.round'), '第 1 轮不出轮次上下文');
 });
 
-test('旧段 `rounds` 的自定义模板沿用到 round.reopen（新段没自定义时）', async () => {
+test('旧段 `rounds` 的自定义模板沿用到 round（新段没自定义时）', async () => {
   upsertTemplate({ segment: 'rounds', name: '旧段自定义', text: '旧段自定义正文 {{task.id}}' });
   const id = segmentTemplatesOf('rounds').items.find((t) => t.name === '旧段自定义').id;
   activateTemplate('rounds', id);
 
   const plugins = buildPlugins('get');
-  const roundReopen = plugins.find((p) => p.id === 'round.reopen');
-  assert.equal(roundReopen.get(), '旧段自定义正文 {{task.id}}', '旧段定制被新段沿用');
+  const round = plugins.find((p) => p.id === 'round');
+  assert.equal(round.get(), '旧段自定义正文 {{task.id}}', '旧段定制被新段沿用');
 });
 
 test('旧段只是「复制内置没改过」→ 仍跟随新内置（不锁死在旧文案）', () => {
@@ -71,8 +77,8 @@ test('旧段只是「复制内置没改过」→ 仍跟随新内置（不锁死�
   activateTemplate('rounds', id);
 
   const plugins = buildPlugins('get');
-  const roundReopen = plugins.find((p) => p.id === 'round.reopen');
+  const round = plugins.find((p) => p.id === 'round');
   // get() 给的是**生效模板**：无自定义时 = 类内新内置（不是空串）。
-  assert.notEqual(roundReopen.get(), LEGACY_ROUNDS_BUILTIN, '不锁死在旧文案');
-  assert.ok(roundReopen.get().includes('rounds.kind'), '跟随新内置（带 kind 守卫的新文案）');
+  assert.notEqual(round.get(), LEGACY_ROUNDS_BUILTIN, '不锁死在旧文案');
+  assert.ok(round.get().includes('rounds.kind'), '跟随新内置（带 kind 守卫的新文案）');
 });

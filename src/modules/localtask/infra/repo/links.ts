@@ -1,7 +1,7 @@
 // 派生链仓储：task_links 是链的唯一来源。
 //
 // type 语义分两个域（唯一词表在 shared/links/kinds.ts）：
-//   反馈域 comment（评论派生）/ reopen（验收反馈）；提交域 fork（并行任务）/ move（换队列）。
+//   反馈域 comment（评论派生）/ feedback（验收反馈）；提交域 fork（并行任务）/ move（换队列）。
 //
 // 结构约束（schema 已锁死，这里只做业务口径）：一个任务只有一个来源 → 链是树不是网；
 // 方向恒为 新(src) → 旧(dst)；依附全局 tasks.id：任务搬队列链不断。

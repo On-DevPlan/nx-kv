@@ -53,14 +53,14 @@ class NxKvServe {
   Future<LocaltaskDoneOutput> done(int id, String key, String summary) =>
       api.localtaskDone(id: id, key: key, summary: summary);
 
-  Future<LocaltaskReopenOutput> feedback(
+  Future<LocaltaskFeedbackOutput> feedback(
     int id,
     String key, {
     required String markdown,
-    String kind = 'reopen',
+    String kind = 'feedback',
     String? quote,
   }) =>
-      api.localtaskReopen(id: id, key: key, kind: kind, quote: quote, feedback: markdown);
+      api.localtaskFeedback(id: id, key: key, kind: kind, quote: quote, feedback: markdown);
 
   Future<LocaltaskUpdateOutput> edit(int id, String key, String text) =>
       api.localtaskUpdate(id: id, key: key, text: text);

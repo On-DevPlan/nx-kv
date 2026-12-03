@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { APP_NAME, DEFAULT_PORT } from '../core/paths.js';
-import { toErrorPayload, exitCodeOf, badInput } from '../core/errors.js';
+import { toErrorPayload, exitCodeOf, badInput, CODES } from '../core/errors.js';
 import { ACTIONS, registry } from './registry.js';
 import type { Registry } from './registry.js';
 import {
@@ -22,6 +22,10 @@ import { normalizeCliValue, parseZodInput, type FieldDesc } from './zod-bridge.j
 import type { ZodBoundAction } from './action-decorator.js';
 import { helpEntries, renderHelp, printCommandHelp } from './help.js';
 import { publishCommandTable } from '../core/command-table.js';
+import { booleanNamesOf, mapPositionals, mapZodTokens, scanTokens } from './args.js';
+import { cmdServe, type ServeCtx } from './serve.js';
+import { describeMissing } from './wizard/plan.js';
+import type { Prompts } from './wizard/prompts.js';
 
 const VERSION: string = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
@@ -58,8 +62,10 @@ const BUILTINS: AnyAction[] = [
     args: [{ name: 'topic', required: false }] as ArgSpecInput[],
     // 走标准 action 形态：--json 时 emit 会序列化返回的条目，
     // 于是 `help --json` 输出的是可解析的命令表而非帮助文本
-    run: (ctx) => helpEntries(ALL_COMMANDS, (ctx as { topic?: unknown }).topic),
-    render: (entries, ctx) => renderHelp(entries as ReturnType<typeof entryOf>[], (ctx as { topic?: unknown }).topic, VERSION),
+    run: (ctx) => helpEntries(ALL_COMMANDS, (ctx as { topic?: unknown }).topic).map(entryOf),
+    // render 需要的是 action 对象（骨架用法从声明现算），entries 是纯文本视图给不出——
+    // 所以按同一份 topic 从命令表重新过滤，而不是把 entries 转回去
+    render: (_entries, ctx) => renderHelp(ALL_COMMANDS, (ctx as { topic?: unknown }).topic, VERSION),
   },
   // render 让 `nx-kv version` 输出裸版本号（脚本里可 `V=$(nx-kv version)`），
   // 而 `--json` 仍走序列化，保持机器可读
@@ -74,24 +80,22 @@ publishCommandTable(ALL_COMMANDS.map(entryOf));
 
 // ---- 参数解析 ----
 
-interface ServeCtx extends Record<string, unknown> {
-  port?: number;
-  'no-open'?: boolean;
-  'auto-exit'?: boolean;
-  idle?: number;
-  'allow-origin'?: string;
-}
-
 /** @action 装饰的 zod 通道 action（channel 标记由 zodActionsOf 写入）。 */
 function isZodAction(cmd: AnyAction): cmd is ZodBoundAction & AnyAction {
   return cmd.channel === 'zod';
 }
 
 // 全局 flag 先摘掉：它们可以出现在 argv 任意位置，不属于任何 action 的声明。
-export function splitGlobals(argv: string[]): { rest: string[]; json: boolean; xml: boolean } {
+export function splitGlobals(argv: string[]): {
+  rest: string[];
+  json: boolean;
+  xml: boolean;
+  wizard: boolean;
+} {
   const rest: string[] = [];
   let json = false;
   let xml = false;
+  let wizard = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--json') {
@@ -104,9 +108,15 @@ export function splitGlobals(argv: string[]): { rest: string[]; json: boolean; x
       xml = true;
       continue;
     }
+    // --wizard：进交互式向导（缺什么问什么 → 回看 → 生成可复跑命令）。
+    // 全局 flag 而非某条命令的参数：向导由**入参声明**驱动，不该逐条命令各写一遍。
+    if (a === '--wizard') {
+      wizard = true;
+      continue;
+    }
     rest.push(a);
   }
-  return { rest, json, xml };
+  return { rest, json, xml, wizard };
 }
 
 /** 从交付数据里取出原样 instruction（类 XML 区块）；没有就返回 null。 */
@@ -149,12 +159,6 @@ export function resolveCommand(argv: string[]): { cmd: AnyAction; path: string[]
   return best ? { cmd: best.cmd, path: best.path, rest: argv.slice(best.len) } : null;
 }
 
-// 「像 flag」的 token：-- 后跟字母/数字才算。
-// `---` 开头的是**正文**（markdown frontmatter / 分隔线），`--` 是「后面全是位置参数」
-// 的约定——两者都不是 flag（任务正文以 frontmatter 开头时正需要这条）。
-function looksLikeFlag(tok: unknown): boolean {
-  return /^--[A-Za-z0-9]/.test(String(tok ?? ''));
-}
 
 // 解析剩余 token。布尔 flag 不吞下一个 token —— 否则 `skill install --force demo`
 // 会把 force 解析成字符串 'demo'，而 demo 本该是位置参数。
@@ -167,69 +171,6 @@ export function parseRest(
   return scanTokens(rest, bools);
 }
 
-function booleanNamesOf(cmd: AnyAction): Set<string> {
-  const names = new Set(flagSpecsOf(cmd).filter((f) => (f.type || 'string') === 'boolean').map((f) => f.name));
-  if (cmd.channel === 'zod') {
-    for (const f of (cmd.fields || []) as FieldDesc[]) {
-      if (!f.positional && f.kind === 'boolean') names.add(f.name);
-    }
-  }
-  return names;
-}
-
-function scanTokens(rest: readonly string[], bools: Set<string>): { positionals: string[]; flags: Record<string, unknown> } {
-  const positionals: string[] = [];
-  const flags: Record<string, unknown> = {};
-  for (let i = 0; i < rest.length; i++) {
-    const a = rest[i]!;
-    if (a === '--') {
-      positionals.push(...rest.slice(i + 1));
-      break;
-    }
-    if (!looksLikeFlag(a)) {
-      positionals.push(a);
-      continue;
-    }
-    const eq = a.indexOf('=');
-    if (eq > 2) {
-      flags[a.slice(2, eq)] = a.slice(eq + 1);
-      continue;
-    }
-    const key = a.slice(2);
-    const next = rest[i + 1];
-    if (!bools.has(key) && next !== undefined && !looksLikeFlag(next)) {
-      flags[key] = next;
-      i++;
-    } else {
-      flags[key] = true;
-    }
-  }
-  return { positionals, flags };
-}
-
-// 位置参数按声明顺序映射成具名输入；末尾声明 { rest: true } 的收集剩余全部。
-// zod 通道走 fields（positional 顺序）+ restArg 收尾，语义一致。
-function mapPositionals(
-  positionals: readonly string[],
-  specs: readonly { name: string; required: boolean; rest?: boolean }[],
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  let i = 0;
-  for (const spec of specs) {
-    if (spec.rest) {
-      out[spec.name] = positionals.slice(i);
-      i = positionals.length;
-      break;
-    }
-    if (positionals[i] !== undefined) out[spec.name] = positionals[i];
-    i++;
-  }
-  if (i < positionals.length) {
-    throw tooManyPositionals(positionals.slice(i));
-  }
-  return out;
-}
-
 // 未知 flag 直接报错——`--fiile` 这类拼写错误应该立刻被指出来，而不是被静默忽略
 function assertKnownFlags(flags: Record<string, unknown>, cmd: AnyAction): void {
   const known = new Set(flagSpecsOf(cmd).map((f) => f.name));
@@ -238,41 +179,24 @@ function assertKnownFlags(flags: Record<string, unknown>, cmd: AnyAction): void 
   }
 }
 
-function tooManyPositionals(extra: readonly string[]): Error {
-  return badInput(`多余的参数: ${extra.join(' ')}（用法见 ${APP_NAME} help）`);
-}
-
 // ---- zod 通道的输入解析（模板同款，token 扫描与 legacy 共用） ----
 
-function parseZodChannel(cmd: ZodBoundAction, tail: readonly string[]): Record<string, unknown> {
+// 映射与校验分两步：映射（mapZodTokens）只管「token → 字段名」，归一化与 zod 校验在后面。
+// 向导层要用同一份映射先知道「用户给了哪些」，好只问缺的那些——所以这两步不能揉在一起。
+// 导出：向导的「回读保真」用例要拿**生产解析器**回读自己生成的 token，
+// 测试里另写一份解析器等于把要验的东西重做一遍。
+export function parseZodChannel(cmd: ZodBoundAction, tail: readonly string[]): Record<string, unknown> {
   const fields = cmd.fields as FieldDesc[];
   const bools = booleanNamesOf(cmd);
   const { positionals, flags } = scanTokens(tail, bools);
-  const usage = usageOf(cmd);
+  const { raw } = mapZodTokens(cmd, positionals, flags);
 
-  // 位置参数：按 fields 的 positional 顺序消费；restArg 收剩余全部。
-  const positionalFields = fields.filter((f) => f.positional);
-  const restCount = cmd.restArg ? 1 : 0;
-  if (positionals.length > positionalFields.length + restCount) {
-    throw badInput(`多余的参数: ${positionals.slice(positionalFields.length + restCount).join(' ')}（用法见 ${APP_NAME} help）`);
+  const normalized: Record<string, unknown> = {};
+  for (const f of fields) {
+    if (!(f.name in raw)) continue;
+    normalized[f.name] = normalizeCliValue(f, raw[f.name]);
   }
-
-  const raw: Record<string, unknown> = {};
-  positionalFields.forEach((f, i) => {
-    const v = positionals[i];
-    if (v !== undefined) raw[f.name] = normalizeCliValue(f, v);
-  });
-  if (cmd.restArg) {
-    const rest = positionals.slice(positionalFields.length);
-    const field = fields.find((f) => f.name === cmd.restArg);
-    raw[cmd.restArg] = field ? normalizeCliValue(field, rest) : rest;
-  }
-  for (const [k, v] of Object.entries(flags)) {
-    const f = fields.find((x) => x.name === k);
-    if (!f) throw badInput(`未知参数 --${k}（用法: ${usage}）`);
-    raw[k] = normalizeCliValue(f, v);
-  }
-  return parseZodInput(cmd.input, raw, usage) as Record<string, unknown>;
+  return parseZodInput(cmd.input, normalized, usageOf(cmd)) as Record<string, unknown>;
 }
 
 // ---- 输出 ----
@@ -328,118 +252,25 @@ function fail(err: unknown, json: boolean): void {
   process.exitCode = exitCodeOf(p.code);
 }
 
-// ---- serve ----
-
-async function cmdServe(ctx: ServeCtx): Promise<void> {
-  const { startServer } = await import('./server.js');
-  const { startPanelIdleGuard } = await import('../modules/localtask/ui/panel-guard.js');
-  const { registerPanel, unregisterPanel, notePanelRequest } = await import(
-    '../modules/localtask/service.js'
-  );
-  const { openBrowser } = await import('../core/open.js');
-  const { autoOpenEnabled, resolvePortConflict, describeOccupant } = await import('../core/serve-port.js');
-  const host = '127.0.0.1';
-  const allowOrigin = ctx['allow-origin'];
-  const port = ctx.port || DEFAULT_PORT;
-  const autoExit = !!ctx['auto-exit'];
-  // --no-open 与 NX_SERVE_NO_OPEN 都看这里：任一为真即完全不开浏览器。
-  const canOpen = autoOpenEnabled(ctx['no-open']);
-
-  // 活动观测钩子：每个进来的请求（静态或 /api）都回调一次，供空闲自释放判活。
-  // 不参与响应，异常必须吞掉。看门狗要等 server 起好才创建，
-  // 所以用可变 holder，让 onRequest 始终指向当前的 noteActivity。
-  let noteActivity = () => {};
-  const onRequest = () => {
-    try {
-      noteActivity();
-    } catch {
-      /* 观测失败不影响响应 */
-    }
-    // 记录「面板最近有请求」：SSE 只挂在本地任务页，切到别的页时 presence 会误判面板已关闭。
-    try {
-      notePanelRequest();
-    } catch {
-      /* ignore */
-    }
-  };
-
-  let server;
-  try {
-    server = await startServer({ port, host, onRequest, allowOrigin });
-  } catch (err) {
-    if (!err || (err as { code?: string }).code !== 'EADDRINUSE') throw err;
-
-    // 端口被占：先问一句「上面跑的是不是我」。
-    const decision = await resolvePortConflict(port, APP_NAME, host);
-
-    if (decision.action === 'reuse') {
-      // 自己的面板已经在跑：不重复启动，直接把浏览器指过去。
-      const addr = `http://${host}:${port}`;
-      console.log(APP_NAME + ' 已在运行：' + addr);
-      console.log('直接打开浏览器（不重复启动）；如需重启请先停掉旧实例');
-      if (canOpen) openBrowser(addr);
-      return;
-    }
-
-    // 别人占的：顺延到下一个空闲端口，再起自己的面板。
-    console.log(
-      `端口 ${port} 已被占用（占用者: ${describeOccupant(decision.occupant)}），改用 ${decision.port}`,
-    );
-    server = await startServer({ port: decision.port, host, onRequest, allowOrigin });
-  }
-
-  // server.address() 在 listening 状态下必有值且是对象（host 落地的端口）；
-  // 字符串形状只出现在 unix socket（本项目不用），保守收窄一下。
-  const address = server!.address();
-  const boundPort = typeof address === 'object' && address ? address.port : 0;
-  const addr = `http://127.0.0.1:${boundPort}`;
-
-  // 登记自己：presence 要能问**所有**跑着面板的端口（只问默认端口会看不见
-  // `serve --port` 或端口被占自动顺延出来的面板 → wait 会多开窗口）。
-  try {
-    registerPanel(boundPort);
-  } catch {
-    /* 登记失败不影响面板本身 */
-  }
-  const unregister = () => {
-    try {
-      unregisterPanel(boundPort);
-    } catch {
-      /* ignore */
-    }
-  };
-  process.on('exit', unregister);
-
-  // 孤儿文档例行维护：启动后延迟跑一次，此后每小时一次。
-  // 只软删空正文且到期的孤儿；有正文的只列清单（不静默删）。失败不影响面板。
-  try {
-    const { startOrphanGcTimer } = await import('../modules/docs/orphan.js');
-    startOrphanGcTimer();
-  } catch {
-    /* 计时器启动失败不影响 serve 本体 */
-  }
-
-  console.log('nx-kv · nx-kv v' + VERSION);
-  console.log(`面板:   ${addr}`);
-  console.log('CLI:    nx-kv help（每个按钮都有对应命令，agent 可加 --json）');
-  if (autoExit) console.log('模式:   空闲自释放（面板关闭且无等待中的主题后自动退出）');
-  console.log('按 Ctrl+C 停止');
-
-  if (canOpen) openBrowser(addr);
-
-  const shutdown = () => {
-    console.log('\n正在停止...');
-    server!.close(() => process.exit(0));
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-
-  // 启动空闲看门狗（仅 --auto-exit 模式）
-  if (autoExit) {
-    const guard = startPanelIdleGuard({ server: server!, idleSec: ctx.idle });
-    // 接上活动钩子：此后每个面板请求都会刷新「最后一次活动时间」。
-    noteActivity = guard.noteActivity;
-  }
+/**
+ * 缺参类失败时在交互终端里指一条路：同一组参数可以交给向导补齐。
+ *
+ * 只提示而**不改默认行为**：脚本/agent 拿到的仍是原来那条错误，退出码不变。
+ * 条件收得很紧——`--json` 不掺 prose、已在向导里不指路、非 TTY 没有向导可用；
+ * 而且必须真有可问的字段（describeMissing 与向导共用 questionsFor，不会指进空表单）。
+ */
+export function wizardHintFor(
+  err: unknown,
+  cmd: AnyAction | null,
+  tail: readonly string[],
+  opts: { json: boolean; viaWizard: boolean },
+): string | null {
+  if (!cmd || opts.json || opts.viaWizard) return null;
+  if (!isZodAction(cmd) || !process.stdin.isTTY) return null;
+  if (toErrorPayload(err).code !== CODES.INVALID_INPUT) return null;
+  if (!describeMissing(cmd, tail).length) return null;
+  const path = cliPathsOf(cmd)[0]?.join(' ') ?? cmd.id;
+  return `提示: 缺参数可交互补全 —— ${APP_NAME} ${path} --wizard`;
 }
 
 // ---- CliApp ----
@@ -454,27 +285,69 @@ export class CliApp {
 
   /** 唯一对外入口：bin/kv.mjs 与 dev（tsx 直跑）都从 run(argv) 进。 */
   async run(argv: string[]): Promise<void> {
-    const { rest, json, xml } = splitGlobals(argv);
+    const { rest, json, xml, wizard } = splitGlobals(argv);
 
-    const hit = resolveCommand(rest);
-
-    // 无参数、或只有全局 flag：显示帮助（退出码 0）
-    if (!hit) {
-      if (!rest.length) {
-        console.log(renderHelp(helpEntries(this.commands, undefined), '', VERSION));
-        return;
-      }
-      console.error(`未知命令: ${rest.join(' ')}`);
-      console.error('运行 ' + APP_NAME + ' help 查看用法');
-      process.exitCode = 1;
-      return;
+    // 两种入口等价：`nx-kv <命令> --wizard` 与 `nx-kv wizard <命令>`。
+    // 前缀形式在解析命令**之前**摘掉——向导的目标就是后面那整条命令，
+    // 它的 flag 不能被目标命令的参数解析吃掉。
+    let target = rest;
+    let viaWizard = wizard;
+    if (rest[0] === 'wizard') {
+      viaWizard = true;
+      target = rest.slice(1);
     }
 
-    const { cmd, rest: tail } = hit;
+    // --help 是求助 flag 而非命令参数：任意位置摘掉（顶层 / 组级 / 命令级三处入口）。
+    // 摘掉后解析不到、但首 token 是命令组或模块（如 localtask）→ 按帮助主题列出子命令。
+    const wantHelp = target.includes('--help');
+    if (wantHelp) target = target.filter((t) => t !== '--help');
+
+    // 失败指路（wizardHintFor）要用：命中的命令与剩余 token 只在 try 里算得出来。
+    let failedCmd: AnyAction | null = null;
+    let failedTail: readonly string[] = [];
 
     try {
-      if (tail.includes('--help')) {
+      if (viaWizard && !target.length) {
+        throw badInput(
+          `用法: ${APP_NAME} <命令> --wizard —— 向导需要一个目标命令（如 ${APP_NAME} wizard localtask add）`,
+        );
+      }
+
+      const hit = resolveCommand(target);
+
+      // 无参数、或只有全局 flag：显示帮助（退出码 0）
+      if (!hit) {
+        if (!target.length) {
+          console.log(renderHelp(this.commands, undefined, VERSION));
+          return;
+        }
+        if (wantHelp) {
+          // 组级求助：nx-kv localtask --help → 列出该命令组的子命令
+          try {
+            helpEntries(this.commands, target[0]);
+            console.log(renderHelp(this.commands, target[0], VERSION));
+            return;
+          } catch {
+            /* 不是已知帮助主题 → 落回未知命令报错 */
+          }
+        }
+        console.error(`未知命令: ${target.join(' ')}`);
+        console.error('运行 ' + APP_NAME + ' help 查看用法');
+        process.exitCode = 1;
+        return;
+      }
+
+      const { cmd, rest: tail } = hit;
+      failedCmd = cmd;
+      failedTail = tail;
+
+      if (wantHelp) {
         printCommandHelp(cmd);
+        return;
+      }
+
+      if (viaWizard) {
+        await this.runWizard(cmd, tail, { json, xml });
         return;
       }
 
@@ -488,8 +361,75 @@ export class CliApp {
       await emit(cmd, data, json, input, xml);
     } catch (err) {
       fail(err, json);
+      const hint = wizardHintFor(err, failedCmd, failedTail, { json, viaWizard });
+      if (hint) console.error(hint);
     }
   }
+
+  /**
+   * 向导模式：缺什么问什么 → 回看/修改 → 确认 → 生成可复跑命令 → 执行。
+   * 实现见模块级的 `runWizard`（要能被测试注入 prompts，所以不挂在类里）。
+   */
+  private async runWizard(
+    cmd: AnyAction,
+    tail: string[],
+    opts: { json: boolean; xml: boolean },
+  ): Promise<void> {
+    await runWizard(cmd, tail, opts);
+  }
+}
+
+/**
+ * 向导模式：缺什么问什么 → 回看/修改 → 确认 → 生成可复跑命令 → 执行。
+ *
+ * 两条铁律：
+ * 1. **非交互环境绝不提问**（stdin 不是 TTY 就直接报缺哪些参数）——
+ *    nx-kv 的 CLI 主要被 agent 驱动，提问会把 agent 会话挂死。
+ * 2. 执行仍走正常通道：向导只负责把参数凑齐，校验与渲染一处都不重写。
+ *
+ * prompts 可注入：测试要断言「非交互时一次都没问」——注入假实现，
+ * 断言它的 text/select/confirm 一次都没被调用（真调用会把 CI 挂住，
+ * 那样守门禁就变成「靠超时失败」，等于没守）。
+ */
+export async function runWizard(
+  cmd: AnyAction,
+  tail: string[],
+  opts: { json: boolean; xml: boolean },
+  injected?: Prompts,
+): Promise<void> {
+  if (opts.json) {
+    throw badInput('向导模式与 --json 互斥：向导要交互式终端；要结构化输出请直接传参');
+  }
+  if (!isZodAction(cmd)) {
+    throw badInput(`向导模式只支持业务命令（zod 入参契约）：${cmd.id}`);
+  }
+
+  // 只有**真的要问**时才要求终端。参数齐备的命令（health 这类）在 CI 里
+  // 也该能跑——没问什么就不该拦。
+  const missing = process.stdin.isTTY ? [] : describeMissing(cmd, tail);
+  if (missing.length) {
+    throw badInput(
+      `向导模式需要交互式终端（stdin 不是 TTY）。` +
+        `缺失参数: ${missing.join('、')}；请显式传参。`,
+    );
+  }
+
+  const { resolveWithWizard } = await import('./wizard/index.js');
+  const prompts = injected ?? (await import('./wizard/prompts.js')).clackPrompts;
+  const outcome = await resolveWithWizard(cmd, tail, prompts);
+  if (outcome.status === 'cancelled') {
+    process.exitCode = 1;
+    return;
+  }
+  if (outcome.status === 'print-only') {
+    // 只看命令：打印完就收工，不执行。
+    return;
+  }
+
+  // 生成的 token 就是执行用的 token：同一份输入、同一套校验、同一处渲染。
+  const input = parseZodChannel(cmd as ZodBoundAction, outcome.tokens);
+  const data = await cmd.run!(input, { transport: 'cli' });
+  await emit(cmd, data, opts.json, input, opts.xml);
 }
 
 function parseLegacyChannel(cmd: AnyAction, tail: readonly string[]): Record<string, unknown> {

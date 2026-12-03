@@ -37,9 +37,10 @@ export function importLinksAndDeps(
           report.warnings.push({ what: 'link', why: 'forkOf 解析失败，已丢弃', key: legacyKey, id: task.id, ref: task.forkOf });
         } else if (dstId !== srcId) {
           // 词表**不在 core 里判**（分层规则：core 不依赖 shared），合法性由
-          // `task_links` 的 CHECK 唯一裁决。原值写入，被拒收就退回 reopen 重试
-          // 一次 —— 一条脏 kind 不能让整条边消失（静默压成 reopen 会把 fork 吞掉）。
-          const wanted = typeof task.forkKind === 'string' && task.forkKind.trim() ? task.forkKind.trim() : 'reopen';
+          // `task_links` 的 CHECK 唯一裁决。原值写入，被拒收就退回 feedback 重试
+          // 一次 —— 一条脏 kind 不能让整条边消失（静默压成 feedback 会把 fork 吞掉）。
+          // v27 前的存量 JSON 里 forkKind 可能是 'reopen'，会被 CHECK 拒收后落到这里的退回分支。
+          const wanted = typeof task.forkKind === 'string' && task.forkKind.trim() ? task.forkKind.trim() : 'feedback';
           const insert = (type: string) =>
             db.run(
               // v25 起 task_links 无 note 列：反馈正文在任务正文里，边上不存副本。
@@ -51,15 +52,15 @@ export function importLinksAndDeps(
             insert(wanted);
             report.imported.links += 1;
           } catch (err) {
-            if (wanted === 'reopen') {
+            if (wanted === 'feedback') {
               report.warnings.push({ what: 'link', why: String((err as Error | null)?.message), key: legacyKey, id: task.id });
             } else {
               try {
-                insert('reopen');
+                insert('feedback');
                 report.imported.links += 1;
                 report.warnings.push({
                   what: 'link',
-                  why: `未知 forkKind ${JSON.stringify(wanted)} 被库拒绝，已按 reopen 导入`,
+                  why: `未知 forkKind ${JSON.stringify(wanted)} 被库拒绝，已按 feedback 导入`,
                   key: legacyKey,
                   id: task.id,
                 });

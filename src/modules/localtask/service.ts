@@ -49,7 +49,7 @@ export * from './waiters.js';
 export * from './waiting.js';
 export * from './lifecycle/deletion.js';
 export * from './lifecycle/task-lifecycle.js';
-// 反馈派生（reopenTask → deriveFeedback）：与领取/完成同层，但独立成文件。
+// 反馈派生（feedbackTask → deriveFeedback）：与领取/完成同层，但独立成文件。
 export * from './lifecycle/feedback.js';
 export * from './lifecycle/topics.js';
 export * from './lifecycle/task-ops.js';

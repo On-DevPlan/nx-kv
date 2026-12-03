@@ -1,10 +1,10 @@
 // localtask 的**跨语言出参视图**（契约用，见 ActionMeta.output）。
 //
-// 六条 action（get / show / done / reopen / add / update）都要往外说话，「一条任务长什么样」
+// 六条 action（get / show / done / feedback / add / update）都要往外说话，「一条任务长什么样」
 // 必须**只写一次**——写成六份，字段迟早分叉，端侧就会看到「同一个东西，两个名字」。
 //
 // 纪律：**这里是视图，不是 service 的返回结构**。list 不声明 `tasks`（主题实测 194 条）；
-// claim / done / reopen 只给 `taskId` 不给整条 `task`（详情交给 `localtask.show`）；
+// claim / done / feedback 只给 `taskId` 不给整条 `task`（详情交给 `localtask.show`）；
 // 声明少了不影响服务端返回（契约不裁剪运行时响应，见设计 §4.3）。
 import { z } from 'zod';
 
@@ -108,18 +108,18 @@ export const doneView = z.object({
 });
 
 /**
- * 「重开 / 评论」的结果视图。
+ * 「反馈派生（验收反馈 / 评论）」的结果视图。
  *
  * 注意 `id` 是**新任务**的编号，`parentId` 才是被评论的那条——
  * 端侧提交完评价后应该跳到 `id`，否则会停在一条已经被历史压住的任务上。
  */
-export const reopenView = z.object({
+export const feedbackView = z.object({
   status: z.string(),
-  id: z.int().describe('重开后产生的新任务编号'),
-  parentId: z.int().optional().describe('被重开的原任务编号'),
-  kind: z.string().optional().describe('reopen（验收反馈）/ comment（划选评论）'),
+  id: z.int().describe('派生产生的新任务编号'),
+  parentId: z.int().optional().describe('被反馈的原任务编号'),
+  kind: z.string().optional().describe('feedback（验收反馈）/ comment（划选评论）'),
   name: z.string().optional(),
   moved: z.boolean().optional().describe('是否因正文里的归属变了而换了队列'),
-  reopened: z.boolean().optional(),
+  feedback: z.boolean().optional(),
   forked: z.boolean().optional(),
 });

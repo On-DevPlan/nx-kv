@@ -7,37 +7,34 @@
 // 反馈域名单不手写：`FEEDBACK_MODELS` 由 `instanceof FeedbackModel` 过滤得出，
 // 「继承了谁」与「属于反馈域」是同一个事实。提交侧没有分派点（见 base.ts 头注）。
 import { FeedbackModel, LinkModel } from './base.js';
-import { ReopenFeedback } from './reopen.js';
+import { AcceptFeedback } from './feedback.js';
 import { CommentFeedback } from './comment.js';
 import { ForkLink } from './fork.js';
-import { MoveLink } from './move.js';
 
 export * from './base.js';
 export * from './primitives.js';
-export { ReopenFeedback } from './reopen.js';
+export { AcceptFeedback } from './feedback.js';
 export { CommentFeedback } from './comment.js';
 export { ForkLink } from './fork.js';
-export { MoveLink } from './move.js';
 
 /** 全部派生边模型（= `task_links.type` 的全集，顺序决定词表顺序）。 */
 export const LINK_MODELS: readonly LinkModel[] = Object.freeze([
-  new ReopenFeedback(),
+  new AcceptFeedback(),
   new CommentFeedback(),
   new ForkLink(),
-  new MoveLink(),
 ]);
 
-/** 反馈域（`localtask.reopen` 能落下的类型）——由继承关系派生，不是第二份手写列表。 */
+/** 反馈域（`localtask.feedback` 能落下的类型）——由继承关系派生，不是第二份手写列表。 */
 export const FEEDBACK_MODELS: readonly LinkModel[] = Object.freeze(
   LINK_MODELS.filter((m) => m instanceof FeedbackModel),
 );
 
 const BY_TYPE = new Map<string, LinkModel>(LINK_MODELS.map((m) => [m.type, m]));
 
-/** 未知类型 → 退回 reopen（脏数据不炸读取方，与原 `traitsOf` 口径一致）。 */
-const FALLBACK = BY_TYPE.get('reopen') as LinkModel;
+/** 未知类型 → 退回 feedback（脏数据不炸读取方，与原 `traitsOf` 口径一致）。 */
+const FALLBACK = BY_TYPE.get('feedback') as LinkModel;
 
-/** 按 type 取模型；未注册的值退回 reopen。 */
+/** 按 type 取模型；未注册的值退回 feedback。 */
 export function modelOf(kind: unknown): LinkModel {
   return BY_TYPE.get(String(kind ?? '')) ?? FALLBACK;
 }

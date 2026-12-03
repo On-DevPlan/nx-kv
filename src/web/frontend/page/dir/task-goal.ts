@@ -20,7 +20,7 @@ export function useGoal({ id, topicKey, task, taskRow }: UseGoalArgs) {
 
   const declaredGoal: DeclaredGoal | null = taskRow?.timegoal || null;
   const goal: TimeGoal = goalDraft || { duration: declaredGoal?.duration || '', prompt: declaredGoal?.prompt || '' };
-  // 只有「待领取 / 草稿」能改时间目标声明（已领取在计时、已完成是终态；要改先 reopen）
+  // 只有「待领取 / 草稿」能改时间目标声明（已领取在计时、已完成是终态；要改先 feedback）
   const goalEditable = !!taskRow && (taskRow.status === 'pending' || taskRow.status === 'plan');
   // 任务 #87：**附加要求**支持动态编辑——领取后仍可改（下一轮 check 即生效），
   // 只有已完成 / 已取消这种终态才锁死；时长仍由 goalEditable 把关。

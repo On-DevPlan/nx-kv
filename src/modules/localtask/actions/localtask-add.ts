@@ -52,7 +52,7 @@ const input = z.object({
   gate: z.boolean().optional().describe("闸门任务：自身未完成（无 completedAt）时，队列里排在它后面的 pending 都不可领"),
   'fork-of': z.string().optional().describe("任务链（#69）：这条任务从哪条派生——裸数字=同主题父任务编号，或 \"key:id\"=跨主题；父任务必须存在"),
   forkOf: z.string().optional().describe("同 --fork-of（驼峰 / HTTP body）"),
-  'fork-kind': z.string().optional().describe("派生种类：comment（评论/随手派生，默认）或 reopen（验收反馈重开）"),
+  'fork-kind': z.string().optional().describe("派生种类：comment（评论/随手派生，默认）或 feedback（验收反馈重开）"),
   forkKind: z.string().optional().describe("同 --fork-kind（驼峰写法）"),
   status: z.enum(['pending', 'plan']).optional().describe("创建状态：pending=正常入队（默认）；plan=草稿态，不进队列"),
   draft: z.boolean().optional().describe("等价于 --status plan（草稿态；允许空正文）"),
@@ -68,6 +68,9 @@ export class LocaltaskAddAction extends ActionBase<typeof input> {
     input,
     output: addView,
     render: renderAdd,
+    // 正文 text 在 zod 里是 optional（--file 是替代路径），但一个都不给会报错。
+    // 向导默认只问必填字段 → 这条最常用的命令反而没有向导；这里显式开口。
+    wizard: { ask: ['text'], skipIfProvided: ['file'] },
   })
   override async run(ctx: ActionInput<this['_input']>, meta?: { transport?: string }) {
 

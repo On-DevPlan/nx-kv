@@ -44,9 +44,9 @@ test('外部写逐次顶 workflowRevision（引擎过期快照的 CAS 依据）'
   const afterClaim = await revisionOf();
   assert.ok(afterClaim > afterDag, `领取后 revision 必须上涨（${afterDag} → ${afterClaim}）`);
 
-  await svc.reopenTask({ cwd: dirA, id: r.task.id });
-  const afterReopen = await revisionOf();
-  assert.ok(afterReopen > afterClaim, `reopen 后 revision 必须上涨（${afterClaim} → ${afterReopen}）`);
+  await svc.feedbackTask({ cwd: dirA, id: r.task.id });
+  const afterFeedback = await revisionOf();
+  assert.ok(afterFeedback > afterClaim, `feedback 派生后 revision 必须上涨（${afterClaim} → ${afterFeedback}）`);
 });
 
 test('过期快照落盘被 CAS 拦下，外部 blockBy 存活（端到端）', async () => {

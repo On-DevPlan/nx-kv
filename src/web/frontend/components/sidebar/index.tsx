@@ -62,8 +62,6 @@ interface SidebarProps {
   refreshRepos?: () => Promise<void>;
   /** 收起成窄轨（工作区面板：改 tabset weight） */
   onCollapse?: () => void;
-  /** 完全关闭（左缘只剩半圆弧把手，点把手展开） */
-  onClose?: () => void;
   /** 全局动作：{resetLayout, openSettings} */
   shell?: ShellApi;
 }
@@ -86,7 +84,6 @@ export default function Sidebar({
   patchPrefs,
   refreshRepos,
   onCollapse,
-  onClose,
   shell,
 }: SidebarProps) {
   const toast = useToast();
@@ -370,7 +367,6 @@ export default function Sidebar({
           onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
           shell={shell}
           onCollapse={onCollapse}
-          onClose={onClose}
         />
         <SearchRow
           kw={kw}

@@ -16,7 +16,7 @@ import { ROUND_LINK_KINDS } from '../../../../shared/links/kinds.js';
 
 /**
  * 「派生出了下一轮」的边类型白名单，拼进 SQL 用。
- * 取自 `shared/links/kinds.ts` 的只读常量（当前只有 reopen），**不是用户输入**，
+ * 取自 `shared/links/kinds.ts` 的只读常量（当前只有 feedback），**不是用户输入**，
  * 所以直接内联成字面量安全；这样新增/移除判据只改词表，不必回来找这行 SQL。
  */
 const ROUND_KINDS_SQL = ROUND_LINK_KINDS.map((k) => `'${k}'`).join(',');
@@ -67,6 +67,26 @@ function takeSeq(topicId: number, conn: DbApi): number {
   );
   if (!row) throw new Error(`主题 ${topicId} 不存在，无法分配任务编号`);
   return Math.max(1, Number(row.seq));
+}
+
+/**
+ * 跨队列搬迁（rekey）：整行换一对 (repo_topic_id, seq)，**行主键（rowid）不变**。
+ * 这是 v1 触发器 `trg_tasks_identity` 一直预留的通道——同队列禁改号、跨队列放行；
+ * 搬队列（relocateTask）用它原地换归属，不再派生新行：子记录（deps / goals / 附件 /
+ * 正文块）与谱系边按 rowid 引用，全部自动跟行走。
+ * 新号在目标主题原子取号，不会撞 UNIQUE(repo_topic_id, seq)。调用方须在事务里。
+ */
+export function advanceSeq(rowId: number, toTopicId: number): number {
+  return txw((conn) => {
+    const cur = conn.get('SELECT id FROM tasks WHERE id = :id', { id: rowId });
+    if (!cur) throw new Error(`任务行 ${rowId} 不存在，无法搬迁`);
+    const seq = takeSeq(toTopicId, conn);
+    conn.run(
+      'UPDATE tasks SET repo_topic_id = :t, seq = :s, updated_at = :at WHERE id = :id',
+      { t: toTopicId, s: seq, at: nowMs(), id: rowId }
+    );
+    return seq;
+  });
 }
 
 function extOf(conn: DbApi, topicId: number, seq: number): Record<string, any> {
@@ -127,7 +147,7 @@ function rowToTaskWithDeps(conn: DbApi, row: Record<string, any>): TaskRowWithDe
     .filter((n) => Number.isFinite(n) && n > 0);
   // 派生子任务数（#144）：>0 = 已有后续轮次/评论派生，面板据此收起反馈入口
   // 派生「下一轮」数（#172）：只有**计入轮次**的边（`ROUND_LINK_KINDS`，目前只有
-  // reopen）算「同一件活儿继续下一轮」→ 本条不是链尖（面板只留链尖，旧轮次去
+  // feedback）算「同一件活儿继续下一轮」→ 本条不是链尖（面板只留链尖，旧轮次去
   // 任务链里看）。comment / fork 是**旁支新活**，move 是同一轮换队列（v23），
   // 三者都不算被取代 —— 白名单取自 shared/links/kinds.ts，不在查询里写死。
   const child = conn.get(
@@ -415,7 +435,7 @@ export function alignClaimedFromSnapshot(topicId: number, seq: number): boolean 
 }
 
 /**
- * 字段级更新（reopen / update / 软删 / 恢复都用它）。
+ * 字段级更新（feedback 派生 / update / 软删 / 恢复都用它）。
  * `patch` 是 JSON 形态的字段子集；写不进任何列的低频字段进 ext。
  *
  * **status 不在可更新列里**（2026-11-19 收敛）：状态流转只能走上面的语义函数

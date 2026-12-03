@@ -4,7 +4,7 @@
 // 一眼看到「上轮做到哪 + 这轮要改什么」。
 // 段名 / 锚定格式 / 加粗口径收口在 src/shared/links/text.ts（#79：服务端把反馈
 // 追加到盘上正文时要用同一套段名，两处各写一套迟早分叉）——这里只 re-export +
-// 保留面板专属的 buildReopenText（整篇拼装；服务端追加用 appendFeedback）。
+// 保留面板专属的 buildFeedbackText（整篇拼装；服务端追加用 appendFeedback）。
 // 注意：只拼**队列正文**，不动 md 文档本身（文档是编辑器的事，正文是队列的事）。
 
 export {
@@ -39,8 +39,8 @@ import {
   appendAckFeedback,
 } from '../../../../shared/links/text.js';
 
-/** buildReopenText 的入参（全部可缺省：调用方按场景只给需要的几项）。 */
-export interface BuildReopenTextArgs {
+/** buildFeedbackText 的入参（全部可缺省：调用方按场景只给需要的几项）。 */
+export interface BuildFeedbackTextArgs {
   base?: string;
   feedback?: string;
   ackSummary?: string;
@@ -68,14 +68,14 @@ export interface BuildReopenTextArgs {
  * @returns 新正文；无任何内容时返回空串（调用方据此**不带 text 字段**，
  *   服务端就只翻状态、不动正文）
  */
-export function buildReopenText({
+export function buildFeedbackText({
   base,
   feedback,
   ackSummary,
   feedbackHeading = FEEDBACK_HEADING,
   bold = true,
   round,
-}: BuildReopenTextArgs = {}): string {
+}: BuildFeedbackTextArgs = {}): string {
   // 划选评论 / 「反馈修改」：没有轮次语义，保持旧段名（## 反馈修改）不动。
   if (String(feedbackHeading ?? '') === PLAIN_FEEDBACK_HEADING) {
     const parts = [];

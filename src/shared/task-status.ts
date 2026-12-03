@@ -133,7 +133,7 @@ export function isOpenTask(t?: TaskRowLike | null): boolean {
 //   plan    → cancelled  repo.tombstoneAsCancelled（非终态一律定格）
 //   claimed → done       repo.completeTask / closeOpenTask（done 分支）
 //   claimed → cancelled  repo.tombstoneAsCancelled / closeOpenTask（cancel 分支）
-//   done / cancelled     终态，无出边。reopen / 搬家是「派生新号」，不改旧行状态。
+//   done / cancelled     终态，无出边。feedback（重开派生）/ 搬家是「派生新号」，不改旧行状态。
 //
 // 性质：**只声明不强制**。真正的并发安全由 repo/tasks.ts 里带 WHERE 守卫的
 // 原子 UPDATE 保证——状态机在业务层替代不了 SQL 的原子性，做成运行时强制

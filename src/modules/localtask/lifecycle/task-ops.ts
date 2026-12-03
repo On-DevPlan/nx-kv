@@ -131,19 +131,21 @@ export async function addTask({
   const provisionalId = tasksRepo.nextSeq(t.id);
   // 链路（#69）：forkOf = 「这条从哪派生」。裸数字 = 同主题父任务编号；
   // 'key:id' = 跨主题。规范化成 'key:id' 存储，父任务必须真实存在（发布时报错）。
-  // forkKind 缺省按 comment（评论/随手派生）——reopen 有自己的写入口（task-lifecycle）。
+  // forkKind 缺省按 comment（评论/随手派生）——feedback 有自己的写入口（task-lifecycle）。
   let forkOf: { ref: string } | null = null; // 解析结果 { key, seq } —— 插入后写链
   let forkKind = '';
   // 楼数（#122）：schema 语义（v1.sql tasks.round）「派生任务 = 来源任务的 round + 1」。
-  // 以前 add --fork-of 不带 round、落盘默认 1——链上第二轮会显示「1楼」，与 reopen
+  // 以前 add --fork-of 不带 round、落盘默认 1——链上第二轮会显示「1楼」，与 feedback
   // 写入口（task-lifecycle：新 round = 父 round + 1）不一致。发布时按父任务算好。
   let forkRound: number | undefined;
   if (rawForkOf !== undefined && rawForkOf !== null && String(rawForkOf).trim() !== '') {
     const ref = resolveForkRef(rawForkOf, key);
     forkOf = { ref };
-    // 只认显式给出的 reopen / fork；其余（含历史用法、脏值，以及不属于本入口的
-    // move）一律按 comment —— 搬队列有独立实现，不经 addTask。
-    forkKind = rawForkKind === 'reopen' || rawForkKind === 'fork' ? String(rawForkKind) : 'comment';
+    // 只认显式给出的 feedback / fork（旧值 reopen 等同 feedback）；其余（含历史用法、
+    // 脏值）一律按 comment —— 搬队列不是派生（v28 起原地换归属），不经本入口。
+    forkKind = rawForkKind === 'reopen' ? 'feedback'
+      : rawForkKind === 'feedback' || rawForkKind === 'fork' ? String(rawForkKind)
+      : 'comment';
     const at = ref.lastIndexOf(':');
     const parent = topicsRepo.getTopic(ref.slice(0, at));
     const prow = parent && (parent.tasks || []).find((x: any) => Number(x.id) === Number(ref.slice(at + 1)));
@@ -265,7 +267,7 @@ export async function addTask({
 // goal 参数（面板编辑页 / CLI --duration/--goal-prompt/--clear-goal 落下来的）：
 //   { duration?: string, prompt?: string, clear?: boolean }
 // 语义与发布端对齐——时长只在**未领取**时可改（领取即计时，起表后声明就是既成事实，
-// 要调先 reopen 重开任务再改）；pending 任务还没起表（ensureTaskGoal 在领取时刻才调），
+// 要调先 feedback 重开任务再改）；pending 任务还没起表（ensureTaskGoal 在领取时刻才调），
 // 改声明不碰 timegoals.json，落库即生效。clear 与 duration 互斥，宁报错不猜。
 export async function updateTask({
   cwd: rawCwd,
@@ -338,12 +340,12 @@ export async function updateTask({
         const explicitChange = true;
         const rel = queueRelationsOf(t, task);
         // 正判定：#190 起草稿态 plan 与待领取 pending 都能改归属（两者都还没「领取落点」）；
-        // 已领取 / 已完成的落点在领取时定下，要改先 reopen。
+        // 已领取 / 已完成的落点在领取时定下，要改先 feedback。
         const movable = (task.status === 'pending' || task.status === 'plan') && !rel.length;
         if (explicitChange && !movable) {
           if (task.status !== 'pending' && task.status !== 'plan') {
             throw badInput(
-              `#${want} 已领取或已完成——这种任务不能改归属项目（落点是提交/领取时定下的，要改先 reopen）`,
+              `#${want} 已领取或已完成——这种任务不能改归属项目（落点是提交/领取时定下的，要改先 feedback）`,
             );
           }
           throw badInput(
@@ -372,14 +374,14 @@ export async function updateTask({
       if (live.deletedAt) throw badInput(`#${want} 已删除，时间目标声明不可改`);
       if (live.migratedTo) throw badInput(`#${want} 已迁出，时间目标声明不可改`);
       // 任务 #87：**附加要求支持动态编辑**——领取后仍可改 prompt（下一轮 check / 交付即生效）；
-      // 时长与清除仍锁定（领取即计时，起表后声明是既成事实，要调先 reopen）。
+      // 时长与清除仍锁定（领取即计时，起表后声明是既成事实，要调先 feedback）。
       const locked = live.status !== 'pending' && live.status !== 'plan';
       if (goal.clear) {
-        if (locked) throw badInput(`#${want} 已领取或已完成，时间目标不可清除——要调整先 reopen（附加要求可直接改）`);
+        if (locked) throw badInput(`#${want} 已领取或已完成，时间目标不可清除——要调整先 feedback（附加要求可直接改）`);
         tasksRepo.updateTask(host.id, live.id, { timegoal: null });
         goalChanged = 'cleared';
       } else if (goal.duration != null) {
-        if (locked) throw badInput(`#${want} 已领取或已完成，时长不可改——要调整先 reopen（附加要求可直接改）`);
+        if (locked) throw badInput(`#${want} 已领取或已完成，时长不可改——要调整先 feedback（附加要求可直接改）`);
         // 只改时长没带 prompt → 保留原附加要求；带了（含空串）→ 以传入为准
         const prev = sanitizeTaskGoal(live.timegoal);
         const prompt = goal.prompt != null ? String(goal.prompt).trim() : prev ? prev.prompt : '';
@@ -434,7 +436,7 @@ export async function updateTask({
 /**
  * 克隆任务（#70）：以现任务为模板快速复制一条新任务——**只复制正文内容**。
  *
- * 与派生（reopen 反馈 / 评论 forkOf）刻意划清界限：
+ * 与派生（feedback 反馈 / 评论 forkOf）刻意划清界限：
  *   - 不写 forkOf / forkKind——克隆没有「从哪来」的语义，就是拿内容当模板开新活；
  *   - 不继承 timegoal / blockBy / blocksFollowing——约束跟着活走，克隆是新的一件；
  *   - 源任务一个字不动（不归档、不改状态）——clone 之后两条并存。
@@ -491,7 +493,7 @@ export async function forkTask({ cwd: rawCwd, key: rawKey, id }: TaskAddress = {
     text: src.text,
     cwd: t.cwd || rawCwd,
     ...(carry ? { groupKey: carry.groupKey, groupName: carry.groupName } : {}),
-    // 跨主题也拼成 'key:id'，父任务定位与 reopen 同一条链路
+    // 跨主题也拼成 'key:id'，父任务定位与 feedback 派生同一条链路
     forkOf: `${key}:${want}`,
     forkKind: 'fork',
   });

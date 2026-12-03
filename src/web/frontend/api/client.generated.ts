@@ -71,6 +71,7 @@ import type {
   LocaltaskDetachAction,
   LocaltaskDoneAction,
   LocaltaskEventsAction,
+  LocaltaskFeedbackAction,
   LocaltaskForkAction,
   LocaltaskListAction,
   LocaltaskPlanAction,
@@ -78,7 +79,6 @@ import type {
   LocaltaskPruneAction,
   LocaltaskRemoveAction,
   LocaltaskRemoveManyAction,
-  LocaltaskReopenAction,
   LocaltaskReorderAction,
   LocaltaskShowAction,
   LocaltaskSyncQueuesAction,
@@ -333,6 +333,8 @@ export interface ApiClient {
   done(input: z.input<InstanceType<typeof LocaltaskDoneAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskDoneAction>['run']>>>;
 /** 等待事件流：waiting 开始 / reminder 30s·10s / resolved delivered|timeout（SSE 长连接） */
   events(input?: z.input<InstanceType<typeof LocaltaskEventsAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskEventsAction>['run']>>>;
+/** 按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links */
+  feedback(input: z.input<InstanceType<typeof LocaltaskFeedbackAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskFeedbackAction>['run']>>>;
 /** Fork 任务：复制正文内容为新任务，并把它挂到源任务的任务链下（保留评论/反馈链）；不继承时间目标与依赖 */
   fork(input: z.input<InstanceType<typeof LocaltaskForkAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskForkAction>['run']>>>;
 /** 总览全部主题（工作目录、现状、是否等待中、待领取数） */
@@ -347,8 +349,6 @@ export interface ApiClient {
   removeMany(input: z.input<InstanceType<typeof LocaltaskRemoveManyAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskRemoveManyAction>['run']>>>;
 /** 删除一条任务（按 --id，定位到 --cwd 主题或 --key）；删除是**可恢复**的（软删除），加 --purge 彻底清除 */
   localtaskRemove(input: z.input<InstanceType<typeof LocaltaskRemoveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskRemoveAction>['run']>>>;
-/** 按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links */
-  reopen(input: z.input<InstanceType<typeof LocaltaskReopenAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskReopenAction>['run']>>>;
 /** 调整待领取任务优先级（--id <编号> 移到 --before-id <编号> 前或 --after-id <编号> 后） */
   reorder(input: z.input<InstanceType<typeof LocaltaskReorderAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskReorderAction>['run']>>>;
 /** 查看单条任务（按 --id，定位到 --cwd 主题或 --key）；正文引用附件时带附件清单与本地路径（自动下载跟随本机设置） */
@@ -1073,6 +1073,13 @@ export function createApiClient(transport: Transport): ApiClient {
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskEventsAction>['run']>>;
     },
+    // action: localtask.feedback
+    async feedback(input: z.input<InstanceType<typeof LocaltaskFeedbackAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskFeedbackAction>['_input']>);
+      const path = `/api/localtasks/feedback`;
+      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "anchor": inp["anchor"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskFeedbackAction>['run']>>;
+    },
     // action: localtask.fork
     async fork(input: z.input<InstanceType<typeof LocaltaskForkAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskForkAction>['_input']>);
@@ -1117,13 +1124,6 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/localtasks/item`;
       const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "purge": inp["purge"] };
       return (await transport.request("DELETE", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskRemoveAction>['run']>>;
-    },
-    // action: localtask.reopen
-    async reopen(input: z.input<InstanceType<typeof LocaltaskReopenAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskReopenAction>['_input']>);
-      const path = `/api/localtasks/reopen`;
-      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "anchor": inp["anchor"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"] };
-      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskReopenAction>['run']>>;
     },
     // action: localtask.reorder
     async reorder(input: z.input<InstanceType<typeof LocaltaskReorderAction>['_input']>) {

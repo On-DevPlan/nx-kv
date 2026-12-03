@@ -94,9 +94,9 @@ export function setPlanStatus(body: TaskScope & { id: number; to?: 'plan' | 'pen
   return api('/api/localtasks/plan', { method: 'PATCH', body });
 }
 
-/** 重开 / 追加反馈（POST /api/localtasks/reopen；kind=reopen|comment）。 */
-export function postReopen(body: Record<string, unknown>): Promise<TaskMutationResult> {
-  return api('/api/localtasks/reopen', { method: 'POST', body });
+/** 反馈派生（POST /api/localtasks/feedback；kind=feedback|comment）。 */
+export function postFeedback(body: Record<string, unknown>): Promise<TaskMutationResult> {
+  return api('/api/localtasks/feedback', { method: 'POST', body });
 }
 
 /** 删除单个本地任务（DELETE /api/localtasks/item；purge=true 彻底删除）。 */

@@ -199,7 +199,7 @@ test('links / deps / goals：forkOf → task_links，blockBy → task_deps，内
   try {
     const link = s.db.get('SELECT src_id, dst_id, type FROM task_links');
     assert.ok(link, 'forkOf 应迁成一条 task_links');
-    assert.equal(link.type, 'reopen', 'forkKind 映射');
+    assert.equal(link.type, 'feedback', 'forkKind 旧值 reopen 经 CHECK 拒收后回落 feedback');
     const srcSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: link.src_id }).seq;
     const dstSeq = s.db.get('SELECT seq FROM tasks WHERE id = :id', { id: link.dst_id }).seq;
     assert.deepEqual([srcSeq, dstSeq], [8, 2], '方向恒为 新 → 旧');

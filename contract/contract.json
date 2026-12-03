@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.78.2",
-  "hash": "a73257275be4e81f",
+  "hash": "d5b20869fbf0e40a",
   "actions": [
     {
       "id": "board.list",
@@ -331,7 +331,7 @@
           "kind": "string",
           "positional": false,
           "required": false,
-          "hint": "派生种类：comment（评论/随手派生，默认）或 reopen（验收反馈重开）"
+          "hint": "派生种类：comment（评论/随手派生，默认）或 feedback（验收反馈重开）"
         },
         {
           "name": "forkKind",
@@ -707,6 +707,167 @@
       "summary": "标记任务完成：--summary 完成总结必填；带时间目标的任务未到点会被拒绝（blocked），到点自动记录最终 check"
     },
     {
+      "id": "localtask.feedback",
+      "cli": [
+        [
+          "localtask",
+          "feedback"
+        ]
+      ],
+      "http": "POST /api/localtasks/feedback",
+      "input": [
+        {
+          "name": "id",
+          "kind": "number",
+          "positional": false,
+          "required": true,
+          "hint": "任务编号"
+        },
+        {
+          "name": "cwd",
+          "kind": "string",
+          "positional": false,
+          "required": false
+        },
+        {
+          "name": "key",
+          "kind": "string",
+          "positional": false,
+          "required": false
+        },
+        {
+          "name": "text",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "下一轮任务正文（纯 Markdown；归属在库内关联，正文不带任何头部）；不给则继承旧正文，只带 --feedback 时追加轮次 callout（[!NOTE] 完成总结 + [!WARNING] 验收反馈）"
+        },
+        {
+          "name": "kind",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "feedback（验收反馈，默认）或 comment（划选评论）"
+        },
+        {
+          "name": "quote",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "划选原文（comment 时）"
+        },
+        {
+          "name": "anchor",
+          "kind": "raw",
+          "positional": false,
+          "required": false,
+          "hint": "划选锚（comment 时）：{blockId,range,quote}，落进派生任务 ext.ext_anchor，面板「定位」跳转用；结构见 src/shared/blocks/anchor.ts"
+        },
+        {
+          "name": "feedback",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "用户反馈原文；派生出的新任务正文会追加 [!WARNING] 验收反馈 callout（base = 服务端最新正文，防连续评论丢内容）"
+        },
+        {
+          "name": "feedbackHeading",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "反馈段形态：comment=旧段名 ## 反馈修改（不进轮次）；feedback=轮次 callout（[!NOTE] 完成总结 + [!WARNING] 验收反馈，标题含轮次号）"
+        },
+        {
+          "name": "feedbackBold",
+          "kind": "boolean",
+          "positional": false,
+          "required": false,
+          "hint": "追加的反馈是否逐行加粗（缺省 comment=false / feedback=true）"
+        },
+        {
+          "name": "project",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "改归属项目（仓库 key / 名称 / 路径）——派生出的新任务落该仓库队列"
+        },
+        {
+          "name": "board",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "改归属组（组 id / key / 名称）"
+        }
+      ],
+      "output": {
+        "k": "model",
+        "name": "LocaltaskFeedbackOutput",
+        "fields": [
+          {
+            "name": "status",
+            "required": true,
+            "type": {
+              "k": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "type": {
+              "k": "int"
+            },
+            "hint": "派生产生的新任务编号"
+          },
+          {
+            "name": "parentId",
+            "required": false,
+            "type": {
+              "k": "int"
+            },
+            "hint": "被反馈的原任务编号"
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "type": {
+              "k": "string"
+            },
+            "hint": "feedback（验收反馈）/ comment（划选评论）"
+          },
+          {
+            "name": "name",
+            "required": false,
+            "type": {
+              "k": "string"
+            }
+          },
+          {
+            "name": "moved",
+            "required": false,
+            "type": {
+              "k": "bool"
+            },
+            "hint": "是否因正文里的归属变了而换了队列"
+          },
+          {
+            "name": "feedback",
+            "required": false,
+            "type": {
+              "k": "bool"
+            }
+          },
+          {
+            "name": "forked",
+            "required": false,
+            "type": {
+              "k": "bool"
+            }
+          }
+        ]
+      },
+      "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links"
+    },
+    {
       "id": "localtask.get",
       "cli": [
         [
@@ -992,167 +1153,6 @@
         ]
       },
       "summary": "总览全部主题（工作目录、现状、是否等待中、待领取数）"
-    },
-    {
-      "id": "localtask.reopen",
-      "cli": [
-        [
-          "localtask",
-          "reopen"
-        ]
-      ],
-      "http": "POST /api/localtasks/reopen",
-      "input": [
-        {
-          "name": "id",
-          "kind": "number",
-          "positional": false,
-          "required": true,
-          "hint": "任务编号"
-        },
-        {
-          "name": "cwd",
-          "kind": "string",
-          "positional": false,
-          "required": false
-        },
-        {
-          "name": "key",
-          "kind": "string",
-          "positional": false,
-          "required": false
-        },
-        {
-          "name": "text",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "下一轮任务正文（纯 Markdown；归属在库内关联，正文不带任何头部）；不给则继承旧正文，只带 --feedback 时追加轮次 callout（[!NOTE] 完成总结 + [!WARNING] 验收反馈）"
-        },
-        {
-          "name": "kind",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "reopen（验收反馈，默认）或 comment（划选评论）"
-        },
-        {
-          "name": "quote",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "划选原文（comment 时）"
-        },
-        {
-          "name": "anchor",
-          "kind": "raw",
-          "positional": false,
-          "required": false,
-          "hint": "划选锚（comment 时）：{blockId,range,quote}，落进派生任务 ext.ext_anchor，面板「定位」跳转用；结构见 src/shared/blocks/anchor.ts"
-        },
-        {
-          "name": "feedback",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "用户反馈原文；派生出的新任务正文会追加 [!WARNING] 验收反馈 callout（base = 服务端最新正文，防连续评论丢内容）"
-        },
-        {
-          "name": "feedbackHeading",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "反馈段形态：comment=旧段名 ## 反馈修改（不进轮次）；reopen=轮次 callout（[!NOTE] 完成总结 + [!WARNING] 验收反馈，标题含轮次号）"
-        },
-        {
-          "name": "feedbackBold",
-          "kind": "boolean",
-          "positional": false,
-          "required": false,
-          "hint": "追加的反馈是否逐行加粗（缺省 comment=false / reopen=true）"
-        },
-        {
-          "name": "project",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "改归属项目（仓库 key / 名称 / 路径）——派生出的新任务落该仓库队列"
-        },
-        {
-          "name": "board",
-          "kind": "string",
-          "positional": false,
-          "required": false,
-          "hint": "改归属组（组 id / key / 名称）"
-        }
-      ],
-      "output": {
-        "k": "model",
-        "name": "LocaltaskReopenOutput",
-        "fields": [
-          {
-            "name": "status",
-            "required": true,
-            "type": {
-              "k": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "type": {
-              "k": "int"
-            },
-            "hint": "重开后产生的新任务编号"
-          },
-          {
-            "name": "parentId",
-            "required": false,
-            "type": {
-              "k": "int"
-            },
-            "hint": "被重开的原任务编号"
-          },
-          {
-            "name": "kind",
-            "required": false,
-            "type": {
-              "k": "string"
-            },
-            "hint": "reopen（验收反馈）/ comment（划选评论）"
-          },
-          {
-            "name": "name",
-            "required": false,
-            "type": {
-              "k": "string"
-            }
-          },
-          {
-            "name": "moved",
-            "required": false,
-            "type": {
-              "k": "bool"
-            },
-            "hint": "是否因正文里的归属变了而换了队列"
-          },
-          {
-            "name": "reopened",
-            "required": false,
-            "type": {
-              "k": "bool"
-            }
-          },
-          {
-            "name": "forked",
-            "required": false,
-            "type": {
-              "k": "bool"
-            }
-          }
-        ]
-      },
-      "summary": "按反馈派生下一轮（验收反馈 / 重做 / 评论）：新任务新编号、pending 立即可领；旧任务 done 保持 done（claimed/pending → cancelled），链记在 task_links"
     },
     {
       "id": "localtask.show",

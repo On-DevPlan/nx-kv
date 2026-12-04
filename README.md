@@ -3,7 +3,7 @@
 本机任务队列 + 文档库 + 仓库登记的一体化工具。一个 `npx` 命令起一个 Web 面板，同时提供同构 CLI——
 **面板上的每个按钮，底层都是同一条 CLI 命令**，输出 `--json` 即可被任何 agent 直接消费。
 
-所有数据都在本机 SQLite（`~/.nx-kv/nxkv.db`，schema 版本以 `nx-kv db status` 为准），**不需要登录、不访问任何后端**。
+所有数据都在本机 SQLite（`~/.nx-kv/nxkv.db`，schema 版本以 `nx-kv system status` 为准），**不需要登录、不访问任何后端**。
 附件同样只落本机附件仓；没有云端图床、没有同步开关。
 
 任务正文可以直接**嵌图片与文档**（标准 markdown：`![说明](fileId)` / `[文件名](fileId)`）：

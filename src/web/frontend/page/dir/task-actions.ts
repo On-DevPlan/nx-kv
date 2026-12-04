@@ -275,6 +275,8 @@ export function useTaskActions({
         });
         if (summary === null || summary === undefined) return;
         await closeManyTasks({ ...scope, ids: [Number(task)], status: 'done', summary: String(summary).trim() });
+        // 完成即终态，本地草稿不再有「未保存」意义——不清会挂着过期提示
+        setDirty(false);
         toast(`已标为完成 #${task}`);
       } else {
         const ok = await dialog({
@@ -285,11 +287,12 @@ export function useTaskActions({
         });
         if (!ok) return;
         await closeManyTasks({ ...scope, ids: [Number(task)], status: 'cancelled' });
+        setDirty(false);
         toast(`已取消 #${task}`);
       }
       refreshLocal?.();
     });
-  }, [canComplete, canCancel, doc, task, topic, taskStatus, taskRow, refreshLocal, guard, toast, dialog]);
+  }, [canComplete, canCancel, doc, task, topic, taskStatus, taskRow, setDirty, refreshLocal, guard, toast, dialog]);
 
   // 固定草稿态：plan 和 pending 都显示；打开 = 转 plan + 固定，关闭 = 只取消固定。
   const canFixedDraft = !!taskRow && (taskStatus === 'pending' || taskStatus === 'plan');

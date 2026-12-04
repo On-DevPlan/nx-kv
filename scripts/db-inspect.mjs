@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 排障用的库检视器（`node scripts/db-inspect.mjs`）。
 //
-// 与 `nx-kv db status` 的分工：那个给"一眼看状态"，这个给"翻数据"——
+// 与 `nx-kv system status` 的分工：那个给"一眼看状态"，这个给"翻数据"——
 // 可以看某张表的若干行、可以跑一条只读 SQL。两者都**不触发导入**：
 // 排障工具顺手改库是最糟的设计。
 //

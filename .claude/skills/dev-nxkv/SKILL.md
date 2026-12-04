@@ -63,7 +63,7 @@ description: "nx-kv 仓库的动作手册。A 序列 = 标准 SOP（照着做：
 2. **一条 action 一个文件**：`src/modules/<id>/actions/<cli首词>-<动词>.ts`，`@action` + zod 契约内联 + 方法名 `run`；`cli` 必须有，`http` 可为 `null`。改完 `pnpm gen`，并**重启 serve**。
 3. **schema 只加不改**：新迁移 `vN+1.sql`（已发布快照不可变）+ `DIRECT_EDGES` 登记边 + 每张 `CREATE/DROP TABLE` 前一行 `-- @decision docs/decisions/<文件>.md` 且该文件真实存在。
 4. **前端只走 HTTP**：禁止 import `modules/` `runtime/` `core/`，只能用 `src/shared/`；页面不裸调 `api()`，收口到 `page/<name>/api.ts`。
-5. **测试不碰真实库**：一律 `tests/support/test-store.mjs` 的临时库；动真实库前先 `node bin/kv.mjs db backup`。
+5. **测试不碰真实库**：一律 `tests/support/test-store.mjs` 的临时库；动真实库前先 `node bin/kv.mjs system backup`。
 
 ## 事实现查（不要记数字、不要信旧文档）
 

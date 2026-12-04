@@ -223,8 +223,10 @@ export async function buildTaskDelivery(
       });
     }
 
-    // ⑤ 轮次上下文（第 2 轮起）：feedback / comment 的正文不带父任务，原文必须在交付里内联，
-    //    否则 agent 每次都要多跑一次 chain / show。fail-open：读不到退回命令指引。
+    // ⑤ 轮次上下文（第 2 轮起）：feedback / comment 的正文只写本轮，原始需求散在整条祖先链上——
+    //    chainBrief 带出 root → parent 每一轮的正文全文，让 agent 一次拿到「除本轮外的完整原文」；
+    //    root 另出整棵谱系树（含旁支、● 标本轮），让 agent 看清任务全貌，不压成线性链。
+    //    fail-open：读不到退回命令指引。
     let roundCtx: any = null;
     if (task && Number(task.round) > 1 && topicKey) {
       try {

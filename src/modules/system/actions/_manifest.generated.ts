@@ -6,21 +6,33 @@
 
 import type { ActionBase } from '../../../runtime/action-base.js';
 import type { Container } from '../../../runtime/container.js';
+import { SystemBackupAction } from './backup.js';
 import { BootstrapAction } from './bootstrap.js';
 import { ContractAction } from './contract.js';
 import { HealthAction } from './health.js';
+import { SystemMigrateAction } from './migrate.js';
 import { RoutesAction } from './routes.js';
+import { SystemStatusAction } from './status.js';
+import { SystemVerifyAction } from './verify.js';
 
 /** 本模块的全部 action 类（容器按这个顺序建实例）。 */
 export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
+  SystemBackupAction,
   BootstrapAction,
   ContractAction,
   HealthAction,
+  SystemMigrateAction,
   RoutesAction,
+  SystemStatusAction,
+  SystemVerifyAction,
 ];
 
 // 再导出类本身：前端 apiclient 的返回类型从这里 type-only 引用（实现即契约）。
+export { SystemBackupAction };
 export { BootstrapAction };
 export { ContractAction };
 export { HealthAction };
+export { SystemMigrateAction };
 export { RoutesAction };
+export { SystemStatusAction };
+export { SystemVerifyAction };

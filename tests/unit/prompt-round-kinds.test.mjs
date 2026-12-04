@@ -29,6 +29,7 @@ const composeGet = async (seed) => {
 };
 
 const parent = { id: 8, round: 2, title: '父任务', summary: '已收口', text: '父正文' };
+const rootText = '任务树（完整谱系，当前轮 ●）：\n○ #1《根》第 1 轮\n└─ ○ #8《父任务》第 2 轮（反馈）';
 
 test('一个段：三种 kind 走各自分支，任务树只出现一次', async () => {
   const cases = [
@@ -39,14 +40,14 @@ test('一个段：三种 kind 走各自分支，任务树只出现一次', async
   for (const c of cases) {
     const text = await composeGet({
       task: { id: c.id, round: c.round, text: '# T' },
-      rounds: { round: c.round, kind: c.kind, parent, root: { id: 1, round: 1, title: '根' } },
+      rounds: { round: c.round, kind: c.kind, parent, root: { id: 1, round: 1, title: '根' }, rootText },
     });
     assert.equal(text.split('<nx-kv.round>').length - 1, 1, `${c.kind}：整段只出一次`);
     assert.ok(text.includes(c.own), `${c.kind}：走自己的分支`);
     for (const other of c.others) assert.ok(!text.includes(other), `${c.kind}：不串到「${other}」`);
-    assert.ok(text.includes('任务树：#1《根》 → #8《父任务》 → #' + c.id), `${c.kind}：共享任务树`);
+    assert.ok(text.includes('任务树（完整谱系'), `${c.kind}：任务树输出整棵谱系树`);
     assert.ok(
-      text.indexOf('任务树：') > Math.max(text.indexOf('的完成总结：'), text.indexOf('链上其他节点：')),
+      text.indexOf('任务树（完整谱系') > Math.max(text.indexOf('的完成总结：'), text.indexOf('链上其他节点：')),
       `${c.kind}：任务树收尾在总结/链命令之后`,
     );
   }

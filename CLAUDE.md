@@ -35,7 +35,7 @@ node bin/kv.mjs routes   # 命令 ↔ 路由对照；help --json 是命令表
 2. **一个 action 一个文件**：`src/modules/<id>/actions/<cli首词>-<动词>.ts`，`@action` + zod 内联 + 方法名 `run`；改完跑 `pnpm gen` 并**重启 serve**。
 3. **schema 只加不改**：新迁移 `vN+1.sql`（已发布快照不可变）+ `DIRECT_EDGES` 登记边 + 每张 `CREATE/DROP TABLE` 前一行 `-- @decision docs/decisions/<文件>.md` 且文件真实存在。
 4. **前端只走 HTTP**：跨端共享的纯函数放 `src/shared/`；页面不裸调 `api()`。
-5. **测试不碰真实库**：一律用 `tests/support/test-store.mjs` 的临时库；确要动真实库先 `node bin/kv.mjs db backup`。
+5. **测试不碰真实库**：一律用 `tests/support/test-store.mjs` 的临时库；确要动真实库先 `node bin/kv.mjs system backup`。
 6. **单文件 ≤ 500 行**：超限先拆文件，不加 registry 豁免（`scripts/line-lint-registry.json` 只许降不许升）。
 
 ## 注释风格：精简，不堆

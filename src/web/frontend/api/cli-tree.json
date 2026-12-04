@@ -4,6 +4,75 @@
   "action": null,
   "children": [
     {
+      "name": "system",
+      "path": [
+        "system"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "backup",
+          "path": [
+            "system",
+            "backup"
+          ],
+          "action": {
+            "id": "system.backup",
+            "module": "system",
+            "summary": "VACUUM INTO 备份（WAL 下不能直接 copy .db；保留最近 5 份）",
+            "usage": "system backup",
+            "http": null
+          },
+          "children": []
+        },
+        {
+          "name": "migrate",
+          "path": [
+            "system",
+            "migrate"
+          ],
+          "action": {
+            "id": "system.migrate",
+            "module": "system",
+            "summary": "迁移：无标志 = 从 legacy JSON 全量导入；版本落后 = 走升级链（含 --dry-run 演练）",
+            "usage": "system migrate",
+            "http": null
+          },
+          "children": []
+        },
+        {
+          "name": "status",
+          "path": [
+            "system",
+            "status"
+          ],
+          "action": {
+            "id": "system.status",
+            "module": "system",
+            "summary": "库状态：路径、user_version、各表行数、任务状态分布（只读，不升级）",
+            "usage": "system status",
+            "http": null
+          },
+          "children": []
+        },
+        {
+          "name": "verify",
+          "path": [
+            "system",
+            "verify"
+          ],
+          "action": {
+            "id": "system.verify",
+            "module": "system",
+            "summary": "逐项校验：版本/行数/状态分布/正文哈希/seq 对应/外键/完整性",
+            "usage": "system verify",
+            "http": null
+          },
+          "children": []
+        }
+      ]
+    },
+    {
       "name": "bootstrap",
       "path": [
         "bootstrap"
@@ -2380,75 +2449,6 @@
               "children": []
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "db",
-      "path": [
-        "db"
-      ],
-      "action": null,
-      "children": [
-        {
-          "name": "backup",
-          "path": [
-            "db",
-            "backup"
-          ],
-          "action": {
-            "id": "db.backup",
-            "module": "db",
-            "summary": "VACUUM INTO 备份（WAL 下不能直接 copy .db；保留最近 5 份）",
-            "usage": "db backup",
-            "http": null
-          },
-          "children": []
-        },
-        {
-          "name": "migrate",
-          "path": [
-            "db",
-            "migrate"
-          ],
-          "action": {
-            "id": "db.migrate",
-            "module": "db",
-            "summary": "迁移：无标志 = 从 legacy JSON 全量导入；版本落后 = 走升级链（含 --dry-run 演练）",
-            "usage": "db migrate",
-            "http": null
-          },
-          "children": []
-        },
-        {
-          "name": "status",
-          "path": [
-            "db",
-            "status"
-          ],
-          "action": {
-            "id": "db.status",
-            "module": "db",
-            "summary": "库状态：路径、user_version、各表行数、任务状态分布（只读，不升级）",
-            "usage": "db status",
-            "http": null
-          },
-          "children": []
-        },
-        {
-          "name": "verify",
-          "path": [
-            "db",
-            "verify"
-          ],
-          "action": {
-            "id": "db.verify",
-            "module": "db",
-            "summary": "逐项校验：版本/行数/状态分布/正文哈希/seq 对应/外键/完整性",
-            "usage": "db verify",
-            "http": null
-          },
-          "children": []
         }
       ]
     }

@@ -314,18 +314,22 @@ test('没有队列可锚定（key 不存在）→ null，页面退回旧提示',
   assert.equal(vscTrailOf({ view: 'repos' }, ROWS, REPO_DATA, PREFS), null);
 });
 
-test('#302 复制钮固定提示词态：队首可领任务省 show，其余保留 show + get', () => {
+test('复制钮提示词带状态：队首可领给 get，其余只给 show（不给 get）', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
-  // #30 是队列里唯一的活 pending（ready 未标 = 无依赖）→ get 会领到它 → 提示词只有 get
+  // #30 是队列里唯一的活 pending（ready 未标 = 无依赖）→ get 会领到它 → 只有 get
   assert.equal(t.claimNextId, '30');
+  assert.equal(t.taskStatusLabel, '待领取');
   const prompt = copyPayloadOf(t);
+  assert.match(prompt, /任务 #30（待领取） 在队列「nx-kv」/);
   assert.match(prompt, /领取处理：nx-kv localtask get --cwd "D:\\dev\\nx-kv" --json/);
   assert.doesNotMatch(prompt, /localtask show/);
-  // 已领走的 #31 不是 get 会领到的那条 → 仍先 show 定位
+  // #31 已领取，不是 get 会领到的那条 → 只 show，不给 get
   const t31 = vscTrailOf({ view: 'dir', key: 't_kv', task: '31' }, ROWS, REPO_DATA, PREFS);
+  assert.equal(t31.taskStatusLabel, '进行中');
   const p31 = copyPayloadOf(t31);
+  assert.match(p31, /任务 #31（进行中） 在队列「nx-kv」/);
   assert.match(p31, /查看：nx-kv localtask show --id 31 --cwd "D:\\dev\\nx-kv" --json/);
-  assert.match(p31, /领取处理：nx-kv localtask get --cwd "D:\\dev\\nx-kv" --json/);
+  assert.doesNotMatch(p31, /localtask get/, '非队首给 get 会领到别的任务');
 });
 
 test('#302 自检口径：被挡的队首不算可领——claimNextId 跳到第一条 ready 的 pending', () => {
@@ -343,22 +347,24 @@ test('#302 自检口径：被挡的队首不算可领——claimNextId 跳到第
   const t51 = vscTrailOf({ view: 'dir', key: 't_dep', task: '51' }, ...args);
   assert.equal(t51.claimNextId, '51');
   assert.doesNotMatch(copyPayloadOf(t51), /localtask show/);
-  // 查看被挡的 #50：不是 get 会领到的那条 → 提示词保留 show
+  // 查看被挡的 #50：不是 get 会领到的那条 → 只 show，不给 get
   const t50 = vscTrailOf({ view: 'dir', key: 't_dep', task: '50' }, ...args);
   assert.match(copyPayloadOf(t50), /show --id 50/);
+  assert.doesNotMatch(copyPayloadOf(t50), /localtask get/, '被挡的队首也不给 get');
 });
 
-test('#261 任务段下拉条目带 taskId；taskCopyPayload 任意任务生成提示词（claimable 自检）', () => {
+test('下拉任务条目带 taskId；taskCopyPayload 带状态、命令二选一', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
   const sib = t.segments[2].siblings.find((s) => s.taskId === '31');
   assert.ok(sib, 'claimed 任务条目应带 taskId');
-  // 提示词固定两态：非队首 = show + get；队首可领 = 只有 get
-  assert.match(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31'), /show --id 31/);
-  assert.doesNotMatch(
-    taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', true),
-    /localtask show/
-  );
-  assert.match(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', true), /localtask get --cwd "D:\\dev\\nx-kv" --json/);
+  const plain = taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', false, '进行中');
+  assert.match(plain, /任务 #31（进行中）/);
+  assert.match(plain, /show --id 31/);
+  assert.doesNotMatch(plain, /localtask get/, '非队首只 show');
+  const head = taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', true, '待领取');
+  assert.match(head, /任务 #31（待领取）/);
+  assert.doesNotMatch(head, /localtask show/);
+  assert.match(head, /localtask get --cwd "D:\\dev\\nx-kv" --json/);
   assert.equal(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', ''), 'D:\\dev\\nx-kv');
 });
 

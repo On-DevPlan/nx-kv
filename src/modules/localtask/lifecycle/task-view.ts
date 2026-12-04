@@ -8,11 +8,11 @@ import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
-import { isLinkKind } from '../../../shared/links/kinds.js';
+import { isLinkKind, linkLabelOf } from '../../../shared/links/kinds.js';
 import { roundOfReopenCount } from '../../../core/db/task-round.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
-import type { ChainLinkNode } from '../infra/repo/links.js';
+import type { ChainLinkNode, ChildLinkNode } from '../infra/repo/links.js';
 
 /** normalizeTask / topicView 的入参任务行（JSON 形态 → any）。 */
 export type TaskInput = any;
@@ -374,16 +374,93 @@ function chainLite(topic: any, t: any): Record<string, any> {
 /** taskChain 的出站形状。 */
 export type TaskChainResult = Awaited<ReturnType<typeof taskChain>>;
 
+/** chainBrief 的祖先条目（含正文原文，供 round 段整链内联）。 */
+export interface ChainBriefNode {
+  id: number;
+  round: number;
+  title: string;
+  summary: string;
+  text: string;
+}
+
+/** 谱系树节点（chainBrief.root）：以最初需求为根、含所有旁支后代的整棵树。 */
+export interface ChainTreeNode {
+  id: number;
+  round: number;
+  title: string;
+  kind: string;
+  current: boolean;
+  children: ChainTreeNode[];
+}
+
 /**
- * 交付用的轮次上下文：一跳展开（直接父 + 根），父行带正文原文。
- * 父行本就要读 summary，text 是同字段 → 零新增查询。
+ * 交付轮次上下文里的任务谱系树：以最初需求为根，向下递归 childLinks 展开**全部**后代。
+ * 不能复用 taskChain.tree —— 后者只沿「本轮 ← 祖先」单路径向上包，丢掉兄弟旁支；
+ * 交付要给 agent 看的是整棵树（这里有哪几条并行的活、本轮在哪个位置）。
+ * seen 防环（脏数据可造环）；一父约束保证不会重复挂同一节点。
+ */
+function lineageTreeOf(rootId: number, selfId: number, links: Map<number, ChildLinkNode[]>): ChainTreeNode | null {
+  const seen = new Set<number>();
+  const briefOf = (id: number): Pick<ChainBriefNode, 'id' | 'round' | 'title'> | null => {
+    const w = tasksRepo.getTaskRowById(id);
+    if (!w) return null;
+    const firstLine = String(w.task.text ?? '')
+      .split('\n')
+      .map((l: string) => l.trim())
+      .find(Boolean) || '';
+    return {
+      id: Number(w.task.id),
+      round: roundOfReopenCount(w.task.reopenCount),
+      title: firstLine.replace(/^#+\s*/, '').slice(0, 80),
+    };
+  };
+  const walk = (id: number, kind: string): ChainTreeNode | null => {
+    if (seen.has(id)) return null;
+    seen.add(id);
+    const brief = briefOf(id);
+    if (!brief) return null;
+    const kids = links.get(id) || [];
+    return {
+      ...brief,
+      kind,
+      current: id === selfId,
+      children: kids
+        .map((c) => walk(Number(c.srcId), String(c.type || '')))
+        .filter((n): n is ChainTreeNode => !!n),
+    };
+  };
+  return walk(rootId, '');
+}
+
+/** 谱系树的人读文本：缩进 + └─ 表达层级，边上带派生类型标签，本轮用 ● 标出。 */
+export function renderLineageTree(root: ChainTreeNode | null): string {
+  if (!root) return '';
+  const lines: string[] = ['任务树（完整谱系，当前轮 ●）：'];
+  const walk = (n: ChainTreeNode, indent: string, last: boolean, prefix: string): void => {
+    const tag = n.kind ? `（${linkLabelOf(n.kind)}）` : '';
+    const mark = n.current ? '●' : '○';
+    lines.push(`${indent}${prefix}${mark} #${n.id}《${n.title}》第 ${n.round} 轮${tag}${n.current ? ' ← 本轮' : ''}`);
+    const next = indent + (prefix ? (last ? '  ' : '│ ') : '');
+    n.children.forEach((c, i) => walk(c, next, i === n.children.length - 1, i === n.children.length - 1 ? '└─ ' : '├─ '));
+  };
+  walk(root, '', true, '');
+  return lines.join('\n');
+}
+
+/**
+ * 交付用的轮次上下文：整条祖先链都带正文原文（root → parent 正序，不含本轮），
+ * root 另出完整谱系树（含旁支后代）+ 其缩进文本。祖先链一次递归查询已由 chainOf 拿到；
+ * 每个祖先各读一次行取正文/summary（同一行两字段一次读齐）。
+ * parent / root / rootText 供模板讲「直接来源 / 整棵任务树」——root 与 chain 首端同源，不是额外查询。
  * @returns 第 1 轮或读不到 → null
  */
 export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise<{
   round: number;
   kind: string;
-  parent: { id: number; round: number; title: string; summary: string; text: string } | null;
-  root: { id: number; round: number; title: string } | null;
+  parent: ChainBriefNode | null;
+  root: ChainTreeNode | null;
+  rootText: string;
+  chain: ChainBriefNode[];
 } | null> {
   const want = Number(id);
   if (!Number.isFinite(want) || want <= 0) return null;
@@ -400,7 +477,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   // 祖先：depth 1 = 直接父，depth 最大 = 根。一次递归查询，不循环。
   const { ancestors } = linksRepo.chainOf(selfRow.row.id);
   if (!ancestors.length) return null;
-  const briefOf = (link: ChainLinkNode) => {
+  const briefOf = (link: ChainLinkNode): ChainBriefNode | null => {
     const w = tasksRepo.getTaskRowById(link.id);
     if (!w) return null;
     const firstLine = String(w.task.text ?? '')
@@ -415,15 +492,33 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
       text: String(w.task.text ?? '').trim(),
     };
   };
-  const parentBrief = briefOf(ancestors[0]!);
+  // ancestors 按 depth 升序（1 = 直接父，末位 = 根）。每个祖先只读一次行：
+  // nearToFar[0] 是 parent、末位是 root（保持原语义）；chain 反转成 root → parent 供正文整链内联。
+  const nearToFar = ancestors.map((link) => briefOf(link));
+  const parentBrief = nearToFar[0] ?? null;
+  const chain = nearToFar.filter((b): b is ChainBriefNode => !!b).reverse();
+
+  // 整棵树：从 root（ancestors 末位）向下展开所有后代。childLinks 按 id 建索引，
+  // 递归时同一节点只查一次子边（一父约束下一棵树每个节点恰好一条入边）。
   const rootLink = ancestors[ancestors.length - 1]!;
-  const rootBrief = rootLink.depth > 1 ? briefOf(rootLink) : parentBrief;
+  const childIndex = new Map<number, ChildLinkNode[]>();
+  const collect = (id: number): void => {
+    if (childIndex.has(id)) return;
+    const kids = linksRepo.childLinks(id);
+    childIndex.set(id, kids);
+    for (const c of kids) collect(Number(c.srcId));
+  };
+  collect(Number(rootLink.id));
+  const root = lineageTreeOf(Number(rootLink.id), Number(selfRow.task.id), childIndex);
+
   return {
     round,
     // 直接来源边的类型，决定交付段用哪套文案；chainOf 已带出，零额外查询。
     kind: String(ancestors[0]?.type || ''),
     parent: parentBrief ? { ...parentBrief } : null,
-    root: rootBrief ? { id: rootBrief.id, round: rootBrief.round, title: rootBrief.title } : null,
+    root,
+    rootText: renderLineageTree(root),
+    chain,
   };
 }
 

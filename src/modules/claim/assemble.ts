@@ -50,7 +50,19 @@ export interface DeliveryHostData {
     round: number;
     kind?: string;
     parent: { id: number; round: number; title: string; summary: string; text: string } | null;
-    root: { id: number; round: number; title: string } | null;
+    /** 以 root 为根、含所有旁支的整棵谱系树；current 标本轮 */
+    root: {
+      id: number;
+      round: number;
+      title: string;
+      kind?: string;
+      current?: boolean;
+      children?: unknown[];
+    } | null;
+    /** root 谱系树的缩进文本；老宿主可缺省，模板退回 root→parent→本轮 线性链 */
+    rootText?: string;
+    /** root → parent 正序的整链原文（不含本轮）；老宿主可缺省，模板退回单跳 parent.text */
+    chain?: { id: number; round: number; title: string; text: string }[];
   } | null;
   /** 最终 goal ctx（enrichGoalTiming + 任务级/目录级合并后）；无目标 → null */
   goalCtx: any | null;

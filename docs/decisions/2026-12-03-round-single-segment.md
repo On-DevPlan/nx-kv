@@ -3,6 +3,8 @@
 - date: 2026-12-03
 - 范围：交付提示词的轮次段（`round`）——把 2026-12-02 的 `round.reopen` / `round.comment` / `round.fork` 三段合回一段
 - 前序：`docs/decisions/2026-12-02-round-kinds.md`（本节取代其「段拆分」部分，kind 文案策略保留）
+- **后续修订（2026-12-04）**：原文板块由「只内联直接父一跳」改为「整条祖先链全文」，
+  见 `docs/decisions/2026-12-04-round-full-chain-text.md`。
 
 ## 1. 问题
 

@@ -20,6 +20,8 @@ import type { SideRow } from './model.js';
 import { ensureQueueKey } from './queue-nav.js';
 import { startDefaultEntry } from '../../modules/pretask/open-entry.js';
 import { createTaskAndOpen } from '../../modules/task/create.js';
+import { useApp } from '../../app-context.jsx';
+import { readGroupProject } from '../../page/group/group-project-memo.js';
 import { statusTone, statusShort } from '../status-tag/model.js';
 import { sortTasksForDisplay, isGroupTask } from '../../modules/board/board-view.js';
 import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
@@ -54,6 +56,7 @@ export interface TaskChildrenProps {
 }
 
 export default function TaskChildren({ row, route, onNavigate, refreshLocal, taskScopeOf }: TaskChildrenProps) {
+  const app = useApp();
   const toast = useToast();
   const undoDel = useUndoDelete();
   const [taskMenu, setTaskMenu] = useState<{ x: number; y: number; task: LocalTask } | null>(null);
@@ -189,6 +192,27 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
       ).catch(() => {});
     }
   };
+
+  // 组行「新建任务」直接落库：跳组页在当前组是同 hash no-op（点不动），且语义本就该建任务。
+  // 归属项目沿用组页 sel 口径（readGroupProject 记忆优先，否则第一个成员）。
+  const createGroupTask = async () => {
+    const boardId = String(row.id || row.key || '');
+    const members = (row.members || []).filter(Boolean);
+    if (!boardId || !members.length) {
+      toast('这个组还没有成员——先到组里「添加成员」，再建任务');
+      return;
+    }
+    const remembered = readGroupProject(boardId);
+    const project = members.includes(remembered) ? remembered : members[0]!;
+    try {
+      await createTaskAndOpen(
+        { openPage: app.openPage, onNavigate, refreshLocal },
+        { text: '', title: '', status: 'plan', groupId: boardId, board: boardId, project },
+      );
+    } catch (err) {
+      toast('新建任务失败: ' + ((err as Error).message || err));
+    }
+  };
   return (
     <>
       {shown.map((t) => {
@@ -253,15 +277,14 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
         </button>
       )}
       {isBoard ? (
-        // 组任务必须带 board + 归属项目两个 frontmatter，侧栏无从选择——
-        // 入口给到组页（那里「＋ 新建页」会预置本组语义），不在这里造假草稿。
+        // 直接落一条带本组语义的 plan 任务并打开编辑页；归属项目在编辑页工具区仍可改。
         <button
           type="button"
           className="trow child task-new"
-          title="到组页新建任务（需要选归属项目）"
+          title="在本组新建任务（默认归属上次选的项目，可在编辑页改）"
           onClick={(e) => {
             e.stopPropagation();
-            onNavigate?.(base);
+            void createGroupTask();
           }}
         >
           <span className="gico"><Icon name="plus" size={12} /></span>

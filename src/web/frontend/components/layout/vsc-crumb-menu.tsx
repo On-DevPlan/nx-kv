@@ -85,8 +85,8 @@ function findTaskRow(items: VscSibling[], key: string): { item: VscSibling; pare
   return walk(items);
 }
 
-/** 行尾操作：复制（+ 仅当前队列可用的预览）。复制固定给**访问提示词**（#302）——
-    行上带 claimable（该队列的队首可领任务）时提示词自动省 show。 */
+/** 行尾操作：复制（+ 仅当前队列可用的预览）。复制给**带状态的访问提示词**：
+    队首可领任务给 get，其余任务只给 show。 */
 function RowActions({
   s,
   currentTopicKey,
@@ -104,11 +104,17 @@ function RowActions({
     <>
       <span
         role="button"
-        title="复制该任务的访问提示词"
+        title="复制该任务的访问提示词（带状态）"
         onClick={(e) => {
           e.stopPropagation();
           onCopy(
-            taskCopyPayload(s.cwd || '', s.dirName || '', s.taskId || '', s.claimable === true),
+            taskCopyPayload(
+              s.cwd || '',
+              s.dirName || '',
+              s.taskId || '',
+              s.claimable === true,
+              s.preview?.statusLabel || ''
+            ),
             '已复制访问提示词'
           );
         }}

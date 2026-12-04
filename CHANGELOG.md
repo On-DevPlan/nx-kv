@@ -2,6 +2,17 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- **存储运维命令归入 system 域，CLI 不再出现 `db.*` 命令**：`db status / verify / backup / migrate`
+  四条命令更名为 `system status / verify / backup / migrate`，action id 同步改为
+  `system.*`，实现并入 system 模块（system 是唯一允许跨模块聚合 service 的域）。CLI 从此不直接
+  暴露 db 级别命令；迁移本就由 `openStore()` 首次触库时自动完成，命令仅保留为手动触发入口。
+  随迁移清掉了 service 层残留的 `db data` 死代码（`data() / userTables() / columnsOf() /
+  renderData()`）。SOP 文档（B04 / B08 / A09 等）中命令引用同步更名。
+
 ## [0.78.2] - 2026-12-02 目录要求面板重做 + 插件页自动布局 + 侧栏当前任务标记
 
 ### Fixed

@@ -278,13 +278,13 @@ test('迁移成功后 legacy JSON 改名保留（不删），但 config.json 留
   }
 });
 
-test('两个进程同时 db migrate：只有一个真正导入，最终状态一致', async () => {
+test('两个进程同时 system migrate：只有一个真正导入，最终状态一致', async () => {
   const s = await createTestStore({ open: false });
   try {
     s.seedFixtureDir();
     s.core.closeDb();
     const run = () =>
-      execFileAsync(process.execPath, [BIN, 'db', 'migrate', '--apply', '--json'], {
+      execFileAsync(process.execPath, [BIN, 'system', 'migrate', '--apply', '--json'], {
         env: { ...process.env, NX_KV_HOME: s.appDir, NX_KV_DB: s.dbPath },
         encoding: 'utf8',
       });

@@ -1,11 +1,8 @@
-// 存储子命令的实现（`nx-kv db …`）。
+// system 域存储维护 action 的实现（`nx-kv system status/verify/backup/migrate`）。
 //
-// 三条约定与其它模块一致：
-//   1. **失败抛 AppError，正常结果返回对象** —— 由 runtime/cli.js 统一渲染；
-//   2. 每个 action 都复用 `core/db/bootstrap.js` 的同一个 `bootstrap()`：
-//      迁移逻辑只有一份，CLI 与「启动时自动迁移」不可能给出两个不同的库；
-//   3. 这里的函数是 `async`（便于 CLI 调用方统一 await），但**内部只有同步 DB 调用**
-//      —— 需要异步 I/O 时在事务外做（本文件没有异步 I/O）。
+// 每个 action 都复用 `core/db/bootstrap.js` 的同一个 `bootstrap()`：
+// 迁移逻辑只有一份，CLI 与「启动时自动迁移」不可能给出两个不同的库。
+// 函数保持 async（便于 CLI 调用方统一 await），内部只有同步 DB 调用。
 import { existsSync } from 'node:fs';
 import { APP_DIR } from '../../core/paths.js';
 import { openStore, closeDb, dbPath, getBootstrapResult } from '../../core/db/index.js';
@@ -17,14 +14,11 @@ import {
 } from '../../core/db/bootstrap.js';
 import { backupDatabase, fileHasContent, getMeta } from '../../core/db/migrator.js';
 import { tableCounts, statusDistribution, verifyStore } from '../../core/db/verify.js';
-import { notFound } from '../../core/errors.js';
 import { CURRENT_SCHEMA_VERSION, REQUIRED_NODE_VERSION } from '../../core/db/version.js';
 import { nowMs, stampFileTag } from '../../core/db/time.js';
 
-/** 任务状态分布（tasks.status → 行数）。 */
 export type Distribution = Record<string, number>;
 
-/** `db status` 的结果形状。 */
 export interface StatusShape {
   path: string;
   exists: boolean;
@@ -42,13 +36,11 @@ export interface StatusShape {
   appDir: string;
 }
 
-/** legacy JSON 改名后的一条记录。 */
 export interface ArchivedEntry {
   from: string;
   to: string;
 }
 
-/** `db migrate` 的结果形状（dry-run / 正常两态共用一个宽形状）。 */
 export interface MigrateShape {
   action: string;
   path: string;
@@ -63,14 +55,12 @@ export interface MigrateShape {
   distribution?: Distribution;
 }
 
-/** 单条校验项。 */
 export interface VerifyCheck {
   name: string;
   ok: boolean;
   detail?: string;
 }
 
-/** `db verify` 的结果形状。 */
 export interface VerifyShape {
   ok: boolean;
   checks: VerifyCheck[];
@@ -79,7 +69,6 @@ export interface VerifyShape {
   state: any;
 }
 
-/** `db backup` 的结果形状。 */
 export interface BackupShape {
   path: string;
   removed: string[];
@@ -89,9 +78,8 @@ export interface BackupShape {
 }
 
 /**
- * 库状态。**不触发升级**（只读连接）：`db status` 是诊断命令，不该改任何东西。
- * 库文件不存在时会建一个空库（首次使用 `nx-kv db status` 就能看到 schema_version），
- * 但**不做 JSON 导入** —— 导入必须显式 `db migrate`。
+ * 库状态。**不触发升级**（只读连接）：诊断命令不该改任何东西。
+ * 库文件不存在时会建一个空库（首次使用就能看到 schema_version），但**不做 JSON 导入**。
  */
 export async function status(): Promise<StatusShape> {
   const path = dbPath();
@@ -132,24 +120,19 @@ function shapeStatus(db: any, path: string, { existed }: { existed: boolean }): 
  *
  * `--dry-run` 的落地方式是「事务末尾 ROLLBACK 不 COMMIT」：能完整跑一遍导入与校验，
  * 但库里什么都不留、legacy JSON 也不改名。这是迁移前唯一安全的"看一眼"手段。
- *
- * @param {object} [opts]
- * @param {boolean} [opts.dryRun] 演练（回滚）
- * @param {boolean} [opts.apply]  显式执行（默认就是执行；这个标志只是让脚本自证意图）
  */
 export async function migrate({ dryRun = false, apply = false }: { dryRun?: boolean; apply?: boolean } = {}): Promise<MigrateShape> {
   const path = dbPath();
   const existed = fileHasContent(path);
-  void apply; // 仅为消掉 lint；语义见上方 JSDoc
+  void apply;
 
   const db: any = openStore({ importLegacyData: true, dryRun });
   const result: any = getBootstrapResult() || { action: 'none', report: null };
 
-  // 演练：库里什么都不该留（bootstrap 已经 ROLLBACK），连归档也不能发生。
   if (dryRun) {
     const planned = result.action;
     const plannedReport = result.report;
-    // ROLLBACK 后库文件只剩一个空壳（SQLite 建文件是打开时的事，不归事务管）。
+    // ROLLBACK 后库文件只剩空壳（SQLite 建文件是打开时的事，不归事务管）。
     // 本次之前不存在的库 → 连文件一起清掉，让 `--dry-run` 真正零副作用。
     if (!existed) {
       closeDb();
@@ -196,9 +179,6 @@ export async function verify(): Promise<VerifyShape> {
 
 /**
  * `VACUUM INTO` 备份。**不能 copy .db**：WAL 下复制会拿到不一致快照。
- * @param {object} [opts]
- * @param {string} [opts.dir] 备份目录（缺省 `~/.nx-kv/backups/`）
- * @param {number} [opts.keep=5] 保留最近几份
  */
 export async function backup({ dir, keep = 5 }: { dir?: string; keep?: number } = {}): Promise<BackupShape> {
   const db: any = openStore({ importLegacyData: false });
@@ -207,136 +187,6 @@ export async function backup({ dir, keep = 5 }: { dir?: string; keep?: number } 
   const tag = `nxkv-manual-${stampFileTag()}`;
   const out = backupDatabase(db, { dir: target, tag, keep: keepCount });
   return { path: out.path, removed: out.removed, dir: target, keep: keepCount, version: inspectStore(db).userVersion };
-}
-
-/** 一列的形状（PRAGMA table_info 收窄后的两列）。 */
-export interface DataColumn {
-  name: string;
-  type: string;
-}
-
-/** 一张表的概要：名字、行数、列清单。 */
-export interface DbTableInfo {
-  name: string;
-  count: number;
-  columns: DataColumn[];
-}
-
-/** `db data`（不带 --table）的结果形状：全表概览。 */
-export interface DbDataShape {
-  path: string;
-  exists: boolean;
-  userVersion: number;
-  currentSchemaVersion: number;
-  tables: DbTableInfo[];
-}
-
-/** `db data --table <t>` 的结果形状：一张表的行（窗口内）。 */
-export interface DbTableRowsShape {
-  path: string;
-  table: string;
-  count: number;
-  columns: DataColumn[];
-  rows: Record<string, unknown>[];
-  limit: number;
-  offset: number;
-}
-
-/** 行数窗口上限：本机单用户库不大，但也不能让一个请求拖回整库。 */
-const DATA_MAX_LIMIT = 1000;
-const DATA_DEFAULT_LIMIT = 200;
-
-/** sqlite_master 里的用户表清单（排除 sqlite_% 内部表），按名字排序保证输出稳定。 */
-export function userTables(db: any): string[] {
-  return db
-    .all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .map((r: any) => String(r.name));
-}
-
-/** PRAGMA table_info → [{name, type}]（SQLite 标识符双引号转义后拼接）。 */
-export function columnsOf(db: any, table: string): DataColumn[] {
-  const quoted = `"${table.replace(/"/g, '""')}"`;
-  return db.all(`PRAGMA table_info(${quoted})`).map((c: any) => ({
-    name: String(c.name),
-    type: String(c.type || ''),
-  }));
-}
-
-/**
- * 面板要展示的值：node:sqlite 的 BLOB 回 Uint8Array，JSON.stringify 会变成
- * `{"0":137,...}` 字节噪声——换成一行可读摘要；其余类型原样放行。
- */
-function cellValue(v: unknown): unknown {
-  if (v instanceof Uint8Array) return `<blob ${v.byteLength} bytes>`;
-  if (typeof v === 'bigint') return v.toString();
-  return v;
-}
-
-function sanitizeRow(row: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) out[k] = cellValue(v);
-  return out;
-}
-
-/**
- * 库数据只读导出（面板「数据库」页的数据源）。
- *
- * 不带 table → 全表概览（每表行数 + 列清单）；带 table → 该表的行窗口。
- * **只读**：有库文件时按只读连接打开（与 status() 同一纪律）；表名不是拼接进
- * SQL 的自由文本——先对 sqlite_master 清单做白名单校验，再双引号转义。
- */
-export async function data(
-  { table, limit, offset }: { table?: string; limit?: number; offset?: number } = {},
-): Promise<DbDataShape | DbTableRowsShape> {
-  const path = dbPath();
-  const existed = fileHasContent(path);
-  const db: any = existed
-    ? openStore({ readOnly: true, importLegacyData: false })
-    : openStore({ importLegacyData: false });
-
-  const cap = Math.min(DATA_MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || DATA_DEFAULT_LIMIT)));
-  const skip = Math.max(0, Math.floor(Number(offset) || 0));
-  const names = userTables(db);
-  const overview: DbTableInfo[] = names.map((name) => {
-    const row = db.get(`SELECT count(*) AS c FROM "${name.replace(/"/g, '""')}"`);
-    return { name, count: Number((row && row.c) || 0), columns: columnsOf(db, name) };
-  });
-
-  if (!table) {
-    const state: any = inspectStore(db);
-    return {
-      path,
-      exists: existed,
-      userVersion: state.userVersion,
-      currentSchemaVersion: CURRENT_SCHEMA_VERSION,
-      tables: overview,
-    };
-  }
-
-  const hit = overview.find((t) => t.name === table);
-  if (!hit) {
-    throw notFound(`表不存在: ${table}（可用: ${names.join(', ')}）`);
-  }
-  // 行地址（#287）：带 rowid 出来，调试面板的改/删按它寻址；WITHOUT ROWID 表回退普通 SELECT。
-  let rows: Record<string, unknown>[];
-  try {
-    rows = db
-      .all(`SELECT rowid AS "__rowid__", * FROM "${hit.name.replace(/"/g, '""')}" LIMIT ? OFFSET ?`, [cap, skip])
-      .map(sanitizeRow);
-  } catch {
-    rows = db
-      .all(`SELECT * FROM "${hit.name.replace(/"/g, '""')}" LIMIT ? OFFSET ?`, [cap, skip])
-      .map(sanitizeRow);
-  }
-  return {
-    path,
-    table: hit.name,
-    count: hit.count,
-    columns: hit.columns,
-    rows,
-    limit: cap,
-    offset: skip,
-  };
 }
 
 // ─── 渲染（纯文本，给人和 agent 看）────────────────────────────────────
@@ -350,7 +200,7 @@ export function renderStatus(d: StatusShape): string {
     `Node:  ${d.node}（要求 >= ${d.requiredNode}）`,
   ];
   if (!d.storeKind && d.tables === 0) {
-    lines.push('状态:  空库（没有表；跑 nx-kv db migrate 建表并从 JSON 导入）');
+    lines.push('状态:  空库（没有表；跑 nx-kv system migrate 建表并从 JSON 导入）');
     return lines.join('\n');
   }
   lines.push(`标志:  store_kind=${d.storeKind || '（缺失！这不是 nx-kv 的库）'}`);
@@ -413,7 +263,6 @@ export function renderMigrate(d: MigrateShape): string {
     return lines.join('\n');
   }
 
-  // imported
   const imp = d.report ? d.report.imported : {};
   const dist = d.report ? d.report.distribution : {};
   lines.push(`迁移完成: ${d.path}`);
@@ -466,21 +315,5 @@ export function renderBackup(d: BackupShape): string {
     `源库 user_version=${d.version}`,
   ];
   if (d.removed && d.removed.length) lines.push(`清理旧备份: ${d.removed.join(', ')}`);
-  return lines.join('\n');
-}
-
-/** db data 的文本渲染：概览 = 表行数清单；带表 = 行的紧凑 JSON。 */
-export function renderData(d: DbDataShape | DbTableRowsShape): string {
-  if ('rows' in d) {
-    const head = `${d.table}（第 ${d.offset + 1}–${d.offset + d.rows.length} 行，共 ${d.count} 行）`;
-    if (!d.rows.length) return `${head}\n（窗口内 0 行）`;
-    return `${head}\n${d.rows.map((r) => JSON.stringify(r)).join('\n')}`;
-  }
-  const lines = [`库数据: ${d.path}（user_version=${d.userVersion}，代码支持 v${d.currentSchemaVersion}）`];
-  lines.push(`表 ${d.tables.length} 张:`);
-  const width = Math.max(...d.tables.map((t) => t.name.length), 8);
-  for (const t of d.tables) {
-    lines.push(`  ${t.name.padEnd(width + 2)}${String(t.count).padStart(6)}  (${t.columns.length} 列)`);
-  }
   return lines.join('\n');
 }

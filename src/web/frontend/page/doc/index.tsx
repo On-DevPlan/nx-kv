@@ -26,7 +26,8 @@ import { docIdOfLocator } from '../../components/md/attachments/attach-common.js
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { FileDropCtx } from '../../components/md/panes/md-panes-helpers.js';
 import DocHead, { groupOf } from '../../components/doc/doc-head.jsx';
-import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
+import DocDesc from '../../components/doc/doc-desc.jsx';
+import DocCrumbs from '../../components/layout/doc-crumbs.jsx';
 import { IntroRail } from '../../components/Introduction/index.jsx';
 import { uploadMany, snippetsOf } from '../../components/attach/upload.js';
 import { extractMdHeadings, insertAttachmentSnippet, renderMarkdownHtml } from '../../modules/md/md-parse.js';
@@ -344,7 +345,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   };
 
   // ─── 改描述：ref 是 DB 实体，没有路径可改；desc 是列表 / 提示词模板的快速定位标签 ───
-  // #107 起主入口是标题下面那一行**直接输入**，菜单里的「改描述」保留给习惯弹窗的人；
+  // #107 起主入口是工具行左段的**直接输入**，菜单里的「改描述」保留给习惯弹窗的人；
   // 两条路走同一个 PATCH。
   const renameDoc = () => {
     if (!doc) return;
@@ -481,7 +482,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         {/* DocHead / IntroRail 尚未类型化：插槽 props 因 = null / = [] 默认值退化成 null / never[]，
             这里在调用边界上放宽，不改它们的实现（属他人负责文件） */}
         <DocHead
-          crumb={<RouteBreadcrumb /> as unknown as null}
+          crumb={<DocCrumbs /> as unknown as null}
           title={doc.title || doc.desc || doc.summary || '未命名文档'}
           pathLabel={doc.path || ''}
           dirty={dirty}
@@ -510,35 +511,17 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
             ]),
           ]) as unknown as never[]}
           onSave={save as unknown as null}
-        />
-        {/* desc 是「快速定位」的一句话：标题下面直接可编辑（#107），失焦 / 回车保存，Esc 放弃；
-            只读文档照旧显示成文字。 */}
-        <div className={'docp-desc' + (doc.desc ? '' : ' empty')}>
-          <span className="k">描述</span>
-          {writable ? (
-            <input
-              className="docp-desc-input"
-              value={descDraft}
-              disabled={descBusy}
-              spellCheck={false}
-              placeholder="未填写——写一句这篇讲什么，列表与提示词里用它快速定位"
-              aria-label="文档描述（失焦或回车保存）"
-              onChange={(e) => setDescDraft(e.target.value)}
-              onBlur={() => { void saveDesc(); }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                } else if (e.key === 'Escape') {
-                  setDescDraft(doc.desc || '');
-                  e.currentTarget.blur();
-                }
-              }}
+          afterTitle={(
+            <DocDesc
+              desc={doc.desc || ''}
+              draft={descDraft}
+              writable={writable}
+              busy={descBusy}
+              onDraft={setDescDraft}
+              onSave={() => { void saveDesc(); }}
             />
-          ) : (
-            <span className="v">{doc.desc || '未填写——写一句这篇讲什么，列表与提示词里用它快速定位'}</span>
           )}
-        </div>
+        />
         {/* 正文编辑器宿主：默认 MdPanes；?kernel=pm 且可写时切 PM 单一实时文档（#274 M1 试点） */}
         <PmEditorHost
           mode={effMode}

@@ -1,4 +1,4 @@
-// 块右键菜单：结构块转换 + 顺序/复制/删除，兜底块再给「编辑源码」，图片块另有「查看大图」。
+// 块右键菜单：结构块转换 + 复制/删除，兜底块再给「编辑源码」，图片块另有「查看大图」。
 // 单独成文件：pm-editor 已顶到 600 行门禁，而菜单项只会继续长（每加一条就是一行 JSX）。
 import type { ReactNode } from 'react';
 
@@ -15,8 +15,6 @@ const TURNS: Array<[string, string]> = [
 ];
 
 const OPS: Array<[string, string]> = [
-  ['up', '上移'],
-  ['down', '下移'],
   ['duplicate', '复制块'],
 ];
 

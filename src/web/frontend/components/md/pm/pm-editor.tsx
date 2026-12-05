@@ -81,7 +81,7 @@ const blockIdAt = (state: EditorState, pos = state.selection.head): string => {
 function buildPlugins(
   onSave: () => void,
   onFind: () => void,
-  onBlock: (op: string) => boolean,
+  onInsert: () => boolean,
   onOverlayKey: (event: KeyboardEvent) => boolean,
 ): Plugin[] {
   const saveGate = createComboGate();
@@ -105,9 +105,7 @@ function buildPlugins(
       'Mod-b': (state, dispatch) => toggleMark(mdMark(mdSchema, 'strong'))(state, dispatch),
       'Mod-i': (state, dispatch) => toggleMark(mdMark(mdSchema, 'em'))(state, dispatch),
       'Mod-e': (state, dispatch) => toggleMark(mdMark(mdSchema, 'code'))(state, dispatch),
-      'Alt-ArrowUp': (_state, dispatch) => !!dispatch && onBlock('up'),
-      'Alt-ArrowDown': (_state, dispatch) => !!dispatch && onBlock('down'),
-      'Alt-Enter': (_state, dispatch) => !!dispatch && onBlock('insert'),
+      'Alt-Enter': (_state, dispatch) => !!dispatch && onInsert(),
       ...rawBlockKeymap(),
     }),
     keymap({ 'Mod-z': undo, 'Shift-Mod-z': redo, 'Mod-y': redo }),
@@ -217,13 +215,12 @@ export default function PmEditor({
   const plugins = useMemo(() => buildPlugins(
     () => onSaveRef.current?.(),
     () => { setFindOpen(true); requestAnimationFrame(() => findInputRef.current?.focus()); },
-    (op) => {
+    () => {
       const view = viewRef.current;
       if (!view) return false;
       const id = blockIdAt(view.state);
       if (!id) return false;
-      if (op === 'insert') insertBlockAfter(view, id);
-      else runBlockOp(view, id, op);
+      insertBlockAfter(view, id);
       return true;
     },
     (event) => overlayKeyRef.current(event),

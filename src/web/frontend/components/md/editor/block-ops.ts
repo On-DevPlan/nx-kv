@@ -175,6 +175,7 @@ export function rawBlockKeymap(): Record<string, Command> {
   };
 }
 
+// 只有删/复制：曾经的 up/down 按 pos 差推算落点，邻块大小不等时错位改坏文档，已删（#319）；恢复须按顶层块序重排。
 export function runBlockOp(view: EditorView | null, id: string, op: string) {
   if (!view) return;
   const hit = blockById(view.state.doc, id);
@@ -187,14 +188,5 @@ export function runBlockOp(view: EditorView | null, id: string, op: string) {
   } else if (op === 'duplicate') {
     const copy = node.type.create({ ...node.attrs, id: newBlockId() }, node.content, node.marks);
     view.dispatch(view.state.tr.insert(pos + node.nodeSize, copy));
-  } else if (op === 'up' || op === 'down') {
-    const delta = op === 'up' ? -1 : 1;
-    const targetPos = pos + delta * node.nodeSize;
-    if (targetPos < 0 || targetPos + node.nodeSize > view.state.doc.content.size) return;
-    const target = view.state.doc.nodeAt(targetPos);
-    if (!target) return;
-    const tr = view.state.tr.delete(pos, pos + node.nodeSize);
-    tr.insert(delta < 0 ? targetPos : targetPos - node.nodeSize, node);
-    view.dispatch(tr);
   }
 }

@@ -1,20 +1,25 @@
-// PM 内核 M1 schema：单一实时文档的节点/标记定义（任务链 #271→#274，方案见
-// 《md 编辑器换内核：ProseMirror 迁移路线设计》）。
+// PM 内核 schema：单一实时文档的节点/标记定义（任务链 #271→#274，方案见
+// 《md 编辑器换内核：ProseMirror 迁移路线设计》；M2 列表/引用升级见
+// plan/2026-12-05-md-pm-list-m2.md）。
 //
 // M1 范围（刻意最小）：
 //   - block：paragraph / heading(1-6) / rawBlock（**兜底容器**，见下）
 //   - inline：text / hardBreak（段落软换行，对应块内 `<br>` 口径）
 //   - marks：strong(`**`) / em(`*`) / strike(`~~`) / code(反引号) / highlight(`==`)
 //            / link{href,kind}（外链 / 附件 fileId / nxkv 内链，同 mark 不同 kind）
-// 其余语法（列表/引用/代码块/表格/公式/脚注/双链/图片/分隔线）在 M1 全部走
-// rawBlock 兜底：原文逐字保存、逐字序列化——**从第一天起 round-trip 无损**。
+// M2（本次）：列表/引用升级为**真节点**（抄 BlockNote 的 ListItem 架构）——
+//   bulletList / orderedList / listItem / blockquote / quoteLine，全部走 contentDOM，
+//   Delete/Backspace/跨块划选由 PM 原生接管；前缀逐字保真靠 listItem/quoteLine 的
+//   attrs（indent/marker/box/num/delim 与 qi/qs），序列化拼回原文行。
+// 其余语法（代码块/表格/公式/脚注/双链/图片/分隔线）仍走 rawBlock 兜底：
+//   原文逐字保存、逐字序列化——**从第一天起 round-trip 无损**。
 //
 // toDOM 有意复用阅读态渲染器的标签约定（b/em/del/code/mark/a），让现有
 // .mdw-* 样式能大部分直接套上；pm.css 只补布局与兜底块观感。
 import { Schema } from 'prosemirror-model';
 import type { DOMOutputSpec, Node as PMNode } from 'prosemirror-model';
 
-/** rawBlock 的 syntax 标签全集（M1 仅作兜底分类与样式钩子）。 */
+/** rawBlock 的 syntax 标签全集（M2 起列表/引用不再落 rawBlock，保留枚举防旧数据/复制残留）。 */
 export type RawSyntax =
   | 'list'
   | 'quote'
@@ -44,6 +49,13 @@ function blockDom(node: PMNode, tag: string): DOMOutputSpec {
 function rawToDOM(node: PMNode): DOMOutputSpec {
   const syntax = String(node.attrs.syntax ?? 'unknown');
   return ['pre', { 'data-raw': syntax, class: `mdw-raw mdw-raw-${syntax}` }, 0];
+}
+
+/** 列表外壳 ul/ol：挂块 id + 列表类（NodeView 存在时该 DOM 只作兜底/剪贴板）。 */
+function listDom(node: PMNode, tag: 'ul' | 'ol'): DOMOutputSpec {
+  const spec = blockDom(node, tag) as [string, Record<string, string>, number];
+  spec[1] = { ...spec[1], class: 'mdw-pm-list' };
+  return spec;
 }
 
 export function createMdSchema(): Schema {
@@ -92,6 +104,50 @@ export function createMdSchema(): Schema {
           if (id) spec[1] = { ...spec[1], 'data-block-id': String(id) };
           return spec;
         },
+      },
+      // ── M2 列表/引用真节点（抄 BlockNote ListItem 架构；字节保真靠 attrs 存前缀原文）──
+      // 顶层列表节点带块 id（一个 markdown 列表块 = 一个顶层节点），嵌套复用同一类型、id 留空。
+      bulletList: {
+        group: 'block',
+        content: 'listItem+',
+        defining: true,
+        attrs: { id: { default: null } },
+        toDOM: (node) => listDom(node, 'ul'),
+      },
+      orderedList: {
+        group: 'block',
+        content: 'listItem+',
+        defining: true,
+        attrs: { id: { default: null } },
+        toDOM: (node) => listDom(node, 'ol'),
+      },
+      // 前缀原文：indent（行首空白）/ marker（-、*、+）/ box（[ ]、[x]、[X]）/ num+delim（有序）。
+      // 全是序列化原料，渲染标记符由 NodeView 按它们现画（列表语义命令由 prosemirror-schema-list 接管）。
+      listItem: {
+        content: 'paragraph (bulletList|orderedList)*',
+        defining: true,
+        attrs: {
+          indent: { default: '' },
+          marker: { default: '-' },
+          box: { default: '' },
+          num: { default: null },
+          delim: { default: '.' },
+        },
+        toDOM: () => ['li', 0] as DOMOutputSpec,
+      },
+      blockquote: {
+        group: 'block',
+        content: 'quoteLine+',
+        defining: true,
+        attrs: { id: { default: null } },
+        toDOM: (node) => blockDom(node, 'blockquote'),
+      },
+      // 引用行：qi=行首缩进原文、qs=`>` 后分隔原文——逐字拼回 `qi>qs正文`，round-trip 零漂移。
+      quoteLine: {
+        content: 'inline*',
+        defining: true,
+        attrs: { qi: { default: '' }, qs: { default: ' ' } },
+        toDOM: () => ['div', { class: 'mdw-quote-line' }, 0] as DOMOutputSpec,
       },
       text: { group: 'inline' },
       hardBreak: {

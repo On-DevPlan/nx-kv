@@ -19,6 +19,7 @@ import {
 } from '../editor/pm-plugins.js';
 import type { AnchorMark } from '../editor/pm-plugins.js';
 import { blockById, blockMenuKind, insertBlockAfter, rawBlockKeymap, rawBlockSettlePlugin, runBlockOp } from '../editor/block-ops.js';
+import { ListItemView } from './list-item-view.js';
 import { EditorFindBar } from '../shell/find-bar.jsx';
 import { slashOverlayKey, SlashMenu } from '../menus/slash-menu.jsx';
 import type { SlashItem } from '../menus/slash-menu.jsx';
@@ -30,6 +31,7 @@ import type { Attachment } from '../attachments/attach-common.js';
 import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import { diffIndex, filesFromDataTransfer, filterSlashCmds, stripBlockPrefix } from '../../../modules/md/md-edit-ops.js';
 import { blockPlainText, blocksToPmDoc, pmDocToBlocks } from '../../../modules/md/pm/adapter.js';
+import { plainToListOrQuote } from '../../../modules/md/pm/list.js';
 import { buildMdInputRules } from '../../../modules/md/pm/input-rules.js';
 import { mdMark, mdNode, mdSchema } from '../../../modules/md/pm/schema.js';
 import { makeAnchor, reconcileBlocks } from '../../../../../shared/blocks/index.js';
@@ -230,7 +232,10 @@ export default function PmEditor({
   attachmentsRef.current = attachments;
   const nodeViews = useMemo(() => {
     const RawBlockView = createRawBlockView(() => attachmentsRef.current);
-    return { rawBlock: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new RawBlockView(node, view, getPos) };
+    return {
+      rawBlock: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new RawBlockView(node, view, getPos),
+      listItem: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new ListItemView(node, view, getPos),
+    };
   }, []);
 
   const picker = useAttachPicker({
@@ -435,8 +440,8 @@ export default function PmEditor({
     if (turnId === 'h2' || turnId === 'h3') {
       node = mdNode(mdSchema, 'heading').create({ id: hit.node.attrs.id, level: turnId === 'h2' ? 2 : 3 }, mdSchema.text(plain));
     } else if (turnId === 'ul' || turnId === 'todo' || turnId === 'quote') {
-      const prefix = turnId === 'ul' ? '- ' : turnId === 'todo' ? '- [ ] ' : '> ';
-      node = mdNode(mdSchema, 'rawBlock').create({ id: hit.node.attrs.id, syntax: turnId === 'quote' ? 'quote' : 'list' }, mdSchema.text(prefix + plain));
+      // M2：列表/引用转真节点（结构化，不再是 rawBlock 源码壳）
+      node = plainToListOrQuote(mdSchema, hit.node.attrs.id, plain, turnId);
     } else {
       node = mdNode(mdSchema, 'paragraph').create({ id: hit.node.attrs.id }, mdSchema.text(plain));
     }
@@ -510,8 +515,7 @@ export default function PmEditor({
     if (cmd.turn === 'h2' || cmd.turn === 'h3') {
       tr.setBlockType(pos, pos, mdNode(mdSchema, 'heading'), { level: cmd.turn === 'h2' ? 2 : 3 });
     } else if (cmd.turn === 'ul' || cmd.turn === 'todo' || cmd.turn === 'quote') {
-      const prefix = cmd.turn === 'ul' ? '- ' : cmd.turn === 'todo' ? '- [ ] ' : '> ';
-      const node = mdNode(mdSchema, 'rawBlock').create({ syntax: cmd.turn === 'quote' ? 'quote' : 'list' }, mdSchema.text(prefix));
+      const node = plainToListOrQuote(mdSchema, null, '', cmd.turn);
       tr.replaceWith(pos, pos + tr.doc.resolve(pos).parent.nodeSize, node);
     } else if (cmd.insert) {
       const syntax = cmd.id === 'table' ? 'table' : cmd.id === 'math' ? 'math' : cmd.id === 'hr' ? 'divider' : 'unknown';

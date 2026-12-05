@@ -85,13 +85,15 @@ test('rawBlock 点击可定位光标（stopEvent 精细拦截 + Enter 退出）'
   assert.match(editor, /\.\.\.rawBlockKeymap\(\)/);
 });
 
-test('rawBlock 行内结构化编辑底层全 DIV（正文/标记/复选框无 span）', () => {
-  const view = read('src/web/frontend/components/md/editor/raw-block-view.ts');
+test('M2 列表/引用真节点底层全 DIV（标记/正文无 span；原子块无 textarea）', () => {
+  const view = read('src/web/frontend/components/md/pm/list-item-view.ts');
+  const raw = read('src/web/frontend/components/md/editor/raw-block-view.ts');
+  assert.match(view, /createElement\('div'\)/);
   assert.doesNotMatch(view, /createElement\('span'\)/);
-  assert.match(view, /bodies: HTMLDivElement\[\]/);
+  assert.doesNotMatch(raw, /createElement\('span'\)/);
 });
 
 test('编辑区不吃全局 :focus-visible 黑框（contenteditable 总是匹配该伪类）', () => {
   const css = read('src/web/frontend/components/md/pm/pm.css');
-  assert.match(css, /\.mdw-raw-body:focus-visible,\.mdw-pm-raw-src:focus-visible\{outline:none/);
+  assert.match(css, /\.mdw-pm-raw-src:focus-visible\{outline:none/);
 });

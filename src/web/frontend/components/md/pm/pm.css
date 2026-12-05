@@ -69,24 +69,30 @@
   caret-color:var(--mdw-accent,#2F6F5E);
 }
 .mdw-pm-raw-src:focus{outline:none}
+/* base.css 的全局 :focus-visible 与单类选择器同特异性，靠加载顺序压掉了上面的 outline:none，
+   contenteditable 又总是匹配 :focus-visible（鼠标点击也算）——必须显式再压一次。 */
+.mdw-pm-raw-src:focus-visible{outline:none;border-radius:0}
 
-/* 列表/引用兜底块的行内结构化编辑：渲染即可编辑，无 textarea——
-   前缀（符号/编号/复选框/引用符）是非编辑标记 span，序列化时逐字拼回原文。 */
-.mdw-raw-inline{padding:1px 0}
-.mdw-raw-line{
-  display:flex;align-items:baseline;gap:8px;padding:1px 0;border-radius:4px;
+/* M2 列表/引用真节点：结构化渲染，整树可编辑（Delete/Backspace/跨块划选由 PM 原生接管）。
+   视觉沿用 M1 行内块的行样式口径（flex 行 + 右对齐标记符 + 复选框字符）。 */
+.mdw-pm-view ul.mdw-pm-list,.mdw-pm-view ol.mdw-pm-list{margin:2px 0 8px;padding:0;list-style:none}
+.mdw-pm-view li.mdw-li{display:flex;align-items:baseline;gap:8px;padding:1px 0;border-radius:4px;margin:0}
+.mdw-pm-view .mdw-li-mark{flex:none;min-width:1.1em;text-align:right;color:var(--mid,#838A93);user-select:none}
+.mdw-pm-view .mdw-li .mdw-cb{flex:none;cursor:pointer;color:var(--mid,#838A93);user-select:none}
+.mdw-pm-view .mdw-li .mdw-cb:hover{color:var(--mdw-accent,#2F6F5E)}
+.mdw-pm-view .mdw-li-body{flex:1;min-width:8px}
+.mdw-pm-view .mdw-li-body > p{margin:0}
+.mdw-pm-view .mdw-li-body > ul,.mdw-pm-view .mdw-li-body > ol{margin:2px 0}
+/* 引用：整块一根左细线（阅读态同款），行间无额外装饰 */
+.mdw-pm-view blockquote{
+  margin:8px 0;padding:2px 0 2px 12px;border-left:2px solid var(--line,#E4E2DC);
+  background:transparent;border-radius:0;
+}
+.mdw-pm-view .mdw-quote-line{
   font-size:var(--mdw-lp-body-size,13.5px);
   line-height:var(--mdw-lp-body-lh,1.75);
   color:var(--mdw-lp-body-color,var(--ink-2,#4B515A));
 }
-.mdw-raw-marker{flex:none;min-width:1.1em;text-align:right;color:var(--mid,#838A93);user-select:none}
-.mdw-raw-quote{border-left:2px solid var(--mdw-accent,#2F6F5E);padding-left:2px;border-radius:0}
-.mdw-raw-body{display:block;flex:1;min-width:8px;min-height:1.2em;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--mdw-accent,#2F6F5E)}
-/* base.css 的全局 :focus-visible 与单类选择器同特异性，靠加载顺序压掉了上面的 outline:none，
-   contenteditable 又总是匹配 :focus-visible（鼠标点击也算）——必须显式再压一次。 */
-.mdw-raw-body:focus-visible,.mdw-pm-raw-src:focus-visible{outline:none;border-radius:0}
-.mdw-raw-line .mdw-cb{flex:none;cursor:pointer;color:var(--mid,#838A93);user-select:none}
-.mdw-raw-line .mdw-cb:hover{color:var(--mdw-accent,#2F6F5E)}
 .mdw-pm-block-menu{
   position:fixed;z-index:1200;min-width:132px;padding:4px;border:1px solid var(--line,#E4E2DC);
   border-radius:8px;background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.14);

@@ -235,8 +235,8 @@ test('round · feedback：分支只讲本轮，任务树与整链原文由共享
       root: { id: 1, round: 1, title: '把滚动改成瞬时' },
       rootText: '任务树（完整谱系，当前轮 ●）：\n○ #1《把滚动改成瞬时》第 1 轮\n└─ ○ #8《把滚动改成瞬时 反馈第 2 轮》第 2 轮（反馈）\n   └─ ● #9《把滚动改成瞬时 反馈第 3 轮》第 3 轮（反馈） ← 本轮',
       chain: [
-        { id: 1, round: 1, title: '把滚动改成瞬时', text: '最初需求：滚动有 300ms 动画，很卡' },
-        { id: 8, round: 2, title: '把滚动改成瞬时 反馈第 2 轮', text: '把 300ms 的过渡改成瞬时，别动画' },
+        { id: 1, turnNo: 1, text: '最初需求：滚动有 300ms 动画，很卡' },
+        { id: 8, turnNo: 2, text: '把 300ms 的过渡改成瞬时，别动画' },
       ],
     },
   });
@@ -281,8 +281,8 @@ test('round · comment：分支只讲这条批注，任务树同样共享', asyn
       root: { id: 3, round: 1, title: '初始需求', kind: '', current: false, children: [] },
       rootText: '任务树（完整谱系，当前轮 ●）：\n○ #3《初始需求》第 1 轮\n└─ ○ #8《字段type》第 4 轮（反馈）\n   └─ ● #14《字段type》第 5 轮（评论） ← 本轮',
       chain: [
-        { id: 3, round: 1, title: '初始需求', text: '最初：字段类型随意' },
-        { id: 8, round: 4, title: '字段type', text: '把 type 字段收成枚举' },
+        { id: 3, turnNo: 1, text: '最初：字段类型随意' },
+        { id: 8, turnNo: 4, text: '把 type 字段收成枚举' },
       ],
     },
   });

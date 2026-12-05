@@ -383,6 +383,13 @@ export interface ChainBriefNode {
   text: string;
 }
 
+/** 交付模板 chain[] 的元素：字段名避开内置 helper round（否则 {{round}} 被当 helper 调用出 NaN）。 */
+export interface ChainTextNode {
+  id: number;
+  turnNo: number;
+  text: string;
+}
+
 /** 谱系树节点（chainBrief.root）：以最初需求为根、含所有旁支后代的整棵树。 */
 export interface ChainTreeNode {
   id: number;
@@ -460,7 +467,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   parent: ChainBriefNode | null;
   root: ChainTreeNode | null;
   rootText: string;
-  chain: ChainBriefNode[];
+  chain: ChainTextNode[];
 } | null> {
   const want = Number(id);
   if (!Number.isFinite(want) || want <= 0) return null;
@@ -496,7 +503,10 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   // nearToFar[0] 是 parent、末位是 root（保持原语义）；chain 反转成 root → parent 供正文整链内联。
   const nearToFar = ancestors.map((link) => briefOf(link));
   const parentBrief = nearToFar[0] ?? null;
-  const chain = nearToFar.filter((b): b is ChainBriefNode => !!b).reverse();
+  const chain: ChainTextNode[] = nearToFar
+    .filter((b): b is ChainBriefNode => !!b)
+    .reverse()
+    .map((b) => ({ id: b.id, turnNo: b.round, text: b.text }));
 
   // 整棵树：从 root（ancestors 末位）向下展开所有后代。childLinks 按 id 建索引，
   // 递归时同一节点只查一次子边（一父约束下一棵树每个节点恰好一条入边）。

@@ -45,7 +45,7 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
     ['ROOT：原始需求 A', 'P2：第二轮改 B'],
     'chain 按 root → parent 正序，每轮正文全文',
   );
-  assert.deepEqual(brief.chain.map((n) => n.round), [1, 2], '每轮 round 齐备');
+  assert.deepEqual(brief.chain.map((n) => n.turnNo), [1, 2], '每轮 turnNo（轮次）齐备，避开 helper round 撞名');
   assert.equal(brief.parent.id, r2.id, 'parent 仍是直接来源（chain 末位）');
   assert.equal(brief.root.id, r1.task.id, 'root 仍是首轮（chain 首位）');
   assert.ok(!brief.chain.some((n) => n.text.includes('第三轮改 C')), '本轮正文不在原文链里');

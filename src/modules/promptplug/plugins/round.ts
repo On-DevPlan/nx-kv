@@ -56,7 +56,8 @@ const schema = z.strictObject({
         .array(
           z.object({
             id: z.number(),
-            round: z.number().optional().describe('该轮是第几轮'),
+            // 字段名叫 turnNo 而非 round：round 是内置 helper 名，裸写 {{round}} 会被当函数调用出 NaN。
+            turnNo: z.number().optional().describe('该轮是第几轮'),
             text: z.string().describe('该轮正文原文'),
           }),
         )
@@ -77,9 +78,9 @@ const BUILTIN: TemplateText = {
 {{/if}}{{#if (eq rounds.kind "fork")}}链上其他节点：nx-kv localtask chain --id {{task.id}}
 {{else}}{{#if rounds.chain}}从最初需求到上一轮的完整原文（已内联，不用再查，按轮次从旧到新）：
 {{#each rounds.chain}}
-—— 第 {{./round}} 轮 · 任务 #{{./id}} 原文 · 开始 ——
-{{./text}}
-—— 第 {{./round}} 轮 · 任务 #{{./id}} 原文 · 结束 ——
+—— 第 {{turnNo}} 轮 · 任务 #{{id}} 原文 · 开始 ——
+{{text}}
+—— 第 {{turnNo}} 轮 · 任务 #{{id}} 原文 · 结束 ——
 {{/each}}{{else}}直接来源任务 #{{rounds.parent.id}} 的正文没有随交付带上：nx-kv localtask show --id {{rounds.parent.id}}
 {{/if}}{{/if}}{{#if rounds.rootText}}{{rounds.rootText}}{{else}}任务树未随交付带上：nx-kv localtask chain --id {{task.id}}{{/if}}
 {{/if}}{{#if (not rounds)}}上一轮的正文没有随交付带上：nx-kv localtask chain --id {{task.id}}

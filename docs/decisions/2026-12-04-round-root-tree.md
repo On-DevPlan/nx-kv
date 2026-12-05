@@ -35,3 +35,14 @@ comment 并行旁支、fork 分支等多条后代。把树压成链，agent 看�
   树规模 = 该 root 下的派生总数，一父约束 + 64 层上限兜底。
 - 树上节点只带标题节选（80 字）与边类型，**不带正文全文**——正文全文仍由 `chain` 按祖先路径内联，
   旁支的正文要不要看由 agent 按需 `show`。树负责「全貌」，chain 负责「原文」，职责分开。
+
+## 4. chain[].round → turnNo（2026-12-04 追加）
+
+原文链每轮的轮次字段原叫 `round`，与模板引擎内置 helper `round`（四舍五入）撞名：
+Handlebars 对裸名 `{{round}}` 优先当 helper 调用，无参数 → 输出 `NaN`，交付里出现「第 NaN 轮」。
+临时用 `{{./round}}` 前缀规避（带点路径走字段访问），但前缀符号易被误写回裸名。
+
+最终决定把字段改名为 `turnNo`，模板写裸名 `{{turnNo}}`（无同名 helper，安全）。
+`chainBrief().chain` 元素改输出 `{id, turnNo, text}`（新增 `ChainTextNode` 类型），
+`parent` / `root` / `task` 的 `round` 保持不变——撞名只发生在 chain 循环体的裸名取值上。
+变量目录的 `rounds.chain[].round` 随之变为 `rounds.chain[].turnNo`。

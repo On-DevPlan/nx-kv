@@ -31,11 +31,64 @@ import {
 } from '../../../shared/links/kinds.js';
 import { docTitleFromMd } from '../../../shared/doc-title.js';
 import { roundOfReopenCount } from '../../../core/db/task-round.js';
+import { linkAttachment, upsertFileAttachment } from '../../../core/attachmentdb.js';
+import { localResolve } from '../../../core/localatt.js';
 
 /** supersederRef 的出站形状（取代者的绝对地址）。 */
 interface SupersederRef {
   key: string;
   seq: number;
+}
+
+/** 本轮随附附件 → 落库所需字段；资源行是否存在留给事务内判定（事务里不能 await）。 */
+interface PreparedAttachment {
+  id: string;
+  name: string;
+  localPath: string;
+  mime: string;
+  size: number;
+  isImage: boolean;
+}
+
+/**
+ * 契约里的附件只有 id + 展示字段，真实文件名 / 落盘路径在本机附件仓。
+ * 台账读失败不该让整个派生失败：拿不到就按空路径落一行（清单里仍可见）。
+ */
+async function prepareAttachments(list: unknown): Promise<PreparedAttachment[]> {
+  const { looksLikeFileId } = await import('../../../shared/attach.js');
+  // CLI 走数组参数时只能是 JSON 串（逗号切分会毁掉对象），与 HTTP 的数组统一在这里收口
+  let raw = list;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      raw = [];
+    }
+  }
+  const out: PreparedAttachment[] = [];
+  const seen = new Set<string>();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const id = String((item as any)?.id ?? '').trim();
+    if (!id || seen.has(id) || !looksLikeFileId(id)) continue;
+    seen.add(id);
+    let name = String((item as any)?.name ?? '').trim();
+    let localPath = '';
+    let mime = '';
+    let size = 0;
+    try {
+      const hit = await localResolve(id);
+      if (hit) {
+        name = name || hit.name;
+        localPath = hit.path;
+        mime = hit.contentType || '';
+        size = Number(hit.size) || 0;
+      }
+    } catch {
+      /* 仓不可读 → 只记 id */
+    }
+    out.push({ id, name: name || id, localPath, mime, size, isImage: /^image\//i.test(mime) });
+  }
+  return out;
 }
 
 /**
@@ -85,7 +138,7 @@ export async function deriveFeedback({
   feedback,
   feedbackHeading,
   feedbackBold,
-  attachments: _attachments,
+  attachments,
 } = {} as any): Promise<Record<string, any>> {
   const key = resolveTaskKey({ key: rawKey, cwd: rawCwd });
   let want = Number(id);
@@ -166,6 +219,9 @@ export async function deriveFeedback({
   // 反馈路径保留模型给出的尾换行（与既有正文口径一致，别在这里二次裁剪）。
   const newText = body ? normalizeText(plan.text) : plan.text;
 
+  // 事务外先把本机仓的路径查好（事务里不能 await）
+  const preparedAtts = await prepareAttachments(attachments);
+
   // ── 落点：默认同主题（链尖所在主题）；带 moveTo 就直接派生到目标主题
   let hostKey = srcKey;
   let moved = false;
@@ -219,7 +275,56 @@ export async function deriveFeedback({
         id: inserted.rowId,
       });
     }
-    // 2. 链：src=新, dst=旧（task_links 是链的唯一来源）
+    // 2. 附件跟着活走（#177）：父任务的全部边先继承（role / position / note 原样——doc 绑定
+    //    降成 inline 的话下一轮提示词就不再带文档全文），本轮新增的挂附件区（role=attach，
+    //    不进正文）。同 id 只留一条件（继承来的那条，role 不被降级）。
+    const carried = new Set<string>();
+    let parentEdges: any[] = [];
+    try {
+      parentEdges = conn.all(
+        'SELECT attachment_id, role, position, note FROM task_attach WHERE task_id = :id ORDER BY position',
+        { id: parentRowId }
+      );
+    } catch {
+      parentEdges = []; // 附件是附加物：读不到不阻断派生
+    }
+    for (const r of parentEdges) {
+      const attId = String(r.attachment_id || '');
+      if (!attId) continue;
+      try {
+        linkAttachment(conn, {
+          host: 'task',
+          hostId: inserted.rowId,
+          attachmentId: attId,
+          role: r.role,
+          position: Number(r.position) || 0,
+          note: String(r.note ?? ''),
+        });
+        carried.add(attId);
+      } catch {
+        /* 单条脏边跳过，其余照挂 */
+      }
+    }
+    for (const a of preparedAtts) {
+      if (carried.has(a.id)) continue;
+      try {
+        if (!conn.get('SELECT id FROM attachments WHERE id = :id', { id: a.id })) {
+          upsertFileAttachment(conn, {
+            id: a.id,
+            name: a.name,
+            localPath: a.localPath,
+            mime: a.mime,
+            size: a.size,
+            storage: a.localPath ? 'local' : '',
+            meta: { isImage: a.isImage },
+          });
+        }
+        linkAttachment(conn, { host: 'task', hostId: inserted.rowId, attachmentId: a.id, role: 'attach' });
+      } catch {
+        /* 单个附件失败不影响其余附件与派生 */
+      }
+    }
+    // 3. 链：src=新, dst=旧（task_links 是链的唯一来源）
     //
     // 边不存正文：反馈正文在子任务正文里、轮次在 tasks.round 里、总结在父行
     // tasks.feedback 里——边上那份是第三份副本，还会与正文漂移。
@@ -234,7 +339,7 @@ export async function deriveFeedback({
       type: plan.linkType,
       atMs: Date.now(),
     });
-    // 3. 旧任务定格：**由模型的 parentAction 决定**，不再按 kind 写分支。
+    // 4. 旧任务定格：**由模型的 parentAction 决定**，不再按 kind 写分支。
     //    - supersede（feedback）：未完成的父任务作废并标取代者；done 由 plan 改成 keep
     //    - keep（comment）：并行旁支，父任务继续活着（同一任务可评论多次）
     if (plan.parentAction === 'supersede') {

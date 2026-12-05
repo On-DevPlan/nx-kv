@@ -1077,7 +1077,7 @@ export function createApiClient(transport: Transport): ApiClient {
     async feedback(input: z.input<InstanceType<typeof LocaltaskFeedbackAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskFeedbackAction>['_input']>);
       const path = `/api/localtasks/feedback`;
-      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "anchor": inp["anchor"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"] };
+      const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "kind": inp["kind"], "quote": inp["quote"], "anchor": inp["anchor"], "feedback": inp["feedback"], "feedbackHeading": inp["feedbackHeading"], "feedbackBold": inp["feedbackBold"], "project": inp["project"], "board": inp["board"], "attachments": inp["attachments"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskFeedbackAction>['run']>>;
     },
     // action: localtask.fork

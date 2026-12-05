@@ -2,7 +2,6 @@
   "files": {
     "src/modules/repos/ref.ts": 680,
     "tests/unit/repos-ref.test.mjs": 667,
-    "src/modules/localtask/lifecycle/task-view.ts": 615,
     "src/web/frontend/components/layout/vsc-crumbs-model.ts": 614
   }
 }

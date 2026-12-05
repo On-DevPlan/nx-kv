@@ -22,6 +22,13 @@ const input = z.object({
   // #197：归属改由显式参数给出（不再改正文 frontmatter）
   project: z.string().optional().describe("改归属项目（仓库 key / 名称 / 路径）——派生出的新任务落该仓库队列"),
   board: z.string().optional().describe("改归属组（组 id / key / 名称）"),
+  // #177：附件必须声明在契约里——zod 默认剥掉未声明键，派生任务上会一条附件边都不剩。
+  // 用 z.any()（同 anchor）：CLI 的数组参数按逗号切分，对象数组只能以 JSON 串传入；
+  // 形状由服务层 prepareAttachments 收口（非法 id 直接跳过，不抛）。
+  attachments: z
+    .any()
+    .optional()
+    .describe("本轮反馈 / 评论随附的附件：数组 [{id,name?,type?,size?,url?}]（CLI 传 JSON 串、HTTP 传数组）；挂到派生任务附件区（role=attach），不写进正文"),
 });
 
 export class LocaltaskFeedbackAction extends ActionBase<typeof input> {
@@ -53,9 +60,8 @@ export class LocaltaskFeedbackAction extends ActionBase<typeof input> {
           feedback: ctx.feedback,
           feedbackHeading: ctx.feedbackHeading,
           feedbackBold: ctx.feedbackBold,
-          // attachments 不在 schema 里，zod parse 会剥掉——恒为 undefined（#177 暴露；
-          // CLI/生成的 client 都只发已声明键，行为不受影响）。保持原样不改行为。
-          attachments: (ctx as Record<string, unknown>).attachments,
+          // 声明在契约里才能走到这里（见 input.attachments）；服务层落成新任务的附件边。
+          attachments: ctx.attachments,
         });
 
   }

@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.78.2",
-  "hash": "d5b20869fbf0e40a",
+  "hash": "504b072c1f0286be",
   "actions": [
     {
       "id": "board.list",
@@ -797,6 +797,13 @@
           "positional": false,
           "required": false,
           "hint": "改归属组（组 id / key / 名称）"
+        },
+        {
+          "name": "attachments",
+          "kind": "raw",
+          "positional": false,
+          "required": false,
+          "hint": "本轮反馈 / 评论随附的附件：数组 [{id,name?,type?,size?,url?}]（CLI 传 JSON 串、HTTP 传数组）；挂到派生任务附件区（role=attach），不写进正文"
         }
       ],
       "output": {

@@ -31,6 +31,7 @@ import {
   ensureTaskAttachment,
   ensureUrlAttachment,
   linkAttachment,
+  listTaskAttachments as listTaskAttachmentRows,
   listTaskAttachmentsBySeq,
   registerFolder,
   registerRepoAttachment,
@@ -43,7 +44,8 @@ import * as service from '../service.js';
 import { inlineDocContent } from './doc-inline.js';
 import { fileStateOf, resourceOf, targetLookupsOf, type ResourceLookups } from './attach-resource.js';
 
-export { attachmentInstruction, attachInstructionOf, attachTemplateCtx } from './attach-template.js';
+export { attachmentInstruction, attachInstructionOf, attachLinesText, attachTemplateCtx } from './attach-template.js';
+import { attachLinesText } from './attach-template.js';
 
 // 附件语法的唯一解析/生成实现（零依赖纯函数；面板与 Node 共用同一份）。
 // shared 在模块互依禁列里 → 动态 import（与 getloop/add 的 reposStore 同一惯例）。
@@ -120,6 +122,32 @@ export async function annotateTaskDelivery(
   await annotateRefTitles(attachments);
   if (inlineDocs) await inlineDocContent(attachments, { id: (task as any).id, key: (task as any).key || (task as any).topicKey });
   return { task: { ...task, attachments } };
+}
+
+/**
+ * 交付轮次链用：每一轮的附件摘要行（与入参等长；空串 = 该轮没有附件）。
+ * 按全局 rowid 查——祖先可能已搬到别的主题，拿 topicKey+seq 会查空。
+ * 本机仓索引只取一次（链上 10 轮不该扫 10 遍盘）。
+ */
+export async function attachLinesOfRows(rowIds: unknown[]): Promise<string[]> {
+  const ids = (Array.isArray(rowIds) ? rowIds : [])
+    .map((x) => Number(x))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (!ids.length) return [];
+  const db = getDb();
+  const store = await localStoreIndex();
+  const out: string[] = [];
+  for (const id of ids) {
+    const rows = listTaskAttachmentRows(db, id);
+    if (!rows.length) {
+      out.push('');
+      continue;
+    }
+    const list = annotateFileRows(rows, targetLookupsOf(db, rows), store);
+    await annotateRefTitles(list);
+    out.push(attachLinesText(list));
+  }
+  return out;
 }
 
 export interface AttachToTaskOptions {

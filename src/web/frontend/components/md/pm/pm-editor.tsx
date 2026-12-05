@@ -11,6 +11,7 @@ import { inputRules } from 'prosemirror-inputrules';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
 import { createRawBlockView } from '../editor/raw-block-view.js';
+import { createSelEmitter } from '../editor/sel-emit.js';
 import { rawBlockMenu, refreshRawViews } from '../editor/raw-view-registry.js';
 import {
   anchorMarksKey, anchorMarksPlugin, blockIdsPlugin, findKey, findMatches, findPlugin,
@@ -280,6 +281,9 @@ export default function PmEditor({
     const mount = containerRef.current;
     if (!mount) return undefined;
     const doc = blocksToPmDoc(liveBodyBlocks(body), mdSchema, savedIndexRef.current);
+    const selEmit = createSelEmitter(selectionInfo, {
+      view: viewRef, selection: selectionRef, onTextSel: onTextSelRef, onClose: onCloseSelMenuRef,
+    });
     const view = new EditorView(mount, {
       state: EditorState.create({ doc, plugins }),
       editable: () => !readOnly,
@@ -288,12 +292,7 @@ export default function PmEditor({
         const next = view.state.apply(tx);
         view.updateState(next);
         if (silentRef.current) { silentRef.current = false; return; }
-        if (tx.selectionSet || tx.docChanged) {
-          const info = selectionInfo(view);
-          selectionRef.current = info;
-          onTextSelRef.current?.(info);
-          if (!info) onCloseSelMenuRef.current?.();
-        }
+        if (tx.selectionSet || tx.docChanged) selEmit.schedule();
         if (!tx.docChanged) return;
         const { blocks, index } = pmDocToBlocks(next.doc);
         const out = joinMdBlocks(blocks);
@@ -335,6 +334,7 @@ export default function PmEditor({
     mount.addEventListener('contextmenu', onContextMenu);
     return () => {
       mount.removeEventListener('contextmenu', onContextMenu);
+      selEmit.cancel();
       view.destroy();
       viewRef.current = null;
     };

@@ -7,7 +7,7 @@
 //
 // 原文板块 = **整条祖先链**（root → parent 正序，不含本轮）每一轮的正文全文逐轮内联，
 // agent 拿到的是「除本轮外的完整原文」；chain 缺失给单条 show 自查，不编内容。
-// 每轮一个 `<round>` XML 块（正文 `<text>` + 该轮 AI 回填的 `<ack>`），
+// 每轮一个 `<round>` XML 块（正文 `<text>` + 该轮附件摘要 `<attachments>` + AI 回填的 `<ack>`），
 // 见 docs/decisions/2026-12-05-round-xml-blocks.md。
 //
 // 任务树板块 = **整棵谱系树**（rootText，root 为根、含所有旁支、● 标本轮），
@@ -62,6 +62,10 @@ const schema = z.strictObject({
             turnNo: z.number().optional().describe('该轮是第几轮'),
             text: z.string().describe('该轮正文原文'),
             summary: z.string().optional().describe('该轮 AI 回填的完成总结（ack）；没有则整块不出'),
+            attachLine: z
+              .string()
+              .optional()
+              .describe('该轮附件摘要行（服务端已渲染成一句；无附件为空串，整块不出）'),
           }),
         )
         .optional()
@@ -83,7 +87,8 @@ const BUILTIN: TemplateText = {
 {{#each rounds.chain}}
 <round turn="{{turnNo}}" task="#{{id}}">
 {{xmlBlock "text" text}}
-{{xmlBlock "ack" summary}}
+{{#if attachLine}}{{xmlBlock "attachments" attachLine}}
+{{/if}}{{xmlBlock "ack" summary}}
 </round>
 {{/each}}{{else}}{{#if rounds.parent.summary}}直接来源任务 #{{rounds.parent.id}} 的完成总结：{{rounds.parent.summary}}
 {{/if}}直接来源任务 #{{rounds.parent.id}} 的正文没有随交付带上：nx-kv localtask show --id {{rounds.parent.id}}

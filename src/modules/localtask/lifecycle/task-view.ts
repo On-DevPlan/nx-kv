@@ -8,11 +8,17 @@ import { topicKeyFor, resolveTaskKey } from '../paths.js';
 import { parseStampMs, stampNow } from '../infra/store-io.js';
 import { topics as topicsRepo, tasks as tasksRepo, links as linksRepo, db } from '../infra/repo/index.js';
 import { isPending } from '../../../shared/task-status.js';
-import { isLinkKind, linkLabelOf } from '../../../shared/links/kinds.js';
+import { isLinkKind } from '../../../shared/links/kinds.js';
 import { roundOfReopenCount } from '../../../core/db/task-round.js';
+import { lineageTreeOf, renderLineageTree } from './lineage-tree.js';
+import type { ChainTreeNode } from './lineage-tree.js';
 import type { ReadyOpts } from '../../../core/workflow/readiness.js';
 import type { TaskObject } from '../infra/repo/rows.js';
 import type { ChainLinkNode, ChildLinkNode } from '../infra/repo/links.js';
+
+// 谱系树的对外口径仍在 task-view 上（历史调用方从这里取），实现已拆到 lineage-tree.ts 压行数。
+export type { ChainTreeNode };
+export { renderLineageTree };
 
 /** normalizeTask / topicView 的入参任务行（JSON 形态 → any）。 */
 export type TaskInput = any;
@@ -381,74 +387,15 @@ export interface ChainBriefNode {
   title: string;
   summary: string;
   text: string;
+  /** 全局行主键：附件边按它挂，链上每轮查附件要用（跨主题的 seq 不可靠） */
+  rowId: number;
 }
 
-/** 交付模板 chain[] 的元素 = 祖先条目去掉 title、round 改名 turnNo（避开内置 helper round：裸写 {{round}} 会被当函数调用出 NaN）。 */
-export type ChainTextNode = Omit<ChainBriefNode, 'round' | 'title'> & { turnNo: number };
-
-/** 谱系树节点（chainBrief.root）：以最初需求为根、含所有旁支后代的整棵树。 */
-export interface ChainTreeNode {
-  id: number;
-  round: number;
-  title: string;
-  kind: string;
-  current: boolean;
-  children: ChainTreeNode[];
-}
-
-/**
- * 交付轮次上下文里的任务谱系树：以最初需求为根，向下递归 childLinks 展开**全部**后代。
- * 不能复用 taskChain.tree —— 后者只沿「本轮 ← 祖先」单路径向上包，丢掉兄弟旁支；
- * 交付要给 agent 看的是整棵树（这里有哪几条并行的活、本轮在哪个位置）。
- * seen 防环（脏数据可造环）；一父约束保证不会重复挂同一节点。
- */
-function lineageTreeOf(rootId: number, selfId: number, links: Map<number, ChildLinkNode[]>): ChainTreeNode | null {
-  const seen = new Set<number>();
-  const briefOf = (id: number): Pick<ChainBriefNode, 'id' | 'round' | 'title'> | null => {
-    const w = tasksRepo.getTaskRowById(id);
-    if (!w) return null;
-    const firstLine = String(w.task.text ?? '')
-      .split('\n')
-      .map((l: string) => l.trim())
-      .find(Boolean) || '';
-    return {
-      id: Number(w.task.id),
-      round: roundOfReopenCount(w.task.reopenCount),
-      title: firstLine.replace(/^#+\s*/, '').slice(0, 80),
-    };
-  };
-  const walk = (id: number, kind: string): ChainTreeNode | null => {
-    if (seen.has(id)) return null;
-    seen.add(id);
-    const brief = briefOf(id);
-    if (!brief) return null;
-    const kids = links.get(id) || [];
-    return {
-      ...brief,
-      kind,
-      current: id === selfId,
-      children: kids
-        .map((c) => walk(Number(c.srcId), String(c.type || '')))
-        .filter((n): n is ChainTreeNode => !!n),
-    };
-  };
-  return walk(rootId, '');
-}
-
-/** 谱系树的人读文本：缩进 + └─ 表达层级，边上带派生类型标签，本轮用 ● 标出。 */
-export function renderLineageTree(root: ChainTreeNode | null): string {
-  if (!root) return '';
-  const lines: string[] = ['任务树（完整谱系，当前轮 ●）：'];
-  const walk = (n: ChainTreeNode, indent: string, last: boolean, prefix: string): void => {
-    const tag = n.kind ? `（${linkLabelOf(n.kind)}）` : '';
-    const mark = n.current ? '●' : '○';
-    lines.push(`${indent}${prefix}${mark} #${n.id}《${n.title}》第 ${n.round} 轮${tag}${n.current ? ' ← 本轮' : ''}`);
-    const next = indent + (prefix ? (last ? '  ' : '│ ') : '');
-    n.children.forEach((c, i) => walk(c, next, i === n.children.length - 1, i === n.children.length - 1 ? '└─ ' : '├─ '));
-  };
-  walk(root, '', true, '');
-  return lines.join('\n');
-}
+/** 交付模板 chain[] 的元素 = 祖先条目去掉 title/round/rowId、附一句该轮附件摘要（避开内置 helper round：裸写 {{round}} 会被当函数调用出 NaN）。 */
+export type ChainTextNode = Omit<ChainBriefNode, 'round' | 'title' | 'rowId'> & {
+  turnNo: number;
+  attachLine: string;
+};
 
 /**
  * 交付用的轮次上下文：整条祖先链都带正文原文（root → parent 正序，不含本轮），
@@ -489,6 +436,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
       .find(Boolean) || '';
     return {
       id: Number(w.task.id),
+      rowId: Number(w.row.id),
       round: roundOfReopenCount(w.task.reopenCount),
       title: firstLine.replace(/^#+\s*/, '').slice(0, 80),
       summary: String(w.task.roundSummary ?? '').trim(),
@@ -499,10 +447,23 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   // nearToFar[0] 是 parent、末位是 root（保持原语义）；chain 反转成 root → parent 供正文整链内联。
   const nearToFar = ancestors.map((link) => briefOf(link));
   const parentBrief = nearToFar[0] ?? null;
-  const chain: ChainTextNode[] = nearToFar
-    .filter((b): b is ChainBriefNode => !!b)
-    .reverse()
-    .map((b) => ({ id: b.id, turnNo: b.round, text: b.text, summary: b.summary }));
+  const ordered = nearToFar.filter((b): b is ChainBriefNode => !!b).reverse();
+  // 每轮附一句附件摘要（#177）：历史轮的附件不在本轮 attach 段里，没有这行 agent 只能看到正文里的裸 fileId。
+  let attachLines: string[] = [];
+  try {
+    // ops/attach 反向依赖 service，静态 import 会成环
+    const { attachLinesOfRows } = await import('../ops/attach.js');
+    attachLines = await attachLinesOfRows(ordered.map((b) => b.rowId));
+  } catch {
+    attachLines = []; // 附件是加分项：读不到不影响原文链
+  }
+  const chain: ChainTextNode[] = ordered.map((b, i) => ({
+    id: b.id,
+    turnNo: b.round,
+    text: b.text,
+    summary: b.summary,
+    attachLine: attachLines[i] || '',
+  }));
 
   // 整棵树：从 root（ancestors 末位）向下展开所有后代。childLinks 按 id 建索引，
   // 递归时同一节点只查一次子边（一父约束下一棵树每个节点恰好一条入边）。

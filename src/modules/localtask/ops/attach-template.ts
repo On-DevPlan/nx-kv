@@ -309,6 +309,23 @@ export function attachTemplateCtx(attachments: unknown): Record<string, any> {
 }
 
 /**
+ * 轮次链里的一行摘要（round 段每轮一句）：只说「有什么、在哪」，
+ * 不重复附件段的取用指令——历史轮的附件读不读由 agent 按当前任务判断。
+ * @returns 无附件 → ''（模板整行不出）
+ */
+export function attachLinesText(attachments: unknown): string {
+  const list: any[] = Array.isArray(attachments) ? attachments : [];
+  if (!list.length) return '';
+  const parts = list.map((a) => {
+    const name = String(a.name || a.id || '').trim();
+    const loc = String(a.locator || '').trim();
+    const doc = String(a.role || '') === 'doc' ? '〔文档资料〕' : '';
+    return `${doc}${name}${loc && loc !== name ? ` — ${loc}` : ''}`;
+  });
+  return `〔附件〕${list.length} 个：${parts.join('；')}`;
+}
+
+/**
  * 交付 instruction 里的〔附件〕段（纯函数）。
  *
  * 固定三段：总数（正文内嵌 X · 附件区 Y）/ 逐条清单 / 取用方式。

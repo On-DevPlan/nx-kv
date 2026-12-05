@@ -201,6 +201,19 @@ const HELPER_DEFS: Record<string, HelperFn> = {
   // —— 时间 ——
   // 秒 → 人话（与交付文本里的「剩余 / 已过」同一套措辞）
   formatDuration: (sec) => formatDuration(sec),
+
+  // —— XML 块（提示词结构化）——
+  // 段落内部再分块用：`<tag>\n正文\n</tag>`；正文为空 → 空串（不印空标签，
+  // 让「这一轮没有 ack」这类可选块整块消失，而不是留一对空壳给 agent 猜）。
+  // tag 必须是合法标签名（与插件 tag 同一套判据）——非法直接空串：
+  // 模板是用户可改的，坏 tag 会把整份 XML 结构撑破，比不出块更糟。
+  // 属性不由本 helper 负责：外层标签在模板里手写（`{{xmlBlock "text" text}}` 嵌在里面）。
+  xmlBlock: (tag, text) => {
+    const t = String(tag ?? '').trim();
+    if (!/^[A-Za-z][\w.-]*$/.test(t)) return '';
+    const body = String(text ?? '').trim();
+    return body ? `<${t}>\n${body}\n</${t}>` : '';
+  },
 };
 
 /** 已注册的 helper 名（文档 / 测试 / 设置页速查共用）。 */

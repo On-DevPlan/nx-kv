@@ -383,12 +383,8 @@ export interface ChainBriefNode {
   text: string;
 }
 
-/** 交付模板 chain[] 的元素：字段名避开内置 helper round（否则 {{round}} 被当 helper 调用出 NaN）。 */
-export interface ChainTextNode {
-  id: number;
-  turnNo: number;
-  text: string;
-}
+/** 交付模板 chain[] 的元素 = 祖先条目去掉 title、round 改名 turnNo（避开内置 helper round：裸写 {{round}} 会被当函数调用出 NaN）。 */
+export type ChainTextNode = Omit<ChainBriefNode, 'round' | 'title'> & { turnNo: number };
 
 /** 谱系树节点（chainBrief.root）：以最初需求为根、含所有旁支后代的整棵树。 */
 export interface ChainTreeNode {
@@ -506,7 +502,7 @@ export async function chainBrief({ id, cwd, key }: TaskChainInput = {}): Promise
   const chain: ChainTextNode[] = nearToFar
     .filter((b): b is ChainBriefNode => !!b)
     .reverse()
-    .map((b) => ({ id: b.id, turnNo: b.round, text: b.text }));
+    .map((b) => ({ id: b.id, turnNo: b.round, text: b.text, summary: b.summary }));
 
   // 整棵树：从 root（ancestors 末位）向下展开所有后代。childLinks 按 id 建索引，
   // 递归时同一节点只查一次子边（一父约束下一棵树每个节点恰好一条入边）。

@@ -62,7 +62,7 @@ export interface DeliveryHostData {
     /** root 谱系树的缩进文本；老宿主可缺省，模板退回 root→parent→本轮 线性链 */
     rootText?: string;
     /** root → parent 正序的整链原文（不含本轮）；turnNo = 该轮轮次（避开内置 helper round 撞名）；老宿主可缺省 */
-    chain?: { id: number; turnNo: number; text: string }[];
+    chain?: { id: number; turnNo: number; text: string; summary?: string }[];
   } | null;
   /** 最终 goal ctx（enrichGoalTiming + 任务级/目录级合并后）；无目标 → null */
   goalCtx: any | null;

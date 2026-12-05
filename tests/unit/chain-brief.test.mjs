@@ -32,6 +32,10 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
 
   const r2 = await localtask.feedbackTask({ cwd, id: r1.task.id, text: 'P2：第二轮改 B' });
   assert.equal(r2.status, 'ok');
+  // 第 2 轮也走完一遍：ack 总结要落进该行，chain[] 才有非空 summary 可给 <ack> 块
+  const c2 = await waitForTask({ cwd, summary: 'R2', timeoutSec: 1, open: false });
+  assert.equal(c2.status, 'ok');
+  await localtask.completeTask({ cwd, id: c2.task.id, summary: 'R2 完成' });
   const r3 = await localtask.feedbackTask({ cwd, id: r2.id, text: '本轮：第三轮改 C' });
   assert.equal(r3.status, 'ok');
 
@@ -46,6 +50,11 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
     'chain 按 root → parent 正序，每轮正文全文',
   );
   assert.deepEqual(brief.chain.map((n) => n.turnNo), [1, 2], '每轮 turnNo（轮次）齐备，避开 helper round 撞名');
+  assert.deepEqual(
+    brief.chain.map((n) => n.summary),
+    ['R1 完成', 'R2 完成'],
+    '每轮带该轮 AI 回填的完成总结（ack），供 round 段在每轮末尾出 <ack> 块',
+  );
   assert.equal(brief.parent.id, r2.id, 'parent 仍是直接来源（chain 末位）');
   assert.equal(brief.root.id, r1.task.id, 'root 仍是首轮（chain 首位）');
   assert.ok(!brief.chain.some((n) => n.text.includes('第三轮改 C')), '本轮正文不在原文链里');

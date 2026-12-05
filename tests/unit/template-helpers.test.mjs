@@ -17,6 +17,7 @@ test('helper 清单：五类社区惯用命名都在', () => {
     'add', 'sub', 'mul', 'div', 'mod', 'round', 'floor', 'ceil', 'percent', 'ratio', 'clamp',
     'includes', 'length', 'default',
     'formatDuration',
+    'xmlBlock',
   ]) {
     assert.ok(TEMPLATE_HELPERS.includes(name), `${name} 已注册`);
   }
@@ -76,6 +77,16 @@ test('字符串与时间：includes / length / default / formatDuration', () => 
   assert.equal(r('{{default "  " "兜底"}}'), '兜底');
   assert.equal(r('{{default "有值" "兜底"}}'), '有值');
   assert.match(r('{{formatDuration 5400}}'), /1\.5\s*小时|90\s*分钟/);
+});
+
+test('xmlBlock：包 XML 块；空正文整块不出；坏 tag 不撑破结构', () => {
+  assert.equal(r('{{xmlBlock "text" body}}', { body: '正文' }), '<text>\n正文\n</text>');
+  assert.equal(r('{{xmlBlock "ack" missing}}'), '', '没有 ack 就不留空标签');
+  assert.equal(r('{{xmlBlock "ack" "  "}}'), '', '纯空白同样不出块');
+  assert.equal(r('{{xmlBlock "bad tag" body}}', { body: 'x' }), '', '非法 tag → 空串');
+  assert.equal(r('{{xmlBlock "" body}}', { body: 'x' }), '', '空 tag → 空串');
+  // 不转义正文：提示词是给 agent 读的纯文本
+  assert.equal(r('{{xmlBlock "text" body}}', { body: 'a < b & "c"' }), '<text>\na < b & "c"\n</text>');
 });
 
 test('示例模板：过半警告 / 2/3 收尾（用户原场景）', () => {

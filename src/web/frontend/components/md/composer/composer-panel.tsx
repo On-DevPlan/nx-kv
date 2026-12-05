@@ -11,6 +11,7 @@ import AttachBar from '../attachments/attach-bar.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
+import { useSaveScope } from '../../../modules/use-save-scope.js';
 import type { ComposerSrc } from './composer-launch.js';
 import { useApp } from '../../../app-context.jsx';
 import { useToast } from '../../toast/index.jsx';
@@ -98,9 +99,11 @@ export default function ComposePanel({
     });
   };
   const canOpenOriginal = !!(src && src.task);
+  // Ctrl/⌘+S 落到这块评论页就提交（等价底部「提交」），不再交给浏览器存网页
+  const panelRef = useSaveScope(() => { void submit(); });
 
   return (
-    <div className="cmp">
+    <div className="cmp" ref={panelRef}>
       <div className="cmp-head">
         <span className={'cmp-tag' + (isFeedback ? ' is-fb' : '')}>{isFeedback ? '反馈' : '评论'}</span>
         <div className="cmp-ctx">

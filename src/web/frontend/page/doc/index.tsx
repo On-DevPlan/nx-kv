@@ -34,6 +34,7 @@ import { extractMdHeadings, insertAttachmentSnippet, renderMarkdownHtml } from '
 import { docTitleFromMd, setDocTitleInMd } from '../../../../shared/doc-title.js';
 import { clearHistory, pushHistory } from '../../modules/md/md-history.js';
 import { notifyDocsChanged } from '../../modules/md/doc-bus.js';
+import { useSaveScope } from '../../modules/use-save-scope.js';
 import { useWikiNav } from './use-wiki-nav.js';
 
 export { useWikiNav };
@@ -282,6 +283,9 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
       }
     });
 
+  // Ctrl/⌘+S 落到这一页就存本文档（等价页头「保存」），不再交给浏览器存网页
+  const panelRef = useSaveScope(save);
+
   // ─── 编辑（#168：文档标题 = 正文**首行**的 `# 标题`）───
   const onBody = (next: string, kind = 'op') => {
     if (!doc) return;
@@ -453,7 +457,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   }
 
   return (
-    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={onNavClick} ref={rootRef}>
+    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={onNavClick} ref={(el) => { panelRef(el); rootRef.current = el; }}>
       <div className="mdw-main">
         {/* 页头：编辑页唯一的 maincontent DocPanel——面包屑 / 标题·路径 / 更多 · 保存 一条线，
             下面是编辑器本体。 */}

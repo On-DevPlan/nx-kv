@@ -34,6 +34,7 @@ import {
 import { usePluginUiLoader } from './plugin-host/loader.js';
 import { findGroupTask } from './modules/board/board-view.js';
 import { installAttachmentPreview } from './modules/md/lightbox.js';
+import { installSaveShortcut } from './modules/save-shortcut.js';
 // 统一滚动条（components/scroll/）：应用级装一次 → 全站滚动容器「滚动时才渐显」，
 // 不需要给每个容器补样式、也不需要在业务面板里各写一份监听。
 import { installScrollbarFade } from './components/scroll/index.js';
@@ -180,6 +181,9 @@ export default function App() {
 
   // 附件预览（任务 #71）：文档级委托——图片点击放大、PDF 内置预览。装一次即覆盖全部渲染面。
   useEffect(() => installAttachmentPreview(), []);
+
+  // Ctrl/⌘+S：任何页面都不许弹浏览器「保存网页」，改由当前编辑面板各自认领（save-shortcut.ts）。
+  useEffect(() => installSaveShortcut(), []);
 
   // 统一滚动条：文档级委托收 scroll（捕获阶段），滚动那一刻给容器挂 data-sb="active"，
   // 停手 0.7s 后摘掉 → scrollbar.css 里由 background-color 过渡做渐显/淡出。

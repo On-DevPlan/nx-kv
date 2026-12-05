@@ -40,6 +40,7 @@ import { useAnchorJump, useAnchorMarks, useBodyBlocks } from './task-anchor.js';
 import { useSelMenu } from './task-sel-menu.js';
 import { useTaskActions } from './task-actions.js';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
+import { useSaveScope } from '../../modules/use-save-scope.js';
 import { useFeedback } from './task-feedback.js';
 import { pretaskScopeOf, useDerivedCtx } from './task-derived-ctx.js';
 import { useBesideOps } from './task-beside.js';
@@ -240,6 +241,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     undoDelete: (item) => undoDel?.(item),
   });
   const { submit, importMd, delTask, canComplete, canCancel, closeTask, canFixedDraft, toggleFixedDraft, addFiles, newTask, cloneCur, forkCur, openProgress, openAttachPanel } = actions;
+  // Ctrl/⌘+S 落到这一页就「保存并同步」（等价工具栏保存），不再交给浏览器存网页
+  const panelRef = useSaveScope(submit);
 
   const feedback = useFeedback({
     doc, task, taskRow, topicKey, topic, dirKey,
@@ -319,7 +322,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   }
 
   return (
-    <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode="split">
+    <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode="split" ref={panelRef}>
       {dialogNode}
       {preview && <PreviewModal state={preview} onClose={() => setPreview(null)} />}
       {beside && <BesideHeader onClose={closeBesideSelf} />}

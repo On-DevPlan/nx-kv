@@ -34,9 +34,29 @@ export interface SlashKeyEvent {
 }
 
 /** 菜单状态的最小读取面（ref 里的当前值 / 组件 props）。 */
-interface SlashStateLike {
+export interface SlashStateLike {
   items?: SlashItem[];
   active?: number;
+}
+
+/**
+ * PM 编辑器的斜杠浮层键盘入口：仅 slash 态拦截，attach 态由自身搜索框接管。
+ * 回调注入避免把 React state 类型带进 PM 插件层。
+ */
+export function slashOverlayKey<T extends SlashStateLike & { kind: string }>(
+  event: SlashKeyEvent,
+  ref: { current: T | null },
+  set: (next: T | null) => void,
+  apply: (cmd: SlashItem) => void,
+): boolean {
+  const cur = ref.current;
+  if (!cur || cur.kind !== 'slash' || !cur.items?.length) return false;
+  const n = cur.items.length;
+  return handleSlashKey(event, ref, {
+    move: (d) => set({ ...cur, active: ((cur.active ?? 0) + d + n) % n } as T),
+    pick: (cmd) => { if (cmd) apply(cmd); },
+    close: () => set(null),
+  });
 }
 
 function isSlashArrow(e: SlashKeyEvent) {
@@ -54,7 +74,7 @@ export function slashActiveIndex(s: SlashStateLike | null | undefined) {
 /** 斜杠菜单键盘：返回 true 表示已处理 */
 export function handleSlashKey(
   e: SlashKeyEvent,
-  slashRef: { current: SlashState | null },
+  slashRef: { current: SlashStateLike | null },
   { move, pick, close }: {
     move: (delta: number) => void;
     pick: (cmd: SlashItem | undefined) => void;

@@ -18,7 +18,6 @@ import type {
   DocOption,
   TaskOption,
 } from './attach-common.js';
-import { caretLineCol } from '../../../modules/md/md-edit-ops.js';
 import { embedForAttachment } from '../../../modules/md/attach-mention.js';
 import AttachModal from './attach-modal.jsx';
 import { useApp } from '../../../app-context.jsx';
@@ -95,14 +94,13 @@ export function useAttachPicker({
     // eslint 无 exhaustive-deps：依赖用序列化后的 hostKey（host 每次渲染都是新对象）
   }, [hostKey]);
 
-  const open = useCallback(({ index, ta, at, caret }: { index: number; ta: HTMLTextAreaElement | null; at: number; caret: number }) => {
-    if (!ta) return;
-    const rect = ta.getBoundingClientRect();
-    const lineH = 20;
-    const line = caretLineCol(ta.value, caret).line;
-    const x = Math.min(window.innerWidth - 340, rect.left + 8);
-    const y = Math.min(window.innerHeight - 360, rect.top + line * lineH - ta.scrollTop + 8);
-    setMenu({ index, at, caret, x, y, query: '', active: 0, loading: true, error: '' });
+  const open = useCallback(({ index, at, caret, x, y }: { index: number; at: number; caret: number; x: number; y: number }) => {
+    setMenu({
+      index, at, caret,
+      x: Math.min(window.innerWidth - 340, Math.max(8, x)),
+      y: Math.min(window.innerHeight - 360, Math.max(8, y)),
+      query: '', active: 0, loading: true, error: '',
+    });
     load();
   }, [hostKey, load]);
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMBO_GAP_MS, createComboGate, docComboOf } from '../../src/web/frontend/components/md/panes/doc-keys.js';
+import { COMBO_GAP_MS, createComboGate, docComboOf } from '../../src/web/frontend/modules/md/doc-keys.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf-8');
@@ -48,11 +48,11 @@ test('节流闸门：窗口内只放行第一次，窗口外放行，按键之�
   assert.equal(gate('undo', 1401), true, '按不同按键计时，不互相挡');
 });
 
-test('结构钉：文档级快捷键走判定函数 + 保存节流', () => {
-  const src = read('src/web/frontend/components/md/panes/md-panes-root.tsx');
-  assert.match(src, /const k = docComboOf\(e\)/, '按键先过 docComboOf 归一');
-  assert.match(src, /if \(!saveGateRef\.current\('save', Date\.now\(\)\)\) return;/, '保存前过闸门');
-  assert.match(src, /e\.preventDefault\(\);\s*\n\s*if \(!saveGateRef/, '被节流掉也要 preventDefault，别让浏览器弹另存');
+test('结构钉：PM 快捷键接管保存并使用节流闸门', () => {
+  const src = read('src/web/frontend/components/md/pm/pm-editor.tsx');
+  assert.match(src, /'Mod-s'/, 'PM 接管 Ctrl+S');
+  assert.match(src, /saveGate\('save', Date\.now\(\)\)/, '保存前过闸门');
+  assert.match(src, /createComboGate/, '复用组合键节流实现');
 });
 
 test('结构钉：toast 同文案原地续时，不再压新节点', () => {

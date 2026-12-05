@@ -6,7 +6,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
-import type { EditorApi } from '../../components/md/panes/md-panes-helpers.js';
+import type { EditorApi } from '../../components/md/editor/types.js';
 import type { Model } from 'flexlayout-react';
 import type { AppValue } from '../../app-context.jsx';
 import type { BoardRow, LocalTask, LocalTopic } from '../../types.js';
@@ -119,21 +119,8 @@ export interface GoalLogState {
   data: GoalLogData | null;
 }
 
-/** 编辑器命令面（MdPanes 已类型化，直接复用它的契约，避免第二份真相）。 */
+/** 编辑器命令面（components/md/editor/types 的契约）。 */
 export type { EditorApi };
-
-/** 划选浮条状态（kind = 'format' | 'task'）。 */
-export interface SelMenuState {
-  kind: string;
-  text: string;
-  x: number;
-  y: number;
-  blockRange?: [number, number] | null;
-  [k: string]: any;
-}
-
-/** 划选浮条的定位参数（placeSelMenu 的第 5 个参数）。 */
-export type SelMenuExtra = Record<string, any>;
 
 /** 评论任务的原文锚点。 */
 export interface ParentRef {

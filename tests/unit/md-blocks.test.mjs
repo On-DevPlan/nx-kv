@@ -48,6 +48,27 @@ test('markdown 语义不变：正文里的纯空白行仍是块分隔符（不�
   assert.deepEqual(blocks, ['a', 'b']);
 });
 
+// 围栏代码块是原子块。按空行切会切两半：前半截渲染成「未闭合的代码块」，后半截
+// （含闭合 ```）渲染成正文——看上去「``` 之外」的文字还属于这个代码块。
+test('围栏代码块：内部空行不切块', () => {
+  const src = '```bash\nnpm run a\n\nnpm run b\n```';
+  assert.deepEqual(splitMdBlocks(src), [src]);
+});
+
+test('围栏代码块：闭合 ``` 之后的行另起新块（不并进代码块）', () => {
+  assert.deepEqual(splitMdBlocks('```bash\nnpm run a\n```\n12'), ['```bash\nnpm run a\n```', '12']);
+});
+
+test('围栏代码块：未闭合吞到文末（与 codeBlockSyntax 同口径）', () => {
+  assert.deepEqual(splitMdBlocks('```\ncode\n\ncode'), ['```\ncode\n\ncode']);
+});
+
+test('renderMarkdownHtml：闭合围栏之后的文字不进 <pre>', () => {
+  const html = renderMarkdownHtml('```bash\nnpm run a\n```\n12');
+  assert.match(html, /<pre class="mdw-code"[^>]*>[\s\S]*npm run a[\s\S]*<\/pre>/);
+  assert.match(html, /<p>12<\/p>/);
+});
+
 test('normalizeBlockText：只剥 ZWSP，不动空白（编辑态原文）', () => {
   assert.equal(normalizeBlockText('abc '), 'abc ');
   assert.equal(normalizeBlockText(' '), ' ');

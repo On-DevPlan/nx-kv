@@ -94,6 +94,21 @@ export function splitMdBlocks(src: unknown): string[] {
         continue;
       }
     }
+    // 围栏代码块自成一块：内部空行不是块分隔（否则代码被切两半，后半截渲染成正文），
+    // 闭合 ``` 之后的行也另起新块（否则「``` 之外」的文字仍并进这个代码块）。
+    if (line.startsWith('```')) {
+      if (cur.length) flushCur();
+      const chunk: string[] = [line];
+      let j = i + 1;
+      while (j < lines.length) {
+        chunk.push(lines[j] ?? '');
+        if ((lines[j] ?? '').startsWith('```')) break;
+        j += 1;
+      }
+      blocks.push(normalizeBlockText(chunk.join('\n')));
+      i = j;
+      continue;
+    }
     // 数学公式块 `$$ … $$` 自成一块（可跨空行）。
     const mathStart = /^\s*\$\$/.exec(line);
     if (mathStart && !(line.trim().length > 4 && line.trim().endsWith('$$'))) {

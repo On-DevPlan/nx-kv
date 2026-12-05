@@ -84,6 +84,9 @@ export function installAttachmentPreview(): () => void {
       if (!t || !t.closest) return; // 非元素目标（文本节点等）不处理
       const imgEl = t.closest('img.md-att-img') as HTMLImageElement | null;
       if (imgEl) {
+        // 可编辑的 PM 编辑器内，图片点击归编辑内核（选中块 → 退格删除 / 双击改源码）。
+        // 这里 capture 抢在前面 preventDefault 会把点击吞掉，图片就永远选不中、删不掉。
+        if (imgEl.closest('.mdw-pm-view:not(.is-readonly)')) return;
         e.preventDefault();
         open({ src: imgEl.getAttribute('src') || imgEl.src, kind: 'img', label: imgEl.alt || '' });
         return;

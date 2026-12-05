@@ -45,3 +45,57 @@
   border:0;overflow:auto;font:12px/1.55 ui-monospace,Consolas,monospace;
   color:var(--ink-2,#4B515A);white-space:pre-wrap;
 }
+
+.mdw-pm-view .ProseMirror{position:relative}
+.mdw-pm-raw{margin:8px 0;border-radius:6px}
+/* 图片等兜底块被选中（NodeSelection）：只给图片本体一圈柔光。prosemirror.css 自带的
+   selectednode 是 2px 硬 outline（且框满整行），这里显式压掉，也不铺整块底色。 */
+.mdw-pm-raw.ProseMirror-selectednode{outline:none}
+.mdw-pm-raw.ProseMirror-selectednode .mdw-pm-raw-render img{box-shadow:0 0 0 3px rgba(47,111,94,.28)}
+.mdw-pm-raw-render{min-width:12px}
+.mdw-pm-raw-render > :first-child{margin-top:0}
+.mdw-pm-raw-render > :last-child{margin-bottom:0}
+.mdw-pm-raw-render img{max-width:100%;height:auto;border-radius:6px;cursor:zoom-in}
+.mdw-pm-raw-render .mdw-cb{cursor:pointer}
+/* 源码编辑态：contenteditable div（不是 textarea）——与渲染态代码块同底色，
+   零边框、零缩放柄、零原生控件痕迹；不靠竖线/外框提示编辑态。 */
+.mdw-pm-raw.is-editing{padding:10px 12px;background:rgba(0,0,0,.03);border-radius:6px}
+.mdw-pm-raw-src{
+  display:block;min-height:20px;
+  border:0;padding:0;background:none;
+  color:var(--ink-2,#4B515A);
+  font:12px/1.55 ui-monospace,Consolas,monospace;
+  white-space:pre-wrap;outline:none;
+  caret-color:var(--mdw-accent,#2F6F5E);
+}
+.mdw-pm-raw-src:focus{outline:none}
+
+/* 列表/引用兜底块的行内结构化编辑：渲染即可编辑，无 textarea——
+   前缀（符号/编号/复选框/引用符）是非编辑标记 span，序列化时逐字拼回原文。 */
+.mdw-raw-inline{padding:1px 0}
+.mdw-raw-line{
+  display:flex;align-items:baseline;gap:8px;padding:1px 0;border-radius:4px;
+  font-size:var(--mdw-lp-body-size,13.5px);
+  line-height:var(--mdw-lp-body-lh,1.75);
+  color:var(--mdw-lp-body-color,var(--ink-2,#4B515A));
+}
+.mdw-raw-marker{flex:none;min-width:1.1em;text-align:right;color:var(--mid,#838A93);user-select:none}
+.mdw-raw-quote{border-left:2px solid var(--mdw-accent,#2F6F5E);padding-left:2px;border-radius:0}
+.mdw-raw-body{display:block;flex:1;min-width:8px;min-height:1.2em;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--mdw-accent,#2F6F5E)}
+/* base.css 的全局 :focus-visible 与单类选择器同特异性，靠加载顺序压掉了上面的 outline:none，
+   contenteditable 又总是匹配 :focus-visible（鼠标点击也算）——必须显式再压一次。 */
+.mdw-raw-body:focus-visible,.mdw-pm-raw-src:focus-visible{outline:none;border-radius:0}
+.mdw-raw-line .mdw-cb{flex:none;cursor:pointer;color:var(--mid,#838A93);user-select:none}
+.mdw-raw-line .mdw-cb:hover{color:var(--mdw-accent,#2F6F5E)}
+.mdw-pm-block-menu{
+  position:fixed;z-index:1200;min-width:132px;padding:4px;border:1px solid var(--line,#E4E2DC);
+  border-radius:8px;background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.14);
+}
+.mdw-pm-block-menu button{
+  display:block;width:100%;padding:6px 9px;border:0;border-radius:5px;background:none;
+  color:var(--ink,#16181C);font:12px/1.4 inherit;text-align:left;cursor:pointer;
+}
+.mdw-pm-block-menu button:hover{background:var(--soft,#F1F0EC)}
+.mdw-pm-block-menu button.danger{color:var(--danger,#B42318)}
+.mdw-pm-find-hit{background:rgba(230,190,80,.3);border-radius:2px}
+.mdw-pm-find-hit.is-current{background:rgba(230,150,60,.5);outline:1px solid var(--mdw-accent,#2F6F5E)}

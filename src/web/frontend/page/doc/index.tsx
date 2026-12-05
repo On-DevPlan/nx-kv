@@ -24,7 +24,7 @@ import { useDocBindings } from './bindings.js';
 import { useDock } from '../dir/task-dock.js';
 import { docIdOfLocator } from '../../components/md/attachments/attach-common.js';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
-import type { FileDropCtx } from '../../components/md/panes/md-panes-helpers.js';
+import type { FileDropCtx } from '../../components/md/editor/types.js';
 import DocHead, { groupOf } from '../../components/doc/doc-head.jsx';
 import DocDesc from '../../components/doc/doc-desc.jsx';
 import DocCrumbs from '../../components/layout/doc-crumbs.jsx';
@@ -32,7 +32,7 @@ import { IntroRail } from '../../components/Introduction/index.jsx';
 import { uploadMany, snippetsOf } from '../../components/attach/upload.js';
 import { extractMdHeadings, insertAttachmentSnippet, renderMarkdownHtml } from '../../modules/md/md-parse.js';
 import { docTitleFromMd, setDocTitleInMd } from '../../../../shared/doc-title.js';
-import { clearHistory, pushHistory, redoHistory, undoHistory } from '../../modules/md/md-history.js';
+import { clearHistory, pushHistory } from '../../modules/md/md-history.js';
 import { notifyDocsChanged } from '../../modules/md/doc-bus.js';
 import { useWikiNav } from './use-wiki-nav.js';
 
@@ -86,7 +86,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   const [doc, setDoc] = useState<DocItem | null>(null);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [mode, setMode] = useState('split');
   // #107：描述行直接可编辑——草稿 + 保存态
   const [descDraft, setDescDraft] = useState('');
   const [descBusy, setDescBusy] = useState(false);
@@ -212,7 +211,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => setScrollRoot(pick())) : null;
     if (mo) mo.observe(root, { childList: true, subtree: true });
     return () => { if (mo) mo.disconnect(); };
-  }, [doc, mode, previewHtml]);
+  }, [doc, previewHtml]);
 
   const guard = (fn: () => Promise<unknown>) => fn().catch((e) => toast(String((e as Error).message || e)));
 
@@ -298,24 +297,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     // 改写**首行**的标题行（首行不是 # 就补到文首）——不会被正文其它 # 行带偏。
     const b = setDocTitleInMd(doc.body, next);
     setDoc((d) => (d ? { ...d, body: b, title: next } : d));
-  };
-
-  const undo = () => {
-    if (!doc) return;
-    const snap = undoHistory(histRef.current, docId, { body: doc.body });
-    if (!snap) return;
-    setDoc((d) => (d ? { ...d, body: snap.body, title: docTitleFromMd(snap.body) || d.title } : d));
-    setDirty(true);
-    requestAnimationFrame(() => editorApiRef.current?.caretFromDiff?.(doc.body || '', snap.body));
-  };
-
-  const redo = () => {
-    if (!doc) return;
-    const snap = redoHistory(histRef.current, docId, { body: doc.body });
-    if (!snap) return;
-    setDoc((d) => (d ? { ...d, body: snap.body, title: docTitleFromMd(snap.body) || d.title } : d));
-    setDirty(true);
-    requestAnimationFrame(() => editorApiRef.current?.caretFromDiff?.(doc.body || '', snap.body));
   };
 
   // ─── 附件：粘贴 / 拖入图片 → 传本机附件仓（一律 local:true）→ markdown 片段插到落点 ───
@@ -471,11 +452,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
     );
   }
 
-  // 只读文档：没有模式可选，渲染阅读视图（#47）
-  const effMode = writable ? mode : 'read';
-
   return (
-    <div className="mdw docp" data-mode={effMode} onClick={onNavClick} ref={rootRef}>
+    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={onNavClick} ref={rootRef}>
       <div className="mdw-main">
         {/* 页头：编辑页唯一的 maincontent DocPanel——面包屑 / 标题·路径 / 更多 · 保存 一条线，
             下面是编辑器本体。 */}
@@ -489,14 +467,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           writable={writable}
           external={!!doc.external}
           menuGroups={([
-            groupOf('edit', '编辑', [
-              {
-                id: 'mode',
-                label: mode === 'edit' ? '返回实时预览' : '源码模式',
-                hint: mode === 'edit' ? '当前' : '',
-                run: () => setMode(mode === 'edit' ? 'split' : 'edit'),
-              },
-            ]),
             groupOf('doc', '文档', [
               { id: 'rename', label: '改描述', run: renameDoc },
               { id: 'delete', label: '删除', run: delDoc, danger: true },
@@ -522,11 +492,9 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
             />
           )}
         />
-        {/* 正文编辑器宿主：默认 MdPanes；?kernel=pm 且可写时切 PM 单一实时文档（#274 M1 试点） */}
         <PmEditorHost
-          mode={effMode}
-          title={doc.title}
-          body={doc.body}
+          title={doc.title || ''}
+          body={doc.body || ''}
           previewHtml={previewHtml}
           onTitle={writable ? onTitle : undefined}
           onBody={writable ? onBody : undefined}
@@ -536,8 +504,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           editorApiRef={editorApiRef}
           savedIndex={doc.blocks}
           onSave={writable ? save : null}
-          onUndo={writable ? undo : null}
-          onRedo={writable ? redo : null}
           writable={writable}
         />
         {/* 信息面板（#183）：附件 / 归属两个 tab，外壳与任务页同构（可拖高 / 最大化 / 关闭） */}

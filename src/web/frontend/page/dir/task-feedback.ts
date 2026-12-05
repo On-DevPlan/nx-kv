@@ -13,7 +13,8 @@ import { makeAnchor, resolveAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import { FEEDBACK_HEADING } from '../../modules/board/feedback-text.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
-import type { AppSlice, DocState, Guard, SelMenuState } from './task-utils.js';
+import type { AppSlice, DocState, Guard } from './task-utils.js';
+import type { SelectionInfo } from '../../components/md/editor/types.js';
 
 /** 评论编辑面板回传的内容（composer 尚未类型化，按本文件用到的字段收口）。 */
 interface FeedbackPayload {
@@ -38,8 +39,7 @@ interface UseFeedbackArgs {
   refreshLocal?: () => Promise<void>;
   closeSelMenu: () => void;
   lastSel: RefObject<string>;
-  selMenu: SelMenuState | null;
-  dirty: boolean;
+  selMenu: SelectionInfo | null;
   setDirty: Dispatch<SetStateAction<boolean>>;
   guard: Guard;
 }

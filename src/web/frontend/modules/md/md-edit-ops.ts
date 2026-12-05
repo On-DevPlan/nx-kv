@@ -161,7 +161,7 @@ export function runFormat(ta: TextSelLike | null | undefined, op: string): TextE
  * 块列表重排：把 from 位置的块移到 to（两侧都夹回合法区间）。
  *
  * 拖拽把手与 Alt+↑/↓ 共用这一条纯逻辑——落点语义是「移动后它占 to 位」，
- * 调用方负责把「插到某块之前/之后」换算成 to（见 use-block-drag 的 drop 计算）。
+ * 调用方负责把「插到某块之前/之后」换算成 to（见 pm-editor 的 moveBlockTo）。
  * from === to 或下标越界到同一位置时返回**等值新数组**，调用方可据此跳过提交。
  */
 export function moveBlockInList<T>(list: T[], from: number, to: number): T[] {

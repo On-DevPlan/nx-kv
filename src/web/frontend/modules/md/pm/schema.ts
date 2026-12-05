@@ -72,12 +72,14 @@ export function createMdSchema(): Schema {
         toDOM: (node) => blockDom(node, `h${node.attrs.level as number}`),
       },
       // 兜底块：原文逐字保真（code:true 让视图按 pre 语义保留空白与换行）。
+      // autoEdit 是纯 UI 标记（行首语法输入规则转块后自动进源码编辑态），
+      // 不参与序列化——pmBlockToMd 只读 textContent，round-trip 不受影响。
       rawBlock: {
         group: 'block',
         content: 'text*',
         code: true,
         defining: true,
-        attrs: { syntax: { default: 'unknown' }, id: { default: null } },
+        attrs: { syntax: { default: 'unknown' }, id: { default: null }, autoEdit: { default: false } },
         parseDOM: [
           {
             tag: 'pre[data-raw]',

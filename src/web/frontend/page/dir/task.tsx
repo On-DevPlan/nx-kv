@@ -6,8 +6,8 @@
 // 文档内容存在会话内存（doc-store.js），页签身份在 FlexLayout 模型里——
 // 两者分工明确：布局归布局，内容归内容。
 import VscCrumbs from '../../components/layout/vsc-crumbs.jsx';
+import StatusTag from '../../components/status-tag/index.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Model } from 'flexlayout-react';
 import { getTaskAttachments, previewTask } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
@@ -20,8 +20,8 @@ import ShortcutSheet from '../../components/md/shell/shortcut-sheet.jsx';
 import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
-import { pushHistory, redoHistory, undoHistory } from '../../modules/md/md-history.js';
-import { liveBodyBlocks, titleFromMd, stripTitleHeading } from '../../modules/md/md-parse.js';
+import { pushHistory } from '../../modules/md/md-history.js';
+import { titleFromMd } from '../../modules/md/md-parse.js';
 import { usePretaskEntries } from '../../modules/pretask/use-pretask.js';
 import { defaultEntryOf } from '../../modules/pretask/default-entry.js';
 import {
@@ -124,8 +124,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   // doc-store 的快照形状尚未类型化（useDocs 被推断成 {}）：按契约收口为 docId → 文档
   const docs = useDocs() as Record<string, DocState | undefined>;
   const doc = docs[id] || null;
-  // #47：老草稿里存过的 preview 一律按实时预览处理，只有 edit 是源码态
-  const editorMode = doc && doc.mode === 'edit' ? 'edit' : 'split';
 
   // ─── 钩子状态 ───
   const dock = useDock();
@@ -141,12 +139,12 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const { historyNode, isChainTip, latestChild, openLatestRound } = chainState;
 
   const selMenuState = useSelMenu({ id });
-  const { selMenu, setSelMenu, lastSel, placeSelMenu, onEditorTextSel, closeSelMenu } = selMenuState;
+  const { selMenu, lastSel, onEditorTextSel, closeSelMenu } = selMenuState;
 
   // ─── 本地状态 ───
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [, setDirty] = useState(false);
   const [fixedDraft, setFixedDraft] = useState(false);
   const fileMdRef = useRef<HTMLInputElement | null>(null);
   const fileAttRef = useRef<HTMLInputElement | null>(null);
@@ -156,7 +154,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const blocks = useBodyBlocks({ task, topicKey });
   // 原文里被评论的文字（反向标记）：虚线下划线 + 点击跳到那条评论
   const anchorMarks = useAnchorMarks({ task, topicKey, body: doc?.body ?? '' });
-  // 旧编辑器（?kernel=legacy）的标记走 DOM class：块级（PM 由装饰管，这里不冲突）
+  // 评论标记：块级由 PM 装饰接管；这里只挂视图态的历史兜底
   useEffect(() => {
     const root = articleRef.current;
     if (!root) return undefined;
@@ -193,11 +191,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     return () => { alive = false; };
   }, [taskRow, topicKey]);
 
-  // 阅读视图：剥掉首个一级标题行——它就是文档标题（页头已渲染），正文再渲染一遍是重复
-  const previewHtml: string = useMemo(
-    () => (doc ? renderMarkdownHtml(stripTitleHeading(doc.body), refAtts.length ? refAtts : doc.attachments) : ''),
-    [doc, refAtts]
-  );
   // 评论锚「定位」跳转（链面板 → 主区）
   useAnchorJump({ task, topicKey, body: doc?.body, editorApiRef, articleRef, toast });
 
@@ -214,6 +207,11 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   useEffect(() => {
     setFixedDraft(!!taskRow?.fixedDraft);
   }, [id, taskRow?.fixedDraft]);
+
+  // 换任务只换 id/doc，dirty 是挂载态不会自清——跟着 id 归零，避免旧任务的编辑态带到新任务
+  useEffect(() => {
+    setDirty(false);
+  }, [id]);
 
   const { docFm, parentRef, boardCtx } = useDerivedCtx({ doc, beside, topicKey, topic, task, app });
 
@@ -246,7 +244,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const feedback = useFeedback({
     doc, task, taskRow, topicKey, topic, dirKey,
     groupAnchored, groupId, app, model: model || null, tabId, refreshLocal,
-    closeSelMenu, lastSel, selMenu, dirty, setDirty, guard,
+    closeSelMenu, lastSel, selMenu, setDirty, guard,
   });
   const { openFeedback, submitCommentInPlace, openCommentFromToolbar } = feedback;
 
@@ -274,80 +272,14 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     if (!doc) return;
     pushHistory(histRef.current, id, { title: doc.title, body: doc.body }, kind);
     markDirty();
-    const patch: Partial<DocState> = { title: next };
-    if (editorMode !== 'split' && /^# (?!#)/m.test(doc.body)) {
-      patch.body = doc.body.replace(/^# (?!#).+$/m, `# ${next || '未命名任务'}`);
-    }
-    saveDoc(id, patch);
+    saveDoc(id, { title: next });
   };
 
   const onBody = (next: string, kind = 'op') => {
     if (!doc) return;
     pushHistory(histRef.current, id, { title: doc.title, body: doc.body }, kind);
     markDirty();
-    const patch: Partial<DocState> = { body: next };
-    if (editorMode !== 'split') patch.title = titleFromMd(next);
-    saveDoc(id, patch);
-  };
-
-  const undo = () => {
-    if (!doc) return;
-    const snap = undoHistory(histRef.current, id, { title: doc.title, body: doc.body });
-    if (!snap) return;
-    saveDoc(id, { title: snap.title, body: snap.body });
-    markDirty();
-    requestAnimationFrame(() => editorApiRef.current?.caretFromDiff?.(doc.body, snap.body));
-  };
-
-  const redo = () => {
-    if (!doc) return;
-    const snap = redoHistory(histRef.current, id, { title: doc.title, body: doc.body });
-    if (!snap) return;
-    saveDoc(id, { title: snap.title, body: snap.body });
-    markDirty();
-    requestAnimationFrame(() => editorApiRef.current?.caretFromDiff?.(doc.body, snap.body));
-  };
-
-  // ─── 划选浮条（#124 跨块选区）───
-  // ⚠️ 测试断言依赖 task.jsx 内出现 blockRange / liveBodyBlocks(doc.body) / deleteBlockRange 字样，
-  // 故 onPreviewMouseUp 与 SelMenu 的 onCopy/onDelete 保持在本文件内联。
-  const onPreviewMouseUp = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (!doc || editorMode === 'edit') return;
-    // DOM 事件目标是外部边界：按 Element 取 closest
-    const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('#mdw-sel-menu')) return;
-    if (target?.closest('textarea')) return;
-    const sel = window.getSelection();
-    const text = String(sel || '').trim();
-    if (!text || text.length < 1) {
-      setSelMenu(null);
-      return;
-    }
-    // 有选中文本时 sel 必不为 null（上面的 text 判空已经兜住）
-    if (!sel) return;
-    if (!articleRef.current?.contains(sel.anchorNode)) {
-      setSelMenu(null);
-      return;
-    }
-    // 跨块选区（#124）：两端落在不同视图块 → 记下触到的块区间，浮层多给
-    // 「删除选区」（块粒度整段移除）与「复制」（整段 Markdown 源码）。
-    const elOf = (n: Node | null): Element | null => (n?.nodeType === 3 ? n.parentElement : (n as Element | null));
-    const bA = elOf(sel.anchorNode)?.closest?.('.mdw-lp-block');
-    const bF = elOf(sel.focusNode)?.closest?.('.mdw-lp-block');
-    let blockRange: [number, number] | null = null;
-    if (bA && bF && bA !== bF && articleRef.current?.contains(bF)) {
-      const na = Number(bA.getAttribute('data-i'));
-      const nf = Number(bF.getAttribute('data-i'));
-      if (Number.isInteger(na) && Number.isInteger(nf) && na !== nf) {
-        blockRange = [Math.min(na, nf), Math.max(na, nf)];
-      }
-    }
-    // 锚定**选区末行**（松手处）：按整段选区的包围盒居中会让浮层落在离手很远的地方
-    // （#92「划线跨行不丝滑」）
-    const range = sel.getRangeAt(0);
-    const rects = range.getClientRects();
-    const last = rects[rects.length - 1] ?? range.getBoundingClientRect();
-    placeSelMenu('task', text, last.right - 60, last.bottom + 8, blockRange ? { blockRange } : {});
+    saveDoc(id, { body: next });
   };
 
   // 旁路三件套（打开来源原文 / 关闭自己 / 下拉任务预览原文）抽到 task-beside.ts（行数门禁）
@@ -387,20 +319,17 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   }
 
   return (
-    <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode={editorMode} onMouseUp={onPreviewMouseUp}>
+    <div className={`mdw${beside ? ' is-beside' : ''}`} data-mode="split">
       {dialogNode}
       {preview && <PreviewModal state={preview} onClose={() => setPreview(null)} />}
       {beside && <BesideHeader onClose={closeBesideSelf} />}
       <div className="mdw-main">
         <div className="mdw-top">
           {/* #254：顶条换 VS Code 式面包屑（命名空间 > 组/目录 > 任务；点段弹同级、
-              悬浮出复制钮）。不再显示标题行——原 mdw-path 的两个信号
-              （未保存 / 目录已不存在）下沉到这一行保留。 */}
+              悬浮出复制钮）。不再显示标题行——原 mdw-path 的「目录已不存在」信号
+              下沉到这一行保留。状态徽标走全应用统一的 StatusTag，口径同侧栏/任务链。 */}
           <VscCrumbs onPreviewTask={openTaskBeside} />
-          {String(taskRow?.status || '') === 'plan' ? (
-            <span className="mdw-top-state is-draft">当前为草稿</span>
-          ) : null}
-          {dirty ? <span className="mdw-top-state is-dirty">当前未保存</span> : null}
+          {taskRow ? <StatusTag t={taskRow} /> : null}
           {topic?.cwdExists === false && (
             <span
               className="mdw-top-note"
@@ -421,9 +350,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
         />
 
         <ToolBar
-          mode={editorMode}
-          onMode={(m: string) => saveDoc(id, { mode: m })}
-          showMark={editorMode !== 'edit'}
+          showMark
           submitLabel={
             String(taskRow?.status || '') === 'plan'
               ? fixedDraft
@@ -464,15 +391,13 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           goalMenu={goalMenu}
         />
 
-        {/* 正文编辑器：**PM 内核是默认**（?kernel=legacy 回退旧双态） */}
+        {/* 正文编辑器：PM 单一实时文档 */}
         <PmEditorHost
           ref={articleRef}
           writable
           savedIndex={blocks}
-          mode={editorMode}
           title={doc.title}
           body={doc.body}
-          previewHtml={previewHtml}
           onTitle={onTitle}
           onBody={onBody}
           anchorMarks={anchorMarks}
@@ -488,8 +413,6 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           onFiles={addFiles}
           onTextSel={onEditorTextSel}
           onSave={submit}
-          onUndo={undo}
-          onRedo={redo}
           onCloseSelMenu={closeSelMenu}
           attachHost={{
             host: 'task',
@@ -540,35 +463,16 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           closeSelMenu();
         }}
         onCopy={() => {
-          // 跨块选区（#124）：复制整段块的 Markdown 源码（粘回任务不丢格式）；
-          // 单块选区维持原行为（复制渲染后的文字）。
-          const br = selMenu?.blockRange;
-          let payload = '';
-          if (br && doc) {
-            const blocks: string[] = liveBodyBlocks(doc.body);
-            if (br[1] < blocks.length) {
-              payload = blocks
-                .slice(br[0], br[1] + 1)
-                .filter((b: string) => String(b ?? '').trim())
-                .join('\n\n');
-            }
-          }
-          navigator.clipboard?.writeText(payload || lastSel.current || selMenu?.text || '');
+          const payload = selMenu?.markdown || editorApiRef.current?.copySelection?.() || lastSel.current || selMenu?.text || '';
+          navigator.clipboard?.writeText(payload);
           toast('已复制');
           closeSelMenu();
         }}
-        onDelete={
-          selMenu?.blockRange
-            ? () => {
-                const br = selMenu.blockRange;
-                if (!br) return;
-                const ok = editorApiRef.current?.deleteBlockRange?.(br[0], br[1]);
-                if (ok) toast(`已删除 ${br[1] - br[0] + 1} 个块（Ctrl+Z 可撤销）`);
-                else toast('选区已失效');
-                closeSelMenu();
-              }
-            : undefined
-        }
+        onDelete={() => {
+          const ok = editorApiRef.current?.deleteSelection?.();
+          toast(ok ? '已删除选区（Ctrl+Z 可撤销）' : '选区已失效');
+          closeSelMenu();
+        }}
       />
 
       <input

@@ -17,7 +17,7 @@ interface Run {
 }
 
 /** 链接目标分类（与渲染器 looksLikeFileId / nxkv 前缀判定同口径）。 */
-function linkKind(target: string): 'ext' | 'attach' | 'nxkv' | null {
+export function linkKind(target: string): 'ext' | 'attach' | 'nxkv' | null {
   if (/^https?:\/\//.test(target)) return 'ext';
   if (/^nxkv:\/\/(?:task|ref)\//i.test(target)) return 'nxkv';
   if (/^[0-9a-f]{32}$/.test(target)) return 'attach';

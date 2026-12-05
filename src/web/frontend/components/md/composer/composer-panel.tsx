@@ -6,18 +6,16 @@
 //
 // 提交逻辑在任务页那边（带会话状态），这里按 token 取回回调——见 composer-launch.js。
 import { useRef, useState } from 'react';
-import { MdPanes } from '../panes/md-panes.jsx';
+import PmEditorHost from '../pm/pm-editor-host.jsx';
 import AttachBar from '../attachments/attach-bar.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
 import type { ComposerSrc } from './composer-launch.js';
-import { pushHistory, undoHistory, redoHistory, clearHistory } from '../../../modules/md/md-history.js';
 import { useApp } from '../../../app-context.jsx';
 import { useToast } from '../../toast/index.jsx';
 import { openBesideMain } from '../../../workspace.js';
 import type { Attachment } from '../attachments/attach-common.js';
-import type { EditorApi } from '../panes/md-panes-helpers.js';
 import '../../../modules/md/style.css';
 
 // 附件区（#278）：直接放在面板内——不用展开/收起的 dock（不与任务页的 nxkv.taskDock* 串台）。
@@ -48,36 +46,15 @@ export default function ComposePanel({
   // 隐藏文件 input：右上「＋」添加文件走它（附件直接进附件区）
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
-  const editorApiRef = useRef<EditorApi | null>(null);
   const isFeedback = mode === 'feedback';
-  // 撤销栈（#156）：composer 自己一份——MdPanes 的按键拦截会吃掉 Ctrl+Z 再调
-  // onUndo；不接历史的话原生撤销也一起被拦死（「编辑器无法撤回」的根因）。
-  // md-history 是 JS 模块：快照形状由它自己管（title/body）
-  const histRef = useRef<Map<string, any>>(new Map());
-  const histId = 'compose-' + token;
 
   // 收尾：把**来源面板**放回主区（#106）——主区是单面板位，评论页把任务页
   // 顶掉了；不放回去主区就空掉，只剩侧边栏。撤销栈一并销号（防泄漏）。
   const finish = () => {
-    clearHistory(histRef.current, histId);
     restoreComposerSource(app.model, token);
   };
 
-  // 正文写入统一走这里：先记历史再改状态（Ctrl+Z / Ctrl+⇧Z 走同一份栈）
-  const onBody = (next: string, kind: string = 'op') => {
-    pushHistory(histRef.current, histId, { title: '', body }, kind);
-    setBody(next);
-  };
-  const undo = () => {
-    const snap = undoHistory(histRef.current, histId, { title: '', body });
-    if (!snap) return;
-    setBody(snap.body);
-  };
-  const redo = () => {
-    const snap = redoHistory(histRef.current, histId, { title: '', body });
-    if (!snap) return;
-    setBody(snap.body);
-  };
+  const onBody = (next: string) => setBody(next);
 
   const submit = async () => {
     const text = String(body || '').trim();
@@ -188,19 +165,15 @@ export default function ComposePanel({
         </div>
       ) : null}
       <div className="cmp-body">
-        <MdPanes
-          mode="split"
+        <PmEditorHost
+          writable
           title=""
           body={body}
-          onTitle={() => {}}
           onBody={onBody}
           attachments={attachments}
           docKey={'compose-' + token}
-          editorApiRef={editorApiRef}
           onFiles={onFiles}
           onSave={submit}
-          onUndo={undo}
-          onRedo={redo}
           hideTitle
         />
       </div>

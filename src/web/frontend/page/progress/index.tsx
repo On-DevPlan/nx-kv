@@ -16,6 +16,7 @@ import { hitQuery } from '../../modules/md/progress-search.js';
 import { closeRightSidebar, findOpenPanel } from '../../workspace.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
+import { notifyDeleted } from '../../components/task-panel/delete-feedback.js';
 import type { Model } from 'flexlayout-react';
 import type { BoardRow, LocalTask, LocalTopic } from '../../types.js';
 
@@ -276,18 +277,23 @@ export default function ProgressPanel({
       }
       setPicked(new Set());
       refreshLocal?.();
-      toast(`已删除 ${n} 条任务${missTxt}`);
       if (n) {
-        undo?.({
-          title: `${n} 条任务`,
-          restore: async () => {
-            for (const r of restores) {
-              try { await restoreTask({ ...r.scope, id: r.id }); } catch { /* 单条失败不阻断其余 */ }
-            }
-            toast(`已撤回 ${n} 条任务`);
-            refreshLocal?.();
+        notifyDeleted(
+          undo,
+          {
+            title: `${n} 条任务`,
+            restore: async () => {
+              for (const r of restores) {
+                try { await restoreTask({ ...r.scope, id: r.id }); } catch { /* 单条失败不阻断其余 */ }
+              }
+              toast(`已撤回 ${n} 条任务`);
+              refreshLocal?.();
+            },
           },
-        });
+          () => toast(`已删除 ${n} 条任务${missTxt}`),
+        );
+      } else {
+        toast(`已删除 ${n} 条任务${missTxt}`);
       }
     } catch (e) {
       // 失败保留勾选，便于改了再试
@@ -323,16 +329,21 @@ export default function ProgressPanel({
         : null;
       if (page && onClosePage) onClosePage(page.getId());
       refreshLocal?.();
-      toast(`已删除任务 #${id}${res?.missing?.length ? '（任务已不存在）' : ''}`);
       if (!res?.missing?.length && id != null) {
-        undo?.({
-          title: c.title || `#${id}`,
-          restore: async () => {
-            try { await restoreTask({ ...scope, id }); } catch { /* 已被彻底清除等情况忽略 */ }
-            toast(`已撤回「${c.title || `#${id}`}」`);
-            refreshLocal?.();
+        notifyDeleted(
+          undo,
+          {
+            title: c.title || `#${id}`,
+            restore: async () => {
+              try { await restoreTask({ ...scope, id }); } catch { /* 已被彻底清除等情况忽略 */ }
+              toast(`已撤回「${c.title || `#${id}`}」`);
+              refreshLocal?.();
+            },
           },
-        });
+          () => toast(`已删除任务 #${id}`),
+        );
+      } else {
+        toast(`已删除任务 #${id}${res?.missing?.length ? '（任务已不存在）' : ''}`);
       }
     } catch (e) {
       toast('删除失败: ' + ((e as Error).message || e));

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **删除任务只保留一个撤回窗（#226）**：编辑页、侧栏任务行、进程页单条/批量删除原先都是
+  先 `toast('已删除…')` 再弹 5 秒撤回窗，一次删除同时出现两条「已删除」。抽出
+  `notifyDeleted()` 统一分流：撤回窗在场时只弹撤回窗，没有撤回能力时才退回普通 toast；
+  新增 `tests/unit/delete-feedback.test.mjs` 钉住「只出一条反馈」。
+
 ### Changed
 
 - **存储运维命令归入 system 域，CLI 不再出现 `db.*` 命令**：`db status / verify / backup / migrate`

@@ -14,6 +14,7 @@ import {
   setPlanStatus,
 } from './api.js';
 import { useToast } from '../../components/toast/index.jsx';
+import { notifyDeleted } from '../../components/task-panel/delete-feedback.js';
 import { createTaskAndOpen } from '../../modules/task/create.js';
 import { openPanel } from '../../workspace.js';
 import { filesToAttachments, persistAtt } from '../../components/md/attachments/attachments.js';
@@ -222,15 +223,18 @@ export function useTaskActions({
     const title = doc.title || `#${task}`;
     guard(async () => {
       await removeTaskItem({ cwd: topic?.cwd, id: Number(task) });
-      undoDelete?.({
-        title,
-        restore: async () => {
-          await restoreTrashTask({ cwd: topic?.cwd, id: Number(task) });
-          toast(`已撤回「${title}」`);
-          refreshLocal?.();
+      notifyDeleted(
+        undoDelete,
+        {
+          title,
+          restore: async () => {
+            await restoreTrashTask({ cwd: topic?.cwd, id: Number(task) });
+            toast(`已撤回「${title}」`);
+            refreshLocal?.();
+          },
         },
-      });
-      toast(`已删除「${title}」`);
+        () => toast(`已删除「${title}」`),
+      );
       // #191：删除后**不拆面板**——主布局里的任务页就地导航回父级（组页 / 目录页 / 全局），
       // 路由 effect 用 openPanel 换内容，面板壳一直活着；浮窗与旁路原文是辅助视图，直接关掉。
       const node = (tabId && (model || app.model || null)?.getNodeById?.(tabId)) as

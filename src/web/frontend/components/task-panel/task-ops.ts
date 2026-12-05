@@ -22,6 +22,7 @@ import { FEEDBACK_HEADING, PLAIN_FEEDBACK_HEADING } from '../../modules/board/fe
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import type { DialogFn } from '../../components/popup/index.js';
 import type { LocalTask } from '../../types.js';
+import { notifyDeleted } from './delete-feedback.js';
 
 /** 动作层需要的外部能力（两页各自把自己的 dialog / toast / 刷新递进来）。 */
 export interface TaskOpsDeps {
@@ -33,7 +34,7 @@ export interface TaskOpsDeps {
   docKey?: string;
   /** 单条删除成功后回调（目录页借此关掉已打开的任务页） */
   onDeleted?: (t: LocalTask) => void;
-  /** #208：软删成功后弹 5 秒撤销窗（restore 闭包由页面提供）。缺省 = 只删不弹。 */
+  /** #208：软删成功后弹 5 秒撤销窗（restore 闭包由页面提供）。缺省 = 退回普通「已删除」toast。 */
   undoDelete?: (item: { title: string; restore: () => Promise<void> }) => void;
 }
 
@@ -149,14 +150,18 @@ export async function runDeleteTask(deps: TaskOpsDeps, scope: TaskScope, t: Loca
   const { toast } = deps;
   await guard(deps, async () => {
     await removeTaskItem({ ...scope, id: t.id });
-    deps.undoDelete?.({
-      title: `${taskTitle(t)}`,
-      restore: async () => {
-        await restoreTaskItem({ ...scope, id: t.id });
-        toast(`已撤回「${taskTitle(t)}」`);
-        deps.refresh?.();
+    notifyDeleted(
+      deps.undoDelete,
+      {
+        title: `${taskTitle(t)}`,
+        restore: async () => {
+          await restoreTaskItem({ ...scope, id: t.id });
+          toast(`已撤回「${taskTitle(t)}」`);
+          deps.refresh?.();
+        },
       },
-    });
+      () => toast(`已删除「${taskTitle(t)}」`),
+    );
     deps.onDeleted?.(t);
     deps.refresh?.();
     return true;
@@ -182,19 +187,22 @@ export async function runBatchDelete(deps: TaskOpsDeps, groups: ScopeIds[]): Pro
     done.push(g);
   }
   if (!count) return false;
-  deps.toast(`已删除 ${count} 条任务`);
-  deps.undoDelete?.({
-    title: `${count} 条任务`,
-    restore: async () => {
-      for (const g of done) {
-        for (const id of g.ids) {
-          try { await restoreTaskItem({ ...g.scope, id }); } catch { /* 单条失败不阻断其余 */ }
+  notifyDeleted(
+    deps.undoDelete,
+    {
+      title: `${count} 条任务`,
+      restore: async () => {
+        for (const g of done) {
+          for (const id of g.ids) {
+            try { await restoreTaskItem({ ...g.scope, id }); } catch { /* 单条失败不阻断其余 */ }
+          }
         }
-      }
-      deps.toast(`已撤回 ${count} 条任务`);
-      deps.refresh?.();
+        deps.toast(`已撤回 ${count} 条任务`);
+        deps.refresh?.();
+      },
     },
-  });
+    () => deps.toast(`已删除 ${count} 条任务`),
+  );
   deps.refresh?.();
   return true;
 }

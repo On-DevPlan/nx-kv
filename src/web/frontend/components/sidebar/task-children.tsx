@@ -15,6 +15,7 @@ import { useToast } from '../toast/index.jsx';
 import { removeTaskItem, restoreTaskItem } from '../../api/tasks.js';
 import type { TaskScope } from '../../api/tasks.js';
 import { useUndoDelete } from '../task-panel/undo-delete.js';
+import { notifyDeleted } from '../task-panel/delete-feedback.js';
 import { taskLabel } from './model.js';
 import type { SideRow } from './model.js';
 import { ensureQueueKey } from './queue-nav.js';
@@ -125,15 +126,18 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
     const label = taskLabel(t);
     try {
       await removeTaskItem({ ...scope, id: Number(t.id) });
-      toast(`已删除「${label}」`);
-      undoDel?.({
-        title: label,
-        restore: async () => {
-          await restoreTaskItem({ ...scope, id: Number(t.id) });
-          toast(`已撤回「${label}」`);
-          await refreshLocal?.();
+      notifyDeleted(
+        undoDel,
+        {
+          title: label,
+          restore: async () => {
+            await restoreTaskItem({ ...scope, id: Number(t.id) });
+            toast(`已撤回「${label}」`);
+            await refreshLocal?.();
+          },
         },
-      });
+        () => toast(`已删除「${label}」`),
+      );
       await refreshLocal?.();
     } catch (err) {
       toast('删除失败: ' + (err as Error).message);

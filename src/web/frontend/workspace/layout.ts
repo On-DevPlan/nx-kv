@@ -5,7 +5,7 @@
 //   · 存盘 = model.toJson()；恢复 = Model.fromJson()
 import { Actions, Model } from 'flexlayout-react';
 import type { IJsonModel } from 'flexlayout-react';
-import { normalizeSidebarWeight, sideStateAttrs } from '../components/sidebar/side-state.js';
+import { classifySideState, normalizeSidebarWeight, sideStateAttrs } from '../components/sidebar/side-state.js';
 import { rememberFloatRects } from './float-rect.js';
 import { RIGHT_AREA_COMPONENTS } from './panels.js';
 
@@ -22,6 +22,7 @@ export interface LayoutJson {
   component?: string;
   name?: string;
   weight?: number;
+  minWidth?: number;
   enableTabStrip?: boolean;
   enableClose?: boolean;
   selected?: number;
@@ -276,12 +277,16 @@ export function healSidebarLayout(json: LayoutJson | null): boolean {
 
   if (sidebarTs) {
     const w = Number(sidebarTs.weight);
-    // 读盘归一：病态小值（含旧布局关闭档 / 被拖到近 0）拉回 icon 轨；
-    // 展开档的手拖宽度原样保留（normalize 不吸附回缺省 16）。
+    // 读盘归一：病态小值（含旧布局关闭档 / 被拖到近 0）按三态分档拉回；展开档手拖宽度原样保留。
     const next = normalizeSidebarWeight(w);
-    if (w !== next) {
+    // 隐藏档必须 minWidth 0 才真的没有宽度（库默认 1px 会顶出一条缝）；只缺时补——
+    // toJson 只存差量，展开档的 minWidth=1 不落盘，不能每次读盘都报 changed。
+    const hidden = classifySideState(next) === 'hidden';
+    const needMin = hidden && Number(sidebarTs.minWidth) !== 0;
+    if (w !== next || needMin) {
       sidebarTs.weight = next;
-      sidebarTs.enableTabStrip = sideStateAttrs(next < 8 ? 'collapsed' : 'expanded').enableTabStrip;
+      sidebarTs.enableTabStrip = sideStateAttrs('collapsed').enableTabStrip;
+      sidebarTs.minWidth = hidden ? 0 : 1;
       changed = true;
     }
   }

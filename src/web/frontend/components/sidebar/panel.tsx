@@ -1,9 +1,11 @@
 // 侧栏作为**工作区面板**：它可拖拽、可拆分、可拖出成浮窗（与 nx-sk 同一套模型）。
 //
-// 两态（见 side-state.js）：expanded 展开 / collapsed icon 按钮轨。宽度拖拽用**原生 splitter
-// 的那条线**：pointerdown 被拦下（库默认拖拽不启动），接到自定义手感——
-//   展开态：>200px 跟手；166~200 吸附带**锁死 200**（先固定）；<166 实时切 icon 轨（再消失）
-//   icon 轨：右缘右拖 >120px → 实时展开到 max(200, raw)；未过线保持
+// 三态（见 side-state.ts）：expanded 展开 / collapsed icon 按钮轨 / hidden 完全隐藏。
+// 宽度拖拽用**原生 splitter 的那条线**：pointerdown 被拦下（库默认拖拽不启动），接到自定义手感——
+//   展开态：>200px 跟手；166~200 吸附带**锁死 200**（先固定）；<166 实时切 icon 轨；
+//           再往左拖过 HIDE_PX → 完全隐藏
+//   icon 轨：右缘右拖 >120px → 实时展开到 max(200, raw)；左拖过 HIDE_PX → 完全隐藏
+//   隐藏态：tabset 宽 0、不吃拖拽；左缘热区 hover 浮出圆角面板（盖在内容之上），移开自动收起
 // 200px 下限只由这套手感保证；weight 缺省值仅在按钮点击的程序化切换时落。
 // px ↔ weight 换算在拖拽开始取一次：拖拽只改行内分配、行宽不变，比例恒定。
 //
@@ -11,6 +13,7 @@
 // tabset**（左侧 tabset_container 是空壳），所以一切「DOM 邻接」判断都不可靠——
 // 与侧栏 splitter 的关联一律用**视口几何**（splitter 贴着 host 右缘 ±8px）判定。
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Model } from 'flexlayout-react';
 import { Icon } from '../icons.jsx';
 import { useApp } from '../../app-context.jsx';
@@ -23,6 +26,9 @@ import Sidebar from './index.jsx';
 const MIN_PX = 200;    // 展开态刚性下限（= 吸附带的上缘）
 const DETENT_PX = 166; // 吸附带下缘：越过才收起（200 - 34 阻尼行程，未突破松手即回弹 200）
 const REOPEN_PX = 120; // icon 轨拖出：越过即展开
+const HIDE_PX = 24;    // 再往左拖过这条线 → 完全隐藏
+const FLOAT_CLOSE_MS = 180; // 鼠标移出浮出面板后的收起宽限（跨过面板与热区之间的缝）
+const HOT_PX = 10;     // 隐藏态：屏幕左缘这条宽度内 hover → 浮出目录面板
 
 /** FlexLayout tabset 节点里我们用到的那点面子集（库的 Node 类型没声明 getWeight/getAttributes）。 */
 interface WeightedNode {
@@ -62,6 +68,7 @@ export default function SidebarPanel() {
   const pluginEntries = usePluginSidebar();
   const [state, setState] = useState<SideState>(() => initialSideState(model));
   const [dragPhase, setDragPhase] = useState<DragPhase>('idle');
+  const [floatOpen, setFloatOpen] = useState(false); // 隐藏态：左缘 hover 浮出的圆角面板
   const hostRef = useRef<HTMLDivElement | null>(null);
   const attachHost = useCallback((el: HTMLDivElement | null) => { hostRef.current = el; }, []);
 
@@ -70,6 +77,10 @@ export default function SidebarPanel() {
   const dragRef = useRef<DragSession | null>(null);
   const draggingRef = useRef(false); // 拖拽中 weight 已手写，翻转 effect 别用缺省值冲掉
   const splitterRef = useRef<HTMLElement | null>(null);
+  const floatElRef = useRef<HTMLDivElement | null>(null);
+  const floatTimerRef = useRef<number | null>(null);
+  const floatOpenRef = useRef(false);
+  floatOpenRef.current = floatOpen;
 
   const setSidebarState = useCallback((next: SideState) => {
     if (!model) return;
@@ -84,6 +95,7 @@ export default function SidebarPanel() {
   }, [setSidebarState]);
   const collapse = useCallback(() => program('collapsed'), [program]);
   const expand = useCallback(() => program('expanded'), [program]);
+  const hide = useCallback(() => program('hidden'), [program]);
 
   // 侧栏的 splitter：贴着 host 右缘（±8px）且纵向有交集的那条。portal 渲染下
   // DOM 邻接不可靠，只有几何恒成立；窗口 resize 后重算一次即可。
@@ -113,11 +125,19 @@ export default function SidebarPanel() {
     const tsId = tabsetOfComponent(model, 'sidebar');
     if (!tsId) return;
     splitterRef.current = findSideSplitter();
+    const from = stateRef.current;
+    if (from === 'hidden') {
+      // 隐藏态没有可量的起点宽（host 宽 0）：先落回 icon 轨再拖，与 rail 起拖共用一段手感。
+      // 顺手关掉浮出面板——左缘按下意味着用户要的是拖拽，不是 hover 唤出。
+      setTabsetAttrs(model, tsId, sideStateAttrs('collapsed'));
+      setState('collapsed');
+      setFloatOpen(false);
+    }
     const px = hostRef.current.getBoundingClientRect().width;
-    dragRef.current = { startX: clientX, startPx: px, from: stateRef.current, tsId };
+    dragRef.current = { startX: clientX, startPx: px, from: from === 'hidden' ? 'collapsed' : from, tsId };
     draggingRef.current = true;
     document.body.style.cursor = 'col-resize';
-    setDragPhase(stateRef.current === 'expanded' ? 'free' : 'hold');
+    setDragPhase(from === 'expanded' ? 'free' : 'hold');
     spLine('nx-sp-drag');
   }, [model, findSideSplitter, spLine]);
 
@@ -177,11 +197,16 @@ export default function SidebarPanel() {
           if (stateRef.current !== 'expanded') setState('expanded');
           setDragPhase('detent');
           spLine('nx-sp-detent');
-        } else {
+        } else if (raw >= HIDE_PX) {
           setTabsetAttrs(model, d.tsId, sideStateAttrs('collapsed'));
           if (stateRef.current !== 'collapsed') setState('collapsed');
           setDragPhase('cross');
           spLine('nx-sp-cross');
+        } else {
+          setTabsetAttrs(model, d.tsId, sideStateAttrs('hidden'));
+          if (stateRef.current !== 'hidden') setState('hidden');
+          setDragPhase('cross');
+          spLine(null);
         }
       } else {
         const raw = d.startPx + (e.clientX - d.startX);
@@ -190,10 +215,15 @@ export default function SidebarPanel() {
           if (stateRef.current !== 'expanded') setState('expanded');
           setDragPhase('reopen');
           spLine('nx-sp-drag');
-        } else {
+        } else if (raw >= HIDE_PX) {
           setTabsetAttrs(model, d.tsId, sideStateAttrs('collapsed'));
           if (stateRef.current !== 'collapsed') setState('collapsed');
           setDragPhase('hold');
+          spLine(null);
+        } else {
+          setTabsetAttrs(model, d.tsId, sideStateAttrs('hidden'));
+          if (stateRef.current !== 'hidden') setState('hidden');
+          setDragPhase('cross');
           spLine(null);
         }
       }
@@ -218,6 +248,50 @@ export default function SidebarPanel() {
     };
   }, [model, spLine]);
 
+  // 隐藏态：屏幕左缘热区。不用实体热区元素（会挡住内容最左缘的点击），挂 window
+  // mousemove 按坐标判：x ≤ HOT_PX 或指针在浮出面板内 → 保持浮出；离开则宽限后收起。
+  useEffect(() => {
+    if (state !== 'hidden') {
+      setFloatOpen(false);
+      return undefined;
+    }
+    const move = (e: MouseEvent) => {
+      if (draggingRef.current) return;
+      const el = floatElRef.current;
+      const r = el ? el.getBoundingClientRect() : null;
+      const inFloat = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (e.clientX <= HOT_PX || inFloat) {
+        if (floatTimerRef.current !== null) {
+          window.clearTimeout(floatTimerRef.current);
+          floatTimerRef.current = null;
+        }
+        if (!floatOpenRef.current) setFloatOpen(true);
+      } else if (floatTimerRef.current === null) {
+        floatTimerRef.current = window.setTimeout(() => {
+          floatTimerRef.current = null;
+          setFloatOpen(false);
+        }, FLOAT_CLOSE_MS);
+      }
+    };
+    window.addEventListener('mousemove', move);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      if (floatTimerRef.current !== null) {
+        window.clearTimeout(floatTimerRef.current);
+        floatTimerRef.current = null;
+      }
+    };
+  }, [state]);
+
+  // 隐藏态把侧栏那条 splitter 染透明：布局里它还在（右拖它 = 从隐藏态拖出的把手），
+  // 但 8px 色条会让「完全看不到侧边栏」露馅。类挂在元素上，离开隐藏态由 cleanup 摘掉。
+  useEffect(() => {
+    if (state !== 'hidden') return undefined;
+    const sp = findSideSplitter();
+    sp?.classList.add('nx-sp-ghost');
+    return () => { sp?.classList.remove('nx-sp-ghost'); };
+  }, [state, findSideSplitter]);
+
   // 状态翻转统一在这里落模型（按钮路径）；拖拽路径已手写 weight，跳过防冲掉。
   const prev = useRef<SideState | null>(null);
   useEffect(() => {
@@ -228,6 +302,38 @@ export default function SidebarPanel() {
     setSidebarState(state);
   }, [state, setSidebarState]);
 
+  // 展开态与浮出面板共用同一份侧栏元素；onNavigate 里顺手关浮出（导航后面板不必再留）
+  const sidebarEl = (
+    <Sidebar
+      repos={app.repoData ? app.repoData.repos : []}
+      boards={app.repoData ? app.repoData.boards : []}
+      topics={app.rows || []}
+      route={app.route}
+      onNavigate={(hash: string) => { app.onNavigate?.(hash); setFloatOpen(false); }}
+      refreshLocal={app.refreshLocal}
+      refreshRepos={app.refreshRepos}
+      prefs={app.prefs}
+      patchPrefs={app.patchPrefs}
+      onCollapse={collapse}
+      shell={app.shell}
+    />
+  );
+
+  // 第三形态：完全隐藏。tabset 宽 0，宿主只占位；目录经左缘 hover 以圆角浮层盖在内容上。
+  if (state === 'hidden') {
+    return (
+      <>
+        <div ref={attachHost} className="nx-side-hidden-host" aria-hidden="true" />
+        {floatOpen && createPortal(
+          <div ref={floatElRef} className="nx-side-float">
+            <div className="nx-side-host">{sidebarEl}</div>
+          </div>,
+          document.body,
+        )}
+      </>
+    );
+  }
+
   if (state === 'collapsed') {
     return (
       <div ref={attachHost} className="nx-rail-host">
@@ -235,8 +341,14 @@ export default function SidebarPanel() {
           <span className="nx-rail-btn" aria-hidden>»</span>
           <span className="nx-rail-label">目录</span>
         </button>
-        {/* 轨底图标列：插件入口 + 仓库管理 + 设置，纯图标（名称走 title），与展开态 sfoot 同源 */}
+        {/* 轨底图标列：隐藏目录 + 插件入口 + 仓库管理 + 设置，纯图标（名称走 title），与展开态 sfoot 同源 */}
         <div className="nx-rail-acts">
+          <button
+            className="nx-rail-act" title="隐藏目录（鼠标移到屏幕左缘可再唤出）" aria-label="隐藏目录"
+            onClick={hide}
+          >
+            <Icon name="back" size={15} />
+          </button>
           {pluginEntries.map(({ pluginId, entry, icon }) => (
             <button
               key={`${pluginId}:${entry.id}`}
@@ -273,19 +385,7 @@ export default function SidebarPanel() {
 
   return (
     <div ref={attachHost} className="nx-side-host">
-      <Sidebar
-        repos={app.repoData ? app.repoData.repos : []}
-        boards={app.repoData ? app.repoData.boards : []}
-        topics={app.rows || []}
-        route={app.route}
-        onNavigate={app.onNavigate}
-        refreshLocal={app.refreshLocal}
-        refreshRepos={app.refreshRepos}
-        prefs={app.prefs}
-        patchPrefs={app.patchPrefs}
-        onCollapse={collapse}
-        shell={app.shell}
-      />
+      {sidebarEl}
       <div
         className="nx-side-grip"
         onPointerDown={onGripDown}

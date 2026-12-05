@@ -100,6 +100,21 @@
 .nx-side-tip.warn { background: var(--wait, #a86a12); }
 .nx-side-tip.danger { background: var(--danger, #b3261e); }
 
+/* ---- #318 第三形态：完全隐藏 ---- */
+/* 隐藏态宿主只占位（tabset 宽 0），目录靠左缘 hover 以浮层盖在内容上（panel.tsx 挂 portal） */
+.nx-side-hidden-host { width: 100%; height: 100%; }
+/* 布局里隐藏档的侧栏 splitter 还在（右拖它是重新展开的把手），染透明才算「看不到侧栏」；
+   :hover 一并压掉——库在 hover 时会亮色。 */
+.flexlayout__splitter.nx-sp-ghost,
+.flexlayout__splitter.nx-sp-ghost:hover { background-color: transparent; }
+/* 浮出面板：Notion 式圆角浮层；内部套 .nx-side-host 复用侧栏全套样式 */
+.nx-side-float {
+  position: fixed; left: 6px; top: 6px; bottom: 6px; width: var(--side-w, 264px);
+  z-index: 100; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 14px 44px rgba(15, 18, 24, 0.2);
+  overflow: hidden;
+}
+
 /* 品牌区（侧栏头部第一行）：logo + 全局动作（设置） */
 .brandrow { display: flex; align-items: center; gap: 2px; padding: 0 0 8px; }
 .brandrow .nx-title { margin-right: 2px; }

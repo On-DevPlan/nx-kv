@@ -14,6 +14,15 @@ export function blockById(doc: PmNode, id: string) {
   return hit as { node: PmNode; pos: number } | null;
 }
 
+/** 右键菜单要开哪些入口：兜底块才有「编辑源码」，图片块另有「查看大图」。 */
+export function blockMenuKind(doc: PmNode, id: string): 'plain' | 'raw' | 'image' {
+  const node = blockById(doc, id)?.node;
+  if (node?.type.name !== 'rawBlock') return 'plain';
+  const syntax = String(node.attrs.syntax || '');
+  if (isInlineRawSyntax(syntax)) return 'plain';
+  return syntax === 'image' ? 'image' : 'raw';
+}
+
 export function insertBlockAfter(view: EditorView, id: string) {
   const hit = blockById(view.state.doc, id);
   if (!hit) return;

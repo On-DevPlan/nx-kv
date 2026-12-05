@@ -5,6 +5,8 @@ import { renderMarkdownHtml } from '../../../modules/md/md-render.js';
 import { splitMdBlocks } from '../../../modules/md/md-blocks.js';
 import { blocksToPmDoc } from '../../../modules/md/pm/adapter.js';
 import { toggleNthTodo } from '../../../modules/md/md-edit-ops.js';
+import { openAttachmentPreview } from '../../../modules/md/lightbox.js';
+import { registerRawView } from './raw-view-registry.js';
 import type { Attachment } from '../attachments/attach-common.js';
 
 interface RawBlockViewCtor {
@@ -95,17 +97,6 @@ function indentCh(indent: string): number {
   return [...indent].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0);
 }
 
-/** 活着的渲染态块视图：附件表变化时由 refreshRawBlockViews 统一重渲染，不靠重建 NodeView。 */
-const liveRawViews = new Set<{ refresh(): void }>();
-
-/**
- * 附件列表变了（上传/改名）时刷新渲染态块。视图层不能靠「换 nodeViews ctor」触发重建——
- * 那会把正在点击/双击的块换掉 DOM，双击与选中事件直接丢（见 pm-editor 的稳定 nodeViews）。
- */
-export function refreshRawBlockViews(): void {
-  liveRawViews.forEach((v) => v.refresh());
-}
-
 export function createRawBlockView(getAttachments: () => Attachment[]): RawBlockViewCtor {
   return class RawBlockView implements NodeView {
     dom: HTMLDivElement;
@@ -131,20 +122,26 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
     // autoEdit 进入（行首语法转块）：Escape 走保存——此时块里只有语法前缀，
     // 用户刚键入的内容不在文档里，按「取消」会静默丢字；双击进入才允许取消。
     private fromAutoEdit = false;
+    private unregister: () => void;
 
     constructor(node: PmNode, view: EditorView, getPos: () => number | undefined) {
       this.node = node;
       this.view = view;
       this.getPos = getPos;
+      this.unregister = registerRawView(this);
       this.attachmentsOf = getAttachments;
-      liveRawViews.add(this);
       this.dom = document.createElement('div');
       this.dom.className = 'mdw-pm-raw';
       this.dom.addEventListener('dblclick', (event) => {
         const t = event.target;
-        // 链接双击要进浏览器跳转；图片放行——双击是「改 ![](...) 源码」的入口
+        // 链接双击进浏览器跳转；其余（含图片）由下面分派
         if (!(t instanceof Element) || t.closest('a')) return;
         if (this.node.attrs.syntax === 'divider') return; // 分隔线无可编辑源码
+        // 图片块：双击 = 看大图（源码入口让给右键菜单）——否则编辑态里预览永远不可达
+        if (t.closest('.mdw-pm-raw-render img') && this.menu('preview')) {
+          event.preventDefault();
+          return;
+        }
         this.fromAutoEdit = false;
         this.edit();
       });
@@ -182,13 +179,27 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
       this.inline = false;
       const html = renderMarkdownHtml(this.node.textContent, this.attachmentsOf());
       this.dom.innerHTML = `<div class="mdw-pm-raw-render">${html}</div>`;
-      this.dom.title = '双击编辑源码';
+      this.dom.title = this.node.attrs.syntax === 'image' ? '双击看大图 · 右键编辑源码' : '双击编辑源码';
     }
 
     /** 附件表变化后的重渲染：编辑态/行内态/IME 中不动（会打掉焦点或行内结构）。 */
     refresh() {
       if (this.editing || this.inline || this.composing) return;
       this.render();
+    }
+
+    blockId() { return String(this.node.attrs.id || ''); }
+
+    /** 菜单入口：'source' 进源码态（行内块渲染态就能改字，不给），'preview' 用渲染出的 img 开灯箱。 */
+    menu(action: 'source' | 'preview') {
+      if (action === 'preview') {
+        const img = this.dom.querySelector('.mdw-pm-raw-render img') as HTMLImageElement | null;
+        return img ? openAttachmentPreview({ src: img.getAttribute('src') || img.src, kind: 'img', label: img.alt || '' }) : false;
+      }
+      if (!this.view.editable || this.inline || this.editing) return false;
+      this.fromAutoEdit = false;
+      this.edit();
+      return true;
     }
 
     private renderInline() {
@@ -567,7 +578,7 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
     }
     ignoreMutation() { return true; }
     destroy() {
-      liveRawViews.delete(this);
+      this.unregister();
       this.editing = false;
       this.srcEl = null;
       this.inline = false;

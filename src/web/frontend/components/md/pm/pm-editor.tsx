@@ -10,16 +10,19 @@ import { history, redo, undo } from 'prosemirror-history';
 import { inputRules } from 'prosemirror-inputrules';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
-import { createRawBlockView, refreshRawBlockViews } from '../editor/raw-block-view.js';
+import { createRawBlockView } from '../editor/raw-block-view.js';
+import { rawBlockMenu, refreshRawViews } from '../editor/raw-view-registry.js';
 import {
   anchorMarksKey, anchorMarksPlugin, blockIdsPlugin, findKey, findMatches, findPlugin,
   flashKey, flashPlugin, overlayKeysPlugin,
 } from '../editor/pm-plugins.js';
 import type { AnchorMark } from '../editor/pm-plugins.js';
-import { blockById, insertBlockAfter, rawBlockKeymap, rawBlockSettlePlugin, runBlockOp } from '../editor/block-ops.js';
+import { blockById, blockMenuKind, insertBlockAfter, rawBlockKeymap, rawBlockSettlePlugin, runBlockOp } from '../editor/block-ops.js';
 import { EditorFindBar } from '../shell/find-bar.jsx';
 import { slashOverlayKey, SlashMenu } from '../menus/slash-menu.jsx';
 import type { SlashItem } from '../menus/slash-menu.jsx';
+import BlockMenu from '../menus/block-menu.jsx';
+import type { BlockMenuKind } from '../menus/block-menu.jsx';
 import AttachPicker, { useAttachPicker } from '../attachments/attach-picker.jsx';
 import type { AttachHost } from '../attachments/attach-picker.jsx';
 import type { Attachment } from '../attachments/attach-common.js';
@@ -67,7 +70,7 @@ interface SlashState {
   to: number;
 }
 
-interface BlockMenuState { id: string; x: number; y: number }
+interface BlockMenuState { id: string; x: number; y: number; kind: BlockMenuKind }
 
 const blockIdAt = (state: EditorState, pos = state.selection.head): string => {
   let id = '';
@@ -327,7 +330,7 @@ export default function PmEditor({
       const id = hit ? blockIdAt(view.state, hit.pos) : '';
       if (!id) return;
       event.preventDefault();
-      setBlockMenu({ id, x: event.clientX, y: event.clientY });
+      setBlockMenu({ id, x: event.clientX, y: event.clientY, kind: blockMenuKind(view.state.doc, id) });
     };
     mount.addEventListener('contextmenu', onContextMenu);
     return () => {
@@ -339,7 +342,7 @@ export default function PmEditor({
 
   // 依赖走内容指纹：attachments 每渲染都是新数组，直接依赖会每次都刷新块 DOM。
   const attachKey = useMemo(() => attachments.map((a) => `${a.id ?? ''}:${a.name ?? ''}:${a.url ?? ''}`).join('|'), [attachments]);
-  useEffect(() => { refreshRawBlockViews(); }, [attachKey]);
+  useEffect(() => { refreshRawViews(); }, [attachKey]);
 
   useEffect(() => {
     if (!blockMenu) return;
@@ -581,17 +584,13 @@ export default function PmEditor({
         />
       )}
       {blockMenu && (
-        <div className="mdw-pm-block-menu" style={{ left: blockMenu.x, top: blockMenu.y }} role="menu" onMouseDown={(e) => e.preventDefault()}>
-          {(['text', 'h2', 'h3', 'ul', 'todo', 'quote'] as const).map((id, idx) => (
-            <button key={id} type="button" role="menuitem" onClick={() => { turnBlock(blockMenu.id, id); setBlockMenu(null); }}>
-              {['正文', '标题', '小标题', '列表', '待办', '引用'][idx]}
-            </button>
-          ))}
-          <button type="button" role="menuitem" onClick={() => { runBlockOp(viewRef.current!, blockMenu.id, 'up'); setBlockMenu(null); }}>上移</button>
-          <button type="button" role="menuitem" onClick={() => { runBlockOp(viewRef.current!, blockMenu.id, 'down'); setBlockMenu(null); }}>下移</button>
-          <button type="button" role="menuitem" onClick={() => { runBlockOp(viewRef.current!, blockMenu.id, 'duplicate'); setBlockMenu(null); }}>复制块</button>
-          <button type="button" role="menuitem" className="danger" onClick={() => { runBlockOp(viewRef.current!, blockMenu.id, 'delete'); setBlockMenu(null); }}>删除块</button>
-        </div>
+        <BlockMenu
+          kind={blockMenu.kind} x={blockMenu.x} y={blockMenu.y}
+          onTurn={(turn) => { turnBlock(blockMenu.id, turn); setBlockMenu(null); }}
+          onOp={(op) => { runBlockOp(viewRef.current, blockMenu.id, op); setBlockMenu(null); }}
+          onRaw={(action) => { rawBlockMenu(blockMenu.id, action); setBlockMenu(null); }}
+          onDelete={() => { runBlockOp(viewRef.current, blockMenu.id, 'delete'); setBlockMenu(null); }}
+        />
       )}
     </div>
   );

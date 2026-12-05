@@ -409,14 +409,17 @@ export default function AttachArea({
       ) : null}
 
       {preview ? (
-        <div className="att-lightbox" role="dialog" aria-label="图片预览" onMouseDown={(e) => { if (e.target === e.currentTarget) setPreview(null); }}>
-          <div className="att-lightbox-card">
-            <div className="att-lightbox-head">
-              <span className="att-lightbox-name">{preview.name}</span>
-              <a className="att-lightbox-open" href={preview.src} target="_blank" rel="noreferrer">新窗口打开</a>
-              <button type="button" className="pp-x" aria-label="关闭" onClick={() => setPreview(null)}>×</button>
+        <div className="md-lightbox" role="dialog" aria-label="图片预览" onMouseDown={(e) => { if (e.target === e.currentTarget) setPreview(null); }}>
+          <div className="md-lightbox-card">
+            <div className="md-lightbox-head">
+              <span className="md-lightbox-name">{preview.name}</span>
+              <a className="md-lightbox-act" href={preview.src} download={preview.name || ''}>下载</a>
+              <a className="md-lightbox-act" href={preview.src} target="_blank" rel="noreferrer">新窗口打开</a>
             </div>
-            <img className="att-lightbox-img" src={preview.src} alt={preview.name} />
+            <div className="md-lightbox-body">
+              <img className="md-lightbox-img" src={preview.src} alt={preview.name} />
+              <button type="button" className="md-lightbox-x" aria-label="关闭预览" onClick={() => setPreview(null)}>×</button>
+            </div>
           </div>
         </div>
       ) : null}

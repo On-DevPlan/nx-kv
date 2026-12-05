@@ -53,14 +53,21 @@ test('点击图片/代码块改写落点：图片选中块，其余建段落后�
   assert.match(editor, /rawBlockSettlePlugin\(\)/);
 });
 
-test('原子块贴边删除已绑定 Backspace/Delete，且双击图片可进源码态', () => {
+test('原子块贴边删除已绑定 Backspace/Delete；图片双击预览、源码走右键菜单', () => {
   const editor = read('src/web/frontend/components/md/pm/pm-editor.tsx');
   const ops = read('src/web/frontend/components/md/editor/block-ops.ts');
   const raw = read('src/web/frontend/components/md/editor/raw-block-view.ts');
+  const menu = read('src/web/frontend/components/md/menus/block-menu.tsx');
   assert.match(editor, /\.\.\.rawBlockKeymap\(\)/);
   assert.match(ops, /Backspace: deleteAdjacentRawBlock\('back'\)/);
   assert.match(ops, /Delete: deleteAdjacentRawBlock\('forward'\)/);
-  // 图片双击必须能进源码编辑（原先被 a,img 一并排除）
+  // 图片块双击 = 看大图：点击已被块选中接管，双击再进源码会让预览彻底不可达
+  assert.match(raw, /this\.menu\('preview'\)/);
+  assert.match(raw, /openAttachmentPreview/);
   assert.match(raw, /t\.closest\('a'\)/);
   assert.doesNotMatch(raw, /t\.closest\('a,img'\)/);
+  // 源码入口退到块菜单（rawBlock 才给），菜单项文案就一个
+  assert.match(menu, /编辑源码/);
+  assert.match(ops, /export function blockMenuKind/);
+  assert.match(editor, /blockMenuKind\(view\.state\.doc, id\)/);
 });

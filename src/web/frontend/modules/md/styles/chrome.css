@@ -79,26 +79,42 @@
   font-size:11.5px;color:var(--mid,#838A93);
 }
 
-/* ─── 附件预览灯箱（任务 #71）：图片点击放大 / PDF 内置预览 ─── */
+/* ─── 附件预览灯箱（任务 #71）：图片放大 / PDF 内置预览 ───
+   卡片式面板：顶部工作条（文件名 + 动作），右上角圆形关闭钮。正文与附件区共用这一套。 */
 .md-att-img{cursor:zoom-in}
 .md-lightbox{
-  position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);
-  display:flex;align-items:center;justify-content:center;cursor:zoom-out;
+  position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);
+  display:flex;align-items:center;justify-content:center;padding:24px;
 }
 .md-lightbox[hidden]{display:none}
-.md-lightbox-img{
-  max-width:94vw;max-height:92vh;border-radius:6px;cursor:default;
-  box-shadow:0 8px 40px rgba(0,0,0,.5);
+.md-lightbox-card{
+  display:flex;flex-direction:column;min-width:0;
+  max-width:94vw;max-height:92vh;overflow:hidden;
+  background:var(--paper,#fff);border-radius:10px;
+  box-shadow:0 12px 48px rgba(0,0,0,.42);
 }
-.md-lightbox-frame{width:min(1100px,94vw);height:92vh;border:0;border-radius:6px;background:#fff;cursor:default}
-.md-lightbox-bar{
-  position:fixed;top:12px;left:50%;transform:translateX(-50%);
-  display:flex;gap:12px;align-items:center;max-width:92vw;
-  color:#fff;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.4);
+.md-lightbox-head{
+  display:flex;flex:none;align-items:center;gap:8px;padding:6px 8px 6px 12px;
+  border-bottom:1px solid var(--line,#E4E2DC);
+  font-size:12.5px;color:var(--ink-2,#4B515A);
 }
-.md-lightbox-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.md-lightbox-dl{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:2px 10px}
-.md-lightbox-dl:hover{background:rgba(255,255,255,.15)}
+.md-lightbox-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.md-lightbox-act{
+  flex:none;display:flex;align-items:center;height:24px;padding:0 9px;
+  border-radius:6px;color:var(--ink-2,#4B515A);font-size:12px;text-decoration:none;
+  border:1px solid transparent;
+}
+.md-lightbox-act:hover{background:var(--soft,#F1F0EC);border-color:var(--line,#E4E2DC)}
+.md-lightbox-body{position:relative;display:flex;flex:1;align-items:center;justify-content:center;min-height:0;padding:8px;background:var(--soft,#F1F0EC)}
+.md-lightbox-img{display:block;max-width:calc(94vw - 16px);max-height:calc(92vh - 60px);border-radius:4px;cursor:default}
+.md-lightbox-frame{width:min(1100px,92vw);height:calc(92vh - 60px);border:0;border-radius:4px;background:#fff;cursor:default}
+.md-lightbox-x{
+  position:absolute;top:8px;right:8px;display:grid;place-items:center;
+  width:28px;height:28px;padding:0;border:0;border-radius:50%;
+  background:var(--paper,#fff);color:var(--ink,#16181C);cursor:pointer;
+  font:16px/1 inherit;box-shadow:0 2px 8px rgba(0,0,0,.18);
+}
+.md-lightbox-x:hover{background:var(--soft,#F1F0EC)}
 
 /* ─── 附件区（任务页 / 文档页共用；task_attach / ref_attach 的呈现）────────
    正文只呈现 role=inline 的部分，这里额外列出「只挂附件区、不写正文」的资源。
@@ -242,20 +258,6 @@
 .att-foot-hint{margin-right:auto;font-size:11.5px;color:var(--mid,#838A93);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .att-confirm-name{font-weight:650;font-size:12.5px;margin-bottom:6px;overflow-wrap:anywhere}
 .att-confirm-text{font-size:11.5px;line-height:1.6;color:var(--mid,#838A93);white-space:pre-wrap}
-
-/* 附件区图片灯箱（与正文里的 .md-lightbox 同一视觉，但结构独立） */
-.att-lightbox{
-  position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);
-  display:flex;align-items:center;justify-content:center;padding:24px;
-}
-.att-lightbox-card{display:flex;flex-direction:column;gap:8px;max-width:94vw;max-height:92vh}
-.att-lightbox-head{display:flex;align-items:center;gap:12px;color:#fff;font-size:12.5px;min-width:0}
-.att-lightbox-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.att-lightbox-open{flex:none;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:2px 10px}
-.att-lightbox-open:hover{background:rgba(255,255,255,.15)}
-.att-lightbox-head .pp-x{color:#fff}
-.att-lightbox-head .pp-x:hover{background:rgba(255,255,255,.15);color:#fff}
-.att-lightbox-img{max-width:94vw;max-height:calc(92vh - 44px);border-radius:6px;object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.5)}
 
 @container mdwmain (max-width: 640px){
   .att-area{max-height:46vh}

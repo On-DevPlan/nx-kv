@@ -365,7 +365,7 @@ export default function CrepeEditor({
   // 页面外壳按这个结构排 dock/状态条，编辑器不带壳会把布局撑爆（dock 重复、无法滚动）
   return (
     <div className="mdw-lp">
-      <div className="mdw-lp-sheet">
+      <div className="mdw-lp-sheet is-edit">
         {find.open && (
           <EditorFindBar
             query={find.query}

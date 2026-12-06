@@ -46,3 +46,8 @@
 .mdw-crepe .milkdown .ProseMirror h6{font-weight:500}
 /* 编辑态不放图片工具胶囊条（反馈定版）：缩放/1:1 只在全屏预览态（lightbox，见 chrome.css）出现；
    文档内图片大小走 crepe 原生 resize 拖拽（.image-resize-handle，改 ratio） */
+/* 反馈：行侧 hover 手柄（「+」与六点拖拽）偏大偏散——图标 24→18px，按钮 32→24px（padding 4→3px），
+   两个按钮间隙 2→0。主题写在 node_modules/@milkdown/crepe theme/common/block-edit.css，这里覆盖 */
+.mdw-crepe .milkdown .milkdown-block-handle{gap:0}
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item{width:24px;height:24px;padding:3px}
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px}

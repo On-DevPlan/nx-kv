@@ -7,6 +7,7 @@ import type { ComponentType, DragEvent, ReactNode, Ref } from 'react';
 import { Modal, useDialog } from '../../popup/index.jsx';
 import { useToast } from '../../toast/index.jsx';
 import { api } from '../../../api/client.js';
+import { openAttachmentPreview } from '../../../modules/md/lightbox.js';
 import { uploadOne, droppedFiles } from '../../attach/upload.js';
 import AttachModal from './attach-modal.jsx';
 import {
@@ -178,7 +179,15 @@ export default function AttachArea({
   // #168：ref 条目的两个动作——改说明（✎）/ 换指向（⇄，替换成另一篇文档）
   const [replaceOf, setReplaceOf] = useState<NormalizedAttachment | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [preview, setPreview] = useState<{ src: string; name?: string } | null>(null);
+
+  // 缩略图点击 → 全屏预览统一走灯箱单例（工具胶囊条只属于预览态，两处渲染面共用一份实现）；
+  // 单例未装好时降级新窗口打开
+  const openPreview = ({ src, name }: { src: string; name?: string }) => {
+    if (!src) return;
+    if (!openAttachmentPreview({ src, kind: 'img', label: name || '' })) {
+      window.open(src, '_blank', 'noreferrer');
+    }
+  };
 
   const ep = useMemo(
     () => endpointOf(host, { hostId, hostKey, hostCwd, refId }),
@@ -208,13 +217,6 @@ export default function AttachArea({
     open: () => setModalOpen(true),
     refresh: load,
   }), [load]);
-
-  useEffect(() => {
-    if (!preview) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [preview]);
 
   const sorted = useMemo(() => [...list].sort(SORTERS[sortBy] || SORTERS.position), [list, sortBy]);
   const inline = sorted.filter((a) => a.area === 'inline');
@@ -358,14 +360,14 @@ export default function AttachArea({
       {inline.length ? (
         <div className="att-section">
           <div className="att-section-head">{AREA_LABEL.inline}<span className="att-section-hint">正文里的引用，删正文行会跟着消失</span></div>
-          {inline.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: setPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
+          {inline.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
         </div>
       ) : null}
 
       {area.length ? (
         <div className="att-section">
           <div className="att-section-head">{AREA_LABEL.area}<span className="att-section-hint">不依赖正文，删正文行也不会丢</span></div>
-          {area.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: setPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
+          {area.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
         </div>
       ) : null}
 
@@ -406,22 +408,6 @@ export default function AttachArea({
             </div>
           </div>
         </ModalBox>
-      ) : null}
-
-      {preview ? (
-        <div className="md-lightbox" role="dialog" aria-label="图片预览" onMouseDown={(e) => { if (e.target === e.currentTarget) setPreview(null); }}>
-          <div className="md-lightbox-card">
-            <div className="md-lightbox-head">
-              <span className="md-lightbox-name">{preview.name}</span>
-              <a className="md-lightbox-act" href={preview.src} download={preview.name || ''}>下载</a>
-              <a className="md-lightbox-act" href={preview.src} target="_blank" rel="noreferrer">新窗口打开</a>
-            </div>
-            <div className="md-lightbox-body">
-              <img className="md-lightbox-img" src={preview.src} alt={preview.name} />
-              <button type="button" className="md-lightbox-x" aria-label="关闭预览" onClick={() => setPreview(null)}>×</button>
-            </div>
-          </div>
-        </div>
       ) : null}
     </div>
   );

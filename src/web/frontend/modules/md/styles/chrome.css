@@ -89,25 +89,16 @@
 .md-lightbox[hidden]{display:none}
 .md-lightbox-card{
   display:flex;flex-direction:column;min-width:0;
-  max-width:94vw;max-height:92vh;overflow:hidden;
+  max-width:94vw;max-height:92vh;
   background:var(--paper,#fff);border-radius:14px;
   box-shadow:0 24px 80px rgba(0,0,0,.5);
 }
-.md-lightbox-head{
-  display:flex;flex:none;align-items:center;gap:8px;padding:6px 8px 6px 12px;
-  border-bottom:1px solid var(--line,#E4E2DC);
-  font-size:12.5px;color:var(--ink-2,#4B515A);
-}
-.md-lightbox-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.md-lightbox-act{
-  flex:none;display:flex;align-items:center;height:24px;padding:0 9px;
-  border-radius:6px;color:var(--ink-2,#4B515A);font-size:12px;text-decoration:none;
-  border:1px solid transparent;
-}
-.md-lightbox-act:hover{background:var(--soft,#F1F0EC);border-color:var(--line,#E4E2DC)}
-.md-lightbox-body{position:relative;display:flex;flex:1;align-items:center;justify-content:center;min-height:0;padding:10px;background:#141619}
-.md-lightbox-img{display:block;max-width:calc(94vw - 16px);max-height:calc(92vh - 60px);border-radius:8px;cursor:default;box-shadow:0 8px 32px rgba(0,0,0,.45)}
-.md-lightbox-frame{width:min(1100px,92vw);height:calc(92vh - 60px);border:0;border-radius:4px;background:#fff;cursor:default}
+/* 不裁切（overflow:visible）：放大后的图片要能溢出卡片、铺满整个遮罩自由缩放。
+   顶栏 md-lightbox-head 已删（下载/新窗口并入胶囊条），卡片只剩 body 一层，
+   深色 body 自己补满圆角，否则方角会戳出圆角卡片外 */
+.md-lightbox-body{position:relative;display:flex;flex:1;align-items:center;justify-content:center;min-height:0;padding:10px;background:#141619;border-radius:14px}
+.md-lightbox-img{display:block;max-width:calc(94vw - 16px);max-height:calc(92vh - 40px);border-radius:8px;cursor:default;box-shadow:0 8px 32px rgba(0,0,0,.45)}
+.md-lightbox-frame{width:min(1100px,92vw);height:calc(92vh - 40px);border:0;border-radius:4px;background:#fff;cursor:default}
 .md-lightbox-x{
   position:absolute;top:8px;right:8px;display:grid;place-items:center;
   width:28px;height:28px;padding:0;border:0;border-radius:50%;
@@ -115,6 +106,28 @@
   font:16px/1 inherit;box-shadow:0 2px 10px rgba(0,0,0,.3);
 }
 .md-lightbox-x:hover{background:rgba(255,255,255,.28)}
+/* 工具胶囊条（反馈定版：只属于全屏预览态，编辑态不出现）：下载 / 新窗口打开 + 放大 / 缩小 / 1:1。
+   挂在 overlay 直下、贴整个遮罩最底部（不是图片区底部）；图片放大溢出时从胶囊底下穿过。
+   动作链接对图片和 PDF 都在（原顶栏职责并入），缩放三钮仅图片态显示 */
+.md-lightbox-capsule{
+  position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
+  display:flex;gap:2px;padding:4px;z-index:4;
+  border:1px solid var(--line,#E4E2DC);border-radius:999px;background:var(--paper,#fff);
+  box-shadow:0 6px 18px rgba(20,22,26,.28);
+}
+.md-lightbox-capsule[hidden]{display:none}
+.md-lightbox-capsule-act{
+  display:flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;
+  color:var(--ink-2,#4B515A);font:600 12px/1 inherit;text-decoration:none;white-space:nowrap;
+  cursor:pointer;overflow:hidden;max-width:220px;text-overflow:ellipsis;
+}
+.md-lightbox-capsule-act:hover{background:var(--soft,#F1F0EC);color:var(--mdw-accent,#2F6F5E)}
+.md-lightbox-capsule-btn{
+  min-width:30px;height:26px;padding:0 10px;border:0;border-radius:999px;background:none;
+  cursor:pointer;font:600 12px/1 inherit;color:var(--ink,#16181C);white-space:nowrap;
+}
+.md-lightbox-capsule-btn:hover{background:var(--soft,#F1F0EC);color:var(--mdw-accent,#2F6F5E)}
+.md-lightbox-capsule-btn[hidden]{display:none}
 
 /* ─── 附件区（任务页 / 文档页共用；task_attach / ref_attach 的呈现）────────
    正文只呈现 role=inline 的部分，这里额外列出「只挂附件区、不写正文」的资源。

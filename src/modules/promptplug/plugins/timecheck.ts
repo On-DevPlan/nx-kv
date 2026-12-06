@@ -19,6 +19,7 @@ const BUILTIN: TemplateText = {
   text: `{{#if goal.check}}
 {{goal.check}}
 {{else}}{{#if goal.goalKey}}
+  调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列 
 〔时间目标 · 启动〕本任务领取即计时，持续 {{goal.durationHuman}}（截止 {{goal.deadline}}）。
 时间目标是质量预算，不是倒计时：到点前把交付做扎实，到点后把改动收敛到可交接。
 - 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"

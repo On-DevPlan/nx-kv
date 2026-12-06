@@ -12,6 +12,7 @@ const BUILTIN: TemplateText = {
   id: 'builtin',
   name: '系统内置',
   text: `{{#if goal.blocked}}
+  调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成
 〔完成门禁〕任务 #{{task.id}} 还不能 done：持续 {{goal.durationHuman}}，已过 {{goal.elapsedHuman}}（{{percent goal.elapsedSec goal.durationSec}}%）{{#if goal.reached}}，时间已到{{else}}，剩余 {{goal.remainingHuman}}{{/if}}。
 
 done 不是离开倒计时的出口。时间目标要的不是「耗到点」，而是「这段时间换来了更好的交付」。

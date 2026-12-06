@@ -13,6 +13,8 @@ const BUILTIN: TemplateText = {
   id: 'builtin',
   name: '系统内置',
   text: `{{#if goal.goalKey}}
+    调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列,列出todo列表. 
+
 〔时间目标〕任务 #{{task.id}} 正在计时：持续 {{goal.durationHuman}}，已过 {{goal.elapsedHuman}}（{{percent goal.elapsedSec goal.durationSec}}%），{{#if goal.reached}}已到点（超时 {{formatDuration goal.overtimeSec}}）{{else}}剩余 {{goal.remainingHuman}}{{/if}}。
 
 把剩余时间当成质量预算，而不是等着被消耗的倒计时。
@@ -40,6 +42,7 @@ const BUILTIN: TemplateText = {
 {{#if (and goal.checks (lte goal.sinceLastCheckSec 600))}}
 ⚠️ 距上次检查不到 10 分钟：这轮很可能没有新进展。先停一下，确认多出了什么可验证的东西，再继续。
 {{/if}}
+一直进行check 不要等待时间完成才done
 每轮检查：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"
 {{#if goal.extra}}
 附加要求（发布方）：

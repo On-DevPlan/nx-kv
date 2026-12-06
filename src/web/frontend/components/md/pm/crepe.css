@@ -8,3 +8,10 @@
 .mdw-pm-find-hit.is-current{background:rgba(230,150,60,.5);outline:1px solid var(--mdw-accent,#2F6F5E)}
 .mdw-crepe-loading{padding:24px;color:var(--mid,#838A93);font-size:12px}
 .mdw-crepe{min-height:120px}
+/* 正文标题用普通正文字体（crepe 主题默认给 h1-h6 配衬线 Noto Serif/Times，反馈不要） */
+.mdw-crepe .milkdown .ProseMirror h1,
+.mdw-crepe .milkdown .ProseMirror h2,
+.mdw-crepe .milkdown .ProseMirror h3,
+.mdw-crepe .milkdown .ProseMirror h4,
+.mdw-crepe .milkdown .ProseMirror h5,
+.mdw-crepe .milkdown .ProseMirror h6{font-family:inherit}

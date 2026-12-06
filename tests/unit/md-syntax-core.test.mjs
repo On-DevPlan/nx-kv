@@ -5,6 +5,8 @@ import { renderMarkdownHtml } from '../../src/web/frontend/modules/md/md-render.
 import {
   splitMdBlocks,
 } from '../../src/web/frontend/modules/md/md-parse.js';
+import { parseMd } from '../../src/web/frontend/components/md/model/parse.js';
+import { hasStrayDollar, downgradeBogusInlineMath } from '../../src/web/frontend/components/md/model/ext/math-guard.js';
 const r = (s) => renderMarkdownHtml(s);
 
 test('段落：连续非空行合成一个 <p>，行间 <br>；空行才分段', () => {
@@ -181,6 +183,43 @@ test('math：分式 \\frac 渲染成上下结构', () => {
   const html = renderMarkdownHtml('$$\\frac{a}{b}$$');
   assert.ok(html.includes('md-frac'));
   assert.ok(html.includes('md-frac-num'));
+});
+
+test('math：正文里孤立的 $ 误配成公式时退回纯文本（不再吞一大段正文）', () => {
+  // remark-math 只看定界符配对：段落里的 $$…$$ 配对会把中间夹着的字面 $ 吞进
+  // value，渲染层曾把它当公式（编辑态 KaTeX 抛 ParseError 连红块渲染进正文）
+  const src = '新增公式：块级 $$与行内 $, 含 pmatrix 矩阵、frac/sqrt（骨架）$$ 支持良好。';
+  const html = renderMarkdownHtml(src);
+  assert.doesNotMatch(html, /md-math/);
+  assert.ok(html.includes('$$与行内 $, 含 pmatrix 矩阵、frac/sqrt（骨架）$$'), html);
+});
+
+test('math：误配公式正常场景不受护栏影响（$E=mc^2$ 仍是公式）', () => {
+  const html = renderMarkdownHtml('新增公式：块级 $E=mc^2$ 与行内写法。');
+  assert.match(html, /md-math-inline/);
+});
+
+test('math-guard：转义 \\$ 不算裸 $（公式内合法美元符不被护栏误伤）', () => {
+  assert.equal(hasStrayDollar('与行内 $, 含'), true);
+  assert.equal(hasStrayDollar('\\$5'), false);
+  assert.equal(hasStrayDollar('E=mc^2'), false);
+  const html = renderMarkdownHtml('价格 $\\$5$ 固定');
+  assert.match(html, /md-math-inline/);
+});
+
+test('math-guard：降级按 position 偏移还原原文（往返不丢字节）', () => {
+  const tree = parseMd('前 $$a $b$$ 后');
+  const para = tree.children[0];
+  assert.ok(para.children.every((n) => n.type !== 'inlineMath'), '误配公式已退回文本');
+  const html = renderMarkdownHtml('前 $$a $b$$ 后');
+  assert.ok(html.includes('$$a $b$$'), html);
+  assert.doesNotMatch(html, /md-math/);
+});
+
+test('math-guard：拿不到 position 时按 value 重建定界符', () => {
+  const tree = { type: 'root', children: [{ type: 'inlineMath', value: 'a $b' }] };
+  downgradeBogusInlineMath(tree, undefined);
+  assert.deepEqual(tree.children[0], { type: 'text', value: '$a $b$' });
 });
 
 test('emphasis：斜体 *x* → <em>', () => {

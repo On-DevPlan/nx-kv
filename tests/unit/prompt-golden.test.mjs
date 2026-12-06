@@ -7,6 +7,8 @@
 // 附件条目形状 = attachTemplateCtx（ctxItemOf）的输入行。
 //
 // 重新生成基线：NX_KV_GOLDEN_WRITE=1 node --import tsx --test tests/unit/prompt-golden.test.mjs
+// 隔离数据目录必须排在任何读 core / 模板存储的 import 之前。
+import '../support/temp-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';

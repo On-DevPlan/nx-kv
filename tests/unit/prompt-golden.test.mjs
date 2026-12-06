@@ -90,6 +90,18 @@ const blockedGoal = {
   check: '〔时间目标〕每轮推进先跑 nx-kv timegoal check --task tg_216 --summary "<本轮现状>"。',
   statusLine: '',
 };
+// 最后 1/6 + 上一轮是等待类总结：钉住 83% 分支、空转镜面与 10 分钟警告。
+const finalSixthGoal = {
+  name: '交付时限', durationHuman: '2小时', elapsedHuman: '1小时48分钟', remainingHuman: '12分钟',
+  elapsedSec: 6480, durationSec: 7200, remainingSec: 720, overtimeSec: 0,
+  reached: false, blocked: false, goalKey: 'task:nx-kv:302', extra: '',
+  check: '', statusLine: '',
+  checks: [{
+    at: '2026-12-06 10:00:00', elapsedSec: 6000, remainingSec: 1200,
+    overtimeSec: 0, reached: false, summary: '实现与验证均完成，等待时间目标到点',
+  }],
+  sinceLastCheckSec: 300,
+};
 
 
 // ── 10 个场景（源数据夹具） ─────────────────────────────────────────────────
@@ -254,6 +266,18 @@ const scenarios = {
     attachments: [],
     queueInfo: null,
     enabled: true, waitMinutes: 0,
+  },
+  '12-goal-final-sixth': {
+    seed: {
+      ...baseSeed,
+      cwd: 'D:/DevProjects/my/github/nx-kv',
+      task: { id: 302, text: '最后 1/6 的空转' },
+      goal: finalSixthGoal,
+    },
+    groupCtx: null,
+    attachments: [],
+    queueInfo: null,
+    enabled: false, waitMinutes: 0,
   },
   '09-ext-queue': {
     seed: {

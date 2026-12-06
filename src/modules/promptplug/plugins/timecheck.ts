@@ -20,9 +20,11 @@ const BUILTIN: TemplateText = {
 {{goal.check}}
 {{else}}{{#if goal.goalKey}}
 〔时间目标 · 启动〕本任务领取即计时，持续 {{goal.durationHuman}}（截止 {{goal.deadline}}）。
-- 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮现状>"
-- 时间未到不得标记完成——应派出 sub agent 重新提出新的需求，再继续推进。
-- check 返回 reached:true 后才允许：nx-kv localtask done --id {{task.id}} --summary "<完成总结>"
+时间目标是质量预算，不是倒计时：到点前把交付做扎实，到点后把改动收敛到可交接。
+- 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"
+- 每轮派独立 sub agent 按 10 分制评审（功能 3 / 验证 3 / 清理 2 / 遗留 2）；低于 9 分，把扣分项当下一轮路线图。
+- 时间未到不得 done。「等待到点」「已全部完成」不是进度，是空转——换一个角度继续。
+- check 返回 reached:true 且最终评审达标后，才允许：nx-kv localtask done --id {{task.id}} --summary "<完成总结>"
 {{#if goal.extra}}
 附加要求（发布方）：
 {{goal.extra}}

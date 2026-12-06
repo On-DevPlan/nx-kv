@@ -7,3 +7,4 @@
 .mdw-pm-find-hit{background:rgba(230,190,80,.3);border-radius:2px}
 .mdw-pm-find-hit.is-current{background:rgba(230,150,60,.5);outline:1px solid var(--mdw-accent,#2F6F5E)}
 .mdw-crepe-loading{padding:24px;color:var(--mid,#838A93);font-size:12px}
+.mdw-crepe{min-height:120px}

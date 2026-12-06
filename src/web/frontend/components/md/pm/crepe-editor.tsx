@@ -4,9 +4,9 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Crepe } from '@milkdown/crepe';
-// frame=变量表，common=全部组件样式（toolbar/CodeMirror/slash/图片块…）——缺一不可
+// frame=变量表，common=全部组件样式（toolbar/CodeMirror/slash/图片块…）——缺一不可。
+// 不引 frame-dark：它把 .milkdown 变量无条件改成暗色（#1a1a1a），面板是纯亮色界面
 import '@milkdown/crepe/theme/frame.css';
-import '@milkdown/crepe/theme/frame-dark.css';
 import '@milkdown/crepe/theme/common/style.css';
 import { editorViewCtx, editorViewOptionsCtx, parserCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core';
 import { $prose } from '@milkdown/kit/utils';
@@ -326,39 +326,43 @@ export default function CrepeEditor({
     try { crepe.editor.action((ctx) => ctx.get(editorViewCtx).focus()); } catch { /* 未就绪 */ }
   };
 
+  // 布局壳沿用旧栈（.mdw-lp = flex 填充 + 滚动容器 + 纸色底；.mdw-lp-sheet = 限宽居中）：
+  // 页面外壳按这个结构排 dock/状态条，编辑器不带壳会把布局撑爆（dock 重复、无法滚动）
   return (
-    <div className="mdw-crepe">
-      {find.open && (
-        <EditorFindBar
-          query={find.query}
-          setQuery={find.setQuery}
-          index={find.index}
-          total={find.total}
-          onNext={find.next}
-          onPrev={find.prev}
-          onClose={find.close}
-          inputRef={find.inputRef}
-        />
-      )}
-      {separateTitle && (
-        <TitleArea className="mdw-lp-title" value={title} onTitle={onTitle} onEnter={focusBody} />
-      )}
-      <div ref={rootRef} />
-      {picker.menu && (
-        <AttachPicker
-          items={picker.items}
-          query={picker.menu.query}
-          onQuery={picker.setQuery}
-          active={picker.active}
-          onHover={picker.move}
-          onPick={picker.pick}
-          loading={picker.menu.loading}
-          error={picker.menu.error}
-          position={{ left: picker.menu.x, top: picker.menu.y }}
-          host={attachHost}
-          onReload={picker.reload}
-        />
-      )}
+    <div className="mdw-lp">
+      <div className="mdw-lp-sheet">
+        {find.open && (
+          <EditorFindBar
+            query={find.query}
+            setQuery={find.setQuery}
+            index={find.index}
+            total={find.total}
+            onNext={find.next}
+            onPrev={find.prev}
+            onClose={find.close}
+            inputRef={find.inputRef}
+          />
+        )}
+        {separateTitle && (
+          <TitleArea className="mdw-lp-title" value={title} onTitle={onTitle} onEnter={focusBody} />
+        )}
+        <div className="mdw-crepe" ref={rootRef} />
+        {picker.menu && (
+          <AttachPicker
+            items={picker.items}
+            query={picker.menu.query}
+            onQuery={picker.setQuery}
+            active={picker.active}
+            onHover={picker.move}
+            onPick={picker.pick}
+            loading={picker.menu.loading}
+            error={picker.menu.error}
+            position={{ left: picker.menu.x, top: picker.menu.y }}
+            host={attachHost}
+            onReload={picker.reload}
+          />
+        )}
+      </div>
     </div>
   );
 }

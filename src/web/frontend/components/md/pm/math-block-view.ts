@@ -5,7 +5,7 @@
 import type { EditorView, NodeView, ViewMutationRecord } from 'prosemirror-view';
 import type { Node as PmNode } from 'prosemirror-model';
 import { mathExprOf } from '../../../modules/md/pm/blocks/math/block.js';
-import { renderLatex } from '../model/math/latex.js';
+import { renderLatex } from '../model/ext/latex.js';
 
 export interface MathBlockViewCtor {
   new (node: PmNode, view: EditorView, getPos: () => number | undefined): NodeView;

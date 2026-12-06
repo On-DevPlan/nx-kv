@@ -1,6 +1,6 @@
 // M6：crepe 整包宿主 + nx-kv 对接桥（由 pm-editor-host 按开关/默认挂载）。
-// 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、独立标题、
-//       选区菜单、评论锚、Mod-f 查找条、@ 附件面板。crepe 整包由宿主懒加载。
+// 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、标题框（正文剥标题行）、
+//       选区菜单、评论锚、Mod-f 查找条、@ 附件面板、尾段 trailing。crepe 整包由宿主懒加载。
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Crepe } from '@milkdown/crepe';
@@ -13,7 +13,10 @@ import { $prose } from '@milkdown/kit/utils';
 import { Plugin } from '@milkdown/prose/state';
 import type { EditorView } from '@milkdown/prose/view';
 import { toggleMark } from '@milkdown/prose/commands';
+// 官方尾段插件：文档末尾不是段落/标题就补一个空段——图片/代码块在末尾时下方仍可点击续写
+import { trailing } from '@milkdown/kit/plugin/trailing';
 import { looksLikeFileId } from '../../../../../shared/attach.js';
+import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
 import type { Node as PmNode } from '@milkdown/prose/model';
@@ -42,12 +45,15 @@ const MARK_ALIASES: Record<string, string[]> = {
   code: ['code_inline', 'code'],
 };
 
+// 旧栈同口径：正文首个 `# ` 行是标题，归上方标题框管——画布不显示、emit 也不含它
+const stripTitle = (src: string): string => joinMdBlocks(liveBodyBlocks(src));
+
 interface CrepeEditorProps {
   body: string;
   docKey?: string;
   onBody?: (b: string, kind?: string) => void;
-  /** 标题是独立字段（文档页）→ 在 crepe 之上渲染标题区；任务页标题在正文首行、composer 无标题 */
-  separateTitle?: boolean;
+  /** composer 无标题；任务/文档页的标题都在正文首行，剥出后由标题框单独管（旧栈 hideTitle 同口径） */
+  hideTitle?: boolean;
   title?: string;
   onTitle?: (v: string, kind?: string) => void;
   onFiles?: ((files: File[], ctx?: FileDropCtx) => void) | null;
@@ -63,7 +69,7 @@ interface CrepeEditorProps {
 }
 
 export default function CrepeEditor({
-  body, docKey = '', onBody, separateTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
+  body, docKey = '', onBody, hideTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
   onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, attachments = [], attachHost = null,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -116,7 +122,7 @@ export default function CrepeEditor({
     root.replaceChildren(host);
     const crepe = new Crepe({
       root: host,
-      defaultValue: bodyRef.current,
+      defaultValue: stripTitle(bodyRef.current),
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
@@ -207,7 +213,7 @@ export default function CrepeEditor({
     const attach = $prose(() => attachTriggerPlugin(attachOpenRef, attachLastKeyRef));
     // 视图创建前 patch 链接序列化（nxkv 内链的 href 不能被 sanitize 洗掉）
     const linkHref = $prose((ctx) => { keepNxkvHref(ctx.get(schemaCtx)); return new Plugin({}); });
-    crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref);
+    crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref).use(trailing);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
       api.markdownUpdated((_ctx, md, prev) => {
@@ -241,18 +247,20 @@ export default function CrepeEditor({
 
   // 外部正文同步：附件粘贴/拖拽、外部刷新都直接改 body prop——不同步的话片段在编辑器里
   // 看不见，用户再打字会被 crepe 下一次 emit 覆盖掉（丢数据）。
+  // body 含标题行（标题框管），比对与回灌都先剥掉：纯标题改动不打扰编辑器。
   useEffect(() => {
-    if (body === lastMdRef.current) return;
+    const next = stripTitle(body);
+    if (next === lastMdRef.current) return;
     const run = () => {
       const crepe = crepeRef.current;
-      if (!crepe || body === lastMdRef.current) return;
+      if (!crepe || next === lastMdRef.current) return;
       try {
         crepe.editor.action((ctx) => {
           const view = ctx.get(editorViewCtx);
-          const doc = ctx.get(parserCtx)(body);
+          const doc = ctx.get(parserCtx)(next);
           if (doc) view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content));
         });
-        lastMdRef.current = body;
+        lastMdRef.current = next;
       } catch { /* create 未完成：ready 后重试 */ }
     };
     run();
@@ -343,7 +351,7 @@ export default function CrepeEditor({
             inputRef={find.inputRef}
           />
         )}
-        {separateTitle && (
+        {!hideTitle && (
           <TitleArea className="mdw-lp-title" value={title} onTitle={onTitle} onEnter={focusBody} />
         )}
         <div className="mdw-crepe" ref={rootRef} />

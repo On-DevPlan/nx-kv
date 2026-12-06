@@ -10,8 +10,6 @@ const CrepeEditor = lazy(() => import('./crepe-editor.js'));
 export interface PmEditorHostProps extends Omit<PmEditorProps, 'readOnly' | 'rootRef'> {
   writable: boolean;
   previewHtml?: string;
-  /** 标题是独立字段（文档页）：crepe 宿主据此在正文之上渲染标题区 */
-  separateTitle?: boolean;
 }
 
 /** M6 翻转：编辑态默认 crepe；hash 带 ?ed=pm 时逃生回旧栈。 */
@@ -36,7 +34,7 @@ const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEd
           body={rest.body}
           docKey={rest.docKey}
           onBody={rest.onBody}
-          separateTitle={rest.separateTitle}
+          hideTitle={rest.hideTitle}
           title={rest.title}
           onTitle={rest.onTitle}
           onFiles={rest.onFiles}

@@ -1,0 +1,83 @@
+# M6：编辑态引擎换 @milkdown/crepe（外层只做 PM 套壳）
+
+日期：2026-12-06　决策：用户拍板「crepe 整包」+「放弃字节保真、做一次性规范化迁移」
+
+## 目标
+
+编辑态（写）整体换成 milkdown 官方预置包 `@milkdown/crepe@7.23.1`：代码块
+（CodeMirror 6 + 语言下拉）、slash 菜单、块拖拽手柄、链接 tooltip、latex、
+表格编辑、占位符全部自带——所有 type 的编辑体验与 milkdown 完全一致。
+nx-kv 外层只保留：存取回路、附件插入、评论锚、汉化与主题对齐。
+
+## 关键事实（2026-12-06 核实）
+
+- **序列化语义**：milkdown serializer = `mdast-util-to-markdown`（规范形）。
+  7.23.1 每次保存全篇规范化（`*`→`-`、setext→ATX、缩进归一）。
+- **上游已在修**：PR #2557/#2558（preserveSource：未编辑块保留原文、仅编辑块
+  重写）已合并进 main（2026-12-01），**未随 7.23.1 发布**（npm dist 里无此
+  选项，已验证）。下一个版本发布后一行打开。
+- **迁移决策推迟**：E1-E3 集成工作与该选项无关。E3 完成时若 preserveSource
+  已发布 → 打开开关，**零全库迁移**（仅编辑过的块按需规范化）；若未发布 →
+  跑一次性全库规范化迁移 + 评论锚重算。host 代码预留 `preserveSource: true`
+  参数位。
+
+## 设计
+
+```
+components/md/pm/crepe-editor.tsx   # crepe 宿主：new Crepe({root, defaultValue,
+                                    #   features, featureConfigs}) + create()
+                                    #   + onMarkdownUpdate(~200ms debounce) → 保存回路
+components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
+├── wiki.ts        # [[双链]] → md-wl（parser/serializer）
+├── nxkv-link.ts   # nxkv://task|ref 分派 + 附件 fileId（#168 标题映射）
+├── callout.ts     # > [!TYPE] 标题（blockquote 扩展或独立节点）
+├── highlight.ts   # ==高亮== mark
+└── math.ts        # 走 crepe latex feature（核对口径），不重写
+```
+
+- **feature 开关**：先关 top-bar / ai（面板有自己的工具栏位），其余默认开；
+  实测后再调。
+- **主题**：`@milkdown/crepe/theme/frame.css` + `frame-dark.css`（exports 已
+  确认），CSS 变量覆写对齐面板 token（styles-v2）。
+- **汉化**：crepe 无 i18n，占位符等走 featureConfigs 逐项配中文；菜单文案
+  E3 盘点。
+- **PM 统一副本**：nx-kv 现有直依 `prosemirror-*` 的胶水（块 ID 挂载、
+  sel-emit、find-bar）改从 `@milkdown/prose` import——两套 PM 实例互不相认。
+
+## 阶段
+
+- **E1 spike**：隔离 home + crepe 挂任务正文，最小存取回路（load → 编辑 →
+  serialize → PATCH），验证 roundtrip 幂等与 200ms debounce 保存。
+- **E2 专有语法插件**：上列 5 件，parser/serializer 三件套先行，编辑体验
+  （NodeView/菜单）后补。
+- **E3 外挂件重接**：保存回路接 doc PATCH / 任务更新；附件插入；title-area、
+  大纲 rail、选区菜单（部分被 crepe toolbar/slash 替代）；块 ID/评论锚挂载
+  （改 @milkdown/prose）。
+- **E4 迁移决策点**：preserveSource 发布 → 开关 + 锚点行为核对；未发布 →
+  一次性规范化迁移（先对隔离库演练，评锚点漂移面）+ CLI 口径核对
+  （kv-submit 交付文本、prompt 模板示例）。
+- **E5 旧栈下线**：`modules/md/pm/`（schema/blocks/inline/input-rules/list）、
+  M3 原子块 NodeView（code/math/image/divider-view）、raw-block-view +
+  raw-view-registry、md-pm 系列 unit 重写/删除。
+
+## 风险
+
+| 风险 | 处置 |
+|---|---|
+| preserveSource 发布时间未知 | host 预留参数位；E4 双轨（开关 or 全库迁移） |
+| crepe 块边界映射「where possible」：块结构重组时未编辑块也可能重写 | E4 演练统计实际重写面 |
+| CodeMirror + crepe 包体（面板本机应用，可接受） | vite build 体积对比记录 |
+| crepe 文案英文 | featureConfigs 汉化 + CSS 覆写盘点 |
+| 外部镜像文档（path 绑定）写回盘路径 | E3 核对 docs 域写回口径 |
+| 块 ID 内容寻址：编辑过的块 ID 变 → 评论锚漂移 | 锚重算 + quote 文本兜底展示（现有路径） |
+
+## 状态
+
+- [x] 决策 + 上游核实（本文件）
+- [x] 依赖安装（@milkdown/crepe + @milkdown/kit 7.23.1，exact）
+- [ ] E0 规范化影响面速查（remark roundtrip 对样例库的差异统计）
+- [ ] E1 spike：crepe 挂载 + 最小存取回路 + 探针
+- [ ] E2 专有语法插件 ×5
+- [ ] E3 外挂件重接
+- [ ] E4 迁移决策点执行
+- [ ] E5 旧栈下线

@@ -497,6 +497,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           )}
         />
         <PmEditorHost
+          separateTitle
           title={doc.title || ''}
           body={doc.body || ''}
           previewHtml={previewHtml}

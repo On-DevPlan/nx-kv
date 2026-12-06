@@ -90,3 +90,24 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 - [ ] E3 外挂件重接
 - [ ] E4 迁移决策点执行
 - [ ] E5 旧栈下线
+
+## E3 桥接进度（2026-12-06）
+
+已接（探针实证：dev 11/11、prod 12/12）：
+- [x] 外部正文同步：body prop 变化 → parserCtx 解析后整篇替换。addFiles 等外部写者直接改 body，
+      不同步的话附件片段在编辑器里看不见，用户再打字会被 crepe 下一次 emit 覆盖（丢数据）
+- [x] 文件粘贴/拖拽 → onFiles：必须挂 editorViewOptionsCtx（视图直接 props 先于插件 props，
+      否则 crepe 自带 image-block 抢走，把文件变成 blob: URL 插进正文）
+- [x] Mod-s → onSave：编辑器吃掉并 preventDefault，不与全局 save-shortcut 重复触发
+- [x] editorApi：focus / format / copySelection / deleteSelection 对着 editorViewCtx 实现
+- [x] 文档页独立标题：separateTitle → crepe 之上渲染 TitleArea（任务页标题在正文首行、composer 无标题）
+
+未接（翻转前必须补）：
+- [ ] 评论锚 anchorMarks / onAnchorClick / flashBlock：块 ID 由服务端 reconcile（ID 跟内容走），
+      客户端按 seq + 文本定位后加 Decoration
+- [ ] 选区菜单 onTextSel：crepe 自带工具栏已覆盖 B/I/code/link；nx-kv SelMenu 独有的
+      「评论选中 / 复制 / 删除选区」需决定挂哪（关掉 crepe ToolBar 复用 SelMenu，或扩展 crepe 工具栏）
+- [ ] 附件插入 attachHost（crepe 自带 slash 菜单不含 nx-kv 附件）
+- [ ] nxkv:// 链接点击分派、Mod-f 查找条、crepe 懒加载（1.1M chunk）
+
+翻转（E5）：宿主一行（默认 crepe、?ed=pm 逃生）→ 删旧栈约 10.6k 行 + 约 10 个 md-pm 测试。

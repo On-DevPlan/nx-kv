@@ -26,8 +26,13 @@ export default function CrepeEditor({ body, docKey = '', onBody }: CrepeEditorPr
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
+    // StrictMode（dev）会 mount→unmount→mount：前一个实例的 create 是异步的，
+    // 两个实例往同一 root 写 DOM 会互相破坏。每次挂载用私有容器承载 crepe，
+    // 清理时整棵拔掉——竞态发生在已脱离的 DOM 上，互不相碰。
+    const host = document.createElement('div');
+    root.replaceChildren(host);
     const crepe = new Crepe({
-      root,
+      root: host,
       defaultValue: bodyRef.current,
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false },
       featureConfigs: { [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' } },
@@ -40,11 +45,11 @@ export default function CrepeEditor({ body, docKey = '', onBody }: CrepeEditorPr
         if (md !== prev) onBodyRef.current?.(md, 'op');
       });
     });
-    let alive = true;
-    void crepe.create().catch(() => undefined).then(() => { if (!alive) crepe.destroy(); });
+    const settled = crepe.create().catch(() => undefined);
+    settled.then(() => { if (!host.isConnected) void crepe.destroy(); });
     return () => {
-      alive = false;
-      crepe.destroy();
+      host.remove();
+      settled.then(() => { void crepe.destroy(); });
     };
   }, [docKey]);
 

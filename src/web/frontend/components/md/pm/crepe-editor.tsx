@@ -1,6 +1,6 @@
 // M6：crepe 整包宿主 + nx-kv 对接桥。挂载开关 ?ed=crepe（hash 参数），全量翻转属 E5。
 // 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、独立标题。
-// 未接（E3 续）：评论锚（anchorMarks）、选区菜单（onTextSel）、nxkv:// 点击分派、懒加载。
+// 未接（E3 续）：评论锚（anchorMarks）、附件 slash 插入、nxkv:// 点击分派、Mod-f 查找、懒加载。
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Crepe } from '@milkdown/crepe';
@@ -15,7 +15,9 @@ import type { EditorView } from '@milkdown/prose/view';
 import { toggleMark } from '@milkdown/prose/commands';
 import { looksLikeFileId } from '../../../../../shared/attach.js';
 import TitleArea from '../editor/title-area.js';
-import type { EditorApi, FileDropCtx } from '../editor/types.js';
+import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
+import { createSelEmitter } from '../editor/sel-emit.js';
+import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
 
 /** 面板 URL hash 带 ?ed=crepe 时编辑态走 crepe（任务页与文档页共用宿主开关）。 */
@@ -42,10 +44,13 @@ interface CrepeEditorProps {
   onFiles?: ((files: File[], ctx?: FileDropCtx) => void) | null;
   onSave?: (() => void) | null;
   editorApiRef?: RefObject<EditorApi | null> | null;
+  onTextSel?: ((info: SelectionInfo | null) => void) | null;
+  onCloseSelMenu?: (() => void) | null;
 }
 
 export default function CrepeEditor({
   body, docKey = '', onBody, separateTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
+  onTextSel, onCloseSelMenu,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -58,6 +63,13 @@ export default function CrepeEditor({
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
   // crepe 当前正文（自身 emit 的最新值）：外部 body 变化靠它判重，避免回声同步
+  const onTextSelRef = useRef(onTextSel);
+  onTextSelRef.current = onTextSel;
+  const onCloseSelMenuRef = useRef(onCloseSelMenu);
+  onCloseSelMenuRef.current = onCloseSelMenu;
+  const viewRef = useRef<EditorView | null>(null);
+  const selRef = useRef<SelectionInfo | null>(null);
+  const emitterRef = useRef<SelEmitter | null>(null);
   const lastMdRef = useRef(body);
   const readyRef = useRef<Promise<unknown> | null>(null);
 
@@ -72,7 +84,7 @@ export default function CrepeEditor({
     const crepe = new Crepe({
       root: host,
       defaultValue: bodyRef.current,
-      features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false },
+      features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
         // 附件图：正文里 src 是裸 fileId（nx-kv 约定），展示层映射成取文件接口，
@@ -118,7 +130,39 @@ export default function CrepeEditor({
     });
     // nx-kv 专有语法扩展：==高亮==
     crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule);
-    crepe.editor.use(savePlugin);
+    // 选区 → nx-kv SelMenu（crepe 自带工具栏已关）：坐标/markdown 口径照旧栈 selectionInfo，
+    // markdown 是「块 textContent 用空行拼」而非真序列化，blockIds 在 crepe 里没有（置空）
+    const emitter = createSelEmitter(
+      (view) => {
+        const { from, to } = view.state.selection;
+        if (from === to) return null;
+        const text = view.state.doc.textBetween(from, to, '\n');
+        if (!text.trim()) return null;
+        const parts: string[] = [];
+        view.state.doc.forEach((node, offset) => {
+          if (offset + node.nodeSize <= from || offset >= to) return;
+          parts.push(node.textContent);
+        });
+        const start = view.coordsAtPos(from);
+        const end = view.coordsAtPos(to);
+        return {
+          text, from, to, blockIds: [], markdown: parts.join('\n\n'),
+          x: (start.left + end.right) / 2, y: end.bottom + 8,
+        };
+      },
+      { view: viewRef, selection: selRef, onTextSel: onTextSelRef, onClose: onCloseSelMenuRef } as unknown as Parameters<typeof createSelEmitter>[1],
+    );
+    emitterRef.current = emitter;
+    const selPlugin = $prose(() => new Plugin({
+      view: (view) => {
+        viewRef.current = view;
+        return {
+          update: () => emitter.schedule(),
+          destroy: () => { emitter.cancel(); if (viewRef.current === view) viewRef.current = null; },
+        };
+      },
+    }));
+    crepe.editor.use(savePlugin).use(selPlugin);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
       api.markdownUpdated((_ctx, md, prev) => {
@@ -131,6 +175,8 @@ export default function CrepeEditor({
     settled.then(() => { if (!host.isConnected) void crepe.destroy(); });
     return () => {
       host.remove();
+      emitter.cancel();
+      emitterRef.current = null;
       if (crepeRef.current === crepe) crepeRef.current = null;
       settled.then(() => { void crepe.destroy(); });
     };

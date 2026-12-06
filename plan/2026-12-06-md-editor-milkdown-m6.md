@@ -101,12 +101,12 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 - [x] Mod-s → onSave：编辑器吃掉并 preventDefault，不与全局 save-shortcut 重复触发
 - [x] editorApi：focus / format / copySelection / deleteSelection 对着 editorViewCtx 实现
 - [x] 文档页独立标题：separateTitle → crepe 之上渲染 TitleArea（任务页标题在正文首行、composer 无标题）
+- [x] 选区菜单 onTextSel：关掉 Crepe.Feature.Toolbar，复用 nx-kv SelMenu（用户 2026-12-06 拍板）——
+      发射复用旧栈 createSelEmitter（rAF 合批），坐标/markdown 口径照旧 selectionInfo
 
 未接（翻转前必须补）：
 - [ ] 评论锚 anchorMarks / onAnchorClick / flashBlock：块 ID 由服务端 reconcile（ID 跟内容走），
       客户端按 seq + 文本定位后加 Decoration
-- [ ] 选区菜单 onTextSel：crepe 自带工具栏已覆盖 B/I/code/link；nx-kv SelMenu 独有的
-      「评论选中 / 复制 / 删除选区」需决定挂哪（关掉 crepe ToolBar 复用 SelMenu，或扩展 crepe 工具栏）
 - [ ] 附件插入 attachHost（crepe 自带 slash 菜单不含 nx-kv 附件）
 - [ ] nxkv:// 链接点击分派、Mod-f 查找条、crepe 懒加载（1.1M chunk）
 

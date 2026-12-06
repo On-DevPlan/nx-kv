@@ -36,9 +36,12 @@ export function useSidebarDrag({ prefs, patchPrefs, editing }: UseSidebarDragArg
     const zone = zoneOf(e, e.currentTarget);
     if (canDrop(dragRef.current, row, zone)) {
       e.dataTransfer.dropEffect = 'move';
-      setDropHint({ id: row.key || String(row.id), zone });
+      const id = row.key || String(row.id);
+      // 同值去重：dragover 事件高频触发，id+zone 没变就复用旧对象——
+      // 每次都造新对象会让 React 判定为变化，整棵侧栏树逐事件重渲染。
+      setDropHint((h) => (h && h.id === id && h.zone === zone ? h : { id, zone }));
     } else {
-      setDropHint(null);
+      setDropHint((h) => (h ? null : h));
     }
   };
   const onDragLeave = () => setDropHint((h) => (h ? null : h));

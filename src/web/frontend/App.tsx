@@ -25,6 +25,7 @@ import {
   activeTab,
   clearStoredModel,
   configSig,
+  layoutPersistSuspended,
   loadModel,
   openPanel,
   pruneBlankTabsets,
@@ -277,6 +278,9 @@ export default function App() {
     if (!model) return undefined;
     const listener = {
       onAfterAction: () => {
+        // 侧栏宽度拖拽中闸门挂着：每秒几十次 doAction 不剪枝不落盘（toJson 全量
+        // 序列化在慢机器上单帧跑不完，是拖拽卡顿主因之一）；pointerup 显式补一次。
+        if (layoutPersistSuspended()) return;
         if (pruningRef.current) return;
         pruningRef.current = true;
         try {

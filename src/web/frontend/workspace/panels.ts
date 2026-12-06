@@ -451,6 +451,28 @@ export function setTabsetAttrs(
   return true;
 }
 
+// ─── 落盘闸门 ───
+// 侧栏宽度拖拽会把 doAction 打到每秒几十次，App 的 onAfterAction 监听器每拍都跑
+// pruneBlankTabsets + saveModel（toJson 全量序列化）——这在慢机器上单帧跑不完，
+// 是「拖不动/十分卡顿」的主因之一。拖拽结束本来就会显式 saveModel 一次，中途的
+// 剪枝+落盘全是浪费：拖拽开始挂闸、结束摘闸，监听器见到闸就整段跳过。
+let persistGate = 0;
+
+/** 挂闸：模型变化监听器不再做剪枝+落盘（配对调用 resumeLayoutPersist）。 */
+export function suspendLayoutPersist(): void {
+  persistGate++;
+}
+
+/** 摘闸。与 suspend 必须一一配对（计数保护，防重入/防泄漏）。 */
+export function resumeLayoutPersist(): void {
+  persistGate = Math.max(0, persistGate - 1);
+}
+
+/** 闸门是否挂着（App 的 onAfterAction 监听器查询用）。 */
+export function layoutPersistSuspended(): boolean {
+  return persistGate > 0;
+}
+
 /**
  * 运行时补回被关掉的目录页签（停靠到主布局最左侧）。
  * 返回新 tabset id；已存在则直接返回现有 tabset id。

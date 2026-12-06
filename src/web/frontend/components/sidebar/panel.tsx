@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import type { Model } from 'flexlayout-react';
 import { Icon } from '../icons.jsx';
 import { useApp } from '../../app-context.jsx';
-import { saveModel, setTabsetAttrs, tabsetOfComponent, tabsetWeight } from '../../workspace.js';
+import { pruneBlankTabsets, saveModel, setTabsetAttrs, suspendLayoutPersist, resumeLayoutPersist, tabsetOfComponent, tabsetWeight } from '../../workspace.js';
 import { classifySideState, sideStateAttrs } from './side-state.js';
 import type { SideState } from './side-state.js';
 import { usePluginSidebar } from '../../plugin-host/registry.js';
@@ -136,6 +136,7 @@ export default function SidebarPanel() {
     const px = hostRef.current.getBoundingClientRect().width;
     dragRef.current = { startX: clientX, startPx: px, from: from === 'hidden' ? 'collapsed' : from, tsId };
     draggingRef.current = true;
+    suspendLayoutPersist(); // 拖拽中每次 doAction 都不剪枝不落盘；pointerup 显式补一次
     document.body.style.cursor = 'col-resize';
     setDragPhase(from === 'expanded' ? 'free' : 'hold');
     spLine('nx-sp-drag');
@@ -171,9 +172,13 @@ export default function SidebarPanel() {
 
   // move/up 挂 window（effect 常驻，dragRef 空时 no-op）：展开/rail 两分支是不同的 div，
   // 拖拽中跨分支会重挂 host——window 监听不受影响；splitter DOM 由库渲染，位置随布局走。
+  // pointermove 走 rAF 节流：每帧只取最后一次事件坐标处理一次（慢机器事件积压是
+  // 「拖不动」主因之一），坐标读改写全在帧内完成，不再逐事件打满主线程。
   useEffect(() => {
     if (!model) return undefined;
-    const move = (e: PointerEvent) => {
+    let raf = 0;
+    let pendingX: number | null = null;
+    const applyMove = (clientX: number) => {
       const d = dragRef.current;
       if (!d) return;
       // 目标像素 → weight：读当前渲染宽做比例缩放（逐帧收敛，见 DragSession 注释）
@@ -183,10 +188,14 @@ export default function SidebarPanel() {
         if (!host || !w || w <= 0) return;
         const cur = host.getBoundingClientRect().width;
         if (cur <= 0) return;
-        setTabsetAttrs(model, d.tsId, { weight: (w * targetPx) / cur, enableTabStrip: false });
+        const next = (w * targetPx) / cur;
+        // 收敛阈值：目标 weight 与当前差 <0.2%（约 1px）就不必再 doAction——
+        // 吸附/保持段每帧等值重写曾触发整树重渲染，纯浪费。
+        if (Math.abs(next - w) < w * 0.002) return;
+        setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false });
       };
       if (d.from === 'expanded') {
-        const raw = d.startPx + (e.clientX - d.startX);
+        const raw = d.startPx + (clientX - d.startX);
         if (raw >= MIN_PX) {
           adjust(raw);
           if (stateRef.current !== 'expanded') setState('expanded');
@@ -209,7 +218,7 @@ export default function SidebarPanel() {
           spLine(null);
         }
       } else {
-        const raw = d.startPx + (e.clientX - d.startX);
+        const raw = d.startPx + (clientX - d.startX);
         if (raw >= REOPEN_PX) {
           adjust(Math.max(MIN_PX, raw));
           if (stateRef.current !== 'expanded') setState('expanded');
@@ -228,14 +237,27 @@ export default function SidebarPanel() {
         }
       }
     };
+    const move = (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      pendingX = e.clientX;
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        const x = pendingX;
+        pendingX = null;
+        if (x !== null) applyMove(x);
+      });
+    };
     const up = () => {
       if (!dragRef.current) return;
       dragRef.current = null;
       draggingRef.current = false;
+      resumeLayoutPersist();
       document.body.style.cursor = '';
       setDragPhase('idle');
       spLine(null);
       splitterRef.current = null;
+      pruneBlankTabsets(model); // 拖拽中闸门挡掉了剪枝，收尾补一次（拖拽不会产生空壳，防御性）
       saveModel(model); // 拖拽全程只在这里落盘一次
     };
     window.addEventListener('pointermove', move);
@@ -245,6 +267,14 @@ export default function SidebarPanel() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      if (raf) window.cancelAnimationFrame(raf);
+      // effect 重挂/卸载时拖拽还在进行（如 model 换新）：摘闸+复位，别把闸漏挂
+      if (dragRef.current) {
+        dragRef.current = null;
+        draggingRef.current = false;
+        resumeLayoutPersist();
+        document.body.style.cursor = '';
+      }
     };
   }, [model, spLine]);
 

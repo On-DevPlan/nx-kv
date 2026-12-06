@@ -76,7 +76,11 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 - [x] 决策 + 上游核实（本文件）
 - [x] 依赖安装（@milkdown/crepe + @milkdown/kit 7.23.1，exact）
 - [ ] E0 规范化影响面速查（remark roundtrip 对样例库的差异统计）
-- [ ] E1 spike：crepe 挂载 + 最小存取回路 + 探针
+- [x] E1 spike：crepe 挂载 + 最小存取回路 + 探针（temp/probe-m6.mjs 6/6：挂载/键入
+      onBody → Ctrl+S PATCH 落库/二次编辑幂等/零 pageerror；序列化口径实测：`*`
+      列表保留、`1)`→`1.`、全篇规范化随首次保存发生）。接线：crepe-editor.tsx +
+      pm-editor-host.tsx 开关位（`?ed=crepe` hash 参数，task.tsx 507 行不加行）；
+      bundle：crepe+CodeMirror 落主 chunk 1.1M，E3 记懒加载项
 - [ ] E2 专有语法插件 ×5
 - [ ] E3 外挂件重接
 - [ ] E4 迁移决策点执行

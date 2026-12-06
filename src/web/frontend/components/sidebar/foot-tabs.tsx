@@ -26,7 +26,7 @@ export function FootTabs({
   onToggleEdit,
   setMenu,
 }: FootTabsProps) {
-  const { tabs } = splitFoot(items, prefs.footTabs);
+  const { tabs } = splitFoot(items, prefs.footTabs, prefs.footMore);
   if (!tabs.length) return null;
 
   const openMenu = (e: ReactMouseEvent<HTMLElement>, item: FootItem) => {
@@ -72,7 +72,7 @@ export function SideEditBar({ editing, onDone }: { editing: boolean; onDone: () 
   if (!editing) return null;
   return (
     <div className="sb-editbar">
-      <span className="tip">拖拽排序 · 右键可上移至选项卡</span>
+      <span className="tip">拖拽排序 · 右键上移选项卡 / 移入更多</span>
       <button type="button" className="btn" onClick={onDone}>完成</button>
     </div>
   );

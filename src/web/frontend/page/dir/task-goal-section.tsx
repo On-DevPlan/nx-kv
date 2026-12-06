@@ -67,7 +67,7 @@ export function goalSection({
         </span>
       ) : null}
       {declaredGoal && task != null ? (
-        <button type="button" className="ghost" onClick={openGoalLog} title="查看时间目标的每轮 check 记录">
+        <button type="button" className="btn ghost" onClick={openGoalLog} title="查看时间目标的每轮 check 记录">
           查看每轮 check 日志
         </button>
       ) : null}

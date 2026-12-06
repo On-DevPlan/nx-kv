@@ -26,6 +26,7 @@ import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import { createSelEmitter } from '../editor/sel-emit.js';
 import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
+import { remarkMathGuard } from './crepe-ext/math-guard.js';
 import { findPlugin } from './crepe-ext/find.js';
 import { useCrepeFind } from './crepe-ext/use-find.js';
 import { attachTriggerPlugin, insertEmbed } from './crepe-ext/attach-trigger.js';
@@ -103,9 +104,6 @@ export default function CrepeEditor({
   const openFindRef = useRef<(() => void) | null>(null);
   const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
   const attachLastKeyRef = useRef('');
-  const imgToolRef = useRef<HTMLDivElement | null>(null);
-  const syncImgToolRef = useRef<() => void>(() => {});
-
   // @ 附件面板：取数/过滤/键盘都归 useAttachPicker（与旧栈同一个 hook），只把插入换成 crepe 节点
   const picker = useAttachPicker({
     host: attachHost,
@@ -181,8 +179,10 @@ export default function CrepeEditor({
         },
       }));
     });
-    // nx-kv 专有语法扩展：==高亮==
-    crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule);
+    // nx-kv 专有语法扩展：==高亮==；行内公式护栏（孤立 $ 误配成公式时
+    // KaTeX 会把 ParseError 渲染进正文，须退回文本——跑在 crepe 自带
+    // remark-math 之后，本文件的 use 顺序天然满足）
+    crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule).use(remarkMathGuard);
     // 选区 → nx-kv SelMenu（crepe 自带工具栏已关）：坐标/markdown 口径照旧栈 selectionInfo，
     // markdown 是「块 textContent 用空行拼」而非真序列化，blockIds 在 crepe 里没有（置空）
     const emitter = createSelEmitter(
@@ -210,7 +210,7 @@ export default function CrepeEditor({
       view: (view) => {
         viewRef.current = view;
         return {
-          update: () => { emitter.schedule(); syncImgToolRef.current(); },
+          update: () => { emitter.schedule(); },
           destroy: () => { emitter.cancel(); if (viewRef.current === view) viewRef.current = null; },
         };
       },
@@ -245,86 +245,8 @@ export default function CrepeEditor({
       } catch { /* 未就绪：保持 textContent 兜底 */ }
     });
 
-    // ── 图片工具胶囊条：选中 image_block 时挂到图片下方（预览 / 放大 / 缩小 / 1:1）。
-    // 选中态用 crepe 自己的 .milkdown-image-block.selected（不走 PM NodeSelection）；
-    // 缩放走 crepe 原生 ratio 属性（序列化成 ![alt|0.6]，字节不动）；双击图片开灯箱
-    const tool = document.createElement('div');
-    tool.className = 'mdw-imgtool';
-    tool.hidden = true;
-    host.appendChild(tool);
-    imgToolRef.current = tool;
-    const mkBtn = (label: string, title: string) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'mdw-imgtool-btn';
-      b.textContent = label;
-      b.title = title;
-      return b;
-    };
-    const selectedImg = () => {
-      const view = viewRef.current;
-      if (!view) return null;
-      const wrap = host.querySelector('.milkdown-image-block.selected');
-      const img = wrap?.querySelector('img');
-      if (!wrap || !img) return null;
-      // doc 里按 nodeDOM 找到该块的位置（ratio 落在节点 attrs 上）；普通循环，
-      // 回调赋值给 let 会被 TS 收窄成 never
-      let pos = -1;
-      let hitNode: PmNode | null = null;
-      let off = 0;
-      for (const child of view.state.doc.content.content) {
-        if (view.nodeDOM(off) === wrap) { pos = off; hitNode = child; break; }
-        off += child.nodeSize;
-      }
-      return pos >= 0 && hitNode ? { pos, node: hitNode, img } : null;
-    };
-    const clampRatio = (r: number) => Math.min(1, Math.max(0.2, Math.round(r * 10) / 10));
-    const zoom = (d: number) => (e: Event) => {
-      e.preventDefault();
-      const c = selectedImg();
-      if (!c) return;
-      const r = clampRatio(Number(c.node.attrs.ratio ?? 1) + d);
-      viewRef.current?.dispatch(viewRef.current.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ratio: r }));
-    };
-    const btnPreview = mkBtn('预览', '预览大图');
-    const btnIn = mkBtn('+', '放大');
-    const btnOut = mkBtn('－', '缩小');
-    const btnReset = mkBtn('1:1', '恢复原始大小');
-    btnIn.addEventListener('pointerdown', zoom(0.1));
-    btnOut.addEventListener('pointerdown', zoom(-0.1));
-    btnReset.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const c = selectedImg();
-      if (!c) return;
-      viewRef.current?.dispatch(viewRef.current.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ratio: 1 }));
-    });
-    btnPreview.addEventListener('pointerdown', (e) => e.preventDefault());
-    btnPreview.addEventListener('click', () => {
-      const c = selectedImg();
-      const src = c?.img.getAttribute('src') || '';
-      if (!src) return;
-      if (!openAttachmentPreview({ src, kind: 'img', label: c?.img.getAttribute('alt') || '' })) {
-        window.open(src, '_blank', 'noreferrer');
-      }
-    });
-    tool.append(btnPreview, btnIn, btnOut, btnReset);
-    const syncImgTool = () => {
-      const c = selectedImg();
-      if (!c) { tool.hidden = true; return; }
-      const r = c.img.getBoundingClientRect();
-      if (!r.width) { tool.hidden = true; return; }
-      tool.hidden = false;
-      tool.style.left = `${Math.round(r.left)}px`;
-      tool.style.top = `${Math.round(r.bottom + 8)}px`;
-    };
-    syncImgToolRef.current = syncImgTool;
-    // PM 事务不兜全部场景：初始选区已落在图上（正文以图开头）或重复点同一张图时，
-    // 点击不产生新事务，selectNode 只改 class 不发 update——pointer 后兜底刷一次
-    const onPointer = () => setTimeout(syncImgTool, 0);
-    host.addEventListener('pointerdown', onPointer, true);
-    // 滚动时 PM 不发事务，胶囊会漂——捕获滚容器的滚动跟着重定位
-    const onScroll = () => syncImgTool();
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    // ── 双击图片开灯箱（全屏预览）。编辑态不放工具胶囊条——缩放/1:1 只在预览态有
+    //（lightbox 里的胶囊）；文档内图片大小走 crepe 原生 resize 拖拽（改 ratio，序列化 ![alt|0.6]）
     const onDbl = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t?.closest) return;
@@ -345,10 +267,6 @@ export default function CrepeEditor({
       emitter.cancel();
       emitterRef.current = null;
       if (crepeRef.current === crepe) crepeRef.current = null;
-      imgToolRef.current = null;
-      syncImgToolRef.current = () => {};
-      host.removeEventListener('pointerdown', onPointer, true);
-      window.removeEventListener('scroll', onScroll, { capture: true } as EventListenerOptions);
       host.removeEventListener('dblclick', onDbl);
       settled.then(() => { void crepe.destroy(); });
     };

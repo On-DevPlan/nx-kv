@@ -8,10 +8,14 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { unified } from 'unified';
 import type { Root } from 'mdast';
+import { downgradeBogusInlineMath } from './ext/math-guard.js';
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
-/** markdown 源 → mdast（GFM 表格/删除线/任务框/脚注/自动链接 + math 节点在内）。 */
+/** markdown 源 → mdast（GFM 表格/删除线/任务框/脚注/自动链接 + math 节点在内；
+ * 误配的行内公式——value 里还有裸 `$`——退回文本，见 ext/math-guard.ts）。 */
 export function parseMd(src: string): Root {
-  return processor.parse(src) as Root;
+  const tree = processor.parse(src) as Root;
+  downgradeBogusInlineMath(tree as never, src);
+  return tree;
 }

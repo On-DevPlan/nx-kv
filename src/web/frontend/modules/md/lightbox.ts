@@ -2,8 +2,8 @@
 //
 // 一个**文档级委托监听**覆盖全部渲染面（编辑预览 / 旁路原文 / 弹层 / 组页……），不往每个渲染点接线——
 // md-parse 出来的 `img.md-att-img` / `a.md-att` 是稳定标记：
-//   - 点图片 → 灯箱放大（卡片式面板：顶部工作条 + 右上圆形关闭钮；遮罩 / Esc / 关闭钮三路关闭）；
-//   - 点 PDF 附件 → 灯箱内嵌 iframe 预览（浏览器原生 PDF 查看器），顶部同样给下载 / 新窗口；
+//   - 点图片 → 灯箱放大（卡片式面板：右上圆形关闭钮 + 遮罩最底部工具胶囊条；遮罩 / Esc / 关闭钮三路关闭）；
+//   - 点 PDF 附件 → 灯箱内嵌 iframe 预览（浏览器原生 PDF 查看器），胶囊条给下载 / 新窗口打开；
 //   - 其它类型（docx/zip/…）维持默认下载，不拦。
 // 灯箱是命令式 DOM（非 React state）：预览是纯展示，不参与布局与路由，state 化只会把
 // 「点了张图」抬进 App 的重渲染路径。useEffect 返回卸载函数，测试可清。
@@ -40,20 +40,17 @@ export function installAttachmentPreview(): () => void {
   const card = document.createElement('div');
   card.className = 'md-lightbox-card';
 
-  const head = document.createElement('div');
-  head.className = 'md-lightbox-head';
-  const name = document.createElement('span');
-  name.className = 'md-lightbox-name';
+  // 下载 / 新窗口打开（反馈定版：顶栏 md-lightbox-head 已删，两个动作并入底部工具胶囊条；
+  // PDF 态也走这条，所以胶囊不再按 kind 整条隐藏，只隐藏缩放三钮）
   const dl = document.createElement('a');
-  dl.className = 'md-lightbox-act';
+  dl.className = 'md-lightbox-capsule-act';
   dl.textContent = '下载';
   dl.setAttribute('download', '');
   const openInTab = document.createElement('a');
-  openInTab.className = 'md-lightbox-act';
+  openInTab.className = 'md-lightbox-capsule-act';
   openInTab.textContent = '新窗口打开';
   openInTab.target = '_blank';
   openInTab.rel = 'noreferrer';
-  head.append(name, dl, openInTab);
 
   const body = document.createElement('div');
   body.className = 'md-lightbox-body';
@@ -72,17 +69,54 @@ export function installAttachmentPreview(): () => void {
   closeBtn.setAttribute('aria-label', '关闭预览');
   closeBtn.textContent = '×';
 
+  // 工具胶囊条（反馈定版：缩放/1:1 只属于全屏预览态，编辑态不出现）：放大 / 缩小 / 1:1。
+  // 缩放是展示层的 transform，不动文档字节；PDF 态整条隐藏。每次打开都复位 1:1。
+  // 胶囊挂在 overlay 直下（不是 body 内）——贴整个遮罩最底部，放大后的图片从它底下穿过。
+  const capsule = document.createElement('div');
+  capsule.className = 'md-lightbox-capsule';
+  const mkCapBtn = (label: string, title: string) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'md-lightbox-capsule-btn';
+    b.textContent = label;
+    b.title = title;
+    // 胶囊浮在图片上方：pointerdown preventDefault，避免按钮抢占焦点/选中图片
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    return b;
+  };
+  const ZOOM_MIN = 0.2;
+  const ZOOM_MAX = 4;
+  let zoomScale = 1;
+  const applyZoom = () => {
+    img.style.transform = zoomScale === 1 ? '' : `scale(${zoomScale})`;
+  };
+  const zoomBy = (factor: number) => {
+    zoomScale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(zoomScale * factor * 100) / 100));
+    applyZoom();
+  };
+  const capIn = mkCapBtn('＋', '放大');
+  const capOut = mkCapBtn('－', '缩小');
+  const capReset = mkCapBtn('1:1', '恢复原始大小');
+  capIn.addEventListener('click', () => zoomBy(1.25));
+  capOut.addEventListener('click', () => zoomBy(1 / 1.25));
+  capReset.addEventListener('click', () => { zoomScale = 1; applyZoom(); });
+  // 动作（下载/新窗口）在左，分隔线，缩放三钮在右；缩放钮仅图片态显示
+  capsule.append(dl, openInTab, capIn, capOut, capReset);
+
   body.append(img, frame, closeBtn);
-  card.append(head, body);
-  overlay.append(card);
+  card.append(body);
+  overlay.append(card, capsule);
 
   function open({ src, kind, label }: LightboxOpenArgs) {
-    name.textContent = label || '';
     dl.href = src;
     dl.setAttribute('download', label || '');
+    dl.title = label || '';
     openInTab.href = src;
     img.hidden = kind !== 'img';
     frame.hidden = kind !== 'pdf';
+    capIn.hidden = capOut.hidden = capReset.hidden = kind !== 'img'; // 缩放只对图片有意义
+    zoomScale = 1;
+    applyZoom();
     if (kind === 'img') img.src = src;
     else frame.src = src;
     overlay.hidden = false;
@@ -93,6 +127,8 @@ export function installAttachmentPreview(): () => void {
     overlay.hidden = true;
     img.src = '';
     frame.src = 'about:blank'; // 停掉 PDF 查看器（否则它在后台继续吃内存）
+    zoomScale = 1;
+    applyZoom();
     document.removeEventListener('keydown', onKey);
   }
   function onKey(e: KeyboardEvent) {

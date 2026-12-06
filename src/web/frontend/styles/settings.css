@@ -112,8 +112,10 @@ footer code {
 }
 .embed-file:hover { background: var(--soft-2); }
 
-/* ---------- 任务编辑器（选择 / 粘贴 / 拖入 三路共用） ---------- */
-.editor {
+/* ---------- 任务编辑器（选择 / 粘贴 / 拖入 三路共用） ----------
+   :not(.ProseMirror)：milkdown 的编辑根元素也带 .editor 类，这里会被套上 flex+gap:12px，
+   正文每两块之间凭空垫 12px（反馈「行间隔大」的根因），必须排除 */
+.editor:not(.ProseMirror) {
   position: relative;
   display: flex;
   flex-direction: column;

@@ -2,11 +2,14 @@
 //
 // 三态（见 side-state.ts）：expanded 展开 / collapsed icon 按钮轨 / hidden 完全隐藏。
 // 宽度拖拽用**原生 splitter 的那条线**：pointerdown 被拦下（库默认拖拽不启动），接到自定义手感——
-//   展开态：>200px 跟手；166~200 吸附带**锁死 200**（先固定）；<166 实时切 icon 轨；
-//           再往左拖过 HIDE_PX → 完全隐藏
-//   icon 轨：右缘右拖 >120px → 实时展开到 max(200, raw)；左拖过 HIDE_PX → 完全隐藏
+//   展开态：>下限 跟手；下限-34px 吸附带**锁死下限**；再窄实时切 icon 轨；
+//           再往左拖过 24px → 完全隐藏
+//   icon 轨：右缘右拖 >120px → 实时展开到 max(下限, raw)；左拖过 24px → 完全隐藏
 //   隐藏态：tabset 宽 0、不吃拖拽；左缘热区 hover 浮出圆角面板（盖在内容之上），移开自动收起
-// 200px 下限只由这套手感保证；weight 缺省值仅在按钮点击的程序化切换时落。
+// 手感判定在 width-drag.ts（纯函数，可单测）：**下限按起拖时的实际宽度缩放**——
+// 窄窗口下侧栏本就不足 200px，用绝对阈值会把「右移几像素」判成「越线收起」，
+// 侧栏塌成 icon 轨、整棵目录树卸载重挂 = 闪屏（见 width-drag.ts 头注）。
+// weight 缺省值仅在按钮点击的程序化切换时落。
 // px ↔ weight 换算在拖拽开始取一次：拖拽只改行内分配、行宽不变，比例恒定。
 //
 // ⚠️ 0.11 用 portal 渲染 tab 内容（layout_moveables_home）：侧栏 host 的祖先里**没有
@@ -17,16 +20,14 @@ import { createPortal } from 'react-dom';
 import type { Model } from 'flexlayout-react';
 import { Icon } from '../icons.jsx';
 import { useApp } from '../../app-context.jsx';
-import { pruneBlankTabsets, saveModel, setTabsetAttrs, suspendLayoutPersist, resumeLayoutPersist, tabsetOfComponent, tabsetWeight } from '../../workspace.js';
+import { pruneBlankTabsets, saveModel, setTabsetAttrs, siblingWeightSum, suspendLayoutPersist, resumeLayoutPersist, tabsetOfComponent, tabsetWeight } from '../../workspace.js';
 import { classifySideState, sideStateAttrs } from './side-state.js';
 import type { SideState } from './side-state.js';
+import { startWidthDrag, stepWidthDrag, rowAvailablePx, weightForWidth, renderedPx } from './width-drag.js';
+import type { WidthDragState, WidthGeometry } from './width-drag.js';
 import { usePluginSidebar } from '../../plugin-host/registry.js';
 import Sidebar from './index.jsx';
 
-const MIN_PX = 200;    // 展开态刚性下限（= 吸附带的上缘）
-const DETENT_PX = 166; // 吸附带下缘：越过才收起（200 - 34 阻尼行程，未突破松手即回弹 200）
-const REOPEN_PX = 120; // icon 轨拖出：越过即展开
-const HIDE_PX = 24;    // 再往左拖过这条线 → 完全隐藏
 const FLOAT_CLOSE_MS = 180; // 鼠标移出浮出面板后的收起宽限（跨过面板与热区之间的缝）
 const HOT_PX = 10;     // 隐藏态：屏幕左缘这条宽度内 hover → 浮出目录面板
 
@@ -36,14 +37,17 @@ interface WeightedNode {
   getAttributes?: () => Record<string, unknown>;
 }
 
-/** 一次拖拽的会话。像素目标→weight 用「每帧自校正」：读当前渲染宽，把 weight 按
- *  目标/当前 比例缩放——不预存换算基准（portal 渲染下 host 宽与 weight 布局宽有
- *  常数偏差，预存基准会把吸附点带偏 5% 左右）。startPx 只是 raw 的参考起点。 */
+/** 一次拖拽的会话。像素目标→weight 用**精确反解**（weightForWidth，见 width-drag.ts）：
+ *  FlexLayout 按 flex-grow 比例分行内空间（px = A*w/(w+S)），线性比例换算只在
+ *  「目标与当前很接近」时近似成立，从 icon 轨跳回展开态时误差极大 → 宽度要爬好几帧
+ *  （实测 29.6 → 166 → 196 → 207 → …），每帧一次全工作区重渲染 = 视觉上的「弹一下」。 */
 interface DragSession {
   startX: number;
-  startPx: number;
-  from: SideState;
   tsId: string;
+  /** 拖拽手感状态（模式 + 迟滞阈值），判定见 width-drag.ts。 */
+  width: WidthDragState;
+  /** 行内几何（A 与 S）：起拖时一次取定，整场拖拽不变。 */
+  geom: WidthGeometry;
 }
 
 /** 拖拽阶段（驱动提示气泡与 splitter 线色）：idle 无拖拽。 */
@@ -68,6 +72,8 @@ export default function SidebarPanel() {
   const pluginEntries = usePluginSidebar();
   const [state, setState] = useState<SideState>(() => initialSideState(model));
   const [dragPhase, setDragPhase] = useState<DragPhase>('idle');
+  // 吸附带锁定宽度（px）：窄窗口下下限按实际宽缩放，提示得显示真实值而不是写死 200。
+  const [lockPx, setLockPx] = useState(0);
   const [floatOpen, setFloatOpen] = useState(false); // 隐藏态：左缘 hover 浮出的圆角面板
   const hostRef = useRef<HTMLDivElement | null>(null);
   const attachHost = useCallback((el: HTMLDivElement | null) => { hostRef.current = el; }, []);
@@ -134,7 +140,23 @@ export default function SidebarPanel() {
       setFloatOpen(false);
     }
     const px = hostRef.current.getBoundingClientRect().width;
-    dragRef.current = { startX: clientX, startPx: px, from: from === 'hidden' ? 'collapsed' : from, tsId };
+    // 手感状态：展开态起手用展开空间（下限按实际宽缩放），icon 轨起手用轨道空间。
+    const origin = from === 'expanded' ? 'expanded' : 'rail';
+    // 行内几何（A 与 S）：**起拖时一次取定**——A 由当前（实测宽, weight, S）反解，
+    // 整场拖拽复用同一份。换态那一帧模型已改、DOM 还没重渲染，此时读到的宽与
+    // weight 不是一对，用它们反解会算偏 → 宽度多爬几帧。
+    const w0 = tabsetWeight(model, tsId);
+    const sib = siblingWeightSum(model, tsId);
+    const geom: WidthGeometry = {
+      availPx: w0 ? rowAvailablePx(px, w0, sib) : 0,
+      siblingWeight: sib,
+    };
+    dragRef.current = {
+      startX: clientX,
+      tsId,
+      width: startWidthDrag(origin, px),
+      geom,
+    };
     draggingRef.current = true;
     suspendLayoutPersist(); // 拖拽中每次 doAction 都不剪枝不落盘；pointerup 显式补一次
     document.body.style.cursor = 'col-resize';
@@ -181,63 +203,66 @@ export default function SidebarPanel() {
     const applyMove = (clientX: number) => {
       const d = dragRef.current;
       if (!d) return;
-      // 目标像素 → weight：读当前渲染宽做比例缩放（逐帧收敛，见 DragSession 注释）
+      // 目标像素 → weight：**精确反解**（FlexLayout 按 flex-grow 比例分行内空间：
+      // 侧栏宽 = A*w/(w+S)，A=行内可用宽、S=兄弟权重和，两者**起拖时取定**）。
+      // 旧的线性比例换算（next = w*目标px/当前px）只在「目标与当前很接近」时近似成立；
+      // 从 icon 轨跳回展开态时误差极大 → 宽度要爬好几帧（实测 29.6 → 166 → 196 → 207 → …），
+      // 每帧一次全工作区重渲染 = 用户看到的「宽度持续抖动」。
+      //
+      // ⚠️ A/S 必须是**快照**而不是每帧重算：写 weight 后模型已变、DOM 还没重渲染，
+      // 此时读到的 DOM 宽与模型 weight 不是一对，反推的 A 会偏 → 下一帧目标又偏 →
+      // 正反馈 = 抖动。起拖时取一次，整场拖拽复用。
       const adjust = (targetPx: number) => {
-        const host = hostRef.current;
         const w = tabsetWeight(model, d.tsId);
-        if (!host || !w || w <= 0) return;
-        const cur = host.getBoundingClientRect().width;
-        if (cur <= 0) return;
-        const next = (w * targetPx) / cur;
-        // 收敛阈值：目标与当前差 <1.5px 就不再写。写 weight 会触发 FlexLayout 整树
-        // 重渲染 + 兄弟 tabset weight 归一化，归一化又轻微挪动本栏渲染宽——0.2% 级
-        // 旧阈值在 1.25 倍 DPI 取整 + 归一化反馈下永远收不了敛，逐帧全工作区重渲染，
-        // 拖拽时整块「闪」（实测：主线程零长任务、143fps 满帧仍闪，瓶颈在渲染不在算）。
+        if (!w || w <= 0) return;
+        const next = weightForWidth(targetPx, d.geom);
+        if (next === null) return;
+        // 收敛阈值：拿**模型空间**的预测宽（renderedPx）跟目标比，不读 DOM 实测宽——
+        // DOM 要到下一帧才跟上，读它会永远差一截 → 逐帧加码 → 宽度越走越快（抖动）。
         // 1.5px 的定位误差肉眼不可见。
-        if (Math.abs(next - w) < (1.5 * w) / cur) return;
-        setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false });
+        const curPx = renderedPx(w, d.geom);
+        if (Math.abs(targetPx - curPx) < 1.5) return;
+        // minWidth 一并写回 1：从 icon 轨/隐藏态拖回展开时，模型里还留着 0/1 的旧值。
+        setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false, minWidth: 1 });
       };
-      if (d.from === 'expanded') {
-        const raw = d.startPx + (clientX - d.startX);
-        if (raw >= MIN_PX) {
-          adjust(raw);
-          if (stateRef.current !== 'expanded') setState('expanded');
-          setDragPhase('free');
-          spLine(null);
-        } else if (raw >= DETENT_PX) {
-          adjust(MIN_PX); // 吸附：锁死 200
-          if (stateRef.current !== 'expanded') setState('expanded');
-          setDragPhase('detent');
-          spLine('nx-sp-detent');
-        } else if (raw >= HIDE_PX) {
-          setTabsetAttrs(model, d.tsId, sideStateAttrs('collapsed'));
-          if (stateRef.current !== 'collapsed') setState('collapsed');
-          setDragPhase('cross');
-          spLine('nx-sp-cross');
-        } else {
-          setTabsetAttrs(model, d.tsId, sideStateAttrs('hidden'));
-          if (stateRef.current !== 'hidden') setState('hidden');
-          setDragPhase('cross');
-          spLine(null);
-        }
+      // 手感判定（纯函数，见 width-drag.ts）：指针位移 → 目标模式 + 目标宽度。
+      // 迟滞与「下限按实际宽缩放」都在那边，保证右移永不误触收起（窄窗口闪屏的根因）。
+      const prevMode = d.width.mode;
+      const step = stepWidthDrag(d.width, d.startX, clientX);
+      d.width = step.state;
+      const mode = step.state.mode;
+      if (step.width !== null) {
+        adjust(step.width);
+        if (stateRef.current !== 'expanded') setState('expanded');
+      } else if (mode === 'collapsed') {
+        // 只在**真正切模式的那一帧**写模型：塌到 icon 轨后每帧都写同一份属性
+        // = 每帧一次全工作区重渲染，白烧 CPU。
+        if (prevMode !== 'collapsed') setTabsetAttrs(model, d.tsId, sideStateAttrs('collapsed'));
+        if (stateRef.current !== 'collapsed') setState('collapsed');
       } else {
-        const raw = d.startPx + (clientX - d.startX);
-        if (raw >= REOPEN_PX) {
-          adjust(Math.max(MIN_PX, raw));
-          if (stateRef.current !== 'expanded') setState('expanded');
-          setDragPhase('reopen');
-          spLine('nx-sp-drag');
-        } else if (raw >= HIDE_PX) {
-          setTabsetAttrs(model, d.tsId, sideStateAttrs('collapsed'));
-          if (stateRef.current !== 'collapsed') setState('collapsed');
-          setDragPhase('hold');
-          spLine(null);
-        } else {
-          setTabsetAttrs(model, d.tsId, sideStateAttrs('hidden'));
-          if (stateRef.current !== 'hidden') setState('hidden');
-          setDragPhase('cross');
-          spLine(null);
-        }
+        if (prevMode !== 'hidden') setTabsetAttrs(model, d.tsId, sideStateAttrs('hidden'));
+        if (stateRef.current !== 'hidden') setState('hidden');
+      }
+      // 提示态与 splitter 配色：拖拽期只报「要去哪」，松手后才落定。
+      if (step.phase === 'free') {
+        setDragPhase('free');
+        spLine(null);
+      } else if (step.phase === 'detent') {
+        setDragPhase('detent');
+        setLockPx(step.state.floor);
+        spLine('nx-sp-detent');
+      } else if (step.phase === 'reopen') {
+        setDragPhase('reopen');
+        spLine('nx-sp-drag');
+      } else if (step.phase === 'collapse') {
+        setDragPhase('cross');
+        spLine('nx-sp-cross');
+      } else if (step.phase === 'hold') {
+        setDragPhase('hold');
+        spLine(null);
+      } else {
+        setDragPhase('cross');
+        spLine(null);
       }
     };
     const move = (e: PointerEvent) => {
@@ -370,9 +395,19 @@ export default function SidebarPanel() {
     );
   }
 
-  if (state === 'collapsed') {
-    return (
-      <div ref={attachHost} className="nx-rail-host">
+  // 展开态与 icon 轨共用**同一棵侧栏树 DOM**：换态只切可见性，不卸载重建。
+  // 重建的后果（实测真实实例 67 行树）：整棵树重建 = 90ms 主线程长任务（白一下），
+  // 且 Sidebar 内部「哪些仓库展开了」的 state 随之丢失 → 拖回来时整棵树从
+  // 「展开的任务行」塌回「只有仓库行」，内容整体变形 = 肉眼看到的闪。
+  const treeHidden = state !== 'expanded';
+  const railHidden = state !== 'collapsed';
+
+  return (
+    <div ref={attachHost} className="nx-side-host">
+      <div className="nx-side-tree" hidden={treeHidden}>
+        {sidebarEl({ onHide: hide })}
+      </div>
+      <div className="nx-rail-host" hidden={railHidden}>
         <button className="nx-rail" title="展开目录" aria-label="展开目录" onClick={expand}>
           <span className="nx-rail-btn" aria-hidden>»</span>
           <span className="nx-rail-label">目录</span>
@@ -409,25 +444,15 @@ export default function SidebarPanel() {
             <Icon name="gear" size={15} />
           </button>
         </div>
-        <div
-          className="nx-side-grip"
-          onPointerDown={onGripDown}
-          role="separator" aria-orientation="vertical" aria-label="拖拽展开目录"
-        />
-        {dragPhase === 'cross' && <div className="nx-side-tip danger">松手收起为 icon 轨</div>}
       </div>
-    );
-  }
-
-  return (
-    <div ref={attachHost} className="nx-side-host">
-      {sidebarEl({ onHide: hide })}
       <div
         className="nx-side-grip"
         onPointerDown={onGripDown}
-        role="separator" aria-orientation="vertical" aria-label="拖拽调整目录宽度"
+        role="separator" aria-orientation="vertical"
+        aria-label={railHidden ? '拖拽调整目录宽度' : '拖拽展开目录'}
       />
-      {dragPhase === 'detent' && <div className="nx-side-tip warn">已固定 200px · 继续左拖收起</div>}
+      {dragPhase === 'cross' && <div className="nx-side-tip danger">松手收起为 icon 轨</div>}
+      {dragPhase === 'detent' && <div className="nx-side-tip warn">已固定 {lockPx}px · 继续左拖收起</div>}
       {dragPhase === 'reopen' && <div className="nx-side-tip">松手完成展开</div>}
     </div>
   );

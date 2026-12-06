@@ -434,6 +434,24 @@ export function tabsetWeight(model: Model | null | undefined, tabsetId: string |
   return w;
 }
 
+/**
+ * 某个 tabset **同一行内**的兄弟 tabset 权重和（FlexLayout 按 flex-grow 比例分
+ * 行内空间：兄弟权重和 S 参与 px ↔ weight 换算，缺了它换算就是错的）。
+ */
+export function siblingWeightSum(model: Model | null | undefined, tabsetId: string | null | undefined): number {
+  if (!model || !tabsetId) return 0;
+  const node = model.getNodeById(tabsetId);
+  const parent = node?.getParent();
+  if (!parent) return 0;
+  let sum = 0;
+  for (const child of parent.getChildren()) {
+    if (child.getId() === tabsetId) continue;
+    if (child.getType() !== 'tabset') continue;
+    sum += (child as TabSetNode).getWeight();
+  }
+  return sum;
+}
+
 /** 改 tabset 属性（weight / enableTabStrip …）；目标不存在时安全 no-op */
 export function setTabsetAttrs(
   model: Model | null | undefined,

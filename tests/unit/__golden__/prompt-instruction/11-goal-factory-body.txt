@@ -3,6 +3,8 @@
 〔项目上下文〕工作目录 D:/DevProjects/my/github/nx-kv 未登记为本机仓库，本次交付没有项目介绍 / 组上下文。登记（不需要 .git，给 key 即可）：nx-kv repo add "D:/DevProjects/my/github/nx-kv" --key <key>
 </nx-kv.context>
 <nx-kv.timecheck>
+调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列,列出todo列表. 
+
 〔时间目标〕任务 #301 正在计时：持续 2小时，已过 5分钟（4%），剩余 1小时55分钟。
 
 把剩余时间当成质量预算，而不是等着被消耗的倒计时。
@@ -21,11 +23,13 @@
 - 可用的角度：换模块 / 换真实数据 / 换验证方式（手动走一遍、加回归、加边界）/ 补测试 / 补文档 / 性能 / 无障碍 / 错误路径 / 可维护性 / 下一位接手的人会踩什么坑。
 - 如果确实卡住：把卡点写成最小可复现实验，派 sub agent 独立调查；不要用 sleep 或反复汇报同一个现状来填时间。
 
+一直进行check 不要等待时间完成才done
 每轮检查：nx-kv timegoal check --task task:nx-kv:301 --summary "<本轮具体产出与证据>"
 附加要求（发布方）：
 golden 覆盖出厂正文
 </nx-kv.timecheck>
 <nx-kv.timegoal>
+调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列 
 〔时间目标 · 启动〕本任务领取即计时，持续 2小时（截止 ）。
 时间目标是质量预算，不是倒计时：到点前把交付做扎实，到点后把改动收敛到可交接。
 - 每轮推进先执行：nx-kv timegoal check --task task:nx-kv:301 --summary "<本轮具体产出与证据>"

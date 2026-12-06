@@ -203,9 +203,10 @@ export default function PromptTemplatesSection() {
           </div>
 
           <PromptTemplateEditor
+            key={selected.id}
             segment={selected.id}
             label={selected.label}
-            builtinText={selected.template}
+            builtinText={selected.templates[0]?.text ?? selected.template}
             seg={segTemplates[selected.id]}
             onChanged={() => loadRegistry(() => undefined)}
           />

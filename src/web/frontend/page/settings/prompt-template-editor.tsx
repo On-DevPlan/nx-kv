@@ -47,27 +47,42 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
     setEditId(activeId);
   }, [segment, activeId]);
 
-  // 选中的模板变化 → 同步正文（列表刷新前的空窗期保留当前内容，不闪空）
+  // 选中的模板变化 / 库里的正文被外部刷新 → 同步正文。
+  // 只有「切换了模板」或「当前正文还停在上次同步值」（用户没改过）才覆盖；
+  // 用户正在输入时，注册表刷新（保存/改名/删除/重载）不许冲掉草稿。
+  const syncedRef = useRef('');
+  const lastSyncedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (editId === 'builtin') {
-      setEditText(builtinText);
-      return;
-    }
-    const hit = (seg?.items || []).find((t) => t.id === editId);
-    if (hit) setEditText(hit.text);
-  }, [editId, segment, builtinText, seg]);
+    const key = `${segment}\u0000${editId}`;
+    const stored = editId === 'builtin'
+      ? builtinText
+      : (seg?.items || []).find((t) => t.id === editId)?.text;
+    if (stored == null) return;
+    const keyChanged = syncedRef.current !== key;
+    const untouched = lastSyncedRef.current === null || editText === lastSyncedRef.current;
+    if (!keyChanged && !untouched) return;
+    syncedRef.current = key;
+    if (stored !== editText) setEditText(stored);
+    lastSyncedRef.current = stored;
+  }, [editId, segment, builtinText, seg, editText]);
 
   const isBuiltin = editId === 'builtin';
   const hit = items.find((t) => t.id === editId);
   const dirty = !isBuiltin && !!hit && editText !== hit.text;
 
-  // 切段 / 卸载时把未保存的正文带走——切段直接丢草稿比「操作逻辑奇怪」更糟
-  const draftRef = useRef({ segment, editId, text: editText, dirty });
-  draftRef.current = { segment, editId, text: editText, dirty };
+  // 卸载（关面板 / 切段 remount）时把未保存的正文带走；名字必须一起带，
+  // 只传 text 会让后端把模板名重置成「未命名模板」。落盘后通知父级刷新，
+  // 否则重新挂载时拿到的还是刷新前的旧快照。
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const draftRef = useRef({ segment, editId, name: hit?.name || '', text: editText, dirty });
+  draftRef.current = { segment, editId, name: hit?.name || '', text: editText, dirty };
   useEffect(() => () => {
     const d = draftRef.current;
-    if (!d.dirty || d.editId === 'builtin') return;
-    void savePromptTemplate({ segment: d.segment, id: d.editId, text: d.text }).catch(() => undefined);
+    if (!d.dirty || d.editId === 'builtin' || !d.name) return;
+    void savePromptTemplate({ segment: d.segment, id: d.editId, name: d.name, text: d.text })
+      .then(() => onChangedRef.current())
+      .catch(() => undefined);
   }, [segment]);
 
   const guard = (fn: () => Promise<void>) => {
@@ -85,6 +100,8 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       if (dirty && hit) await savePromptTemplate({ segment, id: hit.id, name: hit.name, text: editText });
       await activatePromptTemplate(segment, id);
       setEditId(id);
+      setRenamingId('');
+      setRenameVal('');
       onChanged();
     });
 
@@ -97,15 +114,18 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       onChanged();
     });
 
-  // Ctrl/⌘+S 走全局 save-shortcut（window 捕获阶段会吞掉，组件内的 onKeyDown 收不到）
-  const rootRef = useSaveScope(() => { void save(); });
-
   /** 列表末尾：以当前正文为底稿新建一条并启用，随即进入重命名 */
   const createNew = () =>
     guard(async () => {
       const base = isBuiltin ? builtinText : editText;
-      const same = items.filter((t) => t.name.startsWith(`${label} · 新模板`)).length;
-      const name = `${label} · 新模板${same ? ` ${same + 1}` : ''}`;
+      // 顺序编号取「现有最大后缀 + 1」，删掉中间条目后不会撞名
+      const stem = `${label} · 新模板`;
+      let name = stem;
+      if (items.some((t) => t.name === name)) {
+        let n = 2;
+        while (items.some((t) => t.name === `${stem} ${n}`)) n += 1;
+        name = `${stem} ${n}`;
+      }
       const r = await savePromptTemplate({ segment, name, text: base });
       const newId = String(r?.activeId || '');
       toast('已创建并启用新模板');
@@ -133,6 +153,19 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       onChanged();
     });
 
+  // Ctrl/⌘+S 走全局 save-shortcut（window 捕获阶段会吞掉，组件内的 onKeyDown 收不到）。
+  // 重命名输入框聚焦时优先提交改名，否则保存正文。
+  const rootRef = useSaveScope(() => {
+    if (renamingId) {
+      const t = items.find((x) => x.id === renamingId);
+      if (t) {
+        void commitRename(t);
+        return;
+      }
+    }
+    void save();
+  });
+
   const remove = (t: { id: string; name: string }) =>
     guard(async () => {
       if (!window.confirm(`删除模板「${t.name}」？删除后若它是启用项会回落到出厂内置。`)) return;
@@ -143,10 +176,9 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
     });
 
   const rowProps = (id: string) => ({
-    role: 'option' as const,
     tabIndex: 0,
-    'aria-selected': editId === id,
-    onClick: () => void selectRow(id),
+    'aria-current': activeId === id ? ('true' as const) : undefined,
+    onClick: () => { void selectRow(id); },
     onKeyDown: (e: KeyboardEvent) => {
       // 行内输入框（重命名）的按键归输入框自己，不能被行级 Enter/Space 抢走
       if (e.target !== e.currentTarget) return;
@@ -188,7 +220,7 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
           <span className='ppt-tpl-list-cap'>模板</span>
           <span className='ppt-tpl-list-hint'>点行即启用 · 末尾新建</span>
         </div>
-        <div className='ppt-tpl-rows' role='listbox' aria-label={`${label} 的模板列表`}>
+        <div className='ppt-tpl-rows'>
           <div className={rowClass('builtin')} {...rowProps('builtin')}>
             <span className='ppt-tpl-dot' aria-hidden='true' />
             <span className='ppt-tpl-label'>出厂内置</span>

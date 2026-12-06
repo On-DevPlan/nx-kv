@@ -3,7 +3,13 @@
 // 放 .js 而不是 .jsx：node 单测能直接 import（.jsx 加载不了）。
 // 面板组件（components/md/attachments/attach-picker.jsx）只做交互。
 import { embedMarkdown } from '../../../../shared/attach.js';
-import type { TextSelLike } from './md-edit-ops.js';
+
+/** 编辑操作读的文本域面：真实 textarea 或单测里的最小对象。 */
+export interface TextSelLike {
+  value: string;
+  selectionStart: number;
+  selectionEnd: number;
+}
 
 /**
  * @ 触发点：光标前一个字符是 '@'，且前一位不是 ASCII 词字符（避免邮箱/句中误触）。

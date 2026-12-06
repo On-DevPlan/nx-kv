@@ -3,8 +3,6 @@ import type { SelectionInfo } from '../editor/types.js';
 const FMT = [
   { op: 'bold', label: 'B', title: '粗体', cls: 'b' },
   { op: 'italic', label: 'I', title: '斜体', cls: 'i' },
-  { op: 'code', label: '</>', title: '代码', cls: 'code' },
-  { op: 'link', label: '链', title: '链接', cls: 'link' },
 ];
 
 interface SelMenuProps {

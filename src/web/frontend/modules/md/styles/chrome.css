@@ -83,15 +83,15 @@
    卡片式面板：顶部工作条（文件名 + 动作），右上角圆形关闭钮。正文与附件区共用这一套。 */
 .md-att-img{cursor:zoom-in}
 .md-lightbox{
-  position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);
+  position:fixed;inset:0;z-index:9999;background:rgba(13,15,18,.82);backdrop-filter:blur(6px);
   display:flex;align-items:center;justify-content:center;padding:24px;
 }
 .md-lightbox[hidden]{display:none}
 .md-lightbox-card{
   display:flex;flex-direction:column;min-width:0;
   max-width:94vw;max-height:92vh;overflow:hidden;
-  background:var(--paper,#fff);border-radius:10px;
-  box-shadow:0 12px 48px rgba(0,0,0,.42);
+  background:var(--paper,#fff);border-radius:14px;
+  box-shadow:0 24px 80px rgba(0,0,0,.5);
 }
 .md-lightbox-head{
   display:flex;flex:none;align-items:center;gap:8px;padding:6px 8px 6px 12px;
@@ -105,16 +105,16 @@
   border:1px solid transparent;
 }
 .md-lightbox-act:hover{background:var(--soft,#F1F0EC);border-color:var(--line,#E4E2DC)}
-.md-lightbox-body{position:relative;display:flex;flex:1;align-items:center;justify-content:center;min-height:0;padding:8px;background:var(--soft,#F1F0EC)}
-.md-lightbox-img{display:block;max-width:calc(94vw - 16px);max-height:calc(92vh - 60px);border-radius:4px;cursor:default}
+.md-lightbox-body{position:relative;display:flex;flex:1;align-items:center;justify-content:center;min-height:0;padding:10px;background:#141619}
+.md-lightbox-img{display:block;max-width:calc(94vw - 16px);max-height:calc(92vh - 60px);border-radius:8px;cursor:default;box-shadow:0 8px 32px rgba(0,0,0,.45)}
 .md-lightbox-frame{width:min(1100px,92vw);height:calc(92vh - 60px);border:0;border-radius:4px;background:#fff;cursor:default}
 .md-lightbox-x{
   position:absolute;top:8px;right:8px;display:grid;place-items:center;
   width:28px;height:28px;padding:0;border:0;border-radius:50%;
-  background:var(--paper,#fff);color:var(--ink,#16181C);cursor:pointer;
-  font:16px/1 inherit;box-shadow:0 2px 8px rgba(0,0,0,.18);
+  background:rgba(255,255,255,.14);color:#fff;cursor:pointer;
+  font:16px/1 inherit;box-shadow:0 2px 10px rgba(0,0,0,.3);
 }
-.md-lightbox-x:hover{background:var(--soft,#F1F0EC)}
+.md-lightbox-x:hover{background:rgba(255,255,255,.28)}
 
 /* ─── 附件区（任务页 / 文档页共用；task_attach / ref_attach 的呈现）────────
    正文只呈现 role=inline 的部分，这里额外列出「只挂附件区、不写正文」的资源。

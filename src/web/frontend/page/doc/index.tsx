@@ -31,7 +31,7 @@ import DocCrumbs from '../../components/layout/doc-crumbs.jsx';
 import { IntroRail } from '../../components/Introduction/index.jsx';
 import { uploadMany, snippetsOf } from '../../components/attach/upload.js';
 import { extractMdHeadings, insertAttachmentSnippet, renderMarkdownHtml } from '../../modules/md/md-parse.js';
-import { docTitleFromMd, setDocTitleInMd } from '../../../../shared/doc-title.js';
+import { docTitleFromMd, hasDocTitleLine, setDocTitleInMd } from '../../../../shared/doc-title.js';
 import { clearHistory, pushHistory } from '../../modules/md/md-history.js';
 import { notifyDocsChanged } from '../../modules/md/doc-bus.js';
 import { useSaveScope } from '../../modules/use-save-scope.js';
@@ -269,7 +269,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
       if (!doc || !writable || savingRef.current) return;
       savingRef.current = true;
       try {
-        const nextBody = doc.body;
+        // 编辑器里正文不含标题行（标题框单独管），落库前把首行标题补回去——不然存出去就丢标题
+        const nextBody = hasDocTitleLine(doc.body) || !doc.title ? doc.body : setDocTitleInMd(doc.body, doc.title);
         const res = await updateDocItem({ ref: docId, body: nextBody });
         setDoc((d) => (d ? { ...d, body: nextBody, summary: res.summary, desc: res.desc ?? d.desc } : d));
         setDirty(false);
@@ -497,7 +498,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           )}
         />
         <PmEditorHost
-          separateTitle
           title={doc.title || ''}
           body={doc.body || ''}
           previewHtml={previewHtml}

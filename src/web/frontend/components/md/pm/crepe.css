@@ -6,5 +6,32 @@
 }
 .mdw-pm-find-hit{background:rgba(230,190,80,.3);border-radius:2px}
 .mdw-pm-find-hit.is-current{background:rgba(230,150,60,.5);outline:1px solid var(--mdw-accent,#2F6F5E)}
-.mdw-crepe-loading{padding:24px;color:var(--mid,#838A93);font-size:12px}
 .mdw-crepe{min-height:120px}
+/* 字体口径（反馈定版）：正文一律 milkdown 原生（字体栈主题自带 --crepe-font-default 不动，
+   字重还原 400——面板把整个 tab 内容设了 600（styles-v2/shell.css .flexlayout__tab））；
+   仅标题 h1-h6 用标题框字体（原生衬线不要），粗细按等级递减——主题 reset 统一给了 400 */
+.mdw-crepe .milkdown{
+  /* 标题框字体：栈同步自 base.css body（custom property 的 inherit 只会继承「未定义」，绕不开） */
+  --crepe-font-title: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-weight: 400;
+}
+.mdw-crepe .milkdown .ProseMirror h1{font-weight:700}
+.mdw-crepe .milkdown .ProseMirror h2{font-weight:650}
+.mdw-crepe .milkdown .ProseMirror h3{font-weight:600}
+.mdw-crepe .milkdown .ProseMirror h4{font-weight:550}
+.mdw-crepe .milkdown .ProseMirror h5,
+.mdw-crepe .milkdown .ProseMirror h6{font-weight:500}
+/* 选中图片块时挂在图片下方的工具胶囊条：预览 / 放大 / 缩小 / 1:1（fixed 定位，JS 算落点） */
+.mdw-imgtool{
+  position:fixed;z-index:72;display:flex;gap:2px;padding:4px;
+  border:1px solid var(--line,#E4E2DC);border-radius:999px;background:var(--paper,#fff);
+  box-shadow:0 6px 18px rgba(20,22,26,.16);
+}
+/* display:flex 会压过 UA 的 [hidden] 兜底，必须自己补（否则无图页面胶囊裸露在文档流里） */
+.mdw-imgtool[hidden]{display:none}
+.mdw-imgtool-btn{
+  min-width:26px;height:24px;padding:0 9px;border:0;border-radius:999px;background:none;
+  cursor:pointer;font:600 11.5px/1 inherit;color:var(--ink,#16181C);white-space:nowrap;
+}
+.mdw-imgtool-btn:hover{background:var(--soft,#F1F0EC);color:var(--mdw-accent,#2F6F5E)}

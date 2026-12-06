@@ -206,6 +206,23 @@ test('槽位目录：pretask 家族只有 row + panel（form 与 panel 是同一
   );
 });
 
+test('槽位目录：六个 key 与声明字段一一对应（称呼以 key 为准，两个 ui.panel 是两个槽位）', async () => {
+  const { SLOT_CATALOG, PAGE_AREAS } = await import('../../src/web/frontend/plugin-host/slots.ts');
+  assert.deepEqual(
+    SLOT_CATALOG.map((s) => `${s.key} ← ${s.decl}`),
+    [
+      'pretask.row ← entries()[].ui.row',
+      'pretask.panel ← entries()[].ui.panel',
+      'task.dock ← gettask()[].ui.panel',
+      'sidebar.foot ← registerPlugin().sidebar[]',
+      'plugin.page ← registerPlugin().pages[]（area 缺省）',
+      'rail.panel ← registerPlugin().pages[].area = "right"',
+    ],
+    '改槽位 key / 声明字段必须同步改这张表与 B09 的槽位目录',
+  );
+  assert.deepEqual(PAGE_AREAS, ['main', 'right'], 'pages[].area 取值封闭');
+});
+
 test('task-template：需要填槽的入口用 ui.panel 指向入口页，不再声明 ui.form', async () => {
   await createTestStore();
   const host = await import('../../src/modules/plugin/host.ts');

@@ -7,7 +7,7 @@
 // **数据源**：仓库登记 + 看板（真实数据，见 model.js）。侧边栏不持有自己的分组体系，
 // 也不持有自己的目录清单——「目录」就是仓库登记里的开发仓库。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
 import { PopMenu, Modal } from '../popup/index.jsx';
 import SearchRow from './search-row.js';
@@ -19,15 +19,16 @@ import { api } from '../../api/client.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
 import { buildTree, fmtWaitLeft, fmtDeadlineClock } from './model.js';
 import type { SideRow, SideTree } from './model.js';
-import { canDrop, zoneOf, applyDrop } from './drag.js';
-import type { DragRow, DropZone } from './drag.js';
+import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
 import { useSidebarNs } from './use-sidebar-ns.js';
 import NsHeadRow from './ns-row.js';
 import NsDialogs from './ns-dialogs.js';
 import TaskChildren from './task-children.jsx';
 import { ensureQueueAndGo } from './queue-nav.js';
-import PluginFootEntries from './plugin-foot.jsx';
+import SidebarFoot from './foot.jsx';
+import { FootTabs, SideEditBar } from './foot-tabs.jsx';
+import { useFootItems } from './use-foot-items.js';
 import type { AppRoute, BoardRow, LocalTopic, LocalTask, Prefs, RepoRow, ShellApi } from '../../types.js';
 import type { TaskScope } from '../../api/tasks.js';
 
@@ -62,6 +63,10 @@ interface SidebarProps {
   refreshRepos?: () => Promise<void>;
   /** 收起成窄轨（工作区面板：改 tabset weight） */
   onCollapse?: () => void;
+  /** 一键完全隐藏（#323：展开态直达第三形态，不必先收起）——展开态宿主给 */
+  onHide?: () => void;
+  /** 一键展开（#323：隐藏态浮出面板直达展开态，不必先收起）——浮出面板给 */
+  onExpand?: () => void;
   /** 全局动作：{resetLayout, openSettings} */
   shell?: ShellApi;
 }
@@ -84,6 +89,8 @@ export default function Sidebar({
   patchPrefs,
   refreshRepos,
   onCollapse,
+  onHide,
+  onExpand,
   shell,
 }: SidebarProps) {
   const toast = useToast();
@@ -94,9 +101,14 @@ export default function Sidebar({
   const [repoFormOpen, setRepoFormOpen] = useState(false);
   const [boardForm, setBoardForm] = useState<{ name: string; desc: string } | null>(null);
   const [kbIndex, setKbIndex] = useState(-1);  // 键盘焦点行
+  // #314 自定义侧边栏：编辑态开关（拖拽排序只在编辑态开放）与 sfoot 条目清单
+  const [editing, setEditing] = useState(false);
+  const toggleEdit = useCallback(() => setEditing((v) => !v), []);
+  const footItems = useFootItems(prefs);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
-  const dragRef = useRef<DragRow | null>(null);                // {type,key|id,name}
-  const [dropHint, setDropHint] = useState<{ id: string; zone: DropZone } | null>(null); // {key|id, zone}
+  // ─── 拖拽编排（#314：只有编辑态允许起拖）───
+  const { dragRef, dropHint, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onTreeDropTail } =
+    useSidebarDrag({ prefs, patchPrefs, editing });
   const treeRef = useRef<HTMLDivElement | null>(null);
 
   // 树模型：算崩了也**不能**让侧栏整块变空白（#194）——退回上一版成功的行，
@@ -248,54 +260,6 @@ export default function Sidebar({
     }
   };
 
-  // ─── 拖拽编排 ───
-  const onDragStart = (e: ReactDragEvent<HTMLButtonElement>, row: SideRow) => {
-    dragRef.current = { type: row.type, key: row.key, id: row.id, name: row.name };
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', row.type + ':' + (row.key || row.id));
-    e.currentTarget.classList.add('dragging');
-  };
-  const onDragEnd = (e: ReactDragEvent<HTMLButtonElement>) => {
-    dragRef.current = null;
-    setDropHint(null);
-    e.currentTarget?.classList?.remove('dragging');
-  };
-  const onDragOver = (e: ReactDragEvent<HTMLButtonElement>, row: SideRow) => {
-    if (!dragRef.current) return;
-    e.preventDefault();
-    const zone = zoneOf(e, e.currentTarget);
-    if (canDrop(dragRef.current, row, zone)) {
-      e.dataTransfer.dropEffect = 'move';
-      setDropHint({ id: row.key || String(row.id), zone });
-    } else {
-      setDropHint(null);
-    }
-  };
-  const onDragLeave = () => setDropHint((h) => (h ? null : h));
-  const onDrop = (e: ReactDragEvent<HTMLButtonElement>, row: SideRow) => {
-    e.preventDefault();
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setDropHint(null);
-    if (!drag) return;
-    const zone = zoneOf(e, e.currentTarget);
-    if (!canDrop(drag, row, zone)) return;
-    patchPrefs?.(applyDrop(prefs, drag, row, zone));
-  };
-  const onTreeDropTail = (e: ReactDragEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setDropHint(null);
-    if (!drag || drag.type !== 'repo') return;
-    e.preventDefault();
-    const key = drag.key;
-    // 仓库行必然带 key（rKey 用它排序）；缺失时无法写入排序，直接放弃
-    if (!key) return;
-    const order = (prefs.order || []).filter((k) => k !== key);
-    order.push(key);
-    patchPrefs?.({ order });
-  };
-
   // ─── 行菜单（菜单内容见 row-menu.jsx）───
   const openRowMenu = (e: ReactMouseEvent<HTMLElement>, row: SideRow) => {
     e.preventDefault();
@@ -340,18 +304,8 @@ export default function Sidebar({
   // 一份清单都没读到（#194：这两份清单是侧栏树的全部原料，空 = 树只剩提示）
   const noData = !(repos || []).length && !(boards || []).length;
 
-  const footEntry = (hash: string, icon: string, label: string) => (
-    <button
-      className={'trow' + (route.view === hash.replace('#/', '') ? ' active' : '')}
-      onClick={() => onNavigate?.(hash)}
-    >
-      <span className="gico"><Icon name={icon} /></span>
-      <span className="nm">{label}</span>
-    </button>
-  );
-
   return (
-    <aside id="side">
+    <aside id="side" className={editing ? 'editing' : undefined}>
       <div className="shead">
         <BrandRow
           namespaces={prefs.namespaces}
@@ -367,6 +321,8 @@ export default function Sidebar({
           onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
           shell={shell}
           onCollapse={onCollapse}
+          onHide={onHide}
+          onExpand={onExpand}
         />
         <SearchRow
           kw={kw}
@@ -375,6 +331,10 @@ export default function Sidebar({
           onAddMenu={addMenu}
           onMore={() => setObserveOpen(true)}
         />
+        {/* #314：sfoot 上移的条目落成选项卡（选中显示 icon+名称，其余只显示 icon） */}
+        <FootTabs route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
+          items={footItems} onToggleEdit={toggleEdit} setMenu={setMenu} />
+        <SideEditBar editing={editing} onDone={toggleEdit} />
       </div>
 
       <div
@@ -396,6 +356,7 @@ export default function Sidebar({
             <NsHeadRow
               row={row}
               kbFocus={kbIndex === i}
+              draggable={editing}
               dropHint={dropHint}
               onOpen={() => toggleNsCollapse(row.key)}
               onToggle={() => toggleNsCollapse(row.key)}
@@ -413,7 +374,7 @@ export default function Sidebar({
                 className={'trow group' + (isActive(row) ? ' active' : '') + (boardOpen ? ' open' : '') + (kbIndex === i ? ' kb-focus' : '')}
                 onClick={() => openRow(row)}
                 onContextMenu={(e) => openRowMenu(e, row)}
-                draggable
+                draggable={editing}
                 onDragStart={(e) => onDragStart(e, row)}
                 onDragEnd={onDragEnd}
                 onDragOver={(e) => onDragOver(e, row)}
@@ -457,7 +418,7 @@ export default function Sidebar({
                 onClick={() => openRow(row)}
                 onContextMenu={(e) => openRowMenu(e, row)}
                 title={row.cwd ? `${row.name}\n${row.cwd}\n${row.desc || row.summary || ''}` : row.name}
-                draggable
+                draggable={editing}
                 onDragStart={(e) => onDragStart(e, row)}
                 onDragEnd={onDragEnd}
                 onDragOver={(e) => onDragOver(e, row)}
@@ -513,10 +474,8 @@ export default function Sidebar({
         <div className="droptail" aria-hidden="true" />
       </div>
 
-      <div className="sfoot">
-        <PluginFootEntries route={route} onNavigate={onNavigate} />
-        {footEntry('#/repos', 'repo', '仓库管理')}
-      </div>
+      <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
+        items={footItems} editing={editing} onToggleEdit={toggleEdit} setMenu={setMenu} />
 
       {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}

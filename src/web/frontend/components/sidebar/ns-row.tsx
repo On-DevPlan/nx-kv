@@ -8,6 +8,8 @@ import type { DropZone } from './drag.js';
 export interface NsHeadRowProps {
   row: SideRow;
   kbFocus: boolean;
+  /** #314：拖拽只在「自定义侧边栏」编辑态开放 */
+  draggable?: boolean;
   dropHint: { id: string; zone: DropZone } | null;
   onOpen: () => void;                 // 行点击 = 折叠切换
   onAdd?: () => void;                 // #178：向该分区添加仓库/分组
@@ -28,7 +30,7 @@ export default function NsHeadRow(p: NsHeadRowProps) {
       className={'trow ns-head' + (row.pinned ? ' pinned' : '') + (p.kbFocus ? ' kb-focus' : '')}
       onClick={p.onOpen}
       onContextMenu={p.onMenu}
-      draggable
+      draggable={!!p.draggable}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
       onDragOver={p.onDragOver}

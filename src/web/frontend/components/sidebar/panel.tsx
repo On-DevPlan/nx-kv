@@ -302,8 +302,10 @@ export default function SidebarPanel() {
     setSidebarState(state);
   }, [state, setSidebarState]);
 
-  // 展开态与浮出面板共用同一份侧栏元素；onNavigate 里顺手关浮出（导航后面板不必再留）
-  const sidebarEl = (
+  // 展开态宿主与浮出面板共用同一份侧栏元素，三态直达按钮按宿主给（#323）：
+  // 展开态 → onHide（一键隐藏，不必先收起）；浮出面板 → onExpand（一键展开，不必先收起）；
+  // onCollapse（收起回 icon 轨）两处都有。onNavigate 里顺手关浮出（导航后面板不必再留）
+  const sidebarEl = (extra: { onHide?: () => void; onExpand?: () => void }) => (
     <Sidebar
       repos={app.repoData ? app.repoData.repos : []}
       boards={app.repoData ? app.repoData.boards : []}
@@ -316,6 +318,7 @@ export default function SidebarPanel() {
       patchPrefs={app.patchPrefs}
       onCollapse={collapse}
       shell={app.shell}
+      {...extra}
     />
   );
 
@@ -326,7 +329,7 @@ export default function SidebarPanel() {
         <div ref={attachHost} className="nx-side-hidden-host" aria-hidden="true" />
         {floatOpen && createPortal(
           <div ref={floatElRef} className="nx-side-float">
-            <div className="nx-side-host">{sidebarEl}</div>
+            <div className="nx-side-host">{sidebarEl({ onExpand: expand })}</div>
           </div>,
           document.body,
         )}
@@ -385,7 +388,7 @@ export default function SidebarPanel() {
 
   return (
     <div ref={attachHost} className="nx-side-host">
-      {sidebarEl}
+      {sidebarEl({ onHide: hide })}
       <div
         className="nx-side-grip"
         onPointerDown={onGripDown}

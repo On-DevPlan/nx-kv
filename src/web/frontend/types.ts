@@ -144,6 +144,10 @@ export interface Prefs {
   focusNs?: string;
   /** #174：「未分组」区是否展开（默认 false = 折叠——分区即显示范围） */
   nsUngroupedOpen?: boolean;
+  /** #314：sfoot 全部条目的显示序（含已上移为选项卡的，移回底部时回到原位）；未列出的按默认序追加 */
+  footOrder?: string[];
+  /** #314：已「上移至选项卡」的条目 id（数组序 = 选项卡序）；在场的条目不再出现在 sfoot */
+  footTabs?: string[];
   // #302：copyPathStyle 偏好已删——面包屑复制改为两路固定分工（路径钮 = 地址 + 任务号；
   // 复制钮 = 访问提示词）。旧存盘 prefs 里残留的该键无人读，无害。
   [k: string]: any;

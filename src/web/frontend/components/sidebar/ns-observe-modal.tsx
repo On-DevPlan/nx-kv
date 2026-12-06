@@ -18,8 +18,16 @@ export default function NsObserveModal({ namespaces, focusNs, labelOf, onClose, 
     <Modal title='命名空间详情' onClose={onClose}>
       <div className='ns-observe-list'>
         {list.length ? list.map((n) => (
-          <div key={n.id} className={'ns-observe-row' + ((focusNs || list[0]?.id) === n.id ? ' is-current' : '')}>
-            <button type='button' className='ns-observe-head' onClick={() => { onFocus(n.id); onClose(); }}>
+          // #322 反馈第3轮：整块可点切换（原先只有 head 标题行是 button 可点）。
+          // onClick 收敛在行容器一层，head 保留 button 语义负责键盘可达（click 冒泡只会触发一次）。
+          <div
+            key={n.id}
+            className={'ns-observe-row' + ((focusNs || list[0]?.id) === n.id ? ' is-current' : '')}
+            role='button'
+            title={`点击切换到「${n.name}」`}
+            onClick={() => { onFocus(n.id); onClose(); }}
+          >
+            <button type='button' className='ns-observe-head'>
               <span className='ns-observe-name'>{n.pinned ? '★ ' : ''}{n.name}</span>
               <span className='ns-observe-count'>{n.items.length} 项</span>
             </button>

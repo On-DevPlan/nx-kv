@@ -1,0 +1,110 @@
+// sfoot 条目模型（#314 自定义侧边栏）——纯函数，无 React / DOM。
+// 三类条目：插件页（注册表来）、内置页（仓库管理）、开关项（自定义侧边栏 = 切编辑态）。
+// 落点与 order/namespaces 同一份 prefs：footOrder = 全部条目的显示序（含已上移成选项卡的，
+// 移回底部时回到原位），footTabs = 已上移为选项卡的条目（数组序 = 选项卡序）。
+import type { PluginSidebarView } from '../../plugin-host/registry.js';
+import type { AppRoute, Prefs } from '../../types.js';
+
+export interface FootItem {
+  /** 稳定 id：插件 = `plugin:<pluginId>:<page>`，内置 = 'repos'，开关 = 'customize' */
+  id: string;
+  label: string;
+  icon: string;
+  /** 跳转 hash；开关项没有（点了只切编辑态） */
+  hash?: string;
+  pluginId?: string;
+  page?: string;
+}
+
+/** 内置条目：仓库管理。 */
+export const FOOT_REPOS = 'repos';
+/** 开关条目：自定义侧边栏（进入/退出编辑态）。 */
+export const FOOT_CUSTOMIZE = 'customize';
+
+export function footItemId(pluginId: string, page: string): string {
+  return `plugin:${pluginId}:${page}`;
+}
+
+/** 默认序：插件条目（注册表序）→ 仓库管理 → 自定义侧边栏。 */
+export function buildFootItems(plugins: readonly PluginSidebarView[]): FootItem[] {
+  const out: FootItem[] = plugins.map(({ pluginId, entry, icon }) => ({
+    id: footItemId(pluginId, entry.page),
+    label: entry.label,
+    icon: icon || 'list',
+    hash: `#/plugin/${encodeURIComponent(pluginId)}/${encodeURIComponent(entry.page)}`,
+    pluginId,
+    page: entry.page,
+  }));
+  out.push({ id: FOOT_REPOS, label: '仓库管理', icon: 'repo', hash: '#/repos' });
+  out.push({ id: FOOT_CUSTOMIZE, label: '自定义侧边栏', icon: 'sidebar' });
+  return out;
+}
+
+/** 按 prefs.footOrder 排；未登记的（新插件 / 旧存盘）按默认序追加在后面。 */
+export function orderFoot(items: readonly FootItem[], order?: readonly string[]): FootItem[] {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const out: FootItem[] = [];
+  const seen = new Set<string>();
+  for (const id of order || []) {
+    const it = byId.get(id);
+    if (!it || seen.has(id)) continue;
+    out.push(it);
+    seen.add(id);
+  }
+  for (const it of items) {
+    if (seen.has(it.id)) continue;
+    out.push(it);
+  }
+  return out;
+}
+
+/** 拆成「选项卡条」与「仍在 sfoot 的条目」；footTabs 里已失效的 id 自动丢弃。 */
+export function splitFoot(
+  items: readonly FootItem[],
+  tabs?: readonly string[]
+): { tabs: FootItem[]; foot: FootItem[] } {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const tabItems: FootItem[] = [];
+  const tabSet = new Set<string>();
+  for (const id of tabs || []) {
+    const it = byId.get(id);
+    if (!it || tabSet.has(id)) continue;
+    tabItems.push(it);
+    tabSet.add(id);
+  }
+  return { tabs: tabItems, foot: items.filter((it) => !tabSet.has(it.id)) };
+}
+
+/** 上移至选项卡：从 sfoot 消失，追加到选项卡条末尾。 */
+export function promoteToTab(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  const next = (prefs.footTabs || []).filter((x) => x !== id);
+  next.push(id);
+  return { footTabs: next };
+}
+
+/** 移回底部：选项卡消失，回到 footOrder 里它原来的位置。 */
+export function demoteToFoot(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  return { footTabs: (prefs.footTabs || []).filter((x) => x !== id) };
+}
+
+/** 编辑态拖拽排序：把 id 排到 targetId 之前/之后（其余相对序不变）。 */
+export function reorderIds(
+  ids: readonly string[],
+  id: string,
+  targetId: string,
+  zone: 'before' | 'after'
+): string[] {
+  if (id === targetId) return [...ids];
+  const others = ids.filter((x) => x !== id);
+  const at = others.indexOf(targetId);
+  if (at < 0) return [...ids];
+  others.splice(zone === 'before' ? at : at + 1, 0, id);
+  return others;
+}
+
+/** 当前路由是否命中该条目（插件页按 pluginId+pageId，内置页按 view）。 */
+export function isFootActive(item: FootItem, route?: Partial<AppRoute>): boolean {
+  if (item.pluginId) return route?.pluginId === item.pluginId && route?.pageId === item.page;
+  if (item.hash) return route?.view === item.hash.replace('#/', '');
+  return false;
+}

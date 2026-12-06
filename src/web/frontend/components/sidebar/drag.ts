@@ -104,10 +104,18 @@ export function applyDrop(prefs: Partial<Prefs>, drag: DragRow, target: DragRow,
   const keyT = keyOf(target);
   const targetNs = nsList.find((n) => n.items.includes(keyT));
   if (targetNs && (drag.type === 'repo' || drag.type === 'board')) {
-    // #180：拖到某 ns 的成员上 = 加入该 ns（多归属），不再从别处挪走
+    // #180：拖到某 ns 的成员上 = 加入该 ns（多归属），不再从别处挪走。
+    // #321/#317：被拖条目**已在该分区**时不再是 no-op——同分区内重排。
+    //   prefs.order 在聚焦视图根本不参与排序（model.ts 的 isNsFocus 分支直接取
+    //   ns.items 数组序），所以排序必须落到这里：先从 items 摘掉被拖项，再按
+    //   zone 插到目标前/后。不改归属（没碰别的 ns），保持 #180 语义。
     const arr = nsList.map((n) => ({ ...n, items: [...n.items] }));
     const t = arr.find((n) => n.id === targetNs.id)!;
-    if (t.items.includes(keyD)) return {};
+    const from = t.items.indexOf(keyD);
+    if (from >= 0) {
+      if (keyD === keyT) return {}; // 拖到自己身上：无意义，不产生写盘
+      t.items.splice(from, 1);     // 先摘，再插（否则 after 插在自己后面 = no-op）
+    }
     const at = t.items.indexOf(keyT);
     t.items.splice(zone === 'before' ? at : at + 1, 0, keyD);
     return { namespaces: arr };
@@ -121,16 +129,22 @@ export function applyDrop(prefs: Partial<Prefs>, drag: DragRow, target: DragRow,
   if (drag.type === 'repo' && target.type === 'repo') {
     const others = order.filter((k) => k !== keyOf(drag));
     const at = others.indexOf(keyOf(target));
-    if (at < 0) return { order };
-    others.splice(zone === 'before' ? at : at + 1, 0, keyOf(drag));
+    // #321/#317 根因3：目标从没进过 order（本机 order=[]、13 行全靠名称自然序）时
+    // at<0，原逻辑原样返回 → 首次排序永远写不进去。兜底：把被拖项追加到 order 末尾。
+    // 纯函数拿不到自然序里 target 的位置，追加末尾是可达成的合理落点。
+    const insertAt = at < 0 ? others.length : zone === 'before' ? at : at + 1;
+    others.splice(insertAt, 0, keyOf(drag));
     return { order: others };
   }
 
   if (drag.type === 'board' && target.type === 'board') {
     const others = order.filter((k) => k !== keyOf(drag));
     const at = others.indexOf(keyOf(target));
-    if (at < 0) return { order };
-    others.splice(zone === 'before' ? at : at + 1, 0, keyOf(drag));
+    // #321/#317 根因3：目标从没进过 order（本机 order=[]、13 行全靠名称自然序）时
+    // at<0，原逻辑原样返回 → 首次排序永远写不进去。兜底：把被拖项追加到 order 末尾。
+    // 纯函数拿不到自然序里 target 的位置，追加末尾是可达成的合理落点。
+    const insertAt = at < 0 ? others.length : zone === 'before' ? at : at + 1;
+    others.splice(insertAt, 0, keyOf(drag));
     return { order: others };
   }
 

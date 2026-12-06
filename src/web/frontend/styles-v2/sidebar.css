@@ -64,12 +64,25 @@
   background: none; cursor: pointer; font-size: 11px; color: var(--ink-2, #454A52); }
 .ns-picker-foot button:hover { color: var(--mdw-accent, #2F6F5E); border-color: var(--mdw-accent, #2F6F5E); }
 .sb-ns-row .iconbtn.more { flex: none; }
+/* #181：命名空间详情观察弹窗（规则曾被 3e5138ef 重排时误删、组件仍在用，此处按 3e5138ef~1 原文恢复） */
+.ns-observe-list { display: flex; flex-direction: column; gap: 8px; max-height: 54vh; overflow: auto; margin-bottom: 10px; }
+.ns-observe-row { border: 1px solid var(--line, #E4E2DC); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+/* #322 反馈第3轮：整块可点切换，hover 轻提亮边界给「可点」暗示（is-current 维持强调色） */
+.ns-observe-row:hover { border-color: var(--mid, #B9BDC4); }
+.ns-observe-row.is-current { border-color: var(--mdw-accent, #2F6F5E); background: var(--soft-2, #F1F0EC); }
+.ns-observe-head { display: flex; align-items: center; justify-content: space-between; width: 100%;
+  border: 0; background: none; cursor: pointer; font: 600 13px/1.5 system-ui, sans-serif; color: var(--ink, #16181C); padding: 0; }
+.ns-observe-count { font-weight: 400; font-size: 11px; color: var(--faint, #8A8F98); }
+.ns-observe-items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.ns-observe-chip { padding: 2px 7px; border-radius: 6px; background: var(--soft, #F4F6F4);
+  font-size: 11px; color: var(--ink-2, #454A52); }
+.ns-observe-empty { font-size: 11px; color: var(--faint, #8A8F98); }
 
-.searchrow {
+.searchrow { display: flex; gap: 6px; align-items: center; }
 /* #174：侧栏视图下拉（分区 / 运行中）——窄栏下 ellipsis，不挤压搜索框 */
 .sb-ns-row { gap: 6px; }
 .sb-ns-pick { flex: 0 1 auto; min-width: 0; max-width: 120px; }
-.sb-ns-pick .btn, .sb-ns-pick > .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } display: flex; gap: 6px; align-items: center; }
+.sb-ns-pick .btn, .sb-ns-pick > .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .searchrow .iconbtn { flex: none; }
 .searchrow .sbox {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; background: var(--soft);
@@ -276,6 +289,35 @@
 .tree-empty { padding: 14px 10px; font-size: 12px; color: var(--faint); text-align: center; }
 .sfoot { border-top: 1px solid var(--line); padding: 6px; }
 .sfoot .trow { padding: 4px 8px; font-size: 12.5px; }
+
+/* ---- #314 自定义侧边栏：搜索框下方的选项卡条 + 编辑态 ---- */
+/* 选中项 = 药丸（icon + 名称），未选中只留 icon——名称走 title，窄栏也不挤行。
+   药丸用纯白底 + 描边：与搜索框 / 提示条的 --soft 拉开一层，避免三块同色糊在一起。 */
+.sb-tabs { display: flex; align-items: center; gap: 4px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+.sb-tabs::-webkit-scrollbar { display: none; }
+.sb-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
+  min-width: 24px; height: 24px; padding: 0 6px;
+  border: 1px solid transparent; border-radius: 12px; background: none; color: var(--ink-2);
+  font-family: inherit; font-size: 12px; cursor: pointer;
+}
+.sb-tab:hover { background: var(--soft); color: var(--ink); }
+.sb-tab.on { border-color: var(--line); background: var(--paper); color: var(--ink); padding: 0 9px 0 7px; }
+.sb-tab .gico { flex: none; display: inline-flex; }
+.sb-tab .nm { white-space: nowrap; }
+.sb-editbar {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 4px 4px 8px;
+  border: 1px dashed var(--line); border-radius: var(--r5); background: var(--soft);
+}
+.sb-editbar .tip { flex: 1; min-width: 0; font-size: 11px; line-height: 1.45; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-editbar .btn { flex: none; }
+/* 编辑态：树行只在 hover 时亮虚线（常亮会连成"梯子"噪音），底部条目常亮虚线框提示可拖 */
+#side.editing #tree .trow { cursor: grab; }
+#side.editing #tree .trow:hover { border-color: var(--line); }
+#side.editing .sfoot .trow { cursor: grab; border-color: var(--line); }
+#side.editing .trow.dragging { opacity: 0.45; }
+/* 「自定义侧边栏」开关在编辑态用描边表态，不复用选中底色（否则像多选） */
+#side.editing .sfoot .trow.is-editing { border-style: solid; border-color: var(--mdw-accent, #2F6F5E); }
 
 /* ---- 页签栏（封装组件 components/layout/tabs.jsx，主面板顶部） ---- */
 .tabbar {

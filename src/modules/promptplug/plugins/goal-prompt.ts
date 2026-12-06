@@ -16,9 +16,11 @@ import { formatDuration, renderInstruction } from '../../../core/instruction-tem
 
 export const TASK_GOAL_PROMPT_TEMPLATE = [
   '本任务带时间目标（领取即计时，持续 {{goal.durationHuman}}）。',
-  '- 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮现状>"',
-  '- 时间未到不得标记完成——应派出 sub agent 重新提出新的需求，再继续推进。不允许 进行sleep空转, 不允许放弃问题',
-  '- check 返回 reached:true 后才允许：nx-kv localtask done --id {{task.id}} --summary "<完成总结>"',
+  '把剩余时间当成质量预算，而不是等着被消耗的倒计时。',
+  '- 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"',
+  '- 每轮派独立 sub agent 按 10 分制评审（功能 3 / 验证 3 / 清理 2 / 遗留 2）；低于 9 分，把扣分项当下一轮路线图。',
+  '- 时间未到不得标记完成。「等待到点」「已全部完成」不是进度，是空转——换一个角度继续，不允许 sleep 空转，不允许放弃问题。',
+  '- check 返回 reached:true 且最终评审达标后，才允许：nx-kv localtask done --id {{task.id}} --summary "<完成总结>"',
   '{{#if goal.extra}}',
   '附加要求（发布方）：',
   '{{goal.extra}}',

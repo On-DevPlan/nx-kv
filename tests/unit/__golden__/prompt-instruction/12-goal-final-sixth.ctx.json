@@ -1,0 +1,48 @@
+{
+  "source": "local",
+  "summary": "S0 golden 夹具现状",
+  "name": "nx-kv",
+  "params": {},
+  "cwd": "D:/DevProjects/my/github/nx-kv",
+  "task": {
+    "id": 302,
+    "text": "最后 1/6 的空转"
+  },
+  "goal": {
+    "name": "交付时限",
+    "durationHuman": "2小时",
+    "elapsedHuman": "1小时48分钟",
+    "remainingHuman": "12分钟",
+    "elapsedSec": 6480,
+    "durationSec": 7200,
+    "remainingSec": 720,
+    "overtimeSec": 0,
+    "reached": false,
+    "blocked": false,
+    "goalKey": "task:nx-kv:302",
+    "extra": "",
+    "check": "",
+    "statusLine": "",
+    "checks": [
+      {
+        "at": "2026-12-06 10:00:00",
+        "elapsedSec": 6000,
+        "remainingSec": 1200,
+        "overtimeSec": 0,
+        "reached": false,
+        "summary": "实现与验证均完成，等待时间目标到点"
+      }
+    ],
+    "sinceLastCheckSec": 300
+  },
+  "repo": null,
+  "group": null,
+  "refRepos": {
+    "list": [],
+    "count": 0
+  },
+  "groups": [],
+  "attach": null,
+  "ext": null,
+  "getloop": null
+}

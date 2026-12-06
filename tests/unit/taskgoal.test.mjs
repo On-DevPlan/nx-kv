@@ -83,10 +83,16 @@ test('add --duration：任务记录带 timegoal 声明；领取交付带 check �
   assert.match(chk.task.text, /改登录页/);
   // #161 三段化：check 链唯一段 = 进度行 + 每轮检查提醒（出厂正文搬进段模板）
   assert.match(chk.promptRendered, /正在计时/);
-  assert.match(chk.promptRendered, /每轮检查照旧执行/);
+  assert.match(chk.promptRendered, /每轮检查：/);
+  assert.match(chk.promptRendered, /10 分制/);
   assert.match(chk.promptRendered, /重点看表单/, '附加要求参与每轮渲染');
   assert.doesNotMatch(chk.promptRendered, /\{\{/, '渲染后不应残留占位符');
   assert.ok(Number.isFinite(chk.goal.remainingSec), 'goal.remainingSec 是渲染期实时值');
+
+  // 第二轮 check：模板把上一轮 summary 照出来（空转镜面），变量域只允许 goal.checks
+  const chk2 = await tg.checkGoalByKey(key, { summary: '又推进了一点' });
+  assert.match(chk2.promptRendered, /你上一轮说/);
+  assert.match(chk2.promptRendered, /推进中/);
 
   // 到点（拨回过去）→ done 放行 + 最终 check 记录 + completedAt
   await retime();

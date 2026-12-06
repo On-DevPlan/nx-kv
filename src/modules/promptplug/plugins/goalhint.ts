@@ -14,14 +14,33 @@ const BUILTIN: TemplateText = {
   name: '系统内置',
   text: `{{#if goal.goalKey}}
 〔时间目标〕任务 #{{task.id}} 正在计时：持续 {{goal.durationHuman}}，已过 {{goal.elapsedHuman}}（{{percent goal.elapsedSec goal.durationSec}}%），{{#if goal.reached}}已到点（超时 {{formatDuration goal.overtimeSec}}）{{else}}剩余 {{goal.remainingHuman}}{{/if}}。
-{{#if goal.reached}}——时间已到：可以收口，把改动收敛成可交付状态，补验证与说明后按 ack 段 done。
-{{else}}{{#if (gte (percent goal.elapsedSec goal.durationSec) 67)}}——已过 2/3：进入收尾整理（收敛改动 / 补验证 / 写清遗留），别开新战线。
-{{else}}{{#if (gte (percent goal.elapsedSec goal.durationSec) 50)}}——已过半：先确认主线走到哪，剩余时间只做收尾必需项。
-{{else}}——时间尚足：先做主线，再补细节。{{/if}}{{/if}}{{/if}}
+
+把剩余时间当成质量预算，而不是等着被消耗的倒计时。
+{{#if goal.reached}}时间到了：先别急着 done。做一次最终独立评审，把改动收敛到可交付、可复现、可交接的状态；写清遗留，再 done。
+{{else}}{{#if (gte (percent goal.elapsedSec goal.durationSec) 83)}}只剩最后 1/6。这是最容易被浪费的一段：不要收摊等点，把力气用在最后的对抗性评审——边界、回归、真实数据、可维护性。
+{{else}}{{#if (gte (percent goal.elapsedSec goal.durationSec) 50)}}已过半。主线应该能跑通了；接下来每轮都问自己：这轮比上轮多出了什么可验证的东西？
+{{else}}时间尚足。先啃主线，再补细节；不要用「还早」换拖延。{{/if}}{{/if}}{{/if}}
+〔怎么判断一轮是否真的推进〕
+每轮先问自己三个问题：这一轮产出了什么上一轮没有的可验证东西？如果用户现在验收，最可能失望的是什么？下一步做什么能把评分往上抬？
+派一个独立 sub agent 做评审。只给它三样东西：任务原文、本轮产出（diff / 测试输出 / 截图 / 命令结果）、验收标准；不要给它你的会话历史，也不要告诉它「我认为已经完成」。
+让它按 10 分制打分，并写明扣分项：
+  功能完整性 3 分 · 真实验证 3 分 · 清理与收尾 2 分 · 遗留说明 2 分。
+9 分以下不是「差不多」，是「还有明确的下一件事」：把扣分项直接当作下一轮的路线图，改完再评。
+9 分以上也别停：继续找最可能被用户或下一位维护者挑出来的问题。
+如果确实找不到可改进的：不是任务完成了，是验收标准太松。把标准写严（真实用户路径 / 失败路径 / 边界 / 可维护性），按新标准再走一遍；必要时把卡点和下一步写进 summary 交给发布方判断，而不是耗到点。
+
+〔空转的识别与打断〕
+- 「等待到点」「剩余时间不足，继续等待」「实现与验证均完成」——这些不是进度，是把时间目标当成打卡。看到自己写出这类句子，立刻停手，换一个全新切入角度。
+- 可用的角度：换模块 / 换真实数据 / 换验证方式（手动走一遍、加回归、加边界）/ 补测试 / 补文档 / 性能 / 无障碍 / 错误路径 / 可维护性 / 下一位接手的人会踩什么坑。
+- 如果确实卡住：把卡点写成最小可复现实验，派 sub agent 独立调查；不要用 sleep 或反复汇报同一个现状来填时间。
+{{#each goal.checks}}{{#if @last}}
+〔你上一轮说〕{{summary}}
+两轮之间如果没有可验证的新产出，就不是推进，只是把同一句话换个说法。
+{{/if}}{{/each}}
 {{#if (and goal.checks (lte goal.sinceLastCheckSec 600))}}
-⚠️ 严重警告：距上次检查不到 10 分钟（{{formatDuration goal.sinceLastCheckSec}}）——你极可能已经走进死胡同在原地打转，甚至开始调用 sleep 空转。立即停止当前路径：派一个 sub agent 去找一个**全新的切入角度**（换模块 / 换验证方式 / 补测试 / 整理交付），用新产出来填这一轮；而不是重复汇报同样的现状。
+⚠️ 距上次检查不到 10 分钟：这轮很可能没有新进展。先停一下，确认多出了什么可验证的东西，再继续。
 {{/if}}
-- 每轮检查照旧执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮现状>"
+每轮检查：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"
 {{#if goal.extra}}
 附加要求（发布方）：
 {{goal.extra}}

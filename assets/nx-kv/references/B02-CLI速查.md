@@ -42,7 +42,7 @@
 
 | 命令 | 关键参数 | 说明 |
 | --- | --- | --- |
-| `timegoal check` | `--task task:<topicKey>:<id>` `--summary "…"` | 每轮推进先跑；原文回显提示词，防漂移 |
+| `timegoal check` | `--task task:<topicKey>:<id>` `--summary "本轮产出与证据"` | 每轮推进先跑；回显每轮评审 / 空转打断提示词 |
 | `timegoal set` | `--cwd D` `--duration 2h` `--prompt "…"` | 目录级预算（不是单条任务） |
 | `timegoal update` | `--cwd` `--duration` `--prompt` | 改预算 |
 | `timegoal show` / `list` / `log` | `--cwd` `--task` | 查看 |

@@ -148,6 +148,8 @@ export interface Prefs {
   footOrder?: string[];
   /** #314：已「上移至选项卡」的条目 id（数组序 = 选项卡序）；在场的条目不再出现在 sfoot */
   footTabs?: string[];
+  /** #328：已「移入更多」的条目 id——从 sfoot 隐藏，经 sfoot 底部「…」面板访问；空 = 不显示「…」 */
+  footMore?: string[];
   // #302：copyPathStyle 偏好已删——面包屑复制改为两路固定分工（路径钮 = 地址 + 任务号；
   // 复制钮 = 访问提示词）。旧存盘 prefs 里残留的该键无人读，无害。
   [k: string]: any;

@@ -1,9 +1,10 @@
 // #314 自定义侧边栏：sfoot 条目模型的纯函数验证（上移至选项卡 / 移回底部 / 排序 / 默认序）。
+// #328 追加「更多」桶：移入更多 / 移回 / 三份拆分互斥 / 失效 id 自愈。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FOOT_CUSTOMIZE, FOOT_REPOS, buildFootItems, demoteToFoot, footItemId,
-  isFootActive, orderFoot, promoteToTab, reorderIds, splitFoot,
+  isFootActive, moveToMore, orderFoot, promoteToTab, reorderIds, restoreFromMore, splitFoot,
 } from '../../src/web/frontend/components/sidebar/foot-model.js';
 
 const plugins = [
@@ -65,6 +66,47 @@ test('编辑态拖拽排序：前/后落点，其余相对序不变', () => {
   assert.deepEqual(reorderIds(ids, 'a', 'c', 'after'), ['b', 'c', 'a', 'd']);
   assert.deepEqual(reorderIds(ids, 'a', 'a', 'after'), ids, '拖自己 = 不动');
   assert.deepEqual(reorderIds(ids, 'a', 'zz', 'after'), ids, '目标不在清单 = 不动');
+});
+
+// ---- #328 「更多」桶 ----
+
+test('移入更多：条目从 sfoot 消失，重复移入不产生第二份', () => {
+  const items = buildFootItems(plugins);
+  const prefs = { footOrder: items.map((i) => i.id) };
+  const patch = moveToMore(prefs, FOOT_REPOS);
+  const next = { ...prefs, ...patch };
+  const { foot, more } = splitFoot(items, next.footTabs, next.footMore);
+  assert.deepEqual(more.map((i) => i.id), [FOOT_REPOS]);
+  assert.ok(!foot.some((i) => i.id === FOOT_REPOS), 'sfoot 里不再出现');
+  const again = { ...next, ...moveToMore(next, FOOT_REPOS) };
+  assert.deepEqual(again.footMore, [FOOT_REPOS], '重复移入 = 幂等');
+});
+
+test('移入更多：footOrder 不动，移回后回到原位', () => {
+  const items = buildFootItems(plugins);
+  const ids = items.map((i) => i.id);
+  const prefs = { footOrder: ids };
+  const next = { ...prefs, ...moveToMore(prefs, footItemId('p1', 'home')) };
+  const restored = { ...next, ...restoreFromMore(next, footItemId('p1', 'home')) };
+  const { foot, more } = splitFoot(items, restored.footTabs, restored.footMore);
+  assert.deepEqual(foot.map((i) => i.id), ids, '移回后顺序仍是原位');
+  assert.deepEqual(more, [], '「更多」清空后 sfoot 不显示「…」');
+  assert.deepEqual(restoreFromMore(next, 'not-in-more').footMore, next.footMore, '移回不存在的 id = 无副作用');
+});
+
+test('splitFoot 三份互斥：选项卡与「更多」同 id 冲突时选项卡优先', () => {
+  const items = buildFootItems(plugins);
+  const repos = footItemId('p1', 'home');
+  const { tabs, foot, more } = splitFoot(items, [repos], [repos, FOOT_REPOS]);
+  assert.deepEqual(tabs.map((i) => i.id), [repos]);
+  assert.deepEqual(more.map((i) => i.id), [FOOT_REPOS], '同 id 已在选项卡 = 不再进「更多」');
+  assert.ok(!foot.some((i) => i.id === repos || i.id === FOOT_REPOS));
+});
+
+test('footMore 里的失效 id 自动丢弃（插件被禁用后「…」不空挂）', () => {
+  const items = buildFootItems(plugins);
+  const { more } = splitFoot(items, [], ['plugin:gone:x', FOOT_REPOS]);
+  assert.deepEqual(more.map((i) => i.id), [FOOT_REPOS]);
 });
 
 test('选中判定：插件页按 pluginId+pageId，内置页按 view，开关项永不选中', () => {

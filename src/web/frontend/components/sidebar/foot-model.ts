@@ -1,7 +1,8 @@
 // sfoot 条目模型（#314 自定义侧边栏）——纯函数，无 React / DOM。
 // 三类条目：插件页（注册表来）、内置页（仓库管理）、开关项（自定义侧边栏 = 切编辑态）。
 // 落点与 order/namespaces 同一份 prefs：footOrder = 全部条目的显示序（含已上移成选项卡的，
-// 移回底部时回到原位），footTabs = 已上移为选项卡的条目（数组序 = 选项卡序）。
+// 移回底部时回到原位），footTabs = 已上移为选项卡的条目（数组序 = 选项卡序），
+// footMore = #328 已「移入更多」的条目（从 sfoot 隐藏，经 sfoot 底部的「…」面板访问）。
 import type { PluginSidebarView } from '../../plugin-host/registry.js';
 import type { AppRoute, Prefs } from '../../types.js';
 
@@ -58,11 +59,12 @@ export function orderFoot(items: readonly FootItem[], order?: readonly string[])
   return out;
 }
 
-/** 拆成「选项卡条」与「仍在 sfoot 的条目」；footTabs 里已失效的 id 自动丢弃。 */
+/** 拆成「选项卡条」「仍在 sfoot 的条目」与「更多」三份；footTabs / footMore 里已失效的 id 自动丢弃。 */
 export function splitFoot(
   items: readonly FootItem[],
-  tabs?: readonly string[]
-): { tabs: FootItem[]; foot: FootItem[] } {
+  tabs?: readonly string[],
+  more?: readonly string[]
+): { tabs: FootItem[]; foot: FootItem[]; more: FootItem[] } {
   const byId = new Map(items.map((it) => [it.id, it]));
   const tabItems: FootItem[] = [];
   const tabSet = new Set<string>();
@@ -72,7 +74,20 @@ export function splitFoot(
     tabItems.push(it);
     tabSet.add(id);
   }
-  return { tabs: tabItems, foot: items.filter((it) => !tabSet.has(it.id)) };
+  // #328：「更多」条目——同 id 同时出现在 footTabs 与 footMore 时选项卡优先（脏数据自愈）
+  const moreItems: FootItem[] = [];
+  const moreSet = new Set<string>();
+  for (const id of more || []) {
+    const it = byId.get(id);
+    if (!it || tabSet.has(id) || moreSet.has(id)) continue;
+    moreItems.push(it);
+    moreSet.add(id);
+  }
+  return {
+    tabs: tabItems,
+    more: moreItems,
+    foot: items.filter((it) => !tabSet.has(it.id) && !moreSet.has(it.id)),
+  };
 }
 
 /** 上移至选项卡：从 sfoot 消失，追加到选项卡条末尾。 */
@@ -85,6 +100,18 @@ export function promoteToTab(prefs: Partial<Prefs>, id: string): Partial<Prefs> 
 /** 移回底部：选项卡消失，回到 footOrder 里它原来的位置。 */
 export function demoteToFoot(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
   return { footTabs: (prefs.footTabs || []).filter((x) => x !== id) };
+}
+
+/** #328 移入更多：从 sfoot 消失，追加到「更多」末尾（footOrder 不动，移回时回原位）。 */
+export function moveToMore(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  const next = (prefs.footMore || []).filter((x) => x !== id);
+  next.push(id);
+  return { footMore: next };
+}
+
+/** #328 从「更多」移回：条目回到 footOrder 里它原来的位置。 */
+export function restoreFromMore(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  return { footMore: (prefs.footMore || []).filter((x) => x !== id) };
 }
 
 /** 编辑态拖拽排序：把 id 排到 targetId 之前/之后（其余相对序不变）。 */

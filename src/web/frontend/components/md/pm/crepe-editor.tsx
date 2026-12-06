@@ -34,6 +34,7 @@ import { keepNxkvHref } from './crepe-ext/link-href.js';
 import AttachPicker, { useAttachPicker } from '../attachments/attach-picker.jsx';
 import type { AttachHost } from '../attachments/attach-picker.jsx';
 import type { Attachment } from '../attachments/attach-common.js';
+import { openAttachmentPreview } from '../../../modules/md/lightbox.js';
 import { EditorFindBar } from '../shell/find-bar.jsx';
 import './crepe.css';
 
@@ -93,11 +94,17 @@ export default function CrepeEditor({
   const onAnchorClickRef = useRef(onAnchorClick);
   onAnchorClickRef.current = onAnchorClick;
   const blockTextRef = useRef<BlockText>((node) => node.textContent);
-  const lastMdRef = useRef(body);
+  // crepe 当前正文（自身 emit 的最新值，**归一化形态**）：外部 body 变化靠它判重，避免回声同步。
+  // 两侧必须同形——曾出现比对侧单独 stripTitle 而 lastMdRef 存原文的错位：引用块带空段
+  // （序列化成 <br />）这类结构 split/join 非恒等 → 打字中被误判成外部改动 → replaceWith 回灌，
+  // 新敲的空段被吞、光标弹回块尾（「块内多次换行自动回退」的根因）。
+  const lastMdRef = useRef(stripTitle(body));
   const readyRef = useRef<Promise<unknown> | null>(null);
   const openFindRef = useRef<(() => void) | null>(null);
   const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
   const attachLastKeyRef = useRef('');
+  const imgToolRef = useRef<HTMLDivElement | null>(null);
+  const syncImgToolRef = useRef<() => void>(() => {});
 
   // @ 附件面板：取数/过滤/键盘都归 useAttachPicker（与旧栈同一个 hook），只把插入换成 crepe 节点
   const picker = useAttachPicker({
@@ -203,7 +210,7 @@ export default function CrepeEditor({
       view: (view) => {
         viewRef.current = view;
         return {
-          update: () => emitter.schedule(),
+          update: () => { emitter.schedule(); syncImgToolRef.current(); },
           destroy: () => { emitter.cancel(); if (viewRef.current === view) viewRef.current = null; },
         };
       },
@@ -215,9 +222,10 @@ export default function CrepeEditor({
     const linkHref = $prose((ctx) => { keepNxkvHref(ctx.get(schemaCtx)); return new Plugin({}); });
     crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref).use(trailing);
     crepe.on((api) => {
-      // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
+      // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）。
+      // lastMdRef 与同步比对同形（归一化），onBody 仍发序列化原文
       api.markdownUpdated((_ctx, md, prev) => {
-        lastMdRef.current = md;
+        lastMdRef.current = stripTitle(md);
         if (md !== prev) onBodyRef.current?.(md, 'op');
       });
     });
@@ -236,11 +244,112 @@ export default function CrepeEditor({
         });
       } catch { /* 未就绪：保持 textContent 兜底 */ }
     });
+
+    // ── 图片工具胶囊条：选中 image_block 时挂到图片下方（预览 / 放大 / 缩小 / 1:1）。
+    // 选中态用 crepe 自己的 .milkdown-image-block.selected（不走 PM NodeSelection）；
+    // 缩放走 crepe 原生 ratio 属性（序列化成 ![alt|0.6]，字节不动）；双击图片开灯箱
+    const tool = document.createElement('div');
+    tool.className = 'mdw-imgtool';
+    tool.hidden = true;
+    host.appendChild(tool);
+    imgToolRef.current = tool;
+    const mkBtn = (label: string, title: string) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mdw-imgtool-btn';
+      b.textContent = label;
+      b.title = title;
+      return b;
+    };
+    const selectedImg = () => {
+      const view = viewRef.current;
+      if (!view) return null;
+      const wrap = host.querySelector('.milkdown-image-block.selected');
+      const img = wrap?.querySelector('img');
+      if (!wrap || !img) return null;
+      // doc 里按 nodeDOM 找到该块的位置（ratio 落在节点 attrs 上）；普通循环，
+      // 回调赋值给 let 会被 TS 收窄成 never
+      let pos = -1;
+      let hitNode: PmNode | null = null;
+      let off = 0;
+      for (const child of view.state.doc.content.content) {
+        if (view.nodeDOM(off) === wrap) { pos = off; hitNode = child; break; }
+        off += child.nodeSize;
+      }
+      return pos >= 0 && hitNode ? { pos, node: hitNode, img } : null;
+    };
+    const clampRatio = (r: number) => Math.min(1, Math.max(0.2, Math.round(r * 10) / 10));
+    const zoom = (d: number) => (e: Event) => {
+      e.preventDefault();
+      const c = selectedImg();
+      if (!c) return;
+      const r = clampRatio(Number(c.node.attrs.ratio ?? 1) + d);
+      viewRef.current?.dispatch(viewRef.current.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ratio: r }));
+    };
+    const btnPreview = mkBtn('预览', '预览大图');
+    const btnIn = mkBtn('+', '放大');
+    const btnOut = mkBtn('－', '缩小');
+    const btnReset = mkBtn('1:1', '恢复原始大小');
+    btnIn.addEventListener('pointerdown', zoom(0.1));
+    btnOut.addEventListener('pointerdown', zoom(-0.1));
+    btnReset.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const c = selectedImg();
+      if (!c) return;
+      viewRef.current?.dispatch(viewRef.current.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ratio: 1 }));
+    });
+    btnPreview.addEventListener('pointerdown', (e) => e.preventDefault());
+    btnPreview.addEventListener('click', () => {
+      const c = selectedImg();
+      const src = c?.img.getAttribute('src') || '';
+      if (!src) return;
+      if (!openAttachmentPreview({ src, kind: 'img', label: c?.img.getAttribute('alt') || '' })) {
+        window.open(src, '_blank', 'noreferrer');
+      }
+    });
+    tool.append(btnPreview, btnIn, btnOut, btnReset);
+    const syncImgTool = () => {
+      const c = selectedImg();
+      if (!c) { tool.hidden = true; return; }
+      const r = c.img.getBoundingClientRect();
+      if (!r.width) { tool.hidden = true; return; }
+      tool.hidden = false;
+      tool.style.left = `${Math.round(r.left)}px`;
+      tool.style.top = `${Math.round(r.bottom + 8)}px`;
+    };
+    syncImgToolRef.current = syncImgTool;
+    // PM 事务不兜全部场景：初始选区已落在图上（正文以图开头）或重复点同一张图时，
+    // 点击不产生新事务，selectNode 只改 class 不发 update——pointer 后兜底刷一次
+    const onPointer = () => setTimeout(syncImgTool, 0);
+    host.addEventListener('pointerdown', onPointer, true);
+    // 滚动时 PM 不发事务，胶囊会漂——捕获滚容器的滚动跟着重定位
+    const onScroll = () => syncImgTool();
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    const onDbl = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.closest) return;
+      // crepe 的 image-wrapper 盖在 img 上吃 pointer 事件：点中 wrapper 时向内找 img
+      const img = t.closest('img') ?? t.closest('.image-wrapper')?.querySelector('img') ?? null;
+      if (!img || !host.contains(img)) return;
+      const src = img.getAttribute('src') || '';
+      if (!src) return;
+      e.preventDefault();
+      if (!openAttachmentPreview({ src, kind: 'img', label: img.getAttribute('alt') || '' })) {
+        window.open(src, '_blank', 'noreferrer');
+      }
+    };
+    host.addEventListener('dblclick', onDbl);
+
     return () => {
       host.remove();
       emitter.cancel();
       emitterRef.current = null;
       if (crepeRef.current === crepe) crepeRef.current = null;
+      imgToolRef.current = null;
+      syncImgToolRef.current = () => {};
+      host.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('scroll', onScroll, { capture: true } as EventListenerOptions);
+      host.removeEventListener('dblclick', onDbl);
       settled.then(() => { void crepe.destroy(); });
     };
   }, [docKey]);

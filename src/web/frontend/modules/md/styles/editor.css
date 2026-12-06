@@ -53,7 +53,7 @@
 .mdw-preview{overflow:auto;padding:0;background:var(--canvas,#F5F4F1)}
 .mdw-preview article{user-select:text}
 /* 阅读态题头：与 live 标题同一套字号/字距语言，正文同轴同宽 */
-.mdw-reader{max-width:960px;margin:0 auto;padding:28px 32px 48px;user-select:text}
+.mdw-reader{max-width:1160px;margin:0 auto;padding:28px 32px 48px;user-select:text}
 .mdw-reader-title{
   margin:0 0 18px;padding:0;border:0;
   font-family:inherit;font-weight:700;font-size:28px;line-height:1.25;
@@ -65,9 +65,12 @@
   display:flex;flex-direction:column;overflow:hidden;background:var(--paper,#fff);
 }
 .mdw-lp{flex:1;min-height:0;overflow:auto;background:var(--paper,#fff)}
+/* crepe 懒加载期的 Suspense 占位：必须在本文件（main.tsx 急加载）——放 crepe.css 会跟着
+   1.1M 懒包最后才注入，占位窗口里弹性列失去主子，附件 dock 整体上漂、挂载完成再跳回 */
+.mdw-crepe-loading{flex:1;min-height:0;overflow:auto;padding:24px;color:var(--mid,#838A93);font-size:12px}
 .mdw-lp-sheet{
-  /* 反馈：720px 写起来太挤，放宽到 960px；左留白 52px 是面板窄列容器查询的既有口径（panels.css） */
-  max-width:960px;margin:0 auto;padding:28px 36px 72px 52px;min-height:100%;box-sizing:border-box;
+  /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160；左留白 52px 是面板窄列容器查询的既有口径（panels.css） */
+  max-width:1160px;margin:0 auto;padding:28px 36px 72px 52px;min-height:100%;box-sizing:border-box;
 }
 /* 彻底盖过全局 input/textarea:focus 的边框+光晕（编辑行零 chrome） */
 .mdw-lp input.mdw-lp-title,

@@ -25,13 +25,14 @@
    回到 1.45、段 padding 4px（原生 1.5/4px 再紧半档）；段间墨迹 ≈12px、行内折行 ≈4px */
 .mdw-crepe .milkdown{line-height:1.45}
 .mdw-crepe .milkdown .ProseMirror p{line-height:1.45;padding:4px 0}
-/* 标题上边距 ×0.7 收过；主题标题只有上边距、下边距为 0，标题贴正文，补按级递减的下边距 */
-.mdw-crepe .milkdown .ProseMirror h1{margin-top:22px;margin-bottom:6px}
-.mdw-crepe .milkdown .ProseMirror h2{margin-top:20px;margin-bottom:5px}
-.mdw-crepe .milkdown .ProseMirror h3{margin-top:17px;margin-bottom:4px}
-.mdw-crepe .milkdown .ProseMirror h4{margin-top:14px;margin-bottom:4px}
+/* 标题上边距 ×0.7 收过；主题标题只有上边距、下边距为 0，标题贴正文——
+   下边距取上边距同值（反馈定版：上下一致，上边距为标准） */
+.mdw-crepe .milkdown .ProseMirror h1{margin:22px 0}
+.mdw-crepe .milkdown .ProseMirror h2{margin:20px 0}
+.mdw-crepe .milkdown .ProseMirror h3{margin:17px 0}
+.mdw-crepe .milkdown .ProseMirror h4{margin:14px 0}
 .mdw-crepe .milkdown .ProseMirror h5,
-.mdw-crepe .milkdown .ProseMirror h6{margin-top:11px;margin-bottom:3px}
+.mdw-crepe .milkdown .ProseMirror h6{margin:11px 0}
 /* 首块的上 margin 会叠在标题框的间距上，归零；首个子元素常是装饰挂件（.ProseMirror-widget），
    真正首块排第二，:first-child 落空，需相邻兄弟选择器补齐 */
 .mdw-crepe .milkdown .ProseMirror > :first-child,

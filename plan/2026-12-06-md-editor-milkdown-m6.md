@@ -93,7 +93,7 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 
 ## E3 桥接进度（2026-12-06）
 
-已接（探针实证：dev 17/17、prod 12/12）：
+已接（探针实证：dev 28/28、prod 12/12）：
 - [x] 外部正文同步：body prop 变化 → parserCtx 解析后整篇替换。addFiles 等外部写者直接改 body，
       不同步的话附件片段在编辑器里看不见，用户再打字会被 crepe 下一次 emit 覆盖（丢数据）
 - [x] 文件粘贴/拖拽 → onFiles：必须挂 editorViewOptionsCtx（视图直接 props 先于插件 props，
@@ -113,8 +113,19 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
       面板导航坑：POST 评论后 page.goto 同 URL 换 cb 是同文档导航不重挂，useAnchorMarks 不重拉链，
       装饰永远不来——真重载要 page.reload()（见 e2e-driver-pitfalls 记忆）
 
-未接（翻转前必须补）：
-- [ ] 附件插入 attachHost（crepe 自带 slash 菜单不含 nx-kv 附件）
-- [ ] nxkv:// 链接点击分派、Mod-f 查找条、crepe 懒加载（1.1M chunk）
+- [x] Mod-f 查找条：crepe-ext/find.ts（插件）+ use-find.ts（React 状态）+ EditorFindBar 复用；
+      口径照旧栈（Enter 跳转后焦点回编辑器，关条点 × 或输入框聚焦时 Esc）
+- [x] @ 附件面板：crepe-ext/attach-trigger.ts（触发口径照旧栈 inspectTrigger，`/` 分支留给 crepe 自带
+      slash 菜单）+ 复用 useAttachPicker/AttachPicker；插入按解析形态分路（行内引用替换 @query、
+      图片块插在当前块后）。注：任务页粘贴后会残留一条本地附件条目（无 kind，选中不产生引用），
+      旧栈同行为，非本桥问题
+- [x] nxkv:// 内链 href 还原：milkdown link mark 的 toDOM 只放行 http(s)/mailto/tel/ftp，nxkv:// 会被
+      清成 href=""——实测发现这是真数据丢失（编辑器内复制→粘贴变成 [文]()）。patch mark spec.toDOM
+      一次修好渲染与剪贴板两条路（crepe-ext/link-href.ts，只还原 nxkv://task|ref，javascript: 等照旧清洗）。
+      点击分派本来就不存在（旧栈编辑态/阅读态都没有），非回归
+- [x] crepe 懒加载：pm-editor-host 用 React.lazy + Suspense，crepe（+CodeMirror）独立 chunk
+      （836 kB / gzip 267 kB），主包不再带 milkdown
+
+翻转前置全部就绪。
 
 翻转（E5）：宿主一行（默认 crepe、?ed=pm 逃生）→ 删旧栈约 10.6k 行 + 约 10 个 md-pm 测试。

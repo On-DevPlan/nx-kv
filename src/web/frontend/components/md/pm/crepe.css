@@ -1,0 +1,9 @@
+/* crepe 宿主自带的少量样式：查找条外框（.mdw-crepe 不是 .mdw-lp，templates.css 那条不生效）
+   ＋查找命中高亮（沿用旧栈类名，E5 删旧栈后由这里接手） */
+.mdw-crepe .mdw-find{
+  margin:0 0 16px;border:1px solid var(--line,#E4E2DC);border-radius:8px;
+  background:var(--soft,#F1F0EC);
+}
+.mdw-pm-find-hit{background:rgba(230,190,80,.3);border-radius:2px}
+.mdw-pm-find-hit.is-current{background:rgba(230,150,60,.5);outline:1px solid var(--mdw-accent,#2F6F5E)}
+.mdw-crepe-loading{padding:24px;color:var(--mid,#838A93);font-size:12px}

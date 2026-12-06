@@ -1,6 +1,6 @@
-// M6：crepe 整包宿主 + nx-kv 对接桥。挂载开关 ?ed=crepe（hash 参数），全量翻转属 E5。
-// 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、独立标题。
-// 未接（E3 续）：附件 slash 插入、nxkv:// 点击分派、Mod-f 查找、懒加载。
+// M6：crepe 整包宿主 + nx-kv 对接桥（由 pm-editor-host 按开关/默认挂载）。
+// 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、独立标题、
+//       选区菜单、评论锚、Mod-f 查找条、@ 附件面板。crepe 整包由宿主懒加载。
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Crepe } from '@milkdown/crepe';
@@ -23,11 +23,16 @@ import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import { createSelEmitter } from '../editor/sel-emit.js';
 import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
-
-/** 面板 URL hash 带 ?ed=crepe 时编辑态走 crepe（任务页与文档页共用宿主开关）。 */
-export function crepeEdActive(): boolean {
-  return /(?:^|[?&])ed=crepe(?:&|$)/.test(window.location.hash.split('?')[1] || '');
-}
+import { findPlugin } from './crepe-ext/find.js';
+import { useCrepeFind } from './crepe-ext/use-find.js';
+import { attachTriggerPlugin, insertEmbed } from './crepe-ext/attach-trigger.js';
+import type { AttachTriggerPos } from './crepe-ext/attach-trigger.js';
+import { keepNxkvHref } from './crepe-ext/link-href.js';
+import AttachPicker, { useAttachPicker } from '../attachments/attach-picker.jsx';
+import type { AttachHost } from '../attachments/attach-picker.jsx';
+import type { Attachment } from '../attachments/attach-common.js';
+import { EditorFindBar } from '../shell/find-bar.jsx';
+import './crepe.css';
 
 // crepe 的 mark 名与旧栈不同（em / code_inline），按候选顺序取第一个存在的
 const MARK_ALIASES: Record<string, string[]> = {
@@ -53,11 +58,13 @@ interface CrepeEditorProps {
   anchorMarks?: AnchorMark[];
   savedIndex?: BlockIndexRow[];
   onAnchorClick?: (cid: number) => void;
+  attachments?: Attachment[];
+  attachHost?: AttachHost | null;
 }
 
 export default function CrepeEditor({
   body, docKey = '', onBody, separateTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
-  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick,
+  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, attachments = [], attachHost = null,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -82,6 +89,22 @@ export default function CrepeEditor({
   const blockTextRef = useRef<BlockText>((node) => node.textContent);
   const lastMdRef = useRef(body);
   const readyRef = useRef<Promise<unknown> | null>(null);
+  const openFindRef = useRef<(() => void) | null>(null);
+  const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
+  const attachLastKeyRef = useRef('');
+
+  // @ 附件面板：取数/过滤/键盘都归 useAttachPicker（与旧栈同一个 hook），只把插入换成 crepe 节点
+  const picker = useAttachPicker({
+    host: attachHost,
+    itemsOverride: attachments,
+    onInsert: ({ embed, at, caret }) => {
+      const crepe = crepeRef.current;
+      if (crepe) insertEmbed(crepe, embed, at, caret);
+    },
+  });
+  attachOpenRef.current = (pos) => picker.open({ index: 0, ...pos });
+  const find = useCrepeFind(crepeRef, body);
+  openFindRef.current = find.openFind;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -105,11 +128,18 @@ export default function CrepeEditor({
       },
     });
     crepeRef.current = crepe;
-    // Mod-s：与旧栈一致由编辑器吃掉（preventDefault 后全局 save-shortcut 不再重复触发）
+    // Mod-s / Mod-f：与旧栈一致由编辑器吃掉（preventDefault 后全局 save-shortcut 不再重复触发）
     const savePlugin = $prose(() => new Plugin({
       props: {
         handleKeyDown: (_view, event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') return false;
+          if (!(event.ctrlKey || event.metaKey) || event.altKey) return false;
+          const key = event.key.toLowerCase();
+          if (key === 'f') {
+            event.preventDefault();
+            openFindRef.current?.();
+            return true;
+          }
+          if (key !== 's') return false;
           const save = onSaveRef.current;
           if (!save) return false;
           event.preventDefault();
@@ -173,7 +203,11 @@ export default function CrepeEditor({
       },
     }));
     const anchors = $prose(() => anchorPlugin((node) => blockTextRef.current(node), (cid) => onAnchorClickRef.current?.(cid)));
-    crepe.editor.use(savePlugin).use(selPlugin).use(anchors);
+    const findPl = $prose(() => findPlugin());
+    const attach = $prose(() => attachTriggerPlugin(attachOpenRef, attachLastKeyRef));
+    // 视图创建前 patch 链接序列化（nxkv 内链的 href 不能被 sanitize 洗掉）
+    const linkHref = $prose((ctx) => { keepNxkvHref(ctx.get(schemaCtx)); return new Plugin({}); });
+    crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
       api.markdownUpdated((_ctx, md, prev) => {
@@ -252,6 +286,7 @@ export default function CrepeEditor({
     };
     const api: EditorApi = {
       focus: () => withView((view) => view.focus()),
+      openFind: () => openFindRef.current?.(),
       format: (op) => withView((view) => {
         const mark = MARK_ALIASES[op]?.map((n) => view.state.schema.marks[n]).find(Boolean);
         if (mark) toggleMark(mark)(view.state, view.dispatch);
@@ -293,10 +328,37 @@ export default function CrepeEditor({
 
   return (
     <div className="mdw-crepe">
+      {find.open && (
+        <EditorFindBar
+          query={find.query}
+          setQuery={find.setQuery}
+          index={find.index}
+          total={find.total}
+          onNext={find.next}
+          onPrev={find.prev}
+          onClose={find.close}
+          inputRef={find.inputRef}
+        />
+      )}
       {separateTitle && (
         <TitleArea className="mdw-lp-title" value={title} onTitle={onTitle} onEnter={focusBody} />
       )}
       <div ref={rootRef} />
+      {picker.menu && (
+        <AttachPicker
+          items={picker.items}
+          query={picker.menu.query}
+          onQuery={picker.setQuery}
+          active={picker.active}
+          onHover={picker.move}
+          onPick={picker.pick}
+          loading={picker.menu.loading}
+          error={picker.menu.error}
+          position={{ left: picker.menu.x, top: picker.menu.y }}
+          host={attachHost}
+          onReload={picker.reload}
+        />
+      )}
     </div>
   );
 }

@@ -261,7 +261,7 @@ export default function AttachPicker({
             const label = (a.kind === 'ref' ? a.title || a.name : a.name || a.title) || a.locator || '附件';
             const canOpen = openable(a);
             return (
-              <div key={a.id || a.url || a.refId || a.taskId || i} className="mdw-atpick-row">
+              <div key={`${a.id || a.url || a.refId || a.taskId || 'att'}-${i}`} className="mdw-atpick-row">
                 <button
                   type="button"
                   role="option"

@@ -21,7 +21,8 @@ test('块内 Ctrl/Cmd+S、Ctrl/Cmd+F 必须放给 PM（stopEvent 只拦其余按
 
 test('回车语义（M2 真节点）：引用行出块、空列表项出列表、续项走 splitListItem', () => {
   const ops = read('src/web/frontend/components/md/editor/block-ops.ts');
-  // 引用：末行/空行出块；其余落给 splitBlock 行内换行
+  // 引用：空行出块、非空行落给 splitBlock 拆行保持引用（BlockNote/Typora 口径；
+  // 行为级护栏见 md-pm-blocks.test.mjs 的引用行 Enter 组）
   assert.match(ops, /export const quoteLineEnter: Command/);
   assert.match(ops, /bq\.childCount <= 1/);
   // 空列表项 Enter 出列表（schema-list 顶层空项不给出口，exitEmptyListItem 补齐）

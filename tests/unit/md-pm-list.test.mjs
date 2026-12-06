@@ -28,13 +28,13 @@ function at(doc, str, offset = 0) {
 /** 显式 pos 构造光标（空 textblock 场景没有文本可锚）。 */
 const atPos = (doc, pos) => EditorState.create({ doc, selection: TextSelection.create(doc, pos) });
 
-/** 跑一次 command；注入最小 view shim（命令收尾要 view.dispatch/focus）。 */
+/** 跑一次 command；注入最小 view shim（命令收尾要 view.dispatch/focus；可能连派多个 tr）。 */
 function run(command, state) {
   let next = null;
   const view = {
     state,
     focus() {},
-    dispatch: (tr) => { next = state.apply(tr); view.state = next; },
+    dispatch: (tr) => { next = view.state.apply(tr); view.state = next; },
   };
   const handled = command(state, view.dispatch, view);
   return { handled, doc: next ? next.doc : state.doc, state: next };
@@ -110,18 +110,17 @@ test('有序列表结构：num/delim 落 attrs', () => {
   assert.equal(doc.child(0).child(1).attrs.num, 3);
 });
 
-test('引用行 Enter：末行出块到段落；空行删行；行中返回 false 落给换行', () => {
-  // 末行（光标在行中）→ 出块
+test('引用行 Enter：非空行一律 false 落给 splitBlock；空行删行/出块（BlockNote 口径）', () => {
+  // 末行非空（光标在行中）→ false：拆行保持引用，不再出块（旧行为吞掉行中 Enter，
+  // 单行引用永远拆不出第二行——行为级护栏见 md-pm-blocks.test.mjs 引用组）
   const last = mdSchema.node('doc', null, [quote([qline('第一行'), qline('第二行')]), para('尾段')]);
-  const out = run(quoteLineEnter, at(last, '第二行', 1));
-  assert.equal(out.handled, true);
-  assert.equal(out.doc.child(0).type.name, 'blockquote');
-  assert.equal(out.doc.child(1).type.name, 'paragraph');
-  // 空行 → 删行，块里还剩一行（光标在第 2 个空引用行内，pos = 块开 1 + 行 4 + 行开 1 = 6）
+  assert.equal(quoteLineEnter(at(last, '第二行', 1)), false);
+  // 空行（末行）→ 删行出块到引用后（这里引用是末块，补段落）
   const withEmpty = mdSchema.node('doc', null, [quote([qline('有字'), qline('')])]);
   const emptied = run(quoteLineEnter, atPos(withEmpty, 6));
   assert.equal(emptied.handled, true);
   assert.equal(emptied.doc.child(0).childCount, 1);
+  assert.equal(emptied.doc.child(1).type.name, 'paragraph');
   // 整块只剩一个空引用行 → 出块成段落（光标 pos = 块开 1 + 行开 1 = 2）
   const onlyEmpty = mdSchema.node('doc', null, [quote([qline('')])]);
   const solo = run(quoteLineEnter, atPos(onlyEmpty, 2));

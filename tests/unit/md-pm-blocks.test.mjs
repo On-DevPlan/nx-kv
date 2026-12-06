@@ -86,3 +86,63 @@ test('Mod-Alt-c：顶层段落转代码块，文本与块 id 沿用', () => {
   assert.equal(next.child(0).attrs.id, 'p9');
   assert.equal(next.child(0).attrs.fenceOpen, '```');
 });
+
+// ── 引用行 Enter（BlockNote/Typora 口径）：非空行拆行保持引用，空行才出块 ──
+// 此前「末行任意光标位→出块」把行中 Enter 也拦截：单行引用永远拆不出第二行。
+
+const ql = (s) => mdSchema.node('quoteLine', { qi: '', qs: '> ' }, s ? [text(s)] : []);
+const bqn = (...lines) => mdSchema.node('blockquote', null, lines);
+
+test('Enter 在引用非空行：拆行保持引用，qs 前缀原文沿用', () => {
+  const doc = mdSchema.node('doc', null, [bqn(ql('引用内容'))]);
+  // 行中（引用|内容）：文本起点 = 2（块开 + 行开）
+  const mid = run(rawBlockKeymap().Enter, at(doc, 4));
+  assert.equal(mid.doc.child(0).type.name, 'blockquote', '仍是引用块');
+  assert.equal(mid.doc.child(0).childCount, 2, '拆成两行');
+  assert.equal(mid.doc.child(0).child(0).textContent, '引用');
+  assert.equal(mid.doc.child(0).child(1).textContent, '内容');
+  assert.equal(mid.doc.child(0).child(1).attrs.qs, '> ', '新行沿用 qs 前缀原文');
+  // 行尾：拆出空引用行（第二次 Enter 才出块）
+  const end = run(rawBlockKeymap().Enter, at(doc, 2 + '引用内容'.length));
+  assert.equal(end.doc.child(0).childCount, 2);
+  assert.equal(end.doc.child(0).child(1).textContent, '');
+});
+
+test('引用末行两次 Enter：先拆空行、再删行出块到引用后（两步退出）', () => {
+  const doc = mdSchema.node('doc', null, [bqn(ql('引用内容'))]);
+  const step1 = run(rawBlockKeymap().Enter, at(doc, 2 + '引用内容'.length));
+  assert.equal(step1.doc.childCount, 1, '第一步仍在引用块内');
+  // 拆出的空引用行位置：行1 = 1..7（4字+2），空行 = 7..9，光标 8
+  const step2 = run(rawBlockKeymap().Enter, at(step1.doc, 8));
+  assert.equal(step2.doc.child(0).type.name, 'blockquote');
+  assert.equal(step2.doc.child(0).childCount, 1, '空行删掉');
+  assert.equal(step2.doc.child(1).type.name, 'paragraph', '引用是末块：出块补段落');
+  assert.ok(step2.state && step2.state.selection.$from.parent.type.name === 'paragraph', '光标在引用后的段落');
+});
+
+test('Enter 在空引用行（多行中间）：删行，光标吸到下一行行首', () => {
+  const doc = mdSchema.node('doc', null, [bqn(ql('首行'), ql(''), ql('次行'))]);
+  // 行1 = 1..5，空行 = 5..7，光标 6
+  const r = run(rawBlockKeymap().Enter, at(doc, 6));
+  assert.equal(r.doc.child(0).childCount, 2);
+  assert.equal(r.doc.child(0).child(0).textContent, '首行');
+  assert.equal(r.doc.child(0).child(1).textContent, '次行');
+  assert.ok(r.state && r.state.selection.$from.parent.textContent === '次行', '光标在次行行首');
+});
+
+test('Enter 在空引用行（多行末行）：删行出块，引用是末块时补段落', () => {
+  const doc = mdSchema.node('doc', null, [bqn(ql('首行'), ql(''))]);
+  const r = run(rawBlockKeymap().Enter, at(doc, 6));
+  assert.equal(r.doc.child(0).type.name, 'blockquote');
+  assert.equal(r.doc.child(0).childCount, 1);
+  assert.equal(r.doc.child(1).type.name, 'paragraph', '末块之后补段落');
+  assert.ok(r.state && r.state.selection.$from.parent.type.name === 'paragraph');
+});
+
+test('Enter 在空引用单行：整块换段落（既有 M1 行为不回退）', () => {
+  const doc = mdSchema.node('doc', null, [bqn(ql('')), para('尾段', 'p2')]);
+  const r = run(rawBlockKeymap().Enter, at(doc, 2));
+  assert.equal(r.doc.child(0).type.name, 'paragraph');
+  assert.equal(r.doc.child(0).textContent, '');
+  assert.equal(r.doc.child(1).textContent, '尾段');
+});

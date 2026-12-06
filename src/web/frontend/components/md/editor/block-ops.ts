@@ -160,24 +160,20 @@ function exitRawBlock(view: EditorView, key: string): boolean {
 }
 
 /**
- * 引用行的回车语义（沿用 M1 行内块口径）：
- * - 空引用行 → 删掉这一行；整块空了 → 出块成段落（不停在空引用里）
- * - 末行（任意光标位）→ 出块，光标落到引用块后的段落
- * - 其余 → 返回 false 落给 splitBlock（行内换行）
+ * 引用行的回车语义（BlockNote/Typora 口径）：
+ * - 非空行 → 返回 false 落给 splitBlock（拆行保持引用，attrs 随 split 复制；
+ *   此前「末行任意光标位→出块」会把行中 Enter 也拦截，引用块永远拆不出第二行）
+ * - 空行：整块就这一行 → 整块换空段落（delete 会因「blockquote 不能为空」被吃掉）；
+ *   还有多行时删行——中间行光标吸到下一行行首，末行删完出块到引用块后
  */
 export const quoteLineEnter: Command = (state, dispatch, view) => {
   const { $from } = state.selection;
   if ($from.parent.type.name !== 'quoteLine' || $from.depth < 2) return false;
   const bq = $from.node($from.depth - 1);
   if (bq.type.name !== 'blockquote') return false;
-  const empty = $from.parent.content.size === 0;
-  const isLast = $from.index($from.depth - 1) === bq.childCount - 1;
-  if (!empty && !isLast) return false;
+  if ($from.parent.content.size > 0) return false;
   if (!dispatch || !view) return true;
   const bqStart = $from.before($from.depth - 1);
-  if (!empty) return caretAfterNode(view, bqStart + bq.nodeSize);
-  // 空行：整块就这一行时整块换空段落（delete 会因「blockquote 不能为空」被吃掉）；
-  // 还有多行时删行、光标吸附到相邻行
   if (bq.childCount <= 1) {
     const tr = state.tr.replaceWith(bqStart, bqStart + bq.nodeSize, mdNode(mdSchema, 'paragraph').create());
     tr.setSelection(TextSelection.near(tr.doc.resolve(bqStart + 1)));
@@ -185,8 +181,14 @@ export const quoteLineEnter: Command = (state, dispatch, view) => {
     view.focus();
     return true;
   }
+  const isLast = $from.index($from.depth - 1) === bq.childCount - 1;
   const tr = state.tr.delete($from.before(), $from.after());
-  tr.setSelection(TextSelection.near(tr.doc.resolve($from.before())));
+  if (isLast) {
+    const end = tr.mapping.map(bqStart + bq.nodeSize, -1);
+    dispatch(tr.scrollIntoView());
+    return caretAfterNode(view, Math.max(1, end));
+  }
+  tr.setSelection(TextSelection.near(tr.doc.resolve($from.before()), 1));
   dispatch(tr.scrollIntoView());
   view.focus();
   return true;

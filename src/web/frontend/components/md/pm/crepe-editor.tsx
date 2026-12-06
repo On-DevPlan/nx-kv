@@ -2,7 +2,11 @@
 // 块 ID 锚、评论、菜单桥接、外部 setMarkdown 属 E3。挂载开关 ?ed=crepe（hash 参数）。
 import { useEffect, useRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
+// frame=变量表，common=全部组件样式（toolbar/CodeMirror/slash/图片块…）——缺一不可
 import '@milkdown/crepe/theme/frame.css';
+import '@milkdown/crepe/theme/frame-dark.css';
+import '@milkdown/crepe/theme/common/style.css';
+import { looksLikeFileId } from '../../../../../shared/attach.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
 
 /** 面板 URL hash 带 ?ed=crepe 时编辑态走 crepe（任务页与文档页共用宿主开关）。 */
@@ -35,7 +39,14 @@ export default function CrepeEditor({ body, docKey = '', onBody }: CrepeEditorPr
       root: host,
       defaultValue: bodyRef.current,
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false },
-      featureConfigs: { [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' } },
+      featureConfigs: {
+        [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
+        // 附件图：正文里 src 是裸 fileId（nx-kv 约定），展示层映射成取文件接口，
+        // attrs.src 仍是 fileId——序列化字节不动（E3 附件集成前的最小兜底）
+        [Crepe.Feature.ImageBlock]: {
+          proxyDomURL: (url) => (looksLikeFileId(url) ? `/api/file/content/${url}` : url),
+        },
+      },
     });
     // nx-kv 专有语法扩展（E2）：==高亮==
     crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule);

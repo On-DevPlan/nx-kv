@@ -3,7 +3,7 @@
 // 兜底语法（列表/引用/代码块/表格/公式/脚注/图片/分隔线）逐字保真。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blocksToPmDoc, pmDocToBlocks } from '../../src/web/frontend/modules/md/pm/adapter.js';
+import { blockPlainText, blocksToPmDoc, pmDocToBlocks } from '../../src/web/frontend/modules/md/pm/adapter.js';
 import { parseInline, serializeInline } from '../../src/web/frontend/modules/md/pm/inline.js';
 import { mdSchema } from '../../src/web/frontend/modules/md/pm/schema.js';
 import { joinMdBlocks, liveBodyBlocks, splitMdBlocks } from '../../src/web/frontend/modules/md/md-parse.js';
@@ -136,22 +136,62 @@ test('结构：三类链接目标 → link mark 的 kind 属性', () => {
   });
 });
 
-test('结构：兜底块 syntax 分类', () => {
-  const cases = [
-    ['- 甲', 'list'],
-    ['> 引用', 'quote'],
+test('结构：M2 列表/引用转真节点，其余兜底块 syntax 分类', () => {
+  const rawCases = [
     ['```js\nx\n```', 'codeblock'],
     ['| a | b |\n| - | - |', 'table'],
     ['$$\nx\n$$', 'math'],
     ['---', 'divider'],
   ];
-  for (const [src, want] of cases) {
+  for (const [src, want] of rawCases) {
     const doc = blocksToPmDoc([src]);
     const node = doc.firstChild;
     assert.equal(node.type.name, 'rawBlock', src);
     assert.equal(node.attrs.syntax, want, src);
     assert.equal(node.textContent, src, '兜底块原文逐字');
   }
+  // M2：列表/引用是真节点（Delete/跨块划选由 PM 原生接管），顶层节点带块 id
+  const listDoc = blocksToPmDoc(['- 甲']);
+  assert.equal(listDoc.firstChild.type.name, 'bulletList');
+  assert.ok(typeof listDoc.firstChild.attrs.id === 'string' && listDoc.firstChild.attrs.id.length >= 8, '顶层列表带块 id');
+  const orderedDoc = blocksToPmDoc(['1. 甲']);
+  assert.equal(orderedDoc.firstChild.type.name, 'orderedList');
+  const quoteDoc = blocksToPmDoc(['> 引用']);
+  assert.equal(quoteDoc.firstChild.type.name, 'blockquote');
+  assert.equal(quoteDoc.firstChild.firstChild.type.name, 'quoteLine');
+});
+
+test('M2 round-trip：列表/引用边缘语料零漂移', () => {
+  const corpus = [
+    '- 甲\n- 乙',                       // 平铺
+    '- [ ] 待办一\n- [x] 已完成',        // 待办勾选态
+    '- 甲\n  - 甲1\n  - 甲2\n- 乙',     // 两空格嵌套
+    '\t- 制表符缩进',                    // tab 缩进
+    '* 星标记\n+ 加号标记',              // 混合 bullet 符号
+    '1. 首项\n3. 跳号',                  // 有序跳号
+    '1) 括号\n2. 点号',                  // 混合分隔符
+    '- 带续行\n  缩进续行原文',           // 项内续行（缩进逐字保留）
+    '- 甲\n顶格懒续行',                  // 懒续行（无缩进）
+    '> 第一行\n> 第二行',                // 多行引用
+    '>\n> 空行后有内容',                 // 空引用行
+    '> [!note] callout 标题\n> 正文',    // callout 纯文本承载
+    '- **加粗** 与 `代码` 混排',          // M2 起列表项支持行内标记
+  ];
+  for (const src of corpus) {
+    assert.equal(roundTrip(src), canonical(src), `M2 漂移：${src}`);
+    assert.equal(roundTrip(roundTrip(src)), canonical(src), 'M2 幂等性破坏：' + src);
+  }
+});
+
+test('M2 锚文本空间：块纯文本按文档序展开（嵌套列表跨行）', () => {
+  const doc = blocksToPmDoc(['- 甲\n  - 甲1']);
+  const list = doc.firstChild;
+  const { text } = blockPlainText(list, 0);
+  assert.equal(text, '甲\n甲1');
+  // 段落口径不变（锚偏移的向后兼容）
+  const paraDoc = blocksToPmDoc(['一行\n两行']);
+  const para = paraDoc.firstChild;
+  assert.equal(blockPlainText(para, 0).text, '一行\n两行');
 });
 
 test('行内：孤立语法字符最小转义（stable 快路 + escape 兜底）', () => {

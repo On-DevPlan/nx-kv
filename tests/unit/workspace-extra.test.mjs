@@ -268,3 +268,30 @@ test('healSidebarLayout：目录与内容混在同一 tabset 时拆回左目录'
   assert.equal(main.selected, 2); // 原 selected=3，拆掉 index0 后变 2
 });
 
+
+test('#318 healSidebarLayout：隐藏档读盘补 minWidth 0，且幂等', () => {
+  const mk = (weight, minWidth) => ({
+    global: {},
+    borders: [],
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'tabset', id: 'ts_sidebar', weight, ...(minWidth === undefined ? {} : { minWidth }), enableTabStrip: false, children: [{ type: 'tab', id: 't_sidebar', name: '目录', component: 'sidebar', enableClose: false }] },
+        { type: 'tabset', id: 'ts_main', weight: 68, enableTabStrip: false, children: [{ type: 'tab', id: 't1', name: '开始', component: 'welcome' }] },
+      ],
+    },
+  });
+  // 存量「关闭档」小值：归隐藏档（W_HIDDEN），并补 minWidth 0（否则库默认 1px 顶出一条缝）
+  const json = mk(0.09);
+  assert.equal(healSidebarLayout(json), true);
+  const side = json.layout.children[0];
+  assert.equal(side.weight, 0.01);
+  assert.equal(side.minWidth, 0);
+  // 幂等：再读一次不再报 changed（toJson 只存差量，不能每次读盘都回写）
+  const again = mk(0.01, 0);
+  assert.equal(healSidebarLayout(again), false);
+  // 展开档手拖宽度（无 minWidth 落盘）：不报 changed、不写 minWidth
+  const expanded = mk(12);
+  assert.equal(healSidebarLayout(expanded), false);
+  assert.equal(expanded.layout.children[0].minWidth, undefined);
+});

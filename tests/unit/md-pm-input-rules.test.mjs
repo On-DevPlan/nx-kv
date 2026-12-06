@@ -1,6 +1,6 @@
 // PM 行内输入规则测试：键入定界符 → mark 结构，且与加载态 parseInline 同构
 // （转换结果经 serializeInline 必须写回原语法——round-trip 逐字节不破的保证）。
-// 块级规则（0-4）：行首语法 → rawBlock，前缀原文逐字保留。
+// 块级规则（0-5）：行首语法 → 真节点（list/quote）/ rawBlock（codeblock/math/divider）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, TextSelection } from 'prosemirror-state';
@@ -11,8 +11,8 @@ import { mdSchema } from '../../src/web/frontend/modules/md/pm/schema.js';
 const rules = buildMdInputRules(mdSchema);
 
 /**
- * 规则序号：0=list 1=quote 2=codeblock 3=math 4=divider 5=heading
- * 6=strong 7=em 8=strike 9=code 10=highlight 11=link。
+ * 规则序号：0=list wrap 1=task box 2=quote wrap 3=codeblock 4=math 5=divider
+ * 6=heading 7=strong 8=em 9=strike 10=code 11=highlight 12=link。
  */
 const rule = (n) => rules[n];
 
@@ -34,14 +34,14 @@ const marksOf = (node) => [...node.content.content].flatMap((n) => n.marks.map((
 
 // 六个 mark 类型：语法串 → 规则序号 → 期望 mark 名 → 期望正文
 const CASES = [
-  ['**粗体**', 6, 'strong', '粗体'],
-  ['*斜体*', 7, 'em', '斜体'],
-  ['~~删除~~', 8, 'strike', '删除'],
-  ['`代码`', 9, 'code', '代码'],
-  ['==高亮==', 10, 'highlight', '高亮'],
-  ['[外链](https://example.com/x)', 11, 'link', '外链'],
-  ['[附件](3f2a1b2c3d4e5f60718293a4b5c6d7e8)', 11, 'link', '附件'],
-  ['[任务](nxkv://task/12)', 11, 'link', '任务'],
+  ['**粗体**', 7, 'strong', '粗体'],
+  ['*斜体*', 8, 'em', '斜体'],
+  ['~~删除~~', 9, 'strike', '删除'],
+  ['`代码`', 10, 'code', '代码'],
+  ['==高亮==', 11, 'highlight', '高亮'],
+  ['[外链](https://example.com/x)', 12, 'link', '外链'],
+  ['[附件](3f2a1b2c3d4e5f60718293a4b5c6d7e8)', 12, 'link', '附件'],
+  ['[任务](nxkv://task/12)', 12, 'link', '任务'],
 ];
 
 test('六类 mark 键入即转换，结构与加载态 parseInline 同构', () => {
@@ -74,7 +74,7 @@ test('链接属性 href/kind 正确落位', () => {
     ['[任务](nxkv://task/12)', 'nxkv', 'nxkv://task/12'],
   ];
   for (const [src, kind, href] of cases) {
-    const p = fired(src, rule(11));
+    const p = fired(src, rule(12));
     const link = [...p.content.content].flatMap((n) => n.marks).find((m) => m.type.name === 'link');
     assert.ok(link, src);
     assert.equal(link.attrs.kind, kind, src);
@@ -84,17 +84,17 @@ test('链接属性 href/kind 正确落位', () => {
 
 test('非法链接目标不触发，保持字面文本', () => {
   for (const src of ['[x](weird-target)', '[x](/relative/path)']) {
-    assert.equal(fired(src, rule(11)), null, `非法目标不该成链：${src}`);
+    assert.equal(fired(src, rule(12)), null, `非法目标不该成链：${src}`);
   }
 });
 
 test('em 不抢 strong：`**x**` 只触发 strong 不触发 em', () => {
-  assert.ok(fired('**x**', rule(6)), 'strong 应触发');
-  assert.equal(fired('**x**', rule(7)), null, 'em 不该匹配双星');
+  assert.ok(fired('**x**', rule(7)), 'strong 应触发');
+  assert.equal(fired('**x**', rule(8)), null, 'em 不该匹配双星');
 });
 
 test('标题规则仍在（M1 既有能力不回退）', () => {
-  const h = rule(5);
+  const h = rule(6);
   assert.ok(h, 'heading 规则存在');
   // 标题是 textblockTypeInputRule，正则匹配触发瞬间的「# 」序列（# + 空白收尾）
   assert.match('# ', h.match);
@@ -102,26 +102,99 @@ test('标题规则仍在（M1 既有能力不回退）', () => {
   assert.doesNotMatch('# 标题', h.match);
 });
 
-// ── 块级规则：行首语法 → rawBlock（前缀原文逐字保留 + autoEdit） ──────────
+// ── 块级规则（M2）：list/quote 键入即包真节点；codeblock/math/divider 仍走 rawBlock ──
 
-// 语法串 / 期望 syntax / 规则序号（list=0 quote=1 codeblock=2 math=3 divider=4）
-const BLOCK_CASES = [
-  ['- ', 'list', 0],
-  ['* ', 'list', 0],
-  ['+ ', 'list', 0],
-  ['1. ', 'list', 0],
-  ['1) ', 'list', 0],
-  ['> ', 'quote', 1],
-  ['```', 'codeblock', 2],
-  ['```js', 'codeblock', 2],
-  ['$$ ', 'math', 3],
-  ['---', 'divider', 4],
-  ['***', 'divider', 4],
-];
+/** 模拟真实键入时序：光标停在 beforeText 尾，typed 只在第 5 参里（尚未进文档），rest 是光标后的既有正文。 */
+function firedTyping(beforeText, typed, r, rest = '') {
+  const para = mdSchema.node('paragraph', { id: 'test' }, beforeText + rest ? [mdSchema.text(beforeText + rest)] : []);
+  const doc = mdSchema.node('doc', null, [para]);
+  const state = EditorState.create({ doc, selection: TextSelection.create(doc, 1 + beforeText.length) });
+  const full = beforeText + typed;
+  const match = full.match(r.match);
+  if (!match) return null;
+  const tr = r.handler(state, match, 1, 1 + beforeText.length, typed);
+  if (!tr) return null;
+  return state.apply(tr).doc.firstChild;
+}
 
-test('块级规则：行首语法键入即转 rawBlock，前缀逐字保留', () => {
-  for (const [src, syntax, idx] of BLOCK_CASES) {
-    const node = fired(src, rule(idx));
+test('M2 块级规则：行首键入列表前缀 → 包进 bulletList/orderedList', () => {
+  const cases = [
+    ['- ', 'bulletList'],
+    ['* ', 'bulletList'],
+    ['+ ', 'bulletList'],
+    ['1. ', 'orderedList'],
+    ['1) ', 'orderedList'],
+  ];
+  for (const [src, want] of cases) {
+    const node = firedTyping('', src, rule(0));
+    assert.ok(node, `规则应触发：${src}`);
+    assert.equal(node.type.name, want, `应包成 ${want}：${src}`);
+    assert.equal(node.childCount, 1);
+    const it = node.child(0);
+    assert.equal(it.type.name, 'listItem', src);
+    assert.equal(it.textContent, '', '正文应保持为空');
+    assert.equal(it.attrs.num != null, want === 'orderedList', `有序/无序判定：${src}`);
+    assert.equal(node.attrs.id, 'test', '块身份应沿用段落 id');
+  }
+});
+
+test('M2 块级规则：带正文的段落行首键入前缀 → 正文原样切进首项（Typora 行为）', () => {
+  const node = firedTyping('- ', '', rule(0), '甲');
+  assert.ok(node, '应触发');
+  assert.equal(node.type.name, 'bulletList');
+  assert.equal(node.child(0).textContent, '甲', '正文应保留在首项段落');
+  assert.equal(node.attrs.id, 'test');
+});
+
+test('M2 块级规则：真实键入时序（text 未进文档）也能触发', () => {
+  // 文档只有 '-'，刚键入的 ' ' 只在第 5 参 text 里
+  const node = firedTyping('-', ' ', rule(0));
+  assert.ok(node, '真实键入时序应触发');
+  assert.equal(node.type.name, 'bulletList');
+  assert.equal(node.child(0).textContent, '');
+});
+
+test('M2 块级规则：行首键入 > → 包进 blockquote/quoteLine', () => {
+  const node = firedTyping('> ', '', rule(2));
+  assert.ok(node, '引用规则应触发');
+  assert.equal(node.type.name, 'blockquote');
+  assert.equal(node.child(0).type.name, 'quoteLine');
+  assert.equal(node.child(0).attrs.qs, '> ');
+  const withBody = firedTyping('> ', '', rule(2), '引用正文');
+  assert.equal(withBody.child(0).textContent, '引用正文');
+});
+
+test('M2 块级规则：空列表项行首键入 [ ] / [x] → box 落 attrs，键入文本清掉', () => {
+  // listItem > paragraph，光标在空段落里
+  const mkState = (box) => {
+    const it = mdSchema.node('listItem', null, [mdSchema.node('paragraph', null, box ? [mdSchema.text(box)] : [])]);
+    const doc = mdSchema.node('doc', null, [mdSchema.node('bulletList', { id: 'l' }, [it])]);
+    return EditorState.create({ doc, selection: TextSelection.create(doc, 3 + box.length) });
+  };
+  for (const [typed, want] of [['[ ] ', '[ ]'], ['[x] ', '[x]'], ['[X] ', '[X]']]) {
+    const state = mkState(typed.slice(0, -1)); // 文档里已有 '['、'[x' 等，最后一段是刚键入的
+    const r = rule(1);
+    const match = typed.match(r.match);
+    assert.ok(match, `box 规则应匹配：${typed}`);
+    const tr = r.handler(state, match, 3, 3 + typed.slice(0, -1).length, typed.slice(-1));
+    assert.ok(tr, `box 规则应触发：${typed}`);
+    const after = state.apply(tr);
+    const it = after.doc.firstChild.child(0);
+    assert.equal(it.attrs.box, want, `box 应落 attrs：${typed}`);
+    assert.equal(it.textContent, '', '键入的 box 文本应清掉');
+  }
+});
+
+test('M2 块级规则：codeblock/math/divider 仍转 rawBlock，前缀逐字保留', () => {
+  const cases = [
+    ['```', 3, 'codeblock'],
+    ['```js', 3, 'codeblock'],
+    ['$$ ', 4, 'math'],
+    ['---', 5, 'divider'],
+    ['***', 5, 'divider'],
+  ];
+  for (const [src, idx, syntax] of cases) {
+    const node = firedTyping('', src, rule(idx));
     assert.ok(node, `规则应触发：${src}`);
     assert.equal(node.type.name, 'rawBlock', `应转成 rawBlock：${src}`);
     assert.equal(node.attrs.syntax, syntax, `syntax 分类应正确：${src}`);
@@ -131,52 +204,12 @@ test('块级规则：行首语法键入即转 rawBlock，前缀逐字保留', ()
   }
 });
 
-test('块级规则：转块后 textContent 即序列化原文（serialize 直通，round-trip 不破）', () => {
-  for (const [src, , idx] of BLOCK_CASES) {
-    const node = fired(src, rule(idx));
-    const doc = mdSchema.node('doc', null, [node]);
-    // pmBlockToMd 对 rawBlock 只读 textContent → 逐字节还原
-    assert.equal(doc.firstChild.textContent, src, `序列化直通原文：${src}`);
-  }
-});
-
 test('块级规则不误伤：正文段落不受影响', () => {
   // 正文文本不该触发任何块级规则（可能触发的是 mark/link 规则，结果仍是 paragraph）
   for (const src of ['abc', 'a - b', '见 1. 说明', '--- 结论', '5 > 3', 'a *** b']) {
-    const idx = BLOCK_CASES.findIndex(([s]) => src.includes(s));
-    if (idx < 0) continue; // 无前缀子串（如 abc）：块级规则无从匹配
-    const node = fired(src, rule(BLOCK_CASES[idx][2]));
+    const idx = [['-', 0], ['> ', 2], ['```', 3], ['$$ ', 4], ['---', 5]].find(([s]) => src.includes(s));
+    if (!idx) continue; // 无前缀子串（如 abc）：块级规则无从匹配
+    const node = firedTyping(src, '', rule(idx[1]));
     if (node) assert.notEqual(node.type.name, 'rawBlock', `正文不该转兜底块：${src}`);
   }
-});
-
-test('块级规则：正文段落行首键入 → 整段转块且正文保留（Typora 行为）', () => {
-  // 段落已有正文时在行首键入前缀：转块不丢正文，rawBlock 原文 = 前缀 + 残余正文
-  const para = mdSchema.node('paragraph', { id: 'p2' }, [mdSchema.text('- '), mdSchema.text('甲')]);
-  const doc = mdSchema.node('doc', null, [para]);
-  const state = EditorState.create({ doc, selection: TextSelection.create(doc, 3) });
-  const listRule = rule(0);
-  const match = '- '.match(listRule.match);
-  assert.ok(match, '前缀本身匹配规则');
-  const tr = listRule.handler(state, match, 1, 3);
-  assert.ok(tr, '行首键入前缀应触发转块');
-  const after = state.apply(tr).doc.firstChild;
-  assert.equal(after.type.name, 'rawBlock', '应转成 rawBlock');
-  assert.equal(after.textContent, '- 甲', '前缀+正文逐字保留');
-  assert.equal(after.attrs.id, 'p2', '块身份应沿用段落 id');
-});
-
-test('块级规则：真实键入时序（text 未进文档）也能触发', () => {
-  // 模拟 run() 实际时序：文档只有 '-'，刚键入的 ' ' 只在第 5 参 text 里
-  const para = mdSchema.node('paragraph', { id: 'p3' }, [mdSchema.text('-')]);
-  const doc = mdSchema.node('doc', null, [para]);
-  const state = EditorState.create({ doc, selection: TextSelection.create(doc, 2) });
-  const listRule = rule(0);
-  const match = listRule.match.exec('- ');
-  assert.ok(match, '既有文本+待键入字符应匹配规则');
-  const tr = listRule.handler(state, match, 1, 2, ' ');
-  assert.ok(tr, '真实键入时序应触发');
-  const after = state.apply(tr).doc.firstChild;
-  assert.equal(after.type.name, 'rawBlock', '应转成 rawBlock');
-  assert.equal(after.textContent, '- ', '前缀逐字保留');
 });

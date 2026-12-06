@@ -1,12 +1,15 @@
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 import type { Command } from 'prosemirror-state';
 import { Plugin } from 'prosemirror-state';
-import { chainCommands, setBlockType, splitBlock } from 'prosemirror-commands';
+import {
+  chainCommands, joinTextblockBackward, joinTextblockForward, setBlockType, splitBlock,
+} from 'prosemirror-commands';
+import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
 import type { EditorView } from 'prosemirror-view';
 import type { Node as PmNode } from 'prosemirror-model';
 import { mdNode, mdSchema } from '../../../modules/md/pm/schema.js';
 import { newBlockId } from '../../../../../shared/blocks/index.js';
-import { isInlineRawSyntax, takePendingRawFocus, takePendingRawSettle } from './raw-block-view.js';
+import { takePendingRawFocus, takePendingRawSettle } from './raw-block-view.js';
 
 export function blockById(doc: PmNode, id: string) {
   let hit: { node: PmNode; pos: number } | null = null;
@@ -14,13 +17,12 @@ export function blockById(doc: PmNode, id: string) {
   return hit as { node: PmNode; pos: number } | null;
 }
 
-/** 右键菜单要开哪些入口：兜底块才有「编辑源码」，图片块另有「查看大图」。 */
+/** 右键菜单要开哪些入口：兜底块才有「编辑源码」，图片块另有「查看大图」。
+ *  M2 起列表/引用是真节点，天然落 'plain'。 */
 export function blockMenuKind(doc: PmNode, id: string): 'plain' | 'raw' | 'image' {
   const node = blockById(doc, id)?.node;
   if (node?.type.name !== 'rawBlock') return 'plain';
-  const syntax = String(node.attrs.syntax || '');
-  if (isInlineRawSyntax(syntax)) return 'plain';
-  return syntax === 'image' ? 'image' : 'raw';
+  return String(node.attrs.syntax || '') === 'image' ? 'image' : 'raw';
 }
 
 export function insertBlockAfter(view: EditorView, id: string) {
@@ -55,6 +57,7 @@ function caretAfterNode(view: EditorView, end: number): boolean {
  * 光标贴边时删除相邻的兜底块：joinBackward/joinForward 对无 contentDOM 的原子块
  * （图片/代码块/表格）不生效，于是「图片后的空行按退格」什么都不发生——用户看到的
  * 就是「图片删不掉」。贴边判定按段落首/尾偏移，光标在行中间不接管。
+ * M2 起列表/引用是真节点，贴边退格交给原生 joinBackward，这里不再过问。
  */
 export function deleteAdjacentRawBlock(dir: 'back' | 'forward'): Command {
   return (state, dispatch) => {
@@ -63,6 +66,7 @@ export function deleteAdjacentRawBlock(dir: 'back' | 'forward'): Command {
     const { $from } = sel;
     const parent = $from.parent;
     if (parent.type.name !== 'paragraph' && parent.type.name !== 'heading') return false;
+    if ($from.depth !== 1) return false; // 列表项/引用行内的段落不接管（原生命令处理）
     const atEdge = dir === 'back' ? $from.parentOffset === 0 : $from.parentOffset === parent.content.size;
     if (!atEdge) return false;
     const start = $from.before();
@@ -70,7 +74,7 @@ export function deleteAdjacentRawBlock(dir: 'back' | 'forward'): Command {
     const cur = doc.nodeAt(start);
     if (!cur) return false;
     const sibling = dir === 'back' ? doc.resolve(start).nodeBefore : doc.resolve(start + cur.nodeSize).nodeAfter;
-    if (!sibling || sibling.type.name !== 'rawBlock' || isInlineRawSyntax(sibling.attrs.syntax)) return false;
+    if (!sibling || sibling.type.name !== 'rawBlock') return false;
     if (!dispatch) return true;
     const from = dir === 'back' ? start - sibling.nodeSize : start + cur.nodeSize;
     let tr = state.tr.delete(from, from + sibling.nodeSize);
@@ -89,16 +93,16 @@ function deadRawBlockAt(doc: PmNode, pos: number): { start: number; node: PmNode
   });
   if (hit) {
     const h = hit as { start: number; node: PmNode };
-    return h.node.type.name === 'rawBlock' && !isInlineRawSyntax(h.node.attrs.syntax) ? h : null;
+    return h.node.type.name === 'rawBlock' ? h : null;
   }
   // 边界：pos 处若是文本块，说明正好落在可编辑位置，不该劫持
   const after = doc.nodeAt(pos);
   if (after) {
-    if (after.type.name !== 'rawBlock' || isInlineRawSyntax(after.attrs.syntax)) return null;
+    if (after.type.name !== 'rawBlock') return null;
     return { start: pos, node: after };
   }
   const before = doc.resolve(pos).nodeBefore;
-  if (before && before.type.name === 'rawBlock' && !isInlineRawSyntax(before.attrs.syntax)) {
+  if (before && before.type.name === 'rawBlock') {
     return { start: pos - before.nodeSize, node: before };
   }
   return null;
@@ -134,7 +138,7 @@ function exitRawBlock(view: EditorView, key: string): boolean {
     const $from = selection.$from;
     for (let d = $from.depth; d > 0; d--) {
       const n = $from.node(d);
-      if (n.type.name === 'rawBlock' && !isInlineRawSyntax(n.attrs.syntax)) { start = $from.before(d); break; }
+      if (n.type.name === 'rawBlock') { start = $from.before(d); break; }
     }
   }
   if (start < 0) return false;
@@ -150,28 +154,89 @@ function exitRawBlock(view: EditorView, key: string): boolean {
 }
 
 /**
- * rawBlock 的收尾插件，必须挂在 PM 之后（这里是 updateStateInner 末尾）：
- * 1) 聚焦收口——NodeView 构造器/事件里 focus() 会被 PM 的焦点恢复覆盖；
- * 2) 点击兜底块改写落点——避免光标卡在不可编辑区域。
+ * 引用行的回车语义（沿用 M1 行内块口径）：
+ * - 空引用行 → 删掉这一行；整块空了 → 出块成段落（不停在空引用里）
+ * - 末行（任意光标位）→ 出块，光标落到引用块后的段落
+ * - 其余 → 返回 false 落给 splitBlock（行内换行）
  */
-export function rawBlockSettlePlugin(): Plugin {
-  return new Plugin({
-    view: () => ({ update: () => { const el = takePendingRawFocus(); if (el) el.focus(); else takePendingRawSettle()?.(); } }),
-    props: { handleClick: (view, pos, event) => redirectRawBlockClick(view, pos, event) },
-  });
-}
+export const quoteLineEnter: Command = (state, dispatch, view) => {
+  const { $from } = state.selection;
+  if ($from.parent.type.name !== 'quoteLine' || $from.depth < 2) return false;
+  const bq = $from.node($from.depth - 1);
+  if (bq.type.name !== 'blockquote') return false;
+  const empty = $from.parent.content.size === 0;
+  const isLast = $from.index($from.depth - 1) === bq.childCount - 1;
+  if (!empty && !isLast) return false;
+  if (!dispatch || !view) return true;
+  const bqStart = $from.before($from.depth - 1);
+  if (!empty) return caretAfterNode(view, bqStart + bq.nodeSize);
+  // 空行：整块就这一行时整块换空段落（delete 会因「blockquote 不能为空」被吃掉）；
+  // 还有多行时删行、光标吸附到相邻行
+  if (bq.childCount <= 1) {
+    const tr = state.tr.replaceWith(bqStart, bqStart + bq.nodeSize, mdNode(mdSchema, 'paragraph').create());
+    tr.setSelection(TextSelection.near(tr.doc.resolve(bqStart + 1)));
+    dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+  const tr = state.tr.delete($from.before(), $from.after());
+  tr.setSelection(TextSelection.near(tr.doc.resolve($from.before())));
+  dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+};
+
+/** Mod-Enter：从最外层列表/引用块整体退出，光标落到块后的段落（Notion 口径）。 */
+export const exitListKey: Command = (_state, dispatch, view) => {
+  if (!dispatch || !view) return false;
+  const { $from } = view.state.selection;
+  // 升序找第一个（最外层）结构块命中，整块送出
+  for (let d = 1; d <= $from.depth; d++) {
+    const node = $from.node(d);
+    const name = node.type.name;
+    if (name === 'bulletList' || name === 'orderedList' || name === 'blockquote') {
+      return caretAfterNode(view, $from.before(d) + node.nodeSize);
+    }
+  }
+  return false;
+};
 
 /**
- * 块级按键：Enter/方向键把光标送出原子块（块内没有可编辑位置），退格/Delete 删掉
- * 贴边的原子块（joinBackward 对无 contentDOM 的块无效）。
+ * 空列表项的 Enter：lift 出列表变段落（prosemirror-schema-list 顶层空项不给出口——
+ * 它的 splitListItem 空分支只处理嵌套列表；这里补齐 BlockNote/Notion 的空项 Enter 出块）。
+ */
+export const exitEmptyListItem: Command = (state, dispatch, view) => {
+  const { $from, empty } = state.selection;
+  if (!empty) return false;
+  if ($from.parent.type.name !== 'paragraph' || $from.parent.content.size !== 0) return false;
+  let inList = false;
+  for (let d = $from.depth - 1; d >= 1; d--) {
+    if ($from.node(d).type.name === 'listItem') { inList = true; break; }
+  }
+  if (!inList) return false;
+  return liftListItem(mdNode(mdSchema, 'listItem'))(state, dispatch, view);
+};
+
+/**
+ * 块级按键：
+ * - Enter：原子兜底块送出 → 引用行出块 → 空列表项出列表 → splitListItem（列表续项）→ splitBlock 兜底
+ * - Tab/Shift-Tab：列表缩进/升格（列表外不接管，浏览器焦点行为不变）
+ * - Mod-Enter：出列表/引用块
+ * - ArrowDown/Up：把光标送出原子兜底块（块内没有可编辑位置）
+ * - Backspace/Delete：删贴边的原子兜底块 + joinTextblock（列表项/引用行边缘的拼接——
+ *   baseKeymap 的 joinBackward/Forward 越不过 listItem 屏障，example-setup 就是补这两个命令）
  */
 export function rawBlockKeymap(): Record<string, Command> {
+  const item = mdNode(mdSchema, 'listItem');
   return {
-    Enter: chainCommands(exitRawBlockKey('Enter'), splitBlock, setBlockType(mdNode(mdSchema, 'paragraph'))),
+    Enter: chainCommands(exitRawBlockKey('Enter'), quoteLineEnter, exitEmptyListItem, splitListItem(item), splitBlock, setBlockType(mdNode(mdSchema, 'paragraph'))),
+    Tab: sinkListItem(item),
+    'Shift-Tab': liftListItem(item),
+    'Mod-Enter': exitListKey,
     ArrowDown: exitRawBlockKey('ArrowDown'),
     ArrowUp: exitRawBlockKey('ArrowUp'),
-    Backspace: deleteAdjacentRawBlock('back'),
-    Delete: deleteAdjacentRawBlock('forward'),
+    Backspace: chainCommands(deleteAdjacentRawBlock('back'), joinTextblockBackward),
+    Delete: chainCommands(deleteAdjacentRawBlock('forward'), joinTextblockForward),
   };
 }
 
@@ -198,3 +263,16 @@ export function runBlockOp(view: EditorView | null, id: string, op: string) {
     view.dispatch(tr);
   }
 }
+
+/**
+ * rawBlock 的收尾插件，必须挂在 PM 之后（这里是 updateStateInner 末尾）：
+ * 1) 聚焦收口——NodeView 构造器/事件里 focus() 会被 PM 的焦点恢复覆盖；
+ * 2) 点击兜底块改写落点——避免光标卡在不可编辑区域。
+ */
+export function rawBlockSettlePlugin(): Plugin {
+  return new Plugin({
+    view: () => ({ update: () => { const el = takePendingRawFocus(); if (el) el.focus(); else takePendingRawSettle()?.(); } }),
+    props: { handleClick: (view, pos, event) => redirectRawBlockClick(view, pos, event) },
+  });
+}
+

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EditorState } from 'prosemirror-state';
+import { mdSchema } from '../../src/web/frontend/modules/md/pm/schema.js';
 import { moveBlockInList, reindexAfterMove } from '../../src/web/frontend/modules/md/md-edit-ops.js';
+import { runBlockOp } from '../../src/web/frontend/components/md/editor/block-ops.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf-8');
@@ -28,11 +31,29 @@ test('PM 不再渲染块前三个图标按钮，块操作改走快捷键与右�
   assert.doesNotMatch(editor, /text\/x-nxkv-block/);
   assert.doesNotMatch(css, /mdw-pm-block-rail|mdw-pm-rail-/);
   assert.match(editor, /addEventListener\('contextmenu'/);
-  assert.match(editor, /'Alt-ArrowUp'/);
-  assert.match(editor, /'Alt-ArrowDown'/);
+  assert.doesNotMatch(editor, /'Alt-ArrowUp'|'Alt-ArrowDown'/);
   assert.match(editor, /insertBlockAfter/);
   assert.match(ops, /export function insertBlockAfter/);
   assert.match(ops, /export function runBlockOp/);
+});
+
+test('块「上移/下移」已删除（#319）：菜单无此项，runBlockOp 对 up/down 不改文档', () => {
+  const menu = read('src/web/frontend/components/md/menus/block-menu.tsx');
+  assert.doesNotMatch(menu, /上移|下移/);
+  assert.match(menu, /复制块/);
+  const doc = mdSchema.node('doc', null, [
+    mdSchema.node('paragraph', { id: 'a' }, [mdSchema.text('A')]),
+    mdSchema.node('paragraph', { id: 'b' }, [mdSchema.text('BBBB')]),
+  ]);
+  for (const op of ['up', 'down']) {
+    let next = null;
+    const view = {
+      state: EditorState.create({ doc }),
+      dispatch: (tr) => { next = view.state.apply(tr); },
+    };
+    runBlockOp(view, 'b', op);
+    assert.equal(next, null, `op=${op} 不应再派发事务`);
+  }
 });
 
 test('斜杠浮层键盘交互接入 PM（↑↓/Enter/Esc 不再空转）', () => {
@@ -64,13 +85,15 @@ test('rawBlock 点击可定位光标（stopEvent 精细拦截 + Enter 退出）'
   assert.match(editor, /\.\.\.rawBlockKeymap\(\)/);
 });
 
-test('rawBlock 行内结构化编辑底层全 DIV（正文/标记/复选框无 span）', () => {
-  const view = read('src/web/frontend/components/md/editor/raw-block-view.ts');
+test('M2 列表/引用真节点底层全 DIV（标记/正文无 span；原子块无 textarea）', () => {
+  const view = read('src/web/frontend/components/md/pm/list-item-view.ts');
+  const raw = read('src/web/frontend/components/md/editor/raw-block-view.ts');
+  assert.match(view, /createElement\('div'\)/);
   assert.doesNotMatch(view, /createElement\('span'\)/);
-  assert.match(view, /bodies: HTMLDivElement\[\]/);
+  assert.doesNotMatch(raw, /createElement\('span'\)/);
 });
 
 test('编辑区不吃全局 :focus-visible 黑框（contenteditable 总是匹配该伪类）', () => {
   const css = read('src/web/frontend/components/md/pm/pm.css');
-  assert.match(css, /\.mdw-raw-body:focus-visible,\.mdw-pm-raw-src:focus-visible\{outline:none/);
+  assert.match(css, /\.mdw-pm-raw-src:focus-visible\{outline:none/);
 });

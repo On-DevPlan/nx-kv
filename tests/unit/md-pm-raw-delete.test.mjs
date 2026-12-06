@@ -55,10 +55,19 @@ test('光标在段落中间不接管（留给默认退格）', () => {
   assert.equal(deleteAdjacentRawBlock('back')(state), false);
 });
 
-test('相邻是列表/引用行内块时不动手（退格属于行内编辑宿主）', () => {
-  const list = raw('list', '- 甲');
+test('相邻是列表真节点（M2）时不动手（贴边退格由原生 joinBackward 接管）', () => {
+  const item = mdSchema.node('listItem', null, [mdSchema.node('paragraph', null, [mdSchema.text('甲')])]);
+  const list = mdSchema.node('bulletList', { id: 'l' }, [item]);
   const doc = mdSchema.node('doc', null, [list, para('')]);
   const state = at(doc, 1, 0);
+  assert.equal(deleteAdjacentRawBlock('back')(state), false);
+});
+
+test('光标在列表项/引用行内的段落不接管（$from.depth !== 1 原生命令处理）', () => {
+  const item = mdSchema.node('listItem', null, [mdSchema.node('paragraph', null, [mdSchema.text('甲')])]);
+  const doc = mdSchema.node('doc', null, [mdSchema.node('bulletList', { id: 'l' }, [item])]);
+  // 光标在项内段落行中（pos = 块1 + 项1 + 段1 + 1）
+  const state = EditorState.create({ doc, selection: TextSelection.create(doc, 4) });
   assert.equal(deleteAdjacentRawBlock('back')(state), false);
 });
 

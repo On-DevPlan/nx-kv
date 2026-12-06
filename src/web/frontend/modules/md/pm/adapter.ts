@@ -14,11 +14,13 @@ import { blockExcerpt, blockHash, newBlockId, reconcileBlocks } from '../../../.
 import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import type { Node as PMNode, Schema } from 'prosemirror-model';
 import { parseInline, serializeInline } from './inline.js';
+import { listBlockToPmNode, pmListToMd, quoteBlockToPmNode, pmQuoteToMd } from './list.js';
 import { mdNode, mdSchema, type RawSyntax } from './schema.js';
 
 /**
  * 兜底块的 syntax 分类（仅作样式钩子与 M2 迁移清单；分类错误不影响保真——
  * 序列化永远按原文走）。首行形态判定，与 model/ 各块规则的识别口径对齐。
+ * M2：list/quote 分类后不再落 rawBlock，改走真节点（list.ts）。
  */
 function rawSyntaxOf(block: string): RawSyntax {
   const first = block.split('\n')[0] ?? '';
@@ -51,6 +53,8 @@ function blockToPmNodes(block: string, schema: Schema, id: string): PMNode[] {
     return [mdNode(schema, 'heading').createChecked({ level, id })];
   }
   const syntax = rawSyntaxOf(block);
+  if (syntax === 'list') return [listBlockToPmNode(block, schema, id)];
+  if (syntax === 'quote') return [quoteBlockToPmNode(block, schema, id)];
   if (syntax !== 'unknown') {
     return [mdNode(schema, 'rawBlock').createChecked({ syntax, id }, schema.text(block))];
   }
@@ -89,6 +93,12 @@ function pmBlockToMd(node: PMNode, schema: Schema): string {
     const inline = node.content ? node.content.content : [];
     return `${'#'.repeat(level)} ${serializeInline(inline, schema)}`;
   }
+  if (node.type.name === 'bulletList' || node.type.name === 'orderedList') {
+    return pmListToMd(node, schema); // M2 真节点：attrs 前缀逐字拼回
+  }
+  if (node.type.name === 'blockquote') {
+    return pmQuoteToMd(node, schema);
+  }
   if (node.type.name === 'rawBlock') {
     return node.textContent; // 兜底块：字节原样，零加工
   }
@@ -125,7 +135,8 @@ export function pmDocToBlocks(doc: PMNode, schema: Schema = mdSchema): { blocks:
 
 /**
  * 顶层块的**纯文本空间**（P3 评论锚的 range/quote 口径）：text 节点按字数、
- * hardBreak 记 1 个换行。与序列化不同（序列化会加转义符）——锚的偏移只在
+ * hardBreak 记 1 个换行；M2 起块内可嵌套（列表项/引用行），按**文档序**展开——
+ * textblock 之间记 1 个换行。与序列化不同（序列化会加前缀/转义符）——锚的偏移只在
  * 纯文本空间里解释，构建（selectionAnchor）与解析（resolveAnchor）同口径即可。
  *
  * @param node       顶层块节点
@@ -135,14 +146,23 @@ export function blockPlainText(
   node: PMNode,
   blockStart: number,
 ): { text: string; offsetOf: (pmPos: number) => number } {
-  const parts: string[] = [];
   const marks: Array<{ pos: number; off: number }> = [];
-  node.forEach((child, childOff) => {
-    const at = blockStart + 1 + childOff; // +1 越过块入口
-    marks.push({ pos: at, off: parts.join('').length });
-    parts.push(child.type.name === 'hardBreak' ? '\n' : (child.text ?? ''));
-  });
-  const text = parts.join('');
+  let text = '';
+  let atLineStart = true;
+  const walk = (n: PMNode, contentStart: number): void => {
+    if (n.isTextblock) {
+      if (!atLineStart) text += '\n';
+      atLineStart = true;
+      n.forEach((child, childOff) => {
+        marks.push({ pos: contentStart + childOff, off: text.length });
+        text += child.type.name === 'hardBreak' ? '\n' : (child.text ?? '');
+        atLineStart = false;
+      });
+      return;
+    }
+    n.forEach((child, childOff) => walk(child, contentStart + childOff + 1));
+  };
+  walk(node, blockStart + 1);
   const offsetOf = (pmPos: number): number => {
     let off = 0;
     for (const m of marks) {

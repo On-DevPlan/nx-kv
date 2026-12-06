@@ -1,17 +1,17 @@
-// 段模板编辑器（#161）：出厂 builtin + 用户条目的多模板管理。
-//   - builtin 正文在插件类里（代码即出厂真相），不可改，只可「复制为新模板」；
-//   - 用户条目存 template-store（#238 起落 settings 表，键 `prompt.tpl.<段>`），保存前走后端白名单校验；
-//   - 启用哪条自己挑（activeId），装配时 factory 把启用正文传给插件构造。
-// 交互模型：editId（正在看的模板）与 activeId（该段当前生效的模板）分离——
-// 看 builtin 时显示出厂正文，可复制为用户条目；看用户条目时可改可存可删可启用。
-import { useEffect, useState } from 'react';
+// 段模板管理（#161/#244）：出厂 builtin + 用户条目的多模板管理。
+// 交互收敛成一套：模板列表即选择器，点行 = 切换并启用；列表最后一行永远是「创建新模板」，
+// 行尾提供重命名 / 删除。文本编辑只针对当前选中的用户模板，builtin 只读。
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Button } from '../../components/button/index.jsx';
 import { useToast } from '../../components/toast/index.jsx';
+import { useSaveScope } from '../../modules/use-save-scope.js';
 import {
   activatePromptTemplate,
   deletePromptTemplate,
   savePromptTemplate,
 } from './api.js';
+import './prompt-template.css';
 
 /** 某段的用户层模板数据（/api/prompt/registry 的 segmentTemplates[id]）。 */
 export interface SegmentTemplates {
@@ -26,7 +26,7 @@ interface EditorProps {
   builtinText: string;
   /** 用户层数据（无记录 = 启用 builtin、无条目） */
   seg: SegmentTemplates | undefined;
-  /** 任何落盘成功后回调（主组件刷新注册表） */
+  /** 任何落盘成功后回调（主组件刷新注册表，不弹提示） */
   onChanged: () => void;
 }
 
@@ -35,32 +35,40 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
   const activeId = seg?.activeId || 'builtin';
   const items = seg?.items || [];
 
-  // editId：正在看的模板（'builtin' 或用户条目）；选段/换启用时跟着 active 走
+  // editId：列表里正在看的那条（点行即启用，所以通常等于 activeId）
   const [editId, setEditId] = useState<string>(activeId);
-  const [editName, setEditName] = useState<string>('');
   const [editText, setEditText] = useState<string>(builtinText);
   const [busy, setBusy] = useState(false);
+  // 行内重命名：renamingId 命中时该行名字变成输入框
+  const [renamingId, setRenamingId] = useState<string>('');
+  const [renameVal, setRenameVal] = useState<string>('');
 
   useEffect(() => {
     setEditId(activeId);
   }, [segment, activeId]);
 
-  // editId / 段变化 → 同步编辑框内容
+  // 选中的模板变化 → 同步正文（列表刷新前的空窗期保留当前内容，不闪空）
   useEffect(() => {
     if (editId === 'builtin') {
-      setEditName('系统内置');
       setEditText(builtinText);
-    } else {
-      const hit = (seg?.items || []).find((t) => t.id === editId);
-      setEditName(hit?.name || '');
-      setEditText(hit?.text || '');
+      return;
     }
-    // seg 引用即 items 快照（只在刷新后变，不打断打字）
+    const hit = (seg?.items || []).find((t) => t.id === editId);
+    if (hit) setEditText(hit.text);
   }, [editId, segment, builtinText, seg]);
 
   const isBuiltin = editId === 'builtin';
   const hit = items.find((t) => t.id === editId);
-  const editingActive = editId === activeId;
+  const dirty = !isBuiltin && !!hit && editText !== hit.text;
+
+  // 切段 / 卸载时把未保存的正文带走——切段直接丢草稿比「操作逻辑奇怪」更糟
+  const draftRef = useRef({ segment, editId, text: editText, dirty });
+  draftRef.current = { segment, editId, text: editText, dirty };
+  useEffect(() => () => {
+    const d = draftRef.current;
+    if (!d.dirty || d.editId === 'builtin') return;
+    void savePromptTemplate({ segment: d.segment, id: d.editId, text: d.text }).catch(() => undefined);
+  }, [segment]);
 
   const guard = (fn: () => Promise<void>) => {
     if (busy) return;
@@ -70,92 +78,175 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       .finally(() => setBusy(false));
   };
 
-  /** 保存：用户条目 = 更新；builtin = 禁止（另存为是唯一出口） */
+  /** 切到某条模板：先把当前草稿存掉，再启用目标（点行 = 选中并启用） */
+  const selectRow = (id: string) =>
+    guard(async () => {
+      if (id === editId) return;
+      if (dirty && hit) await savePromptTemplate({ segment, id: hit.id, name: hit.name, text: editText });
+      await activatePromptTemplate(segment, id);
+      setEditId(id);
+      onChanged();
+    });
+
+  /** 保存当前用户模板正文 */
   const save = () =>
     guard(async () => {
-      if (isBuiltin) return;
-      await savePromptTemplate({ segment, id: editId, name: editName, text: editText });
-      toast('模板已保存（启用中的修改即时生效）');
+      if (isBuiltin || !hit || !dirty) return;
+      await savePromptTemplate({ segment, id: hit.id, name: hit.name, text: editText });
+      toast('已保存');
       onChanged();
     });
 
-  /** 另存为新模板（builtin 的唯一改法；也是「在原本基础上修改」的复制入口） */
-  const saveAsNew = () =>
+  // Ctrl/⌘+S 走全局 save-shortcut（window 捕获阶段会吞掉，组件内的 onKeyDown 收不到）
+  const rootRef = useSaveScope(() => { void save(); });
+
+  /** 列表末尾：以当前正文为底稿新建一条并启用，随即进入重命名 */
+  const createNew = () =>
     guard(async () => {
-      await savePromptTemplate({ segment, name: editName === '系统内置' ? `${label} · 副本` : editName, text: editText });
-      toast('已存为新模板并启用');
+      const base = isBuiltin ? builtinText : editText;
+      const same = items.filter((t) => t.name.startsWith(`${label} · 新模板`)).length;
+      const name = `${label} · 新模板${same ? ` ${same + 1}` : ''}`;
+      const r = await savePromptTemplate({ segment, name, text: base });
+      const newId = String(r?.activeId || '');
+      toast('已创建并启用新模板');
+      onChanged();
+      if (newId) {
+        setEditId(newId);
+        setRenamingId(newId);
+        setRenameVal(name);
+      }
+    });
+
+  const beginRename = (t: { id: string; name: string }) => {
+    setRenamingId(t.id);
+    setRenameVal(t.name);
+  };
+
+  const commitRename = (t: { id: string; name: string; text: string }) =>
+    guard(async () => {
+      const name = renameVal.trim() || t.name;
+      // 重命名启用中的模板时，正文用编辑框里的最新内容，避免把未保存的修改冲掉
+      const text = t.id === editId && !isBuiltin ? editText : t.text;
+      await savePromptTemplate({ segment, id: t.id, name, text });
+      setRenamingId('');
+      toast('已重命名');
       onChanged();
     });
 
-  const activate = (id: string) =>
+  const remove = (t: { id: string; name: string }) =>
     guard(async () => {
-      await activatePromptTemplate(segment, id);
-      toast(id === 'builtin' ? '已切回出厂模板' : '已启用该模板');
+      if (!window.confirm(`删除模板「${t.name}」？删除后若它是启用项会回落到出厂内置。`)) return;
+      await deletePromptTemplate(segment, t.id);
+      if (renamingId === t.id) setRenamingId('');
+      toast(activeId === t.id ? `已删除「${t.name}」，已回落到出厂内置` : `已删除「${t.name}」`);
       onChanged();
     });
 
-  const remove = () =>
-    guard(async () => {
-      if (!hit) return;
-      await deletePromptTemplate(segment, editId);
-      toast('已删除（回落出厂模板）');
-      onChanged();
-    });
+  const rowProps = (id: string) => ({
+    role: 'option' as const,
+    tabIndex: 0,
+    'aria-selected': editId === id,
+    onClick: () => void selectRow(id),
+    onKeyDown: (e: KeyboardEvent) => {
+      // 行内输入框（重命名）的按键归输入框自己，不能被行级 Enter/Space 抢走
+      if (e.target !== e.currentTarget) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        void selectRow(id);
+      }
+    },
+  });
+
+  const rowClass = (id: string) =>
+    'ppt-tpl-row' + (editId === id ? ' is-on' : '') + (activeId === id ? ' is-active' : '');
+
+  const actionsOf = (t: { id: string; name: string; text: string }) => (
+    <span className='ppt-tpl-row-ops'>
+      <button
+        type='button'
+        className='ppt-tpl-op'
+        title='编辑名称'
+        onClick={(e) => { e.stopPropagation(); beginRename(t); }}
+      >
+        重命名
+      </button>
+      <button
+        type='button'
+        className='ppt-tpl-op is-danger'
+        title='删除这条模板'
+        onClick={(e) => { e.stopPropagation(); void remove(t); }}
+      >
+        删除
+      </button>
+    </span>
+  );
 
   return (
-    <div className='ppt-tpl-mgr'>
-      <div className='ppt-tpl-bar'>
-        <select
-          className='ppt-tpl-select'
-          value={editId}
-          aria-label={`${label} 的模板选择`}
-          onChange={(e) => setEditId(e.target.value)}
-        >
-          <option value='builtin'>出厂内置{activeId === 'builtin' ? '（启用中）' : ''}</option>
+    <div className='ppt-tpl-mgr' ref={rootRef}>
+      <div className='ppt-tpl-list'>
+        <div className='ppt-tpl-list-head'>
+          <span className='ppt-tpl-list-cap'>模板</span>
+          <span className='ppt-tpl-list-hint'>点行即启用 · 末尾新建</span>
+        </div>
+        <div className='ppt-tpl-rows' role='listbox' aria-label={`${label} 的模板列表`}>
+          <div className={rowClass('builtin')} {...rowProps('builtin')}>
+            <span className='ppt-tpl-dot' aria-hidden='true' />
+            <span className='ppt-tpl-label'>出厂内置</span>
+            <span className='ppt-tpl-pill'>只读</span>
+            {activeId === 'builtin' && <span className='ppt-tpl-badge is-active'>启用中</span>}
+          </div>
+
           {items.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-              {activeId === t.id ? '（启用中）' : ''}
-            </option>
+            <div key={t.id} className={rowClass(t.id)} {...rowProps(t.id)}>
+              <span className='ppt-tpl-dot' aria-hidden='true' />
+              {renamingId === t.id ? (
+                <span className='ppt-tpl-rename' onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  <input
+                    className='ppt-tpl-rename-input'
+                    value={renameVal}
+                    autoFocus
+                    aria-label='模板名称'
+                    onChange={(e) => setRenameVal(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter') void commitRename(t);
+                      if (e.key === 'Escape') setRenamingId('');
+                    }}
+                  />
+                  <button type='button' className='ppt-tpl-op is-icon' title='保存名称' aria-label='保存名称' onClick={() => void commitRename(t)}>
+                    ✓
+                  </button>
+                  <button type='button' className='ppt-tpl-op is-icon' title='取消' aria-label='取消重命名' onClick={() => setRenamingId('')}>
+                    ✕
+                  </button>
+                </span>
+              ) : (
+                <>
+                  <span className='ppt-tpl-label' title={t.name}>{t.name}</span>
+                  {activeId === t.id && <span className='ppt-tpl-badge is-active'>启用中</span>}
+                  {actionsOf(t)}
+                </>
+              )}
+            </div>
           ))}
-        </select>
-        {!isBuiltin && (
-          <input
-            className='ppt-tpl-name'
-            value={editName}
-            placeholder='模板名'
-            aria-label='模板名'
-            onChange={(e) => setEditName(e.target.value)}
-          />
-        )}
-        {isBuiltin ? (
-          <Button variant='secondary' disabled={busy} title='以出厂正文为底稿存成一条用户模板（新建即启用）' onClick={saveAsNew}>
-            复制为新模板
-          </Button>
-        ) : (
-          <>
-            <Button variant='primary' disabled={busy} title='保存这条模板的修改' onClick={save}>
-              保存
-            </Button>
-            <Button variant='secondary' disabled={busy} title='以当前编辑内容为底稿再存一条' onClick={saveAsNew}>
-              另存为
-            </Button>
-            {!editingActive && (
-              <Button variant='secondary' disabled={busy} title='让这一段使用这条模板' onClick={() => activate(editId)}>
-                启用
-              </Button>
-            )}
-            {editingActive && <span className='ppt-pill is-write'>启用中</span>}
-            <Button variant='secondary' disabled={busy} title='删除这条用户模板（回落出厂）' onClick={remove}>
-              删除
-            </Button>
-          </>
-        )}
-        {isBuiltin && activeId !== 'builtin' && (
-          <Button variant='secondary' disabled={busy} title='放弃用户模板，回到出厂正文' onClick={() => activate('builtin')}>
-            回出厂
-          </Button>
-        )}
+        </div>
+        <button type='button' className='ppt-tpl-new' disabled={busy} title='基于当前正文创建，创建后可改名' onClick={() => void createNew()}>
+          <span className='ppt-tpl-plus' aria-hidden='true'>＋</span>
+          创建新模板
+        </button>
+      </div>
+
+      <div className='ppt-tpl-editor-head'>
+        <span className='ppt-tpl-editor-cap'>正文</span>
+        <span className='ppt-tpl-editor-name'>{isBuiltin ? '出厂内置' : hit?.name || '…'}</span>
+        {isBuiltin && <span className='ppt-tpl-pill'>只读</span>}
+        {isBuiltin
+          ? activeId === 'builtin' && <span className='ppt-tpl-badge is-active'>启用中</span>
+          : activeId === editId
+            ? <span className='ppt-tpl-badge is-active'>启用中</span>
+            : <span className='ppt-tpl-pill'>未启用</span>}
+        {dirty && <span className='ppt-tpl-pill is-dirty'>未保存</span>}
       </div>
 
       <textarea
@@ -167,10 +258,25 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
         onChange={(e) => setEditText(e.target.value)}
       />
 
-      <div className='ppt-ro-note'>
-        {isBuiltin
-          ? '出厂正文在插件类里（modules/promptplug/plugins），这里只读——要改就「复制为新模板」后在副本上编辑。'
-          : '保存前会按本段变量白名单校验（引用了不存在的变量会被拒收）。启用中的模板对 get 交付与 CLI 实时生效。'}
+      <div className='ppt-tpl-foot'>
+        <span className='ppt-ro-note'>
+          {isBuiltin
+            ? '出厂模板只读；点列表末尾「创建新模板」基于当前正文另存一份，可改名。'
+            : '启用中的模板对交付实时生效；Ctrl/⌘+S 保存。'}
+        </span>
+        <span className='ppt-tpl-save-slot'>
+          {isBuiltin ? (
+            <Button variant='secondary' disabled={busy} title='基于出厂正文另存一份，可改名' onClick={() => void createNew()}>
+              另存为副本
+            </Button>
+          ) : dirty ? (
+            <Button variant='primary' disabled={busy} title='保存当前模板正文' onClick={() => void save()}>
+              保存修改
+            </Button>
+          ) : (
+            <span className='ppt-tpl-saved'>✓ 已保存</span>
+          )}
+        </span>
       </div>
     </div>
   );

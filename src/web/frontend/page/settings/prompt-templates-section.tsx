@@ -207,7 +207,7 @@ export default function PromptTemplatesSection() {
             label={selected.label}
             builtinText={selected.template}
             seg={segTemplates[selected.id]}
-            onChanged={() => loadRegistry(() => toast('注册表已刷新'))}
+            onChanged={() => loadRegistry(() => undefined)}
           />
 
           {/* #185：切换模板 / 启用按钮在上，说明描述在下——先操作再看解释 */}

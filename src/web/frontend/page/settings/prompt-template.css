@@ -1,0 +1,62 @@
+/* #244 段模板列表：点行即切换并启用；卡片底部固定「创建新模板」；行尾重命名/删除 */
+.ppt-tpl-list{border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff);overflow:hidden}
+.ppt-tpl-list-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 9px;background:var(--soft,#F1F0EC);border-bottom:1px solid var(--line,#E4E2DC);
+}
+.ppt-tpl-list-cap{font-size:11.5px;font-weight:600;color:var(--ink-2,#4B515A)}
+.ppt-tpl-list-hint{font-size:11.5px;color:var(--ink-2,#4B515A);opacity:.72}
+.ppt-tpl-rows{display:flex;flex-direction:column;max-height:192px;overflow:auto}
+.ppt-tpl-row{
+  display:flex;align-items:center;gap:7px;min-height:32px;padding:4px 9px;
+  cursor:pointer;border-bottom:1px solid var(--soft-2,#E4E2DC);
+}
+.ppt-tpl-row:hover{background:var(--soft,#F1F0EC)}
+.ppt-tpl-row.is-on{background:var(--mdw-accent-soft,#E8F2EE)}
+.ppt-tpl-row.is-on .ppt-tpl-label{color:var(--mdw-accent,#2F6F5E);font-weight:600}
+.ppt-tpl-row:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);outline-offset:-2px}
+.ppt-tpl-dot{width:6px;height:6px;border-radius:50%;border:1px solid var(--line-strong,#C9C6BE);flex:none}
+.ppt-tpl-row.is-active .ppt-tpl-dot{background:var(--mdw-accent,#2F6F5E);border-color:var(--mdw-accent,#2F6F5E)}
+.ppt-tpl-label{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ppt-tpl-badge{
+  font-size:10.5px;padding:0 5px;border-radius:4px;white-space:nowrap;
+  color:var(--mdw-accent,#2F6F5E);background:var(--mdw-accent-soft,#E8F2EE);border:1px solid var(--mdw-accent-line,#B7D4C8);
+}
+.ppt-tpl-pill{
+  font-size:10.5px;padding:0 5px;border-radius:4px;white-space:nowrap;
+  color:var(--mid,#8A8578);border:1px solid var(--line,#E4E2DC);background:var(--paper,#fff);
+}
+.ppt-tpl-pill.is-dirty{color:#8A5A00;border-color:#E8C98A;background:#FBF3E2}
+.ppt-tpl-row-ops{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.ppt-tpl-op{
+  font:inherit;font-size:11.5px;padding:3px 7px;border:0;border-radius:5px;line-height:1.2;
+  background:transparent;color:var(--ink-2,#4B515A);cursor:pointer;
+}
+.ppt-tpl-op:hover{background:var(--soft-2,#E4E2DC);color:var(--ink,#16181C)}
+.ppt-tpl-op:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);outline-offset:1px}
+.ppt-tpl-op.is-danger:hover{color:#B3261E;background:#FBECEA}
+.ppt-tpl-op.is-icon{width:22px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.ppt-tpl-rename{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
+.ppt-tpl-rename-input{
+  flex:1;min-width:80px;height:24px;padding:0 6px;border:1px solid var(--mdw-accent-line,#B7D4C8);
+  border-radius:5px;background:var(--paper,#fff);font:inherit;font-size:12px;color:var(--ink,#16181C);
+}
+.ppt-tpl-rename-input:focus{outline:2px solid var(--soft-2,#E4E2DC);outline-offset:-1px}
+.ppt-tpl-new{
+  display:flex;align-items:center;gap:7px;width:100%;padding:5px 9px;border:0;
+  border-top:1px dashed var(--line,#E4E2DC);background:transparent;
+  color:var(--mdw-accent,#2F6F5E);font:inherit;font-size:12px;cursor:pointer;text-align:left;
+}
+.ppt-tpl-new:hover{background:var(--mdw-accent-soft,#E8F2EE)}
+.ppt-tpl-new:disabled{opacity:.5;cursor:default}
+.ppt-tpl-plus{width:6px;flex:none;text-align:center;font-size:12px;line-height:1}
+.ppt-tpl-editor-head{display:flex;align-items:center;gap:7px;min-height:20px;min-width:0}
+.ppt-tpl-editor-cap{font-size:11px;color:var(--faint,#8A8578);flex:none}
+.ppt-tpl-editor-name{
+  font-size:12px;font-weight:600;color:var(--ink,#16181C);min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.ppt-tpl-foot{display:flex;align-items:center;gap:8px}
+.ppt-tpl-foot .ppt-ro-note{flex:1;min-width:0;border:0;background:transparent;padding:0}
+.ppt-tpl-save-slot{flex:none;min-width:92px;display:flex;align-items:center;justify-content:flex-end}
+.ppt-tpl-saved{font-size:11.5px;color:var(--faint,#8A8578);white-space:nowrap}

@@ -53,7 +53,7 @@
 .mdw-preview{overflow:auto;padding:0;background:var(--canvas,#F5F4F1)}
 .mdw-preview article{user-select:text}
 /* 阅读态题头：与 live 标题同一套字号/字距语言，正文同轴同宽 */
-.mdw-reader{max-width:720px;margin:0 auto;padding:28px 32px 48px;user-select:text}
+.mdw-reader{max-width:960px;margin:0 auto;padding:28px 32px 48px;user-select:text}
 .mdw-reader-title{
   margin:0 0 18px;padding:0;border:0;
   font-family:inherit;font-weight:700;font-size:28px;line-height:1.25;
@@ -66,10 +66,8 @@
 }
 .mdw-lp{flex:1;min-height:0;overflow:auto;background:var(--paper,#fff)}
 .mdw-lp-sheet{
-  /* 左留白 52px 是给块侧栏（mdw-block-rail，宽 38px）留的悬停区：
-     反馈 #249「侧栏按钮离输入框太近」——36px 连侧栏本身都装不下（右缘压进正文 4px），
-     52 = 38(侧栏) + 8(与正文的间隙) + 6(不被 .mdw-lp overflow:auto 裁掉的余量) */
-  max-width:720px;margin:0 auto;padding:28px 36px 72px 52px;min-height:100%;box-sizing:border-box;
+  /* 反馈：720px 写起来太挤，放宽到 960px；左留白 52px 是面板窄列容器查询的既有口径（panels.css） */
+  max-width:960px;margin:0 auto;padding:28px 36px 72px 52px;min-height:100%;box-sizing:border-box;
 }
 /* 彻底盖过全局 input/textarea:focus 的边框+光晕（编辑行零 chrome） */
 .mdw-lp input.mdw-lp-title,
@@ -317,42 +315,10 @@
 .mdw-attach-chip .sz{margin-left:auto;font:400 11px ui-monospace,Consolas,monospace;color:var(--faint,#A9AEB4)}
 
 
-/* ─── 块侧栏（BlockNote 口径）：悬停/聚焦露出「⋮⋮ 把手 + ＋ 插入」 ───
-   绝对定位挂在块容器里，不参与排版——块的盒高与点进编辑态的度量都不受影响
-   （#31 的「点块不跳行高」约束仍然成立）。
-   水平几何契约（反馈 #249：不得贴着/压住输入框）：
-   侧栏总宽 38px（18+2+18），left:-46px → 右缘距正文 8px 真实间隙；
-   sheet 左留白 52px（见 .mdw-lp-sheet）→ 左缘还有 6px 余量，不会被裁。 */
-.mdw-block-rail{
-  position:absolute;left:-46px;top:0;
-  display:flex;align-items:center;gap:2px;
-  opacity:0;pointer-events:none;
-  transition:opacity .12s ease;
-}
-.mdw-lp-block:hover > .mdw-block-rail,
-.mdw-lp-block:focus-within > .mdw-block-rail{opacity:1;pointer-events:auto}
-.mdw-rail-btn{
-  width:18px;height:22px;display:flex;align-items:center;justify-content:center;
-  padding:0;border:0;border-radius:5px;background:none;cursor:pointer;
-  color:var(--mid,#838A93);font:400 12px/1 inherit;
-}
-.mdw-rail-btn:hover{background:var(--soft,#F1F0EC);color:var(--mdw-accent,#2F6F5E)}
-.mdw-rail-btn.grip{cursor:grab;letter-spacing:-1px}
-.mdw-rail-btn.grip:active{cursor:grabbing}
-/* 拖拽落点：块的上/下沿画一条强调色细线（插到这块之前 / 之后） */
-.mdw-lp-block.is-drop-before::before,
-.mdw-lp-block.is-drop-after::after{
-  content:'';position:absolute;left:0;right:0;height:2px;border-radius:1px;
-  background:var(--mdw-accent,#2F6F5E);pointer-events:none;
-}
 .mdw-lp-block.is-drop-before::before{top:-1px}
 .mdw-lp-block.is-drop-after::after{bottom:0}
-.mdw-block-menu{min-width:158px}
 .mdw-fmt-menu-item:disabled{opacity:.4;cursor:default}
 .mdw-fmt-menu-item:disabled:hover{background:none}
-/* 旧版窄屏会把侧栏改挂块右上角（压着输入框，反馈 #249 拿掉）：
-   现在左留白全断点保 52px（见 .mdw-lp-sheet 与 panels.css 容器查询），侧栏恒挂左侧。 */
-
 /* 原文里的评论标记（反向）：被评论的那段文字虚线下划线，点击跳到那条评论。
    PM 走装饰（区间级 is-anchored / 块级 is-anchored-block），旧编辑器走 DOM class（块级）。
    text-decoration 会传给块内的行内文字——整块标记也能精确「划」在文字上。 */

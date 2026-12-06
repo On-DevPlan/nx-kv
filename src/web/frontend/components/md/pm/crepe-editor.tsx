@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import '@milkdown/crepe/theme/frame.css';
+import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
 
 /** 面板 URL hash 带 ?ed=crepe 时编辑态走 crepe（任务页与文档页共用宿主开关）。 */
 export function crepeEdActive(): boolean {
@@ -31,6 +32,8 @@ export default function CrepeEditor({ body, docKey = '', onBody }: CrepeEditorPr
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false },
       featureConfigs: { [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' } },
     });
+    // nx-kv 专有语法扩展（E2）：==高亮==
+    crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
       api.markdownUpdated((_ctx, md, prev) => {

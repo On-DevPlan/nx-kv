@@ -28,11 +28,8 @@ components/md/pm/crepe-editor.tsx   # crepe 宿主：new Crepe({root, defaultVal
                                     #   features, featureConfigs}) + create()
                                     #   + onMarkdownUpdate(~200ms debounce) → 保存回路
 components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
-├── wiki.ts        # [[双链]] → md-wl（parser/serializer）
-├── nxkv-link.ts   # nxkv://task|ref 分派 + 附件 fileId（#168 标题映射）
-├── callout.ts     # > [!TYPE] 标题（blockquote 扩展或独立节点）
-├── highlight.ts   # ==高亮== mark
-└── math.ts        # 走 crepe latex feature（核对口径），不重写
+└── highlight.ts   # ==高亮== mark（E2 交付；wiki/callout/nxkv链接/math 经核
+                    #   实为字面文本/链接 mark 直通/crepe latex，无需插件）
 ```
 
 - **feature 开关**：先关 top-bar / ai（面板有自己的工具栏位），其余默认开；
@@ -81,7 +78,15 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
       列表保留、`1)`→`1.`、全篇规范化随首次保存发生）。接线：crepe-editor.tsx +
       pm-editor-host.tsx 开关位（`?ed=crepe` hash 参数，task.tsx 507 行不加行）；
       bundle：crepe+CodeMirror 落主 chunk 1.1M，E3 记懒加载项
-- [ ] E2 专有语法插件 ×5
+- [x] E2 专有语法插件（scope 收敛为 1 个：==高亮==）——核实后发现 wiki/callout
+      在旧编辑器也是字面文本、math 走 crepe latex，均无需插件，口径=编辑器现状平移：
+      crepe-ext/highlight.ts（$remark 文本变换合成 mdast highlight 节点 + toMarkdown
+      handler + markSchema(toDOM <mark>) + input rule /==([^=
+]+)==$/）。
+      探针 12/12（temp/probe-m6-e2.mjs）。两个序列化行为记录：
+      ① 潜在链接开头的 `[` 规范形转义 `\[`（CommonMark 语义无损，阅读态反转义后
+      双链/callout 照常识别）；② 单行 `$$x$$` 按 remark-math 口径归行内数学，
+      块级公式要用围栏式（`$$` 独行）才能逐字节稳定回环
 - [ ] E3 外挂件重接
 - [ ] E4 迁移决策点执行
 - [ ] E5 旧栈下线

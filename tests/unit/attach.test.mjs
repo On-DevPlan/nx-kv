@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  attachmentIds, attachmentRefs, embedMarkdown, looksLikeFileId, parseEmbeds, stripEmbeds,
+  appendEmbed, attachmentIds, attachmentRefs, embedMarkdown, looksLikeFileId, parseEmbeds, stripEmbeds,
 } from '../../src/shared/attach.js';
 
 const ID = 'a'.repeat(32);
@@ -71,6 +71,17 @@ test('embedMarkdown：按类型给图片/链接语法，并清掉会破坏语法
   assert.equal(embedMarkdown({ name: 'a[b]c', id: ID, kind: 'file' }), `[abc](${ID})`);
   assert.equal(embedMarkdown({ name: 'x', id: '', kind: 'file' }), '');
   assert.equal(embedMarkdown({ id: ID, kind: 'file' }), `[${ID}](${ID})`, '没名字就用 id 当文字');
+});
+
+test('appendEmbed：图片单独成块，链接仍紧贴上一行', () => {
+  const img = `![图](${ID})`;
+  const file = `[报告](${ID_DOCX})`;
+  assert.equal(appendEmbed('正文', img), `正文\n\n${img}`);
+  assert.equal(appendEmbed('正文\n', img), `正文\n\n${img}`, '只有一个换行时补成空行');
+  assert.equal(appendEmbed('正文\n\n', img), `正文\n\n${img}`, '已有空行不重复加');
+  assert.equal(appendEmbed('正文', file), `正文\n${file}`);
+  assert.equal(appendEmbed('', img), img);
+  assert.equal(appendEmbed('正文', ''), '正文');
 });
 
 test('stripEmbeds：去掉嵌入只留文字（列表摘要用）', () => {

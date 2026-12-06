@@ -41,6 +41,7 @@ import {
   upsertFileAttachment,
 } from '../../../core/attachmentdb.js';
 import * as service from '../service.js';
+import { appendEmbed } from '../../../shared/attach.js';
 import { inlineDocContent } from './doc-inline.js';
 import { fileStateOf, resourceOf, targetLookupsOf, type ResourceLookups } from './attach-resource.js';
 
@@ -376,7 +377,7 @@ export async function attachToTask({
   const edgeRole = wantInline ? 'doc' : noEmbed ? 'attach' : 'inline';
   let r: any = { key: cur.key, name: topicNameOf(cur), task: cur };
   if (!noEmbed && markdown) {
-    const text = cur.text ? `${cur.text}\n${markdown}` : markdown;
+    const text = appendEmbed(cur.text, markdown);
     r = await service.updateTask({ id: cur.id, cwd, key, text } as Record<string, any>); // service 层参数尚未类型化
   }
   if (noEmbed || wantInline || note !== undefined) {

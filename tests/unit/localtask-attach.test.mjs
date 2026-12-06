@@ -93,6 +93,12 @@ test('attachToTask：--fileId 追加嵌入到正文末尾（不替换正文）',
   assert.equal(listed.attachments[0].id, DOC_ID);
 });
 
+test('attachToTask：图片嵌到段落后面要单独成块（否则正文只剩「! + 链接」）', async () => {
+  const added = await service.addTask({ text: '现象说明：按钮飘字。' });
+  const r = await attachToTask({ id: added.task.id, fileId: IMG_ID, name: '截图.png', kind: 'image' });
+  assert.equal(r.task.text, `现象说明：按钮飘字。\n\n![截图.png](${IMG_ID})`);
+});
+
 test('attachToTask：--path 落本机附件仓（零云端）→ 嵌入 + 清单直接标注本地路径', async () => {
   const src = join(sb, 'src-图.png');
   writeFileSync(src, 'fake-png');

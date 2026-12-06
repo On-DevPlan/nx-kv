@@ -90,6 +90,20 @@ export function embedMarkdown({
   return kind === 'image' ? `![${label}](${id})` : `[${label}](${id})`;
 }
 
+/**
+ * 把嵌入片段接到正文尾部。图片是块级语法：紧贴在上一段后面会被当成同一段落，
+ * PM 编辑器的行内层不解析图片，正文里就只剩「! + 附件链接」。这里给图片留空行。
+ */
+export function appendEmbed(text: unknown, markdown: string): string {
+  const cur = String(text ?? '');
+  const snippet = String(markdown || '');
+  if (!snippet) return cur;
+  if (!cur) return snippet;
+  if (!snippet.startsWith('![')) return `${cur}\n${snippet}`;
+  if (cur.endsWith('\n\n')) return `${cur}${snippet}`;
+  return `${cur}${cur.endsWith('\n') ? '\n' : '\n\n'}${snippet}`;
+}
+
 /** 去掉嵌入，只留纯文字 —— 用于列表摘要等不需要贴图的场合。 */
 export function stripEmbeds(text: unknown): string {
   return parseEmbeds(text)

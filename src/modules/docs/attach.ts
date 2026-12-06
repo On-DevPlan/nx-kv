@@ -18,6 +18,7 @@ import {
 import type { LinkedAttachmentView } from '../../core/attachmentdb/query.js';
 import { localUpload } from '../../core/localatt.js';
 import { contentTypeOf, isImageName } from '../../core/filekind.js';
+import { appendEmbed } from '../../shared/attach.js';
 import { readFile } from 'node:fs/promises';
 import { basename, resolve as resolvePath } from 'node:path';
 
@@ -197,7 +198,7 @@ export async function attachToDoc(ctx: AttachToDocCtx): Promise<AttachToDocResul
     );
   } else {
     const body = d.body || '';
-    const next = body ? `${body}\n${markdown}` : markdown;
+    const next = appendEmbed(body, markdown);
     await updateDoc({ ref: ctx.ref, body: next });
   }
 

@@ -5,6 +5,9 @@ import { InputRule, textblockTypeInputRule } from 'prosemirror-inputrules';
 import type { MarkType, Node as PMNode, Schema } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 import { parseListLine } from './list.js';
+import { dividerToPmNode } from './blocks/divider/block.js';
+import { codeBlockToPmNode } from './blocks/code/block.js';
+import { mathBlockToPmNode } from './blocks/math/block.js';
 import { linkKind } from './inline.js';
 import { mdMark, mdNode } from './schema.js';
 
@@ -121,17 +124,12 @@ function taskBoxRule(): InputRule {
 }
 
 /**
- * 代码块/公式/分隔线仍走 rawBlock 兜底（M2 未迁移）：整段（前缀+正文）转成对应
- * syntax 的 rawBlock，原文逐字保留。autoEdit 让 NodeView 转块后自动进源码编辑态。
- * 顺序约束：分隔线在列表后（`- ` 先按列表走）；heading 与 mark 规则随后，互不冲突。
+ * 行首语法 → 真节点（M3 起代码块/公式/分隔线不再落 rawBlock，见 blocks/ 各规格）：
+ * 键入 `---` / ```` ``` ```` / `$$` 在**顶层段落**行首触发（BlockNote Divider 的
+ * `^---$` 输入规则同款）。块身份沿用段落 id；光标落进结构内正文开头。
+ * 只在 depth===1 接管：列表项/引用行内键入这些前缀保持字面。
  */
-const BLOCK_MARKUP: ReadonlyArray<{ re: RegExp; syntax: 'codeblock' | 'math' | 'divider' }> = [
-  { re: /^`{3}[^\s`]*$/, syntax: 'codeblock' },
-  { re: /^\$\$\s*$/, syntax: 'math' },
-  { re: /^(?:-{3,}|\*{3,}|_{3,})$/, syntax: 'divider' },
-];
-
-function blockRule(find: RegExp, syntax: string): InputRule {
+function atomBlockRule(find: RegExp, build: (schema: Schema, id: string, matched: string) => PMNode, caretAt: number): InputRule {
   return new InputRule(find, (state, match, _start, _end, text) => {
     const { $from } = state.selection;
     if ($from.parent.type.name !== 'paragraph' || $from.depth !== 1) return null;
@@ -139,13 +137,11 @@ function blockRule(find: RegExp, syntax: string): InputRule {
     // 文本 + text 必须整段等于 match[0]，正文段落才不会误伤（纯位置校验挡不住）。
     const before = $from.parent.textBetween(0, $from.parentOffset, '\n', '￼');
     if (before + (text ?? '') !== match[0]) return null;
-    // 整段转块：前缀 + 光标后残余正文一并逐字保留（Typora 行为：行首键入转块、正文不动）
-    const rest = $from.parent.textBetween($from.parentOffset, $from.parent.content.size, '\n', '￼');
-    const node = mdNode(state.schema, 'rawBlock').createChecked(
-      { syntax, id: $from.parent.attrs.id || null, autoEdit: true },
-      state.schema.text(match[0] + rest),
-    );
-    return state.tr.replaceWith($from.before(), $from.after(), node);
+    const node = build(state.schema, $from.parent.attrs.id || null, match[0]);
+    const at = $from.before();
+    const tr = state.tr.replaceWith(at, $from.after(), node);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(at + caretAt)));
+    return tr.scrollIntoView();
   });
 }
 
@@ -155,7 +151,10 @@ export function buildMdInputRules(schema: Schema): InputRule[] {
     wrapRule(/^(?:[-*+]|\d+[.)])[ \t]$/, 'list'),
     taskBoxRule(),
     wrapRule(/^>[ \t]$/, 'quote'),
-    ...BLOCK_MARKUP.map((m) => blockRule(m.re, m.syntax)),
+    // divider（BlockNote `^---$` 同款）/ codeBlock / mathBlock：光标都在正文首
+    atomBlockRule(/^(?:-{3,}|\*{3,}|_{3,})$/, (schema, id, m) => dividerToPmNode(schema, id, m), 1),
+    atomBlockRule(/^`{3}[^\s`]*$/, (schema, id, m) => codeBlockToPmNode(schema, id, m), 1),
+    atomBlockRule(/^\$\$[ \t]?$/, (schema, id) => mathBlockToPmNode(schema, id, '$$'), 1),
     textblockTypeInputRule(/\s*^(#{1,6})\s$/, mdNode(schema, 'heading'), (m) => ({ level: (m[1] || '#').length })),
     markRule(/\*\*([^*]+)\*\*$/, mdMark(schema, 'strong')),
     markRule(/(?<!\*)\*([^*]+)\*(?!\*)$/, mdMark(schema, 'em')),

@@ -58,6 +58,12 @@ function listDom(node: PMNode, tag: 'ul' | 'ol'): DOMOutputSpec {
   return spec;
 }
 
+/** 叶子原子块（hr/img）：挂块 id，无内容洞。 */
+function atomDom(node: PMNode, tag: string, attrs: Record<string, string>): DOMOutputSpec {
+  const id = node.attrs?.id;
+  return [tag, id ? { ...attrs, 'data-block-id': String(id) } : attrs] as DOMOutputSpec;
+}
+
 export function createMdSchema(): Schema {
   return new Schema({
     nodes: {
@@ -84,14 +90,13 @@ export function createMdSchema(): Schema {
         toDOM: (node) => blockDom(node, `h${node.attrs.level as number}`),
       },
       // 兜底块：原文逐字保真（code:true 让视图按 pre 语义保留空白与换行）。
-      // autoEdit 是纯 UI 标记（行首语法输入规则转块后自动进源码编辑态），
-      // 不参与序列化——pmBlockToMd 只读 textContent，round-trip 不受影响。
+      // M3 起行首语法规则全部转真节点，rawBlock 只承载 footnote/linkref/未知/畸形变体。
       rawBlock: {
         group: 'block',
         content: 'text*',
         code: true,
         defining: true,
-        attrs: { syntax: { default: 'unknown' }, id: { default: null }, autoEdit: { default: false } },
+        attrs: { syntax: { default: 'unknown' }, id: { default: null } },
         parseDOM: [
           {
             tag: 'pre[data-raw]',
@@ -148,6 +153,47 @@ export function createMdSchema(): Schema {
         defining: true,
         attrs: { qi: { default: '' }, qs: { default: ' ' } },
         toDOM: () => ['div', { class: 'mdw-quote-line' }, 0] as DOMOutputSpec,
+      },
+      // ── M3 原子块（镜像 BlockNote blocks/<Type>；字节保真靠 attrs 存原文）──
+      // 分隔线：BlockNote blocks/Divider——hr 叶子，markup 存整行原文（---/***/___ 变体）。
+      divider: {
+        group: 'block',
+        atom: true,
+        defining: true,
+        attrs: { id: { default: null }, markup: { default: '---' } },
+        toDOM: (node) => atomDom(node, 'hr', { 'data-markup': String(node.attrs.markup ?? '---') }),
+      },
+      // 图片：BlockNote blocks/Image——content "none" 叶子；alt/url/tail 从整行语法捕获。
+      image: {
+        group: 'block',
+        atom: true,
+        defining: true,
+        attrs: { id: { default: null }, alt: { default: '' }, url: { default: '' }, tail: { default: '' } },
+        toDOM: (node) => atomDom(node, 'img', { alt: String(node.attrs.alt ?? ''), 'data-url': String(node.attrs.url ?? '') }),
+      },
+      // 代码块：BlockNote blocks/Code——content "plain"（code:true 可编辑），
+      // fenceOpen/fenceClose 存围栏行原文（含 info string），bodyLines 钉空正文行数。
+      codeBlock: {
+        group: 'block',
+        content: 'text*',
+        code: true,
+        defining: true,
+        attrs: {
+          id: { default: null },
+          fenceOpen: { default: '```' },
+          fenceClose: { default: '' },
+          bodyLines: { default: 0 },
+        },
+        toDOM: (node) => blockDom(node, 'pre'),
+      },
+      // 数学块：BlockNote math-block 的 mathBlock——content "plain"，open/close 存定界行原文。
+      mathBlock: {
+        group: 'block',
+        content: 'text*',
+        code: true,
+        defining: true,
+        attrs: { id: { default: null }, open: { default: '$$' }, close: { default: '' }, bodyLines: { default: 0 } },
+        toDOM: (node) => blockDom(node, 'pre'),
       },
       text: { group: 'inline' },
       hardBreak: {

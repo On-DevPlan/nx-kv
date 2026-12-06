@@ -136,12 +136,25 @@ test('结构：三类链接目标 → link mark 的 kind 属性', () => {
   });
 });
 
-test('结构：M2 列表/引用转真节点，其余兜底块 syntax 分类', () => {
-  const rawCases = [
-    ['```js\nx\n```', 'codeblock'],
-    ['| a | b |\n| - | - |', 'table'],
-    ['$$\nx\n$$', 'math'],
+test('结构：M2/M3 列表·引用·分隔线·代码·公式·图片为真节点，其余兜底', () => {
+  const realCases = [
     ['---', 'divider'],
+    ['***', 'divider'],
+    ['```js\nx\n```', 'codeBlock'],
+    ['```js', 'codeBlock'],
+    ['$$\nx\n$$', 'mathBlock'],
+    ['$$x+y$$', 'mathBlock'],
+    ['![图片](3f2a1b2c3d4e5f60718293a4b5c6d7e8)', 'image'],
+  ];
+  for (const [src, want] of realCases) {
+    const doc = blocksToPmDoc([src]);
+    assert.equal(doc.firstChild.type.name, want, src);
+  }
+  const rawCases = [
+    ['| a | b |\n| - | - |', 'table'],
+    ['[^1]: 脚注定义', 'footnote'],
+    ['$$ 未闭合', 'math'],
+    ['---\n---', 'divider'],
   ];
   for (const [src, want] of rawCases) {
     const doc = blocksToPmDoc([src]);

@@ -24,16 +24,6 @@ export function takePendingRawFocus(): HTMLElement | null {
   return el;
 }
 
-// 同收尾机制的第二通道：构造器里不能 dispatch 嵌套事务（嵌套 updateState 会重建
-// NodeView → 构造器重入 → 无限递归），挂到插件 view.update（外层事务收尾）再执行。
-let pendingRawSettle: (() => void) | null = null;
-
-export function takePendingRawSettle(): (() => void) | null {
-  const fn = pendingRawSettle;
-  pendingRawSettle = null;
-  return fn;
-}
-
 /**
  * 原子兜底块（代码块/表格/公式/图片/分隔线等）的 NodeView：渲染态 contenteditable=false
  * 看渲染 HTML，双击/右键进源码态（contenteditable div）。M2 起列表/引用不再是本视图——
@@ -50,8 +40,6 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
     private editing = false;
     private srcEl: HTMLDivElement | null = null;
     private composing = false;
-    // 行首语法规则转块后 autoEdit=true：只消费一次，避免每次 update 重复进入编辑态
-    private autoEditConsumed = false;
     // 源码态专用：PM 事务收尾会把焦点抢回 contentDOM，同步 focus() 必输；
     // 且首帧 blur 不武装退出（否则 PM 抢焦点瞬间 blur 会误触发 finish）。
     private blurArmed = false;
@@ -95,10 +83,6 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
         if (next) this.replace(next);
       });
       this.render();
-      if (node.attrs.autoEdit && !this.autoEditConsumed) {
-        this.autoEditConsumed = true;
-        this.enterAutoEdit();
-      }
     }
 
     private render() {
@@ -194,21 +178,6 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
       this.view.dispatch(tr);
     }
 
-    /** autoEdit 收口：复杂块进源码 div。 */
-    private enterAutoEdit() {
-      // 分隔线无可编辑内容：渲染 <hr> 后光标直接落到块后段落，不开源码编辑；
-      // caretAfterBlock 里的 dispatch 必须延迟到外层事务收尾（见 pendingRawSettle）
-      if (this.node.attrs.syntax === 'divider') {
-        pendingRawSettle = () => {
-          this.caretAfterBlock();
-          this.view.focus();
-        };
-        return;
-      }
-      this.fromAutoEdit = true;
-      this.edit();
-    }
-
     private edit() {
       if (this.editing || !this.view.editable) return;
       this.editing = true;
@@ -298,10 +267,6 @@ export function createRawBlockView(getAttachments: () => Attachment[]): RawBlock
       // 选区变化也会走 update：内容没变就别重写 innerHTML——换掉 img 会让紧接着的
       // 第二次 mousedown 落到空白 ProseMirror 上，双击图片永远进不了源码态。
       if (!this.editing && (textChanged || syntaxChanged)) this.render();
-      if (node.attrs.autoEdit && !this.autoEditConsumed) {
-        this.autoEditConsumed = true;
-        this.enterAutoEdit();
-      }
       return true;
     }
 

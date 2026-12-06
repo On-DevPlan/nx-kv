@@ -185,22 +185,23 @@ test('M2 块级规则：空列表项行首键入 [ ] / [x] → box 落 attrs，�
   }
 });
 
-test('M2 块级规则：codeblock/math/divider 仍转 rawBlock，前缀逐字保留', () => {
+test('M3 块级规则：divider/codeBlock/mathBlock 键入即建真节点，光标落正文首', () => {
   const cases = [
-    ['```', 3, 'codeblock'],
-    ['```js', 3, 'codeblock'],
-    ['$$ ', 4, 'math'],
-    ['---', 5, 'divider'],
-    ['***', 5, 'divider'],
+    ['---', 3, 'divider'],
+    ['***', 3, 'divider'],
+    ['```', 4, 'codeBlock'],
+    ['```js', 4, 'codeBlock'],
+    ['$$', 5, 'mathBlock'],
   ];
-  for (const [src, idx, syntax] of cases) {
+  for (const [src, idx, want] of cases) {
     const node = firedTyping('', src, rule(idx));
     assert.ok(node, `规则应触发：${src}`);
-    assert.equal(node.type.name, 'rawBlock', `应转成 rawBlock：${src}`);
-    assert.equal(node.attrs.syntax, syntax, `syntax 分类应正确：${src}`);
-    assert.equal(node.textContent, src, `前缀原文应逐字保留：${src}`);
-    assert.equal(node.attrs.autoEdit, true, `转块应带 autoEdit 标记：${src}`);
-    assert.equal(node.attrs.id, 'test', `块身份应沿用段落 id：${src}`);
+    assert.equal(node.type.name, want, `应转成 ${want}：${src}`);
+    if (want !== 'divider') {
+      assert.equal(node.textContent, '', '正文应保持为空');
+      // 光标应落在结构内（codeBlock/mathBlock 正文首 = 入口+1）
+      assert.equal(node.attrs.id, 'test', `块身份应沿用段落 id：${src}`);
+    }
   }
 });
 

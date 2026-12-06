@@ -93,6 +93,23 @@
   line-height:var(--mdw-lp-body-lh,1.75);
   color:var(--mdw-lp-body-color,var(--ink-2,#4B515A));
 }
+/* ── M3 原子块：分隔线/图片/代码块/公式（BlockNote 同名 type 的观感镜像）── */
+.mdw-pm-view hr{border:0;border-top:1px solid var(--line,#E4E2DC);margin:10px 0}
+.mdw-pm-view hr.ProseMirror-selectednode{outline:none;border-top:2px solid var(--mdw-accent,#2F6F5E)}
+.mdw-pm-image{margin:8px 0;min-height:1em}
+.mdw-pm-image img{max-width:100%;height:auto;border-radius:6px;cursor:zoom-in;display:block}
+.mdw-pm-image.ProseMirror-selectednode{outline:none}
+.mdw-pm-image.ProseMirror-selectednode img{box-shadow:0 0 0 3px rgba(47,111,94,.28)}
+.mdw-pm-image.is-fallback{font:12px/1.4 ui-monospace,Consolas,monospace;color:var(--mid,#838A93)}
+.mdw-pm-code{margin:8px 0;border-radius:6px;background:rgba(0,0,0,.03);overflow:hidden}
+.mdw-pm-code-bar{display:flex;justify-content:flex-end;padding:4px 8px 0}
+.mdw-code-lang{font:11px/1.4 inherit;color:var(--mid,#838A93);background:var(--paper,#fff);border:1px solid var(--line,#E4E2DC);border-radius:4px;padding:1px 4px;cursor:pointer}
+.mdw-pm-code pre{margin:0;padding:8px 12px 10px;background:none;border:0}
+.mdw-pm-code code{font:12px/1.55 ui-monospace,Consolas,monospace;color:var(--ink-2,#4B515A);background:none;padding:0;border-radius:0}
+.mdw-pm-math{margin:8px 0;border-radius:6px;background:rgba(0,0,0,.03)}
+.mdw-pm-math-preview{padding:10px 12px 4px;overflow:auto;overflow-wrap:anywhere}
+.mdw-pm-math-src{margin:0;padding:4px 12px 8px;border-top:1px dashed var(--line,#E4E2DC);background:none;border-radius:0}
+.mdw-pm-math-src code{font:12px/1.55 ui-monospace,Consolas,monospace;color:var(--ink-2,#4B515A);background:none;padding:0;border-radius:0}
 .mdw-pm-block-menu{
   position:fixed;z-index:1200;min-width:132px;padding:4px;border:1px solid var(--line,#E4E2DC);
   border-radius:8px;background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.14);

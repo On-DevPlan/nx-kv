@@ -20,6 +20,11 @@ import {
 import type { AnchorMark } from '../editor/pm-plugins.js';
 import { blockById, blockMenuKind, insertBlockAfter, rawBlockKeymap, rawBlockSettlePlugin, runBlockOp } from '../editor/block-ops.js';
 import { ListItemView } from './list-item-view.js';
+import { createCodeBlockView } from './code-block-view.js';
+import { createMathBlockView } from './math-block-view.js';
+import { createImageViewBlockView } from './image-block-view.js';
+import { dividerSpec } from '../../../modules/md/pm/blocks/divider/block.js';
+import { mathSpec } from '../../../modules/md/pm/blocks/math/block.js';
 import { EditorFindBar } from '../shell/find-bar.jsx';
 import { slashOverlayKey, SlashMenu } from '../menus/slash-menu.jsx';
 import type { SlashItem } from '../menus/slash-menu.jsx';
@@ -30,6 +35,7 @@ import type { AttachHost } from '../attachments/attach-picker.jsx';
 import type { Attachment } from '../attachments/attach-common.js';
 import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import { diffIndex, filesFromDataTransfer, filterSlashCmds, stripBlockPrefix } from '../../../modules/md/md-edit-ops.js';
+import { bodyOffsetOf, posForOffset, selectionInfo } from '../editor/pm-view-info.js';
 import { blockPlainText, blocksToPmDoc, pmDocToBlocks } from '../../../modules/md/pm/adapter.js';
 import { plainToListOrQuote } from '../../../modules/md/pm/list.js';
 import { buildMdInputRules } from '../../../modules/md/pm/input-rules.js';
@@ -115,71 +121,6 @@ function buildPlugins(
   ];
 }
 
-function bodyOffsetOf(view: EditorView): number {
-  const doc = view.state.doc;
-  const pos = view.state.selection.head;
-  const { blocks } = pmDocToBlocks(doc);
-  const sep = '\n\n';
-  let idx = 0;
-  let result = blocks.join(sep).length;
-  let done = false;
-  doc.forEach((node, nodeOff) => {
-    if (done) return;
-    const plain = blockPlainText(node, nodeOff);
-    if (pos >= nodeOff && pos < nodeOff + node.nodeSize) {
-      let head = 0;
-      for (let i = 0; i < idx; i++) head += (blocks[i] || '').length + sep.length;
-      result = head + Math.min(plain.offsetOf(pos), (blocks[idx] || '').length);
-      done = true;
-    }
-    idx += 1;
-  });
-  return result;
-}
-
-function posForOffset(doc: EditorState['doc'], offset: number): number {
-  let acc = 0;
-  let pos = 1;
-  let found = offset <= 0;
-  doc.forEach((block, blockOffset) => {
-    if (found) return;
-    if (block.type.name === 'rawBlock') {
-      const len = block.content.size;
-      if (acc + len >= offset) { pos = blockOffset + 1 + offset - acc; found = true; return; }
-      acc += len;
-      return;
-    }
-    block.forEach((inline, inlineOffset) => {
-      if (found) return;
-      const len = inline.type.name === 'hardBreak' ? 1 : inline.text?.length || 0;
-      if (acc + len >= offset) { pos = inlineOffset + offset - acc; found = true; return; }
-      acc += len;
-    });
-    if (!found) acc += 1;
-  });
-  return found ? pos : doc.content.size;
-}
-
-function selectionInfo(view: EditorView): SelectionInfo | null {
-  const { from, to } = view.state.selection;
-  if (from === to) return null;
-  const text = view.state.doc.textBetween(from, to, '\n');
-  if (!text.trim()) return null;
-  const ids: string[] = [];
-  const parts: string[] = [];
-  view.state.doc.forEach((node, offset) => {
-    if (offset + node.nodeSize <= from || offset >= to) return;
-    ids.push(String(node.attrs?.id || '')); parts.push(node.textContent);
-  });
-  const end = view.coordsAtPos(to);
-  const start = view.coordsAtPos(from);
-  return {
-    text, from, to, blockIds: ids, markdown: parts.join('\n\n'),
-    x: (start.left + end.right) / 2,
-    y: end.bottom + 8,
-  };
-}
-
 export default function PmEditor({
   title, body, onTitle, onBody, editorApiRef, docKey, readOnly = false, onEnterTitle,
   savedIndex, onTextSel, onFiles, rootRef, anchorMarks, onAnchorClick, onSave,
@@ -232,9 +173,15 @@ export default function PmEditor({
   attachmentsRef.current = attachments;
   const nodeViews = useMemo(() => {
     const RawBlockView = createRawBlockView(() => attachmentsRef.current);
+    const CodeBlockView = createCodeBlockView();
+    const MathBlockView = createMathBlockView();
+    const ImageView = createImageViewBlockView(() => attachmentsRef.current);
     return {
       rawBlock: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new RawBlockView(node, view, getPos),
       listItem: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new ListItemView(node, view, getPos),
+      codeBlock: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new CodeBlockView(node, view, getPos),
+      mathBlock: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new MathBlockView(node, view, getPos),
+      image: (node: PmNode, view: EditorView, getPos: () => number | undefined) => new ImageView(node, view, getPos),
     };
   }, []);
 
@@ -518,8 +465,15 @@ export default function PmEditor({
       const node = plainToListOrQuote(mdSchema, null, '', cmd.turn);
       tr.replaceWith(pos, pos + tr.doc.resolve(pos).parent.nodeSize, node);
     } else if (cmd.insert) {
-      const syntax = cmd.id === 'table' ? 'table' : cmd.id === 'math' ? 'math' : cmd.id === 'hr' ? 'divider' : 'unknown';
-      const node = mdNode(mdSchema, 'rawBlock').create({ syntax }, mdSchema.text(String(cmd.insert)));
+      // M3：分隔线/公式直接建真节点（走规格 parse）；表格仍兜底 rawBlock（M4 迁移）
+      const node = cmd.id === 'hr'
+        ? dividerSpec.parse('---', mdSchema, null)
+        : cmd.id === 'math'
+          ? mathSpec.parse(String(cmd.insert), mdSchema, null)
+          : mdNode(mdSchema, 'rawBlock').create(
+            { syntax: cmd.id === 'table' ? 'table' : 'unknown' },
+            mdSchema.text(String(cmd.insert)),
+          );
       tr.replaceWith(pos, pos + tr.doc.resolve(pos).parent.nodeSize, node);
     } else if (cmd.format) {
       const name = cmd.format === 'bold' ? 'strong' : cmd.format === 'italic' ? 'em' : cmd.format === 'strike' ? 'strike' : 'code';

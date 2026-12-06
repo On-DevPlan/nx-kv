@@ -15,12 +15,14 @@ import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import type { Node as PMNode, Schema } from 'prosemirror-model';
 import { parseInline, serializeInline } from './inline.js';
 import { listBlockToPmNode, pmListToMd, quoteBlockToPmNode, pmQuoteToMd } from './list.js';
+import { BLOCK_SPECS, findBlockSpec } from './blocks/registry.js';
 import { mdNode, mdSchema, type RawSyntax } from './schema.js';
 
 /**
- * 兜底块的 syntax 分类（仅作样式钩子与 M2 迁移清单；分类错误不影响保真——
- * 序列化永远按原文走）。首行形态判定，与 model/ 各块规则的识别口径对齐。
- * M2：list/quote 分类后不再落 rawBlock，改走真节点（list.ts）。
+ * 兜底块的 syntax 分类（仅作样式钩子；分类错误不影响保真——序列化永远按原文走）。
+ * 首行形态判定，与 model/ 各块规则的识别口径对齐。
+ * M2：list/quote 走真节点；M3：divider/codeBlock/mathBlock/image 走 blocks/ 注册表
+ * （形态完整的块），残留的 footnote/linkref/未知/畸形变体落 rawBlock 逐字保真。
  */
 function rawSyntaxOf(block: string): RawSyntax {
   const first = block.split('\n')[0] ?? '';
@@ -55,6 +57,8 @@ function blockToPmNodes(block: string, schema: Schema, id: string): PMNode[] {
   const syntax = rawSyntaxOf(block);
   if (syntax === 'list') return [listBlockToPmNode(block, schema, id)];
   if (syntax === 'quote') return [quoteBlockToPmNode(block, schema, id)];
+  const spec = findBlockSpec(block);
+  if (spec) return [spec.parse(block, schema, id)];
   if (syntax !== 'unknown') {
     return [mdNode(schema, 'rawBlock').createChecked({ syntax, id }, schema.text(block))];
   }
@@ -99,6 +103,8 @@ function pmBlockToMd(node: PMNode, schema: Schema): string {
   if (node.type.name === 'blockquote') {
     return pmQuoteToMd(node, schema);
   }
+  const spec = BLOCK_SPECS.find((s) => s.type === node.type.name);
+  if (spec) return spec.serialize(node, schema); // M3 原子块：attrs 原文逐字拼回
   if (node.type.name === 'rawBlock') {
     return node.textContent; // 兜底块：字节原样，零加工
   }

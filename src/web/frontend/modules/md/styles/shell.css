@@ -315,24 +315,4 @@
   outline:2px dashed var(--mdw-accent-line);outline-offset:-4px;
   background:color-mix(in srgb, var(--mdw-accent-soft) 55%, var(--paper,#fff));
 }
-.mdw-slash{
-  position:fixed;z-index:70;min-width:200px;max-height:240px;overflow:auto;
-  padding:4px;border-radius:8px;border:1px solid var(--line,#E4E2DC);
-  background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.12);
-}
-.mdw-slash-cap{
-  font-size:10.5px;color:var(--faint,#A9AEB4);padding:4px 10px 2px;
-}
-.mdw-slash-item{
-  display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;
-  border:0;border-radius:6px;background:none;cursor:pointer;text-align:left;
-  font-weight:650;font-size:12px;font-family:inherit;color:var(--ink,#16181C);
-}
-.mdw-slash-item .hint{margin-left:auto;font:400 11px ui-monospace,Consolas,monospace;color:var(--faint,#A9AEB4)}
-.mdw-slash-item:hover{background:var(--soft,#F1F0EC)}
-.mdw-slash-item.on{
-  background:var(--mdw-accent-soft)!important;
-  color:var(--mdw-accent)!important;
-  box-shadow:inset 3px 0 0 var(--mdw-accent);
-}
 

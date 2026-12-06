@@ -1,5 +1,4 @@
-// 查找桥：Mod-f 查找条的高亮插件。口径照旧栈 pm-plugins.findPlugin，
-// 依赖换成 @milkdown/prose（自洽，E5 删旧栈后不缺口）。
+// 查找桥：Mod-f 查找条的高亮插件（装饰类名沿用 .mdw-pm-find-hit，样式在 crepe.css）。
 import { Plugin, PluginKey } from '@milkdown/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/prose/view';
 import type { Node as PmNode } from '@milkdown/prose/model';

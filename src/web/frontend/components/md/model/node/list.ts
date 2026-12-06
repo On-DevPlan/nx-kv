@@ -1,7 +1,7 @@
 // 列表（镜像 milkdown preset-gfm 的 list-item / task-list-item + preset-commonmark 的
 // bullet-list / ordered-list：mdast 里四个概念合成一条 list 分派）。
-// 任务框沿用旧渲染器 DOM 口径：li.todo/.done + span.mdw-cb（☑/☐）——点击切换按
-// 出现顺序数第 n 个（md-edit-ops），标签结构不能变。首项序号 > 1 输出 start（CommonMark）。
+// 任务框沿用既有 DOM 口径：li.todo/.done + span.mdw-cb（☑/☐）。标签结构不能变——
+// 评论锚 / 块索引按这套 DOM 取块文本。首项序号 > 1 输出 start（CommonMark）。
 import type { List, ListItem, BlockContent, PhrasingContent } from 'mdast';
 import type { RenderCtx } from '../types.js';
 

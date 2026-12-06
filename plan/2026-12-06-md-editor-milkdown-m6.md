@@ -93,7 +93,7 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 
 ## E3 桥接进度（2026-12-06）
 
-已接（探针实证：dev 11/11、prod 12/12）：
+已接（探针实证：dev 17/17、prod 12/12）：
 - [x] 外部正文同步：body prop 变化 → parserCtx 解析后整篇替换。addFiles 等外部写者直接改 body，
       不同步的话附件片段在编辑器里看不见，用户再打字会被 crepe 下一次 emit 覆盖（丢数据）
 - [x] 文件粘贴/拖拽 → onFiles：必须挂 editorViewOptionsCtx（视图直接 props 先于插件 props，
@@ -104,9 +104,16 @@ components/md/pm/crepe-ext/         # nx-kv 专有语法插件（E2）
 - [x] 选区菜单 onTextSel：关掉 Crepe.Feature.Toolbar，复用 nx-kv SelMenu（用户 2026-12-06 拍板）——
       发射复用旧栈 createSelEmitter（rAF 合批），坐标/markdown 口径照旧 selectionInfo
 
+- [x] 评论锚 anchorMarks / onAnchorClick / flashBlock（crepe-ext/anchor.ts）：crepe 节点没有持久
+      block id，每次 marks/savedIndex 变化或 doc 变更时用 reconcileBlocks 现算「顶层节点 → blockId」
+      （ID 跟内容走，hash-LCS 天然吸收 crepe 文档比服务端块索引多标题行的错位）；块源文本口径 =
+      单顶层节点包成 doc 序列化（与服务端算索引同一份 markdown）；渲染文本与源文本等长时按块内
+      偏移精确标一段（posAtChar），否则退整块装饰；装饰 class / data-cid 沿用旧栈（is-anchored /
+      is-anchored-block / is-anchor-hit），点击不吞事件（光标仍能落进被标段落）。探针还踩出一条
+      面板导航坑：POST 评论后 page.goto 同 URL 换 cb 是同文档导航不重挂，useAnchorMarks 不重拉链，
+      装饰永远不来——真重载要 page.reload()（见 e2e-driver-pitfalls 记忆）
+
 未接（翻转前必须补）：
-- [ ] 评论锚 anchorMarks / onAnchorClick / flashBlock：块 ID 由服务端 reconcile（ID 跟内容走），
-      客户端按 seq + 文本定位后加 Decoration
 - [ ] 附件插入 attachHost（crepe 自带 slash 菜单不含 nx-kv 附件）
 - [ ] nxkv:// 链接点击分派、Mod-f 查找条、crepe 懒加载（1.1M chunk）
 

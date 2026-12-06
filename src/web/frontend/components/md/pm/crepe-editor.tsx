@@ -1,6 +1,6 @@
 // M6：crepe 整包宿主 + nx-kv 对接桥。挂载开关 ?ed=crepe（hash 参数），全量翻转属 E5。
 // 已接：body/onBody 回路、外部正文同步、附件图 proxyDomURL、Mod-s 保存、文件粘贴/拖拽、editorApi、独立标题。
-// 未接（E3 续）：评论锚（anchorMarks）、附件 slash 插入、nxkv:// 点击分派、Mod-f 查找、懒加载。
+// 未接（E3 续）：附件 slash 插入、nxkv:// 点击分派、Mod-f 查找、懒加载。
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Crepe } from '@milkdown/crepe';
@@ -8,7 +8,7 @@ import { Crepe } from '@milkdown/crepe';
 import '@milkdown/crepe/theme/frame.css';
 import '@milkdown/crepe/theme/frame-dark.css';
 import '@milkdown/crepe/theme/common/style.css';
-import { editorViewCtx, editorViewOptionsCtx, parserCtx } from '@milkdown/kit/core';
+import { editorViewCtx, editorViewOptionsCtx, parserCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core';
 import { $prose } from '@milkdown/kit/utils';
 import { Plugin } from '@milkdown/prose/state';
 import type { EditorView } from '@milkdown/prose/view';
@@ -16,6 +16,10 @@ import { toggleMark } from '@milkdown/prose/commands';
 import { looksLikeFileId } from '../../../../../shared/attach.js';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
+import type { Node as PmNode } from '@milkdown/prose/model';
+import { anchorKey, anchorNodeDom, anchorPlugin } from './crepe-ext/anchor.js';
+import type { AnchorMark, BlockText } from './crepe-ext/anchor.js';
+import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import { createSelEmitter } from '../editor/sel-emit.js';
 import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
@@ -46,11 +50,14 @@ interface CrepeEditorProps {
   editorApiRef?: RefObject<EditorApi | null> | null;
   onTextSel?: ((info: SelectionInfo | null) => void) | null;
   onCloseSelMenu?: (() => void) | null;
+  anchorMarks?: AnchorMark[];
+  savedIndex?: BlockIndexRow[];
+  onAnchorClick?: (cid: number) => void;
 }
 
 export default function CrepeEditor({
   body, docKey = '', onBody, separateTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
-  onTextSel, onCloseSelMenu,
+  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -70,6 +77,9 @@ export default function CrepeEditor({
   const viewRef = useRef<EditorView | null>(null);
   const selRef = useRef<SelectionInfo | null>(null);
   const emitterRef = useRef<SelEmitter | null>(null);
+  const onAnchorClickRef = useRef(onAnchorClick);
+  onAnchorClickRef.current = onAnchorClick;
+  const blockTextRef = useRef<BlockText>((node) => node.textContent);
   const lastMdRef = useRef(body);
   const readyRef = useRef<Promise<unknown> | null>(null);
 
@@ -162,7 +172,8 @@ export default function CrepeEditor({
         };
       },
     }));
-    crepe.editor.use(savePlugin).use(selPlugin);
+    const anchors = $prose(() => anchorPlugin((node) => blockTextRef.current(node), (cid) => onAnchorClickRef.current?.(cid)));
+    crepe.editor.use(savePlugin).use(selPlugin).use(anchors);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）
       api.markdownUpdated((_ctx, md, prev) => {
@@ -173,6 +184,18 @@ export default function CrepeEditor({
     const settled = crepe.create().catch(() => undefined);
     readyRef.current = settled;
     settled.then(() => { if (!host.isConnected) void crepe.destroy(); });
+    // 块源文本口径：单节点包成 doc 再序列化（服务端块索引就是按这份源文本算的）
+    settled.then(() => {
+      try {
+        crepe.editor.action((ctx) => {
+          const ser = ctx.get(serializerCtx);
+          const schema = ctx.get(schemaCtx);
+          blockTextRef.current = (node: PmNode) => {
+            try { return ser(schema.topNodeType.create(null, node)); } catch { return node.textContent; }
+          };
+        });
+      } catch { /* 未就绪：保持 textContent 兜底 */ }
+    });
     return () => {
       host.remove();
       emitter.cancel();
@@ -202,6 +225,22 @@ export default function CrepeEditor({
     void readyRef.current?.then(run);
   }, [body]);
 
+  // 评论锚：标记/索引变了就推给插件（meta 事务不改正文，只触发装饰重算）
+  useEffect(() => {
+    const push = () => {
+      const crepe = crepeRef.current;
+      if (!crepe) return;
+      try {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          view.dispatch(view.state.tr.setMeta(anchorKey, { marks: anchorMarks ?? [], savedIndex: savedIndex ?? [] }));
+        });
+      } catch { /* 未就绪 */ }
+    };
+    push();
+    void readyRef.current?.then(push);
+  }, [anchorMarks, savedIndex]);
+
   // editorApi：外部（工具栏/动作）驱动编辑器的口子，按旧栈同名方法对齐
   useEffect(() => {
     const ref = editorApiRef;
@@ -225,6 +264,13 @@ export default function CrepeEditor({
         });
         return out;
       },
+      flashBlock: (blockId) => withView((view) => {
+        const el = anchorNodeDom(view, String(blockId));
+        if (!el) return;
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.add('is-anchor-hit');
+        window.setTimeout(() => el.classList.remove('is-anchor-hit'), 1800);
+      }),
       deleteSelection: () => {
         let ok = false;
         withView((view) => {

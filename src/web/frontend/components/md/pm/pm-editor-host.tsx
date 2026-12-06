@@ -36,6 +36,9 @@ const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEd
         editorApiRef={rest.editorApiRef}
         onTextSel={rest.onTextSel}
         onCloseSelMenu={rest.onCloseSelMenu}
+        anchorMarks={rest.anchorMarks}
+        savedIndex={rest.savedIndex}
+        onAnchorClick={rest.onAnchorClick}
       />
     );
   }

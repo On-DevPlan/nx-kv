@@ -189,9 +189,12 @@ export default function SidebarPanel() {
         const cur = host.getBoundingClientRect().width;
         if (cur <= 0) return;
         const next = (w * targetPx) / cur;
-        // 收敛阈值：目标 weight 与当前差 <0.2%（约 1px）就不必再 doAction——
-        // 吸附/保持段每帧等值重写曾触发整树重渲染，纯浪费。
-        if (Math.abs(next - w) < w * 0.002) return;
+        // 收敛阈值：目标与当前差 <1.5px 就不再写。写 weight 会触发 FlexLayout 整树
+        // 重渲染 + 兄弟 tabset weight 归一化，归一化又轻微挪动本栏渲染宽——0.2% 级
+        // 旧阈值在 1.25 倍 DPI 取整 + 归一化反馈下永远收不了敛，逐帧全工作区重渲染，
+        // 拖拽时整块「闪」（实测：主线程零长任务、143fps 满帧仍闪，瓶颈在渲染不在算）。
+        // 1.5px 的定位误差肉眼不可见。
+        if (Math.abs(next - w) < (1.5 * w) / cur) return;
         setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false });
       };
       if (d.from === 'expanded') {

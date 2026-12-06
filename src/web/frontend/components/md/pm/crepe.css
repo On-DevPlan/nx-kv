@@ -15,7 +15,16 @@
   --crepe-font-title: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
     "PingFang SC", "Microsoft YaHei", sans-serif;
   font-weight: 400;
+  /* 反馈：字体普遍偏大——crepe 主题正文基准 16px，面板正文 13px 口径，取 14px */
+  --crepe-base-font-size: 14px;
 }
+/* 反馈：间距太多——主题给编辑面自带 padding:60px 120px（标题到正文 60px、底部 60px、
+   左右还吃掉 240px 宽度）；纸面 .mdw-lp-sheet 已有自己的留白，这里归零 */
+.mdw-crepe .milkdown .ProseMirror{padding:0}
+/* 首块的上 margin 同样来自主题（h2 28px…），会叠在标题框的间距上。
+   首个子元素常是装饰挂件（.ProseMirror-widget），真正首块排第二，两种排法都要归零 */
+.mdw-crepe .milkdown .ProseMirror > :first-child,
+.mdw-crepe .milkdown .ProseMirror > .ProseMirror-widget + :not(.ProseMirror-widget){margin-top:0}
 .mdw-crepe .milkdown .ProseMirror h1{font-weight:700}
 .mdw-crepe .milkdown .ProseMirror h2{font-weight:650}
 .mdw-crepe .milkdown .ProseMirror h3{font-weight:600}

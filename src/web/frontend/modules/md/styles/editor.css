@@ -69,8 +69,9 @@
    1.1M 懒包最后才注入，占位窗口里弹性列失去主子，附件 dock 整体上漂、挂载完成再跳回 */
 .mdw-crepe-loading{flex:1;min-height:0;overflow:auto;padding:24px;color:var(--mid,#838A93);font-size:12px}
 .mdw-lp-sheet{
-  /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160；左留白 52px 是面板窄列容器查询的既有口径（panels.css） */
-  max-width:1160px;margin:0 auto;padding:28px 36px 72px 52px;min-height:100%;box-sizing:border-box;
+  /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160；左留白 52px 是面板窄列容器查询的既有口径（panels.css）
+     反馈：上下留白偏多——原 28/72 收到 16/32 */
+  max-width:1160px;margin:0 auto;padding:16px 36px 32px 52px;min-height:100%;box-sizing:border-box;
 }
 /* 彻底盖过全局 input/textarea:focus 的边框+光晕（编辑行零 chrome） */
 .mdw-lp input.mdw-lp-title,
@@ -92,8 +93,9 @@
 }
 .mdw-lp input.mdw-lp-title,
 .mdw-lp textarea.mdw-lp-title{
-  display:block;width:100%;box-sizing:border-box;margin:2px 0 30px;padding:0!important;
-  font-family:inherit;font-weight:700;font-size:28px;line-height:1.25;
+  /* 反馈：标题与正文间距偏多（30px→14px）、标题字号偏大（28px→24px） */
+  display:block;width:100%;box-sizing:border-box;margin:0 0 14px;padding:0!important;
+  font-family:inherit;font-weight:700;font-size:24px;line-height:1.25;
   letter-spacing:-0.025em;color:var(--ink,#16181C);caret-color:var(--mdw-accent);
   resize:none;overflow:hidden;overflow-wrap:anywhere;
 }

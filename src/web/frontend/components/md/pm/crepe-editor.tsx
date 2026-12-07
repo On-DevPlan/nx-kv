@@ -16,6 +16,7 @@ import { toggleMark } from '@milkdown/prose/commands';
 // 官方尾段插件：文档末尾不是段落/标题就补一个空段——图片/代码块在末尾时下方仍可点击续写
 import { trailing } from '@milkdown/kit/plugin/trailing';
 import { looksLikeFileId } from '../../../../../shared/attach.js';
+import { collapseBrLines } from '../../../../../shared/br-lines.js';
 import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
@@ -32,6 +33,7 @@ import { useCrepeFind } from './crepe-ext/use-find.js';
 import { attachTriggerPlugin, insertEmbed } from './crepe-ext/attach-trigger.js';
 import type { AttachTriggerPos } from './crepe-ext/attach-trigger.js';
 import { keepNxkvHref } from './crepe-ext/link-href.js';
+import { stripPastedBr } from './crepe-ext/br-paste.js';
 import AttachPicker, { useAttachPicker } from '../attachments/attach-picker.jsx';
 import type { AttachHost } from '../attachments/attach-picker.jsx';
 import type { Attachment } from '../attachments/attach-common.js';
@@ -99,7 +101,8 @@ export default function CrepeEditor({
   // 两侧必须同形——曾出现比对侧单独 stripTitle 而 lastMdRef 存原文的错位：引用块带空段
   // （序列化成 <br />）这类结构 split/join 非恒等 → 打字中被误判成外部改动 → replaceWith 回灌，
   // 新敲的空段被吞、光标弹回块尾（「块内多次换行自动回退」的根因）。
-  const lastMdRef = useRef(stripTitle(body));
+  // br-lines 归一与 stripTitle 同理必须两侧同形（#331：存量正文里聊天带出的 <br /> 行）。
+  const lastMdRef = useRef(stripTitle(collapseBrLines(body)));
   const readyRef = useRef<Promise<unknown> | null>(null);
   const openFindRef = useRef<(() => void) | null>(null);
   const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
@@ -127,7 +130,7 @@ export default function CrepeEditor({
     root.replaceChildren(host);
     const crepe = new Crepe({
       root: host,
-      defaultValue: stripTitle(bodyRef.current),
+      defaultValue: stripTitle(collapseBrLines(bodyRef.current)),
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
@@ -177,6 +180,8 @@ export default function CrepeEditor({
           onFilesRef.current(files, { mode: 'drop', insertAt: null });
           return true;
         },
+        // #331：聊天纯文本里的「<br /> 行」段落 → 真空段（否则序列化原样吐回，空行永久是 <br />）
+        transformPasted: (slice) => stripPastedBr(slice),
       }));
     });
     // nx-kv 专有语法扩展：==高亮==；行内公式护栏（孤立 $ 误配成公式时
@@ -276,7 +281,7 @@ export default function CrepeEditor({
   // 看不见，用户再打字会被 crepe 下一次 emit 覆盖掉（丢数据）。
   // body 含标题行（标题框管），比对与回灌都先剥掉：纯标题改动不打扰编辑器。
   useEffect(() => {
-    const next = stripTitle(body);
+    const next = stripTitle(collapseBrLines(body));
     if (next === lastMdRef.current) return;
     const run = () => {
       const crepe = crepeRef.current;

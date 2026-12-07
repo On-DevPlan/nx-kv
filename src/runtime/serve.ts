@@ -110,6 +110,15 @@ export async function cmdServe(ctx: ServeCtx): Promise<void> {
     /* 计时器启动失败不影响 serve 本体 */
   }
 
+  // 评论锚回填：给 P3 之前创建的存量划选评论补 ext_anchor（一次性，回填完空转）。
+  // 失败不影响面板——锚本来就是「有则精确标注、无则不标」的增强物。
+  try {
+    const { startAnchorBackfillOnce } = await import('../modules/localtask/lifecycle/anchor-backfill.js');
+    startAnchorBackfillOnce();
+  } catch {
+    /* ignore */
+  }
+
   console.log('nx-kv · nx-kv v' + VERSION);
   console.log(`面板:   ${addr}`);
   console.log('CLI:    nx-kv help（每个按钮都有对应命令，agent 可加 --json）');

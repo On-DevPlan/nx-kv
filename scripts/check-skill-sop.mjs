@@ -173,7 +173,8 @@ for (const c of cmds) {
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const scripts = new Set(Object.keys(pkg.scripts || {}));
-for (const m of all.matchAll(/pnpm (?:run )?([a-z:]+)/g)) {
+// script 名允许数字（test:e2e / vitest 5 这类），别让字符类把名字截断
+for (const m of all.matchAll(/pnpm (?:run )?([a-z0-9:]+)/g)) {
   if (['install', 'run'].includes(m[1])) continue;
   if (!scripts.has(m[1])) errors.push(`pnpm script 不存在：pnpm ${m[1]}`);
 }

@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["node"],
+    // 测试会 import tests/support/*.mjs（JS 夹具）：allowJs 让类型流进来，
+    // checkJs 保持 false——夹具本身不参与类型报错
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true
+  },
+  // 所有 vitest 车道的测试文件（src 同目录 / __tests__ / integration / e2e）
+  // 与两个 runner 配置都归这一个工程类型检查；构建两套 tsconfig 把这些模式 exclude 掉
+  "include": [
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/__tests__/**/*.ts",
+    "src/**/__tests__/**/*.tsx",
+    "tests/integration/**/*",
+    "tests/e2e/**/*"
+  ]
+}

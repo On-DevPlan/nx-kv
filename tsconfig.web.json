@@ -16,5 +16,6 @@
   // 于是 `no-undef` 那类「写了个没 import 的名字」的检查彻底交给 tsc（见 eslint.config.js），
   // lint 与 typecheck 不再有「一个管值、一个管类型」的缝。
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
-  "exclude": ["src/web/public/**"]
+  // 测试文件归 tsconfig.test.json 类型检查（vitest/RTL 依赖不进构建工程）
+  "exclude": ["src/web/public/**", "src/**/*.test.ts", "src/**/*.test.tsx", "src/**/__tests__/**"]
 }

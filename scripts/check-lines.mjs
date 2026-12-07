@@ -27,7 +27,7 @@ const LIMIT_HARD = 1000;   // >1000 严禁
 // 与 eslint.config.js 的 ignores 对齐：构建产物与工具目录不参与。
 // 注意走文件系统而不是 git ls-files——新建未跟踪的文件不能漏检，
 // 已删未提交的文件也不该读到。
-const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'plan', 'temp', '.tool', '.claude', '.workbuddy']);
+const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', 'plan', 'temp', '.tool', '.claude', '.workbuddy']);
 const IGNORED_PREFIX = ['src/web/public/', 'src/web/frontend/dist/'];
 // 受控源码后缀：全仓毕业成 TypeScript 后 .ts/.tsx 才是主体，正则必须跟上——
 // 否则门禁会「扫不到任何文件、全绿放行」而没人发现（毕业那轮就是先漏了这一步）。

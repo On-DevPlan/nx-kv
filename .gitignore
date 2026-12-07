@@ -45,6 +45,11 @@ temp/
 
 # TypeScript 构建产物（tsc -b tsconfig.node.json 的输出）——不入库
 dist/
+# vitest 覆盖率报告（html / lcov）——本地产物，不入库
+coverage/
+# playwright e2e 的产物（失败重放 / 报告）——本地产物，不入库
+test-results/
+playwright-report/
 .tmp-shots/
 .tmp-render-home/
 

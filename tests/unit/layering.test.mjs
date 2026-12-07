@@ -133,10 +133,12 @@ test('前端与 shared 不得引用 node: 内置模块', () => {
 test('shared 只放同构纯函数：不得依赖第三方包（含 react）', () => {
   // 判据很硬：shared 同时被 Node 与浏览器加载，任何第三方包都会经过
   // 「能不能被 vite 打进浏览器包」的运气考验。纯函数没有这个问题。
+  // 测试文件（*.test.ts）不进运行时/浏览器包，import vitest 是合理的——跳过。
   const problems = [];
   for (const file of FILES) {
     const from = rel(file);
     if (layerOf(from) !== 'shared') continue;
+    if (/\.test\.(ts|tsx)$/.test(from)) continue;
     for (const spec of specifiersOf(readFileSync(file, 'utf8'))) {
       if (!spec.startsWith('.') && !spec.startsWith('node:')) problems.push(`${from} → ${spec}`);
     }

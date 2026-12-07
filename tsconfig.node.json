@@ -18,5 +18,6 @@
   // 不属于编译单元，也不需要类型检查）。所以 allowJs/checkJs 已移除，
   // 「改了忘 build → 全局命令静默跑旧代码」这类问题在类型层也被堵住了。
   "include": ["src/**/*.ts"],
-  "exclude": ["src/web/**"]
+  // 测试文件归 tsconfig.test.json 类型检查（这里不 emit 测试产物）
+  "exclude": ["src/web/**", "src/**/*.test.ts", "src/**/__tests__/**"]
 }

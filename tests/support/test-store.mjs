@@ -46,13 +46,28 @@ export function assertUnderTmp(p) {
 }
 
 /**
+ * @typedef {object} TestStoreHandle
+ * @property {string} dir 临时根目录（库、home 都在其下）
+ * @property {string} dbPath 库文件绝对路径
+ * @property {string} appDir 临时 home（NX_KV_HOME 指向这里）
+ * @property {object|null} db 已打开的连接（open() 之后才有）
+ * @property {object} core 动态加载的 src/core/db/index
+ * @property {(extra?: object) => object} env 子进程（CLI）用的环境变量整包
+ * @property {(opts?: object) => object} open 打开连接（默认走 bootstrap）
+ * @property {(files?: object) => void} seedLegacy 往临时 home 写 legacy JSON
+ * @property {(tree?: object) => void} seedDocs 往临时 home 写 docs 树
+ * @property {(name?: string) => string} seedFixtureDir 拷贝 tests/fixtures/<name> 进 home
+ * @property {() => void} reset 关连接 + 删临时目录（幂等，清场必用）
+ */
+
+/**
  * 建一个临时 store。
  *
  * @param {object} [opts]
  * @param {boolean} [opts.open=true]          是否立刻打开
  * @param {boolean} [opts.bootstrap=true]     打开时是否执行 bootstrap（建表/升级）
  * @param {boolean} [opts.importLegacy=true]  打开时是否允许导入 legacy JSON
- * @returns {Promise<object>} store 句柄
+ * @returns {Promise<TestStoreHandle>} store 句柄
  */
 export async function createTestStore({ open = true, bootstrap = true, importLegacy = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'nx-kv-dbtest-'));

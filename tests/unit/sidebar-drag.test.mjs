@@ -82,3 +82,22 @@ test('纯函数不修改入参（prefs 不可变）', () => {
   applyDrop(prefs, repo('k/two'), repo('k/one'), 'before');
   assert.equal(JSON.stringify(prefs), snapshot);
 });
+
+// ── #330：平铺排序以「可见行渲染序」为底（order=[] 时首次拖拽也要落在目标位）──
+
+test('#330 给了 visible：order=[] 也能排到目标之后，而不是顶到最前', () => {
+  const prefs = { order: [] };
+  const visible = ['k/one', 'k/two', 'k/three'];
+  assert.deepEqual(applyDrop(prefs, repo('k/one'), repo('k/two'), 'after', visible).order, ['k/two', 'k/one', 'k/three']);
+  assert.deepEqual(applyDrop(prefs, repo('k/three'), repo('k/one'), 'before', visible).order, ['k/three', 'k/one', 'k/two']);
+});
+
+test('#330 给了 visible：以渲染序为准（prefs.order 里编过的几项不把未编过的行漏掉）', () => {
+  const prefs = { order: ['k/three'] };
+  const visible = ['k/three', 'k/one', 'k/two'];
+  assert.deepEqual(applyDrop(prefs, repo('k/two'), repo('k/three'), 'before', visible).order, ['k/two', 'k/three', 'k/one']);
+});
+
+test('#330 没给 visible：退回旧口径（order=[] 首次排序只写被拖项）', () => {
+  assert.deepEqual(applyDrop({ order: [] }, repo('k/one'), repo('k/two'), 'after').order, ['k/one']);
+});

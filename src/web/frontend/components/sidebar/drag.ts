@@ -72,8 +72,16 @@ function nsListOf(prefs: Partial<Prefs>): SidebarNs[] {
 /**
  * 把落点应用到偏好（纯函数，返回 patch 片段）。
  * 只回 {order} / {namespaces} —— 排序是显示态；归属不动（那是数据，走行菜单）。
+ * @param visible 当前可见行的排序键（渲染序）。给了就以它为底——order 往往只存了编过的
+ *   几项，拿它当底会把没编过的行漏掉；不给则退回 prefs.order（老调用方 / 单测口径）。
  */
-export function applyDrop(prefs: Partial<Prefs>, drag: DragRow, target: DragRow, zone: DropZone): Partial<Prefs> {
+export function applyDrop(
+  prefs: Partial<Prefs>,
+  drag: DragRow,
+  target: DragRow,
+  zone: DropZone,
+  visible?: readonly string[]
+): Partial<Prefs> {
   const nsList = nsListOf(prefs);
 
   // ── namespace 分区拖拽（#167）──
@@ -124,7 +132,7 @@ export function applyDrop(prefs: Partial<Prefs>, drag: DragRow, target: DragRow,
   // 从某个命名空间移除走行菜单「从本空间移出」——拖拽只做加法，语义单一。
 
   // ── 旧逻辑（双方都不在分区里）──
-  const order = [...(prefs.order || [])];
+  const order = visible?.length ? [...visible] : [...(prefs.order || [])];
 
   if (drag.type === 'repo' && target.type === 'repo') {
     const others = order.filter((k) => k !== keyOf(drag));

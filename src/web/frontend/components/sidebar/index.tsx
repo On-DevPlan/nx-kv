@@ -17,7 +17,7 @@ import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
 import { api } from '../../api/client.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock } from './model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey } from './model.js';
 import type { SideRow, SideTree } from './model.js';
 import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
@@ -29,6 +29,7 @@ import { ensureQueueAndGo } from './queue-nav.js';
 import SidebarFoot from './foot.jsx';
 import { FootTabs, SideEditBar } from './foot-tabs.jsx';
 import { useFootItems } from './use-foot-items.js';
+import { splitFoot } from './foot-model.js';
 import type { AppRoute, BoardRow, LocalTopic, LocalTask, Prefs, RepoRow, ShellApi } from '../../types.js';
 import type { TaskScope } from '../../api/tasks.js';
 
@@ -106,9 +107,6 @@ export default function Sidebar({
   const toggleEdit = useCallback(() => setEditing((v) => !v), []);
   const footItems = useFootItems(prefs);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
-  // ─── 拖拽编排（#314：只有编辑态允许起拖）───
-  const { dragRef, dropHint, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onTreeDropTail } =
-    useSidebarDrag({ prefs, patchPrefs, editing });
   const treeRef = useRef<HTMLDivElement | null>(null);
 
   // 树模型：算崩了也**不能**让侧栏整块变空白（#194）——退回上一版成功的行，
@@ -124,6 +122,11 @@ export default function Sidebar({
       return lastTree.current;
     }
   }, [repos, boards, topics, prefs, kw]);
+  // ─── 拖拽编排（#314：只有编辑态允许起拖）───
+  // 平铺排序以可见行的渲染序为底（order 常常是空的），所以 hook 得排在 rows 之后
+  const visibleKeys = useMemo(() => rows.filter((r) => r.type !== 'ns').map(rKey), [rows]);
+  const { dragRef, dropHint, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onTreeDropTail } =
+    useSidebarDrag({ prefs, patchPrefs, editing, visibleKeys });
   // #167：折叠分区的条目行在渲染层跳过（model 输出是扁平序，折叠由这里收口——
   // 条目归属分区用「最近的 ns 头」判定，避免引入第二份数据）
   const hiddenByNs = useMemo(() => {
@@ -333,8 +336,9 @@ export default function Sidebar({
         />
         {/* #314：sfoot 上移的条目落成选项卡（选中显示 icon+名称，其余只显示 icon） */}
         <FootTabs route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-          items={footItems} onToggleEdit={toggleEdit} setMenu={setMenu} />
-        <SideEditBar editing={editing} onDone={toggleEdit} />
+          items={footItems} editing={editing} onToggleEdit={toggleEdit} setMenu={setMenu} />
+        <SideEditBar editing={editing} onDone={toggleEdit}
+          hasTabs={splitFoot(footItems, prefs.footTabs, prefs.footMore).tabs.length > 0} />
       </div>
 
       <div

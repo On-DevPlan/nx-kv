@@ -12,9 +12,11 @@ export interface UseSidebarDragArgs {
   patchPrefs?: (patch: Partial<Prefs> | ((prev: Prefs) => Partial<Prefs>)) => void;
   /** 编辑态开关（与行上的 draggable 同源） */
   editing: boolean;
+  /** 当前可见行的排序键（渲染序）——平铺排序以它为底，见 applyDrop 的 visible */
+  visibleKeys?: readonly string[];
 }
 
-export function useSidebarDrag({ prefs, patchPrefs, editing }: UseSidebarDragArgs) {
+export function useSidebarDrag({ prefs, patchPrefs, editing, visibleKeys }: UseSidebarDragArgs) {
   const dragRef = useRef<DragRow | null>(null);                // {type,key|id,name}
   const [dropHint, setDropHint] = useState<{ id: string; zone: DropZone } | null>(null); // {key|id, zone}
 
@@ -53,7 +55,7 @@ export function useSidebarDrag({ prefs, patchPrefs, editing }: UseSidebarDragArg
     if (!drag) return;
     const zone = zoneOf(e, e.currentTarget);
     if (!canDrop(drag, row, zone)) return;
-    patchPrefs?.(applyDrop(prefs, drag, row, zone));
+    patchPrefs?.(applyDrop(prefs, drag, row, zone, visibleKeys));
   };
   const onTreeDropTail = (e: ReactDragEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
@@ -64,7 +66,7 @@ export function useSidebarDrag({ prefs, patchPrefs, editing }: UseSidebarDragArg
     const key = drag.key;
     // 仓库行必然带 key（rKey 用它排序）；缺失时无法写入排序，直接放弃
     if (!key) return;
-    const order = (prefs.order || []).filter((k) => k !== key);
+    const order = [...(visibleKeys?.length ? visibleKeys : prefs.order || [])].filter((k) => k !== key);
     order.push(key);
     patchPrefs?.({ order });
   };

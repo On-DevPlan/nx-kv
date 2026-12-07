@@ -13,7 +13,7 @@ function stripHeading(s: string): string {
   return s.replace(/^#{1,6}\s+/, '').trim();
 }
 
-/** 任务标题 = 正文首个非空行去前导 #，截 80 字（超长加省略号）。 */
+/** 任务标题 = 正文首个非空行去前导 #，截 80 字。 */
 export function taskTitleOf(text: unknown): string {
   const first = String(text ?? '')
     .split(/\r?\n/)

@@ -23,7 +23,7 @@ export function normalizeKey(k: unknown): string {
 //   git@host:path                         → host/path
 //   ssh://[user@]host[:port]/path        → host/path
 //   http(s)://[user@]host[:port]/path    → host/path
-//   file:///abs/path 或 file://D:/path   → 去协议/盘符后的路径
+//   file:///abs/path 或 file://D:/path   → 去协议后的路径（盘符冒号仅两斜杠形式会丢）
 // 之后统一：去 user/端口、去尾 /、去 .git、host 别名（ssh|www.github.com → github.com）、小写。
 export function keyFromRemote(url: unknown): string {
   let s = String(url || '').trim();
@@ -37,8 +37,8 @@ export function keyFromRemote(url: unknown): string {
     s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
     s = s.replace(/^[^/]*@/, '');        // 丢 user@
     s = s.replace(/^([^/]+?):\d+(\/|$)/, '$1$2'); // 丢 :port（只认紧跟 host 的那个冒号）
-    // file:///D:/path 这类本地 URL：盘符冒号也要丢（key 里不允许 `:`——
-    // normalizeKey 会把它压成 -，两边不一致就会「登记的是 A、成员表里是 B」）
+    // 盘符冒号要丢（key 不允许 `:`，留着会和 normalizeKey 口径分叉）。
+    // 但 file:///D:/path 带前导斜杠，这条正则落空、冒号保留——三斜杠与两斜杠归一结果不同（已知缺口，改会影响已存 key）
     s = s.replace(/^([a-z]):/i, '$1');
   }
   s = s.replace(/\.git$/i, '');

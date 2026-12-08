@@ -378,7 +378,7 @@ export default function ReposView() {
           {branchBoard ? <IconBranch size={14} /> : <IconRepo size={14} />}
         </span>
         <span className="rp-branchbar-name">{branchBoard ? branchBoard.name : branch === BRANCH_DEFAULT ? 'default' : 'main'}</span>
-        {/* 右侧：组里给文档与成员两个主操作；刷新与 main 同款。计数不重复——区块按钮已各报一次。 */}
+        {/* 搜索框之后：组里给文档与成员两个主操作；刷新与 main 同款。计数不重复——区块按钮已各报一次。 */}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />
         <span className="rp-branchbar-acts">
           {branchBoard ? (

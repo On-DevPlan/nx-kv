@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-// ToolActsBar 上下文项（#334）：组动作并入唯一的「更多」菜单——钉住三件事：
-// 上下文项排在编排收纳项之前、点完即关、空收纳时不误报「没有收纳的工具」。
+// ToolActsBar 上下文项 API（#334）：钉住三件事——上下文项排在编排收纳项之前、
+// 点完即关、空收纳时不误报「没有收纳的工具」；外加 contextLabel 的分组语义与其它 kind 的回归。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
@@ -57,16 +57,18 @@ describe('ToolActsBar contextItems（#334）', () => {
     expect(menuItems()).toEqual(['添加成员', '自定义工具栏…']);
   });
 
-  it('contextLabel：上下文区带小标题', () => {
+  it('contextLabel：上下文区带小标题，并作为 menu 里的 group 暴露', () => {
     render(<ToolActsBar kind="repos" contextLabel="本组" contextItems={[{ label: '导出 VSCode 工作区…', onPick: () => {} }]} />);
     openMore();
     expect(screen.getByText('本组')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '本组' })).toBeInTheDocument();
   });
 
-  it('contextLabel：不传、或没有上下文项时不渲染', () => {
+  it('contextLabel：不传时分组不带可访问名', () => {
     render(<ToolActsBar kind="repos" contextItems={[{ label: '导出 VSCode 工作区…', onPick: () => {} }]} />);
     openMore();
     expect(screen.queryByText('本组')).not.toBeInTheDocument();
+    expect(screen.getByRole('group')).not.toHaveAttribute('aria-label');
   });
 
   it('contextLabel：有标题但没有上下文项时不渲染', () => {

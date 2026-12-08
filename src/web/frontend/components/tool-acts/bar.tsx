@@ -144,23 +144,27 @@ export default function ToolActsBar({
           role="menu"
           style={{ top: morePos.top, right: morePos.right }}
         >
-          {ctxItems.length > 0 && contextLabel ? <div className="ta-more-label">{contextLabel}</div> : null}
-          {ctxItems.map((x, i) => (
-            <button
-              key={`${x.label}-${i}`}
-              type="button"
-              role="menuitem"
-              className="ta-more-it"
-              title={x.hint || x.label}
-              onClick={() => {
-                setMoreOpen(false);
-                x.onPick();
-              }}
-            >
-              {x.icon ? <span className="ic">{x.icon}</span> : null}
-              {x.label}
-            </button>
-          ))}
+          {ctxItems.length > 0 ? (
+            <div role="group" aria-label={contextLabel || undefined}>
+              {contextLabel ? <div className="ta-more-label" role="presentation">{contextLabel}</div> : null}
+              {ctxItems.map((x, i) => (
+                <button
+                  key={`${x.label}-${i}`}
+                  type="button"
+                  role="menuitem"
+                  className="ta-more-it"
+                  title={x.hint || x.label}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    x.onPick();
+                  }}
+                >
+                  {x.icon ? <span className="ic">{x.icon}</span> : null}
+                  {x.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {ctxItems.length > 0 && moreItems.length > 0 && <div className="ta-more-sep" />}
           {moreItems.length === 0 && ctxItems.length === 0 && (
             <div className="ta-more-empty">没有收纳的工具——可在编排里把按钮收入更多</div>

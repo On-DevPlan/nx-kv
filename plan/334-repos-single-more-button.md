@@ -26,10 +26,10 @@ R2 按两份评审收敛为：组里高频的**添加成员 / 刷新状态**放�
 - [x] 隔离探针：before 7/7 复现页级更多=2；after 17/17（真实鼠标事件、页内全量计数、
   刷新状态点穿只发 1 次 refCheck、零 pageerror）
 - [x] 修复前后截图 → `.tool/ui/334/{before,after}-*.png`
-- [x] 回归测试 `components/tool-acts/bar.test.tsx` 7/7（含 task/doc kind 菜单原样）
-- [x] 两个独立 sub agent 评审（量表 7.0/10、审美 7/10）→ 扣分项已修
-- [x] 全量门禁 `pnpm test`：R1 代码 exit 0（unit 1391/1391、vitest 83/83）；R2 重跑中
-- [x] 提交到新分支（`618bfd8d`，不合并 main、不推远端，等用户验收）
+- [x] 回归测试 `components/tool-acts/bar.test.tsx` 9/9（含 task/doc kind 菜单原样、group 可访问名）
+- [x] 两个独立 sub agent 评审（量表 7.0→8.5/10、审美 7/10）→ 扣分项已修
+- [x] 全量门禁 `pnpm test`：R1、R2 代码均 exit 0（unit 1391/1391、vitest 88/88）；R4 收尾重跑
+- [x] 提交到新分支（`618bfd8d` + `f0dfa680` + R4，不合并 main、不推远端，等用户验收）
 - [ ] timegoal reached 后按 ack done
 
 ## 本轮记录
@@ -37,6 +37,9 @@ R2 按两份评审收敛为：组里高频的**添加成员 / 刷新状态**放�
 - R1（14:46）：实现 + 门禁 + 探针（7/7 → 16/16）+ 截图 + 单测，check reached:false
 - R2（15:00）：按两份评审扣分项修（归属小标题、动作分流、图标语义与尺寸、展开态、
   复合 key、注释）；探针升级后 17/17；提交 618bfd8d；check reached:false（剩 18.1 分钟）
+- R3（15:04）：复评 8.5/10；测试三态拆分、plan 回写 → 提交 f0dfa680；check reached:false
+- R4（15:12）：复评剩余可修项——上下文区包成 `role="group"` + `aria-label`、测试头注释改口径、
+  信息条注释去掉不准确的「右侧」；探针加跨页回归（dir 页展开态）后 21/21
 
 ## 未采纳（附理由）
 

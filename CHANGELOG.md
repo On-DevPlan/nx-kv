@@ -2,7 +2,21 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [0.79.0] - 2026-12-08 侧栏编辑态拖拽排序 + 空行往返统一 + 存量评论补锚
+
+### Added
+
+- **侧栏编辑态可拖拽：选项卡排序、目录树排序、sfoot 可拖进「更多」**（#330）：侧栏编辑态下
+  选项卡条目可拖拽排序（落点按左右半边判前/后，指示线画在药丸左/右缘）；sfoot 条目可直接
+  拖进底部「…」收进更多，「…」在编辑态即使为空也显示（它是落点），常态仍是有条目才显示；
+  常态右键 sfoot 条目同时给「上移至选项卡」和「移入更多」——藏一个入口不该先切编辑态。
+  同时修掉目录树拖拽首次落位不对（prefs.order 常为空时旧逻辑只会把被拖项顶到最前，
+  applyDrop 改以当前可见行的渲染序为底）与编辑态提示条在窄侧栏折行的问题（改写死两行；
+  没有选项卡时不提它，避免指向一个看不见的落点）。
+- **覆盖率测试车道**（#333）：Vitest（src 同目录 `*.test.ts(x)` + `__tests__/` + tests/integration）
+  与 coverage v8（src/shared + components）入 `pnpm test` / `pnpm test:coverage`；RTL 上车，
+  `tsconfig.test.json` 独立编译；Playwright e2e 保持 opt-in（`pnpm test:e2e`，CI 不装浏览器所以
+  不进 `pnpm test`）；相关门禁随车道适配。
 
 ### Fixed
 
@@ -13,6 +27,24 @@
   宁可少标不标错）；父任务缺块索引（v26 建表无回填的存量正文）时先发号补建索引再解析。
   同时 `localtask blocks` 读端点对缺索引的存量正文**惰性补建**，消除「索引缺失 →
   新评论造锚时安静退化成 quote-only」的口子。回填幂等：已有锚的评论跳过，回填完空转。
+- **md 编辑器空行往返统一：`<br />` 占位行不再入侵**（#331、#338）：聊天窗口 / 网页复制
+  出来的纯文本常把空行带成 `<br />` 行，remark 解析成 html 原子节点后序列化原样吐回，
+  空行从此永久是 `<br />`，交付给 agent 的提示词随之带上。先在粘贴（`transformPasted`
+  换回真空段）与读入（`collapseBrLines`）两路收口；随后发现读入侧清洗与 emit 侧不洗
+  形成两侧不同形，外部变更误判触发整树回灌（新敲空段被吞、光标弹回），遂**回退读入侧
+  单侧清洗**、彻底移除 `collapseBrLines`（milkdown 7.23 起空段落序列化为 `<br />` 占位行、
+  解析时由 remark-preserve-empty-line 折回空段，本就是原生稳定往返，两侧同走 stripTitle
+  比对即可）；粘贴路径 `stripPastedBr` 保留（独立问题）。顺带把选区底色从 crepe reset 的
+  灰盖回淡绿（accent 18%）。
+
+### 验证
+
+- 面板改动用真实 Chrome + CDP 在隔离实例（`NX_KV_HOME` 指向 `temp/`，端口 7879）实测，
+  未碰用户真实队列：#330 侧栏拖拽编辑态 8 项断言（tab 排序落位、sfoot 进「更多」、
+  右键双入口、树首拖落位、重载后持久）全过；#338 编辑器 6 场景（列表/文字多换行往返、
+  选区底色）全过、零 pageerror。
+- 门禁：`pnpm test` 全链 exit 0——`pnpm lint` 0 error、`pnpm typecheck` 通过、`pnpm build`
+  通过、`pnpm test:smoke` 91/91、`pnpm test:unit` 1388/1388、`pnpm test:vitest` 79/79（11 文件）。
 
 ## [0.78.4] - 2026-12-07 侧栏拖拽闪屏修复 + 模板编辑器质检修复
 

@@ -16,6 +16,7 @@ import { useToast } from '../toast/index.jsx';
 import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
 import { api } from '../../api/client.js';
+import { useApp } from '../../app-context.jsx';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
 import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey } from './model.js';
 import type { SideRow, SideTree } from './model.js';
@@ -105,7 +106,9 @@ export default function Sidebar({
   // #314 自定义侧边栏：编辑态开关（拖拽排序只在编辑态开放）与 sfoot 条目清单
   const [editing, setEditing] = useState(false);
   const toggleEdit = useCallback(() => setEditing((v) => !v), []);
-  const footItems = useFootItems(prefs);
+  // perf 条目只认 bootstrap 的开发模式开关（#341）：线上/宿主目录起的 serve 不露入口
+  const { boot } = useApp();
+  const footItems = useFootItems(prefs, boot?.perfBench === true);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
   const treeRef = useRef<HTMLDivElement | null>(null);
 

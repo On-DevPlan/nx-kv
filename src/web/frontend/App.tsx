@@ -120,6 +120,8 @@ function routeFromHash(): AppRoute {
     }
   }
   if (path === 'repos') return { view: 'repos', key: '', task: '' };
+  // CLI 性能面板（#341）：单例静态页，与 repos 同款无参直达
+  if (path === 'perf') return { view: 'perf', key: '', task: '' };
   // 旧深链（#/localtask…、#/global…）与未知路径统一落仓库管理（#190 全局池已删除）
   return { view: 'repos', key: '', task: '' };
 }

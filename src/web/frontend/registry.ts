@@ -30,4 +30,6 @@ export const VIEWS: ViewDef[] = [
   { id: 'repos', module: 'repos', component: lazy(() => import('./page/repos/index.jsx')) },
   // 项目组详情：组里的子目录以表格呈现（点击侧栏的项目组行进来）
   { id: 'group', module: 'repos', component: lazy(() => import('./page/group/index.jsx')) },
+  // CLI 性能基准（#341）：数据归 perf 域（spawn 真实 CLI 计时）
+  { id: 'perf', module: 'perf', component: lazy(() => import('./page/perf/index.jsx')) },
 ];

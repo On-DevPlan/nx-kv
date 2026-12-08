@@ -34,6 +34,7 @@ import docs from '../modules/docs/index.js';
 import file from '../modules/file/index.js';
 import plugin from '../modules/plugin/index.js';
 import bundled from '../modules/bundled/index.js';
+import perfModule from '../modules/perf/index.js';
 import { PromptplugModule } from '../modules/promptplug/index.js';
 
 const MODULE_LIST: readonly AnyModule[] = [
@@ -47,6 +48,7 @@ const MODULE_LIST: readonly AnyModule[] = [
   file,
   plugin,
   bundled,
+  perfModule,
   new PromptplugModule(),
 ];
 

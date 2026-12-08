@@ -19,6 +19,8 @@ export interface FootItem {
 
 /** 内置条目：仓库管理。 */
 export const FOOT_REPOS = 'repos';
+/** 内置条目：CLI 性能面板（#341）。 */
+export const FOOT_PERF = 'perf';
 /** 开关条目：自定义侧边栏（进入/退出编辑态）。 */
 export const FOOT_CUSTOMIZE = 'customize';
 
@@ -37,6 +39,7 @@ export function buildFootItems(plugins: readonly PluginSidebarView[]): FootItem[
     page: entry.page,
   }));
   out.push({ id: FOOT_REPOS, label: '仓库管理', icon: 'repo', hash: '#/repos' });
+  out.push({ id: FOOT_PERF, label: 'CLI 性能', icon: 'clock', hash: '#/perf' });
   out.push({ id: FOOT_CUSTOMIZE, label: '自定义侧边栏', icon: 'sidebar' });
   return out;
 }

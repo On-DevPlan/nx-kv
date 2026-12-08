@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOOT_CUSTOMIZE, FOOT_REPOS, buildFootItems, demoteToFoot, footItemId,
+  FOOT_CUSTOMIZE, FOOT_PERF, FOOT_REPOS, buildFootItems, demoteToFoot, footItemId,
   isFootActive, moveToMore, orderFoot, promoteToTab, reorderIds, restoreFromMore, splitFoot,
 } from '../../src/web/frontend/components/sidebar/foot-model.js';
 
@@ -12,12 +12,13 @@ const plugins = [
   { pluginId: 'p2', entry: { id: 'e2', page: 'board', label: '看板' }, title: '看板', icon: '' },
 ];
 
-test('默认序：插件条目 → 仓库管理 → 自定义侧边栏', () => {
+test('默认序：插件条目 → 仓库管理 → CLI 性能 → 自定义侧边栏', () => {
   const items = buildFootItems(plugins);
-  assert.deepEqual(items.map((i) => i.id), [footItemId('p1', 'home'), footItemId('p2', 'board'), FOOT_REPOS, FOOT_CUSTOMIZE]);
+  assert.deepEqual(items.map((i) => i.id), [footItemId('p1', 'home'), footItemId('p2', 'board'), FOOT_REPOS, FOOT_PERF, FOOT_CUSTOMIZE]);
   assert.equal(items[0].hash, '#/plugin/p1/home');
   assert.equal(items[2].hash, '#/repos');
-  assert.equal(items[3].hash, undefined, '开关项不导航');
+  assert.equal(items[3].hash, '#/perf', 'CLI 性能是内置导航条目（#341）');
+  assert.equal(items[4].hash, undefined, '开关项不导航');
   assert.equal(items[1].icon, 'list', '插件没给 icon 时回退 list');
 });
 
@@ -25,7 +26,7 @@ test('footOrder 决定显示序；未登记的新条目按默认序追加', () =
   const items = buildFootItems(plugins);
   const ordered = orderFoot(items, [FOOT_CUSTOMIZE, FOOT_REPOS]);
   assert.deepEqual(ordered.map((i) => i.id).slice(0, 2), [FOOT_CUSTOMIZE, FOOT_REPOS]);
-  assert.deepEqual(ordered.map((i) => i.id).slice(2), [footItemId('p1', 'home'), footItemId('p2', 'board')]);
+  assert.deepEqual(ordered.map((i) => i.id).slice(2), [footItemId('p1', 'home'), footItemId('p2', 'board'), FOOT_PERF]);
   // 脏 id（插件被禁用）直接丢弃，不会卡位
   assert.deepEqual(orderFoot(items, ['plugin:gone:x', FOOT_REPOS]).map((i) => i.id)[0], FOOT_REPOS);
 });

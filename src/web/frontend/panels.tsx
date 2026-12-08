@@ -19,6 +19,7 @@ const ProgressPanel = lazy(() => import('./page/progress/index.jsx'));
 const RefsPanel = lazy(() => import('./page/refs/index.jsx'));
 const GroupView = lazy(() => import('./page/group/index.jsx'));
 const ReposView = lazy(() => import('./page/repos/index.jsx'));
+const PerfView = lazy(() => import('./page/perf/index.jsx'));
 const PluginPageHost = lazy(() => import('./plugin-host/plugin-page.jsx'));
 const PluginVisibilityPanel = lazy(() => import('./plugin-host/visibility-panel.jsx'));
 const DocPanel = lazy(() => import('./page/doc/index.jsx'));
@@ -154,6 +155,7 @@ export const PANELS: Record<string, PanelEntry> = {
   ) },
   group: { title: '项目组', render: (cfg, ctx) => <GroupPanel boardId={cfg && cfg.boardId} model={ctx && ctx.model} /> },
   repos: { title: '仓库管理', render: () => wrap(<ReposView />) },
+  perf: { title: 'CLI 性能', render: () => wrap(<PerfView />) },
   // 通用插件页面 / 本主题入口可见性（宿主 UI，不依赖具体插件）
   'plugin-page': {
     title: '插件页面',

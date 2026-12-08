@@ -438,6 +438,13 @@ export default function SidebarPanel() {
             <Icon name="repo" size={15} />
           </button>
           <button
+            className={'nx-rail-act' + (app.route?.view === 'perf' ? ' active' : '')}
+            title="CLI 性能" aria-label="CLI 性能"
+            onClick={() => app.onNavigate?.('#/perf')}
+          >
+            <Icon name="clock" size={15} />
+          </button>
+          <button
             className="nx-rail-act" title="设置（浮动面板）" aria-label="设置"
             onClick={() => app.shell?.openSettings()}
           >

@@ -21,6 +21,9 @@
 .ta-more-it:disabled { opacity: .5; cursor: default; }
 .ta-more-sep { height: 1px; margin: 4px 6px; background: var(--line, #E4E2DC); }
 .ta-more-cfg { color: var(--ink-2, #4B515A); }
+.ta-more-label { padding: 4px 10px 2px; font-size: 11px; color: var(--mid, #838A93); letter-spacing: .04em; }
+/* 菜单开着时触发器要有展开态，否则看不出菜单归谁 */
+.ta-bar .btn.is-open { background: var(--soft, #F1F0EC); border-color: var(--mid, #838A93); }
 
 .ta-panel-mask {
   /* #216：从弹窗内的「更多 → 自定义工具栏」打开时也要在最上层 */

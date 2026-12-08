@@ -12,7 +12,7 @@ import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { assignBoard, bindRef, createBoard, fetchRefCheck, listBoards, listDocs, listRepos, openRepo, refSync, syncQueues, type RefCheckPayload } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
-import { RowMenu, useDialog } from '../../components/popup/index.jsx';
+import { useDialog } from '../../components/popup/index.jsx';
 import MemberPicker from '../../components/board/member-picker.jsx';
 import TransferPanel from '../../components/repos/transfer-panel.jsx';
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
@@ -43,7 +43,7 @@ import { useRepoDelete } from './use-repo-delete.jsx';
 import RepoFormModal from './repo-form-modal.jsx';
 import BindRepoModal from './bind-modals.jsx';
 import RemoteModal from './remote-modal.jsx';
-import { IconBranch, IconDoc, IconDocs, IconOpen, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
+import { IconBranch, IconDoc, IconDocs, IconExport, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
 
 /** 一块的内容：仓库 / 参考仓库 / 文档（组分支里没有 docs）。 */
 type BlockId = 'repos' | 'refs' | 'docs';
@@ -363,6 +363,11 @@ export default function ReposView() {
               refs: () => setRefOpen(true),
               transfer: () => setTransferOpen(true),
             }}
+            // #334：组里低频的动作挂头部「更多 ▾」的上下文区（不另起第二个「更多」）；触发器 noHide，编排删不掉
+            contextLabel="本组"
+            contextItems={branchBoard ? [
+              { label: '导出 VSCode 工作区…', icon: <IconExport size={14} />, hint: `把「${branchBoard.name}」成员（可选含参考仓库）导出成 .code-workspace 下载`, onPick: () => setWsExportFor(branchBoard) },
+            ] : []}
           />
         </div>
       </div>
@@ -373,8 +378,7 @@ export default function ReposView() {
           {branchBoard ? <IconBranch size={14} /> : <IconRepo size={14} />}
         </span>
         <span className="rp-branchbar-name">{branchBoard ? branchBoard.name : branch === BRANCH_DEFAULT ? 'default' : 'main'}</span>
-        {/* 右侧：一个主操作（+ 分组专属 ⋯）+「刷新状态」（#150：其余项已收敛到头部「更多 ▾」）。
-            计数不在这里重复——区块按钮上已经各报一次，两边都写会让人以为数字不一致。 */}
+        {/* 右侧：组里给文档与成员两个主操作；刷新与 main 同款。计数不重复——区块按钮已各报一次。 */}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />
         <span className="rp-branchbar-acts">
           {branchBoard ? (
@@ -383,20 +387,16 @@ export default function ReposView() {
                 onClick={() => openBoardDoc(branchBoard)}>
                 <IconDoc size={13} /> 文档 {Number(branchBoard.docCount) || 0} →
               </button>
-              <RowMenu items={[ // #150：只留分组专属动作；分组管理由头部「更多 ▾」承担
-                { label: '添加成员', icon: <IconUsers size={13} />, hint: '往这个分组里加仓库', onPick: () => setImpBoardId(branchBoard.id) },
-                { label: '导出 VSCode 工作区…', icon: <IconOpen size={13} />, hint: '把本组成员（可选含参考仓库）导出成 .code-workspace 下载', onPick: () => setWsExportFor(branchBoard) },
-                { label: '刷新状态', icon: <IconSync size={13} />, hint: '重新检查参考仓库', onPick: () => { loadRefCheck(); toast('已刷新检查结果'); } },
-              ]} />
-            </>
-          ) : (
-            <>
-              <button type="button" className="rp-branchbar-btn" title="重新检查参考仓库的状态"
-                onClick={() => { loadRefCheck(); toast('已刷新检查结果'); }}>
-                <IconSync size={13} /> 刷新状态
+              <button type="button" className="rp-branchbar-btn" title={`往分组「${branchBoard.name}」里加仓库`}
+                onClick={() => setImpBoardId(branchBoard.id)}>
+                <IconUsers size={13} /> 添加成员
               </button>
             </>
-          )}
+          ) : null}
+          <button type="button" className="rp-branchbar-btn" title="重新检查参考仓库的状态"
+            onClick={() => { loadRefCheck(); toast('已刷新检查结果'); }}>
+            <IconSync size={13} /> 刷新状态
+          </button>
         </span>
       </div>
 

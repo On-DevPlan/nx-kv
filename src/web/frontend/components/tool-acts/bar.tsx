@@ -8,6 +8,14 @@ import ToolActsLayoutPanel from './layout-panel.jsx';
 import { Icon } from '../icons.jsx';
 import './style.css';
 
+/** 「更多」菜单里的上下文项（#334）：随当前视图出现的动作，不参与编排持久化。 */
+export interface ToolActsContextItem {
+  label: string;
+  icon?: ReactNode;
+  hint?: string;
+  onPick: () => void;
+}
+
 /** ToolActsBar 入参：kind 决定模块表，其余是按 id 覆盖的渲染/动作/文案。 */
 export interface ToolActsBarProps {
   kind: string;
@@ -18,6 +26,10 @@ export interface ToolActsBarProps {
   disabled?: Record<string, boolean | undefined>;
   /** 覆盖模块表 label（如「更多 (3)」） */
   labels?: Record<string, string | undefined>;
+  /** #334：上下文动作钉在「更多」菜单顶部（如当前组的专属动作），避免出现第二个「更多」按钮 */
+  contextItems?: Array<ToolActsContextItem | null | undefined | false>;
+  /** 上下文项上方的小标题（缺省不渲染）——归属只有位置暗示时读不出是谁的动作 */
+  contextLabel?: string;
   className?: string;
 }
 
@@ -29,6 +41,8 @@ export interface ToolActsBarProps {
  * @param {Record<string, string>} [titles]
  * @param {Record<string, boolean>} [disabled]
  * @param {Record<string, string>} [labels] 覆盖模块表 label（如「更多 (3)」）
+ * @param {Array<ToolActsContextItem | null | undefined | false>} [contextItems] 上下文动作，钉在「更多」菜单顶部
+ * @param {string} [contextLabel] 上下文项上方的小标题
  * @param {string} [className]
  */
 export default function ToolActsBar({
@@ -38,6 +52,8 @@ export default function ToolActsBar({
   titles = {},
   disabled = {},
   labels = {},
+  contextItems = [],
+  contextLabel = '',
   className = '',
 }: ToolActsBarProps) {
   const { layout, setLayout } = useToolActsLayout(kind);
@@ -67,6 +83,7 @@ export default function ToolActsBar({
 
   const barItems = layout.filter((x) => onBarOf(kind, x));
   const moreItems = layout.filter((x) => inMoreOf(kind, x));
+  const ctxItems = contextItems.filter((x): x is ToolActsContextItem => !!x);
 
   const labelOf = (id: string) => labels[id] || metaOf(kind, id).label || id;
 
@@ -127,7 +144,25 @@ export default function ToolActsBar({
           role="menu"
           style={{ top: morePos.top, right: morePos.right }}
         >
-          {moreItems.length === 0 && (
+          {ctxItems.length > 0 && contextLabel ? <div className="ta-more-label">{contextLabel}</div> : null}
+          {ctxItems.map((x, i) => (
+            <button
+              key={`${x.label}-${i}`}
+              type="button"
+              role="menuitem"
+              className="ta-more-it"
+              title={x.hint || x.label}
+              onClick={() => {
+                setMoreOpen(false);
+                x.onPick();
+              }}
+            >
+              {x.icon ? <span className="ic">{x.icon}</span> : null}
+              {x.label}
+            </button>
+          ))}
+          {ctxItems.length > 0 && moreItems.length > 0 && <div className="ta-more-sep" />}
+          {moreItems.length === 0 && ctxItems.length === 0 && (
             <div className="ta-more-empty">没有收纳的工具——可在编排里把按钮收入更多</div>
           )}
           {moreItems.map((x) => {

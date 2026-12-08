@@ -26,6 +26,8 @@ export const IconPlus = glyph('plus');
 export const IconSync = glyph('refresh');
 /** 外部打开 */
 export const IconOpen = glyph('open');
+/** 导出 / 下载 */
+export const IconExport = glyph('download');
 /** 下拉箭头（与侧栏的右向 chevron 不是同一颗，别混） */
 export const IconChevron = glyph('chevron-down');
 /** 选中 */

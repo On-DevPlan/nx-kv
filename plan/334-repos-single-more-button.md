@@ -11,30 +11,38 @@ main / default 分支只有一个（头部）——#150 收敛过一次，但组
 
 ## 方案
 
-合并成**一个**「更多 ▾」：ToolActsBar 新增 `contextItems` 可选 prop（上下文项钉在
-「更多」菜单顶部，带分隔线，不参与编排持久化）；组分支信息条删除 RowMenu，
-只留「文档 N →」主按钮。组模式下菜单 = 组动作在前 + 页面管理在后。
+合并成**一个**「更多 ▾」：ToolActsBar 新增 `contextItems` / `contextLabel`
+（上下文项钉在「更多」菜单顶部并带小标题，不参与编排持久化）；信息条删掉 RowMenu。
+R2 按两份评审收敛为：组里高频的**添加成员 / 刷新状态**放信息条（与 main 同款按钮），
+低频的**导出 VSCode 工作区**挂头部「更多」的「本组」区。
 
 ## TODO（完成即勾）
 
 - [x] 定位双「更多」来源（index.tsx:350 头部 / index.tsx:386 RowMenu）
-- [x] bar.tsx 加 contextItems prop + 菜单渲染 + 空态条件
-- [x] index.tsx 传组动作 contextItems、删 RowMenu、修注释与 import
-- [x] pnpm typecheck / lint / build
-- [x] 隔离环境探针（temp/home-probe-334 + 7879 + headless CDP）：
-  before 7/7 复现 headMore=1+barMore=1；after 16/16（组模式只 1 个页级「更多」、
-  菜单 6 项且组动作在前、MemberPicker 与工作区导出均打开、零 pageerror）
-- [x] 修复前 + 修复后截图 → `.tool/ui/334/{before,after}-*.png`
-- [x] 回归测试 `components/tool-acts/bar.test.tsx`（4/4；vitest 全车道 83/83）
-- [ ] 两个独立 sub agent 评审（10 分制量表 + 审美）→ 按扣分项改
-- [ ] 注释按仓库规范收紧（去演变史）+ 评审扣分项修复
-- [ ] 全量门禁 `pnpm test` 终跑
-- [ ] 提交到新分支（不合并 main，等用户验收）
-- [ ] timegoal check 每轮带证据；reached 后按 ack done
+- [x] bar.tsx 加 contextItems / contextLabel prop + 菜单渲染 + 空态条件 + 复合 key
+- [x] index.tsx：组动作按频率分流（信息条按钮 / 菜单上下文区）、删 RowMenu、注释收紧
+- [x] style.css：`.ta-more-label`、`.ta-bar .btn.is-open`；icons.tsx：IconExport
+- [x] pnpm typecheck / lint / build（index.tsx 571 行，与 main 持平）
+- [x] 隔离探针：before 7/7 复现页级更多=2；after 17/17（真实鼠标事件、页内全量计数、
+  刷新状态点穿只发 1 次 refCheck、零 pageerror）
+- [x] 修复前后截图 → `.tool/ui/334/{before,after}-*.png`
+- [x] 回归测试 `components/tool-acts/bar.test.tsx` 7/7（含 task/doc kind 菜单原样）
+- [x] 两个独立 sub agent 评审（量表 7.0/10、审美 7/10）→ 扣分项已修
+- [x] 全量门禁 `pnpm test`：R1 代码 exit 0（unit 1391/1391、vitest 83/83）；R2 重跑中
+- [x] 提交到新分支（`618bfd8d`，不合并 main、不推远端，等用户验收）
+- [ ] timegoal reached 后按 ack done
 
 ## 本轮记录
 
-- R1（14:46）：实现 + 门禁 + 探针 + 截图 + 单测，check 记 reached:false（剩 32.5 分钟）
+- R1（14:46）：实现 + 门禁 + 探针（7/7 → 16/16）+ 截图 + 单测，check reached:false
+- R2（15:00）：按两份评审扣分项修（归属小标题、动作分流、图标语义与尺寸、展开态、
+  复合 key、注释）；探针升级后 17/17；提交 618bfd8d；check reached:false（剩 18.1 分钟）
+
+## 未采纳（附理由）
+
+- 信息条动作区右对齐（`margin-left:auto`）：既有布局，与本 bug 无关，不搭车改
+- 行级「更多」改纯图标：行级作用域，超出任务范围
+- before 基线不可重跑：共享构建产物，保留 `temp/probe-334-before.json` 作记录
 
 ## 约束回顾
 

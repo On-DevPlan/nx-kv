@@ -57,12 +57,20 @@ describe('ToolActsBar contextItems（#334）', () => {
     expect(menuItems()).toEqual(['添加成员', '自定义工具栏…']);
   });
 
-  it('contextLabel：上下文区带小标题；不传就不渲染', () => {
-    const { unmount } = render(<ToolActsBar kind="repos" contextLabel="本组" contextItems={[{ label: '导出 VSCode 工作区…', onPick: () => {} }]} />);
+  it('contextLabel：上下文区带小标题', () => {
+    render(<ToolActsBar kind="repos" contextLabel="本组" contextItems={[{ label: '导出 VSCode 工作区…', onPick: () => {} }]} />);
     openMore();
     expect(screen.getByText('本组')).toBeInTheDocument();
-    unmount();
+  });
+
+  it('contextLabel：不传、或没有上下文项时不渲染', () => {
     render(<ToolActsBar kind="repos" contextItems={[{ label: '导出 VSCode 工作区…', onPick: () => {} }]} />);
+    openMore();
+    expect(screen.queryByText('本组')).not.toBeInTheDocument();
+  });
+
+  it('contextLabel：有标题但没有上下文项时不渲染', () => {
+    render(<ToolActsBar kind="repos" contextLabel="本组" />);
     openMore();
     expect(screen.queryByText('本组')).not.toBeInTheDocument();
   });

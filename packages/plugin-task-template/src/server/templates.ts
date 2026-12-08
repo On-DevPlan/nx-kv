@@ -18,7 +18,6 @@ export interface TemplateSlot {
 export const PLUGIN_ID = 'task-template';
 export const BUILTIN_LOCAL_ID = 'ref';
 export const BUILTIN_ENTRY_ID = `${PLUGIN_ID}:${BUILTIN_LOCAL_ID}`;
-const DEFAULT_SETTING_KEY = 'default_entry';
 
 export interface TemplateRow {
   id: string;
@@ -39,7 +38,6 @@ export interface TemplateView {
   name: string;
   body: string;
   builtin: boolean;
-  default: boolean;
   scope: string[];
   vars: Record<string, string>;
   sortOrder: number;
@@ -84,26 +82,6 @@ export function localIdOf(entryId: unknown): string {
   return s.startsWith(`${PLUGIN_ID}:`) ? s.slice(PLUGIN_ID.length + 1) : s;
 }
 
-function getSetting(db: PluginDb, key: string): string {
-  const row = db.get('SELECT value_json FROM plugin_task_template_settings WHERE key = :k', { k: key });
-  if (!row) return '';
-  try {
-    const value = JSON.parse(String(row.value_json));
-    return typeof value === 'string' ? value : '';
-  } catch {
-    return '';
-  }
-}
-
-function setSetting(db: PluginDb, key: string, value: string): void {
-  db.run(
-    `INSERT INTO plugin_task_template_settings (key, value_json, updated_at)
-     VALUES (:k, :v, :at)
-     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
-    { k: key, v: JSON.stringify(value), at: at() },
-  );
-}
-
 export function listRows(db: PluginDb): TemplateRow[] {
   return db.all(
     `SELECT id, name, body, vars_schema, vars, sort_order, scope, origin_topic,
@@ -124,27 +102,12 @@ export function getRow(db: PluginDb, localId: string): TemplateRow | null {
   return (row as TemplateRow) || null;
 }
 
-export function getDefaultEntryId(db: PluginDb): string {
-  const stored = getSetting(db, DEFAULT_SETTING_KEY);
-  if (stored === BUILTIN_ENTRY_ID) return stored;
-  const local = localIdOf(stored);
-  if (stored && local && getRow(db, local)) return stored;
-  return BUILTIN_ENTRY_ID;
-}
-
-export function setDefaultEntry(db: PluginDb, entryId: string): void {
-  const local = localIdOf(entryId);
-  if (local !== BUILTIN_LOCAL_ID && !getRow(db, local)) throw new Error(`模板不存在：${entryId}`);
-  setSetting(db, DEFAULT_SETTING_KEY, entryId);
-}
-
-function viewOf(row: TemplateRow, defaultEntryId: string): TemplateView {
+function viewOf(row: TemplateRow): TemplateView {
   return {
     id: entryIdOf(row.id),
     name: row.name,
     body: row.body,
     builtin: false,
-    default: entryIdOf(row.id) === defaultEntryId,
     scope: parseScope(row.scope),
     vars: parseObject(row.vars),
     sortOrder: Number(row.sort_order) || 0,
@@ -154,13 +117,12 @@ function viewOf(row: TemplateRow, defaultEntryId: string): TemplateView {
   };
 }
 
-export function builtinView(defaultEntryId: string): TemplateView {
+export function builtinView(): TemplateView {
   return {
     id: BUILTIN_ENTRY_ID,
     name: 'ref 生成',
     body: NEWTASK_REF_BODY,
     builtin: true,
-    default: defaultEntryId === BUILTIN_ENTRY_ID,
     scope: ['*'],
     vars: {},
     sortOrder: 0,
@@ -170,12 +132,8 @@ export function builtinView(defaultEntryId: string): TemplateView {
   };
 }
 
-export function listTemplates(db: PluginDb): { defaultId: string; templates: TemplateView[] } {
-  const defaultId = getDefaultEntryId(db);
-  return {
-    defaultId,
-    templates: [builtinView(defaultId), ...listRows(db).map((r) => viewOf(r, defaultId))],
-  };
+export function listTemplates(db: PluginDb): { templates: TemplateView[] } {
+  return { templates: [builtinView(), ...listRows(db).map(viewOf)] };
 }
 
 export function addTemplate(
@@ -203,7 +161,7 @@ export function addTemplate(
   );
   const row = getRow(db, id);
   if (!row) throw new Error('模板写入失败');
-  return viewOf(row, getDefaultEntryId(db));
+  return viewOf(row);
 }
 
 export function updateTemplate(
@@ -236,17 +194,16 @@ export function updateTemplate(
   }
   const next = getRow(db, local);
   if (!next) throw new Error('模板更新后读不到');
-  return viewOf(next, getDefaultEntryId(db));
+  return viewOf(next);
 }
 
-export function removeTemplate(db: PluginDb, id: unknown): { removed: string; defaultId: string } {
+export function removeTemplate(db: PluginDb, id: unknown): { removed: string } {
   const local = localIdOf(id);
   if (local === BUILTIN_LOCAL_ID) throw new Error('内置模板不可删除');
   const row = local ? getRow(db, local) : null;
   if (!row) throw new Error(`模板不存在：${String(id)}`);
   db.run('DELETE FROM plugin_task_templates WHERE id = :id', { id: local });
-  if (getDefaultEntryId(db) === entryIdOf(local)) setSetting(db, DEFAULT_SETTING_KEY, BUILTIN_ENTRY_ID);
-  return { removed: entryIdOf(local), defaultId: getDefaultEntryId(db) };
+  return { removed: entryIdOf(local) };
 }
 
 export function reorderTemplates(db: PluginDb, ids: unknown): TemplateView[] {
@@ -300,13 +257,6 @@ export function importLegacy(db: PluginDb, payload: unknown): number {
       },
     );
     imported += 1;
-  }
-  const wanted = String(data.defaultId || '');
-  const local = localIdOf(wanted);
-  if (wanted && local && local !== BUILTIN_LOCAL_ID && getRow(db, local)) {
-    setSetting(db, DEFAULT_SETTING_KEY, entryIdOf(local));
-  } else if (!getSetting(db, DEFAULT_SETTING_KEY)) {
-    setSetting(db, DEFAULT_SETTING_KEY, BUILTIN_ENTRY_ID);
   }
   return imported;
 }

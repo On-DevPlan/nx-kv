@@ -387,7 +387,7 @@ export interface ApiClient {
   pluginList(): Promise<Awaited<ReturnType<InstanceType<typeof PluginListAction>['run']>>>;
 /** 调用插件自有 RPC（插件管理页用；例如 task-template 的模板 CRUD） */
   rpc(input: z.input<InstanceType<typeof PluginRpcAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginRpcAction>['run']>>>;
-/** 设某个 scope 的「新建页」默认入口（空 entryId = 跟随插件默认） */
+/** 设某个 scope 的「新建页」默认入口（空 entryId = 不指定，主按钮落空白任务页） */
   setDefault(input: z.input<InstanceType<typeof PluginSetDefaultAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetDefaultAction>['run']>>>;
 /** 启用 / 关闭某个内部插件（全局开关；各 topic 的入口可见性另配） */
   setState(input: z.input<InstanceType<typeof PluginSetStateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetStateAction>['run']>>>;

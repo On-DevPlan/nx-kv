@@ -9,13 +9,11 @@ import {
   PLUGIN_ID,
   addTemplate as addTemplateRow,
   entryIdOf,
-  getDefaultEntryId,
   importLegacy,
   listTemplates,
   removeTemplate,
   reorderTemplates,
   rowsForEntries,
-  setDefaultEntry,
   slotsOfBody,
   templateOfEntry,
   updateTemplate,
@@ -38,7 +36,6 @@ function draftEntry(input: {
   body: string;
   values: Record<string, string>;
   order: number;
-  isDefault: boolean;
   builtin: boolean;
 }): EntryView & { slots: TemplateSlot[] } {
   const slots = slotsOfBody(input.body);
@@ -50,7 +47,6 @@ function draftEntry(input: {
     icon: 'list',
     kind: 'draft',
     order: input.order,
-    default: input.isDefault,
     builtin: input.builtin,
     slots,
     values: input.values,
@@ -74,7 +70,6 @@ export default definePlugin({
     if (kind === 'templates') importLegacy(ctx.storage, payload);
   },
   entries(ctx: PluginContext) {
-    const defaultId = getDefaultEntryId(ctx.storage);
     const out: EntryView[] = [
       draftEntry({
         entryId: BUILTIN_ENTRY_ID,
@@ -83,7 +78,6 @@ export default definePlugin({
         body: NEWTASK_REF_BODY,
         values: {},
         order: 0,
-        isDefault: defaultId === BUILTIN_ENTRY_ID,
         builtin: true,
       }),
     ];
@@ -97,7 +91,6 @@ export default definePlugin({
           body: row.body,
           values: varsOfRow(row.vars),
           order: Number(row.sort_order) + 1,
-          isDefault: defaultId === entryId,
           builtin: false,
         }),
       );
@@ -128,11 +121,6 @@ export default definePlugin({
       const params = paramsOf(raw);
       const result = removeTemplate(ctx.storage, params.id);
       return { ...result, ...listTemplates(ctx.storage) };
-    },
-    async setDefault(ctx, raw) {
-      const params = paramsOf(raw);
-      setDefaultEntry(ctx.storage, String(params.id || ''));
-      return listTemplates(ctx.storage);
     },
     async reorder(ctx, raw) {
       const params = paramsOf(raw);

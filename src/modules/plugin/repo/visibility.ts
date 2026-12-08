@@ -60,7 +60,7 @@ export function setScope(
 
 /**
  * 设 scope 的「新建页」默认入口：先清后设，保证至多一行 is_default=1。
- * entryId 传空 = 跟随插件默认（清掉本 scope 的配置）。
+ * entryId 传空 = 不指定（清掉本 scope 的配置，主按钮落空白任务页）。
  */
 export function setDefault(scopeKey: string, entryId: string, conn?: DbApi): void {
   const at = Date.now();

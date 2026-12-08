@@ -17,7 +17,7 @@ export class PluginVisibilityAction extends ActionBase<typeof input> {
     render: (d: any) => {
       const rows = Array.isArray(d?.entries) ? d.entries : [];
       return [
-        `${d?.scopeKey || ''}：${rows.length} 条可见性配置；新建页默认：${d?.defaultEntryId || '跟随插件默认'}`,
+        `${d?.scopeKey || ''}：${rows.length} 条可见性配置；新建页默认：${d?.defaultEntryId || '不指定（空白任务页）'}`,
         ...rows.map((r: any) => `  ${r.visible ? '●' : '○'} ${r.isDefault ? '★' : ' '} ${r.entryId}  #${r.sortOrder}`),
       ].join('\n');
     },

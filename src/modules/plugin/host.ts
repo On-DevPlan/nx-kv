@@ -358,7 +358,7 @@ export async function getVisibility(scopeKey: string): Promise<VisibilityView> {
   return visibilityView(scopeKey);
 }
 
-/** 设某个 scope 的「新建页」默认入口；entryId 为空 = 跟随插件默认。 */
+/** 设某个 scope 的「新建页」默认入口；entryId 为空 = 不指定（主按钮落空白任务页）。 */
 export async function setDefaultEntry(scopeKey: string, entryId: string): Promise<VisibilityView> {
   ensureDbScope();
   if (!isScopeKey(scopeKey)) throw badInput(`非法 scopeKey：${scopeKey}（应为 topic:/repo:/group:）`);

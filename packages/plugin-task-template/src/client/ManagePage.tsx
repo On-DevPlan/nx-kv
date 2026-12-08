@@ -1,5 +1,5 @@
-// 插件自管理页（左下角「任务模板」条目）：模板列表 + 新建/编辑/设默认/排序/删除。
-// 这是插件自己的内部 setting，宿主只提供 PluginClientApi。
+// 插件自管理页（左下角「任务模板」条目）：模板列表 + 新建/编辑/拖拽排序/删除。
+// 「新建页默认入口」由宿主按主题配置（新建任务下拉里的「配置新建页行为…」），插件不再持有默认项。
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 
@@ -8,7 +8,6 @@ interface TemplateView {
   name: string;
   body: string;
   builtin: boolean;
-  default: boolean;
   scope: string[];
   vars: Record<string, string>;
   sortOrder: number;
@@ -16,7 +15,6 @@ interface TemplateView {
 }
 
 interface TemplateData {
-  defaultId: string;
   templates: TemplateView[];
 }
 
@@ -29,23 +27,25 @@ const NEW_BODY = `## 背景
 ## 约束
 - …`;
 
+/** 拖拽落点：before = 插到该行之前，after = 之后。 */
+type DropPos = 'before' | 'after';
+
 export default function ManagePage({ api }: { api: PluginClientApi }) {
   const [data, setData] = useState<TemplateData | null>(null);
   const [editing, setEditing] = useState<{ id: string; name: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState('');
+  const [dragId, setDragId] = useState('');
+  const [drop, setDrop] = useState<{ id: string; pos: DropPos } | null>(null);
 
   const apply = (result: any) => {
-    if (result && Array.isArray(result.templates)) {
-      setData({ defaultId: String(result.defaultId || ''), templates: result.templates });
-    }
+    if (result && Array.isArray(result.templates)) setData({ templates: result.templates });
   };
 
   const load = async () => {
     setBusy(true);
     try {
-      const d = await api.rpc('listTemplates');
-      setData(d);
+      setData(await api.rpc('listTemplates'));
     } catch (e) {
       api.toast(String((e as Error).message || e));
     } finally {
@@ -56,6 +56,22 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
   useEffect(() => {
     void load();
   }, []);
+
+  // 删除确认：Esc 或点行外取消
+  useEffect(() => {
+    if (!confirmId) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setConfirmId(''); };
+    const onDown = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el?.closest(`[data-row-id="${confirmId}"]`)) setConfirmId('');
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [confirmId]);
 
   const startNew = () => setEditing({ id: '', name: '', body: NEW_BODY });
   const startEdit = (t: TemplateView) => setEditing({ id: t.id, name: t.name, body: t.body });
@@ -82,19 +98,6 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
     }
   };
 
-  const setDefault = async (t: TemplateView) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      apply(await api.rpc('setDefault', { id: t.id }));
-      api.toast(`插件默认模板已设为「${t.name}」`);
-    } catch (e) {
-      api.toast(String((e as Error).message || e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const remove = async (t: TemplateView) => {
     if (busy) return;
     setBusy(true);
@@ -109,16 +112,18 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
     }
   };
 
-  const move = async (index: number, delta: number) => {
-    if (!data || busy) return;
-    const ids = data.templates.map((t) => t.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    if (data.templates[index]?.builtin || data.templates[target]?.builtin) return;
-    const next = [...ids];
-    const tmp = next[index]!;
-    next[index] = next[target]!;
-    next[target] = tmp;
+  /** 把拖拽行插到目标行的前/后；内置模板固定第一，不能拖也不能被越过。 */
+  const commitDrop = async (target: TemplateView, pos: DropPos) => {
+    const moving = templates.find((t) => t.id === dragId);
+    setDrop(null);
+    setDragId('');
+    if (!data || !moving || busy || moving.builtin || target.id === moving.id) return;
+    const rest = templates.filter((t) => t.id !== moving.id);
+    let at = rest.findIndex((t) => t.id === target.id);
+    if (at < 0) return;
+    if (pos === 'after') at += 1;
+    if (at < 1) at = 1; // 内置行永远在最前
+    const next = [...rest.slice(0, at), moving, ...rest.slice(at)].map((t) => t.id);
     setBusy(true);
     try {
       apply(await api.rpc('reorder', { ids: next }));
@@ -130,6 +135,9 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
   };
 
   const templates = data?.templates || [];
+  const custom = templates.filter((t) => !t.builtin).length;
+
+  const icon = (name: string, fallback: string) => api.renderIcon?.(name, 16) ?? fallback;
 
   return (
     <div className="rp-page tpl-page">
@@ -137,7 +145,9 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
         <div className="title-block">
           <h2><span className="plug-h2-ico">{api.renderIcon?.('template', 18)}</span>任务模板</h2>
           <p className="muted tpl-head-note">
-            新建任务时的正文骨架。主题没有单独配置「新建页行为」时，插件默认模板是回落项；带 {'{{槽位}}'} 的模板会先进入参数填写页。
+            新建任务时的正文骨架；带 {'{{槽位}}'} 的模板会先进入参数填写页。
+            <br />
+            拖拽左侧手柄调整顺序；默认打开哪一项，由新建任务下拉的「配置新建页行为…」决定。
           </p>
         </div>
         <div className="acts">
@@ -172,58 +182,131 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
       {busy && !templates.length ? <div className="muted" style={{ padding: 8 }}>读取模板…</div> : null}
 
       <div className="tpl-mng-list">
-        {templates.map((t, index) => (
-          <div className="tpl-mng-row" key={t.id}>
-            <span className="tpl-mng-grip" aria-hidden>⋮</span>
-            <div className="tpl-mng-main">
-              <div className="tpl-mng-line">
-                <span className="tpl-mng-name">{t.name}</span>
-                {t.default ? <span className="tpl-badge">插件默认</span> : null}
-                {t.builtin ? <span className="tpl-badge soft">内置</span> : null}
+        {templates.map((t) => {
+          const dropping = drop?.id === t.id;
+          const cls = [
+            'tpl-mng-row',
+            t.builtin ? 'is-builtin' : '',
+            dragId === t.id ? 'is-dragging' : '',
+            dropping ? `is-drop-${drop?.pos}` : '',
+          ].filter(Boolean).join(' ');
+          return (
+            <div
+              className={cls}
+              key={t.id}
+              data-row-id={t.id}
+              draggable={!t.builtin}
+              onDragStart={(e) => {
+                if (t.builtin) return;
+                setDragId(t.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', t.id);
+              }}
+              onDragOver={(e) => {
+                if (!dragId || t.builtin) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                const pos: DropPos = e.clientY < box.top + box.height / 2 ? 'before' : 'after';
+                setDrop({ id: t.id, pos });
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                if (drop?.id === t.id) setDrop(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                void commitDrop(t, drop?.pos ?? 'before');
+              }}
+              onDragEnd={() => {
+                setDragId('');
+                setDrop(null);
+              }}
+            >
+              <span
+                className="tpl-mng-grip"
+                title={t.builtin ? '内置模板固定在最前' : '拖拽调整顺序'}
+                aria-hidden
+              >
+                {t.builtin ? icon('lock', '·') : icon('grip', '⋮⋮')}
+              </span>
+              <div className="tpl-mng-main">
+                <div className="tpl-mng-line">
+                  <span className="tpl-mng-name" title={t.name}>{t.name}</span>
+                </div>
+                <div className="tpl-card-sum">{summaryOf(t.body, t.name) || '（空模板）'}</div>
+              </div>
+              <div className="tpl-mng-meta">
+                {t.builtin ? <span className="tpl-badge">内置 · 固定第一</span> : null}
                 {t.slots.length ? <span className="tpl-badge soft">{t.slots.length} 个槽位</span> : null}
               </div>
-              <div className="tpl-card-sum">{summaryOf(t.body) || '（空模板）'}</div>
+              <div className="tpl-mng-acts" onClick={(e) => e.stopPropagation()}>
+                {!t.builtin ? (
+                  confirmId === t.id ? (
+                    <span className="tpl-confirm">
+                      <span className="tpl-confirm-q">删除？</span>
+                      <button
+                        type="button"
+                        className="tpl-text-btn is-danger"
+                        disabled={busy}
+                        onClick={() => void remove(t)}
+                      >
+                        删除
+                      </button>
+                      <button
+                        type="button"
+                        className="tpl-text-btn"
+                        disabled={busy}
+                        onClick={() => setConfirmId('')}
+                      >
+                        取消
+                      </button>
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="tpl-icon-btn"
+                        title="编辑模板"
+                        aria-label="编辑模板"
+                        disabled={busy}
+                        onClick={() => startEdit(t)}
+                      >
+                        {icon('edit', '✎')}
+                      </button>
+                      <button
+                        type="button"
+                        className="tpl-icon-btn"
+                        title="删除模板"
+                        aria-label="删除模板"
+                        disabled={busy}
+                        onClick={() => setConfirmId(t.id)}
+                      >
+                        {icon('trash', '×')}
+                      </button>
+                    </>
+                  )
+                ) : null}
+              </div>
             </div>
-            <div className="tpl-mng-acts">
-              {!t.builtin ? (
-                <button type="button" className="iconbtn" title="编辑" disabled={busy} onClick={() => startEdit(t)}>
-                  编辑
-                </button>
-              ) : null}
-              {!t.default ? (
-                <button type="button" className="iconbtn" title="设为插件默认（主题未配置时回落）" disabled={busy} onClick={() => void setDefault(t)}>
-                  设默认
-                </button>
-              ) : null}
-              <button type="button" className="iconbtn" title="上移" disabled={busy || t.builtin} onClick={() => void move(index, -1)}>
-                ↑
-              </button>
-              <button type="button" className="iconbtn" title="下移" disabled={busy || t.builtin} onClick={() => void move(index, 1)}>
-                ↓
-              </button>
-              {!t.builtin ? (
-                confirmId === t.id ? (
-                  <>
-                    <button type="button" className="iconbtn" disabled={busy} onClick={() => void remove(t)}>确认删除</button>
-                    <button type="button" className="iconbtn" disabled={busy} onClick={() => setConfirmId('')}>取消</button>
-                  </>
-                ) : (
-                  <button type="button" className="iconbtn" disabled={busy} onClick={() => setConfirmId(t.id)}>删除</button>
-                )
-              ) : null}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
+
+      {data && !custom ? (
+        <div className="tpl-empty">
+          <span>还没有自定义模板，模板会出现在新建任务的下拉里。</span>
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={startNew}>新建模板</button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function summaryOf(body: string): string {
-  return String(body || '')
+function summaryOf(body: string, name = ''): string {
+  const lines = String(body || '')
     .split('\n')
     .map((line) => line.trim().replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+/, ''))
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(' · ');
+    .filter((line) => line && !/^([-*_=]\s*){3,}$/.test(line) && line !== name);
+  return lines.slice(0, 2).join(' · ');
 }

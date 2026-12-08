@@ -68,14 +68,10 @@ test('插件宿主与 task-template：入口/草稿/CRUD/可见性/开关', asyn
     const cleared = await host.setDefaultEntry('topic:abc', '');
     assert.equal(cleared.defaultEntryId, '', '空 entryId = 不指定（空白任务页，#286）');
 
-    // 默认入口 + 删除回落
-    const def = await host.callRpc('task-template', 'setDefault', { id: entryId });
-    assert.equal(def.defaultId, entryId);
-    entries = await host.listEntries({});
-    assert.equal(entries.defaultEntryId, '');
-    assert.equal(entries.defaultExplicit, false);
+    // 插件不再持有「默认模板」：删除只回 id，新建页默认归宿主主题配置
     const removed = await host.callRpc('task-template', 'removeTemplate', { id: entryId });
-    assert.equal(removed.defaultId, 'task-template:ref', '删默认回落内置');
+    assert.equal(removed.removed, entryId);
+    assert.equal('defaultId' in removed, false, '删除结果不再携带插件默认');
 
     // 全局开关
     await host.setPluginEnabled('task-template', false);
@@ -89,7 +85,7 @@ test('插件宿主与 task-template：入口/草稿/CRUD/可见性/开关', asyn
   }
 });
 
-test('v18 存量用户模板：v19 暂存 → v20 drop → 插件激活导入并保留默认/值', async () => {
+test('v18 存量用户模板：v19 暂存 → v20 drop → 插件激活导入并保留槽位值', async () => {
   const s = await createTestStore({ open: false, importLegacy: false });
   try {
     const raw = s.core.openRaw(s.dbPath);
@@ -130,7 +126,7 @@ test('v18 存量用户模板：v19 暂存 → v20 drop → 插件激活导入并
     const data = await host.callRpc('task-template', 'listTemplates');
     const old = data.templates.find((t) => t.id === 'task-template:t_old');
     assert.ok(old, '旧用户模板已进插件表');
-    assert.equal(old.default, true, '旧默认入口保留');
+    assert.equal('default' in old, false, '插件视图不再暴露默认标记');
     assert.equal(old.vars.目标, '旧值', '旧槽位值保留');
     const draft = await host.buildDraft({ entryId: old.id, values: { 目标: '新值' } });
     assert.ok(draft.body.includes('新值'), '旧模板仍可生成草稿');

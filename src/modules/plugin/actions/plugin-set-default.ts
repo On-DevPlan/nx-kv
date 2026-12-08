@@ -13,9 +13,9 @@ export class PluginSetDefaultAction extends ActionBase<typeof input> {
     id: 'plugin.set-default',
     cli: ['plugin', 'set-default'],
     http: ['POST', '/api/plugins/default'],
-    summary: '设某个 scope 的「新建页」默认入口（空 entryId = 跟随插件默认）',
+    summary: '设某个 scope 的「新建页」默认入口（空 entryId = 不指定，主按钮落空白任务页）',
     input,
-    render: (d: any) => `已设 ${d?.scopeKey || ''} 的默认入口：${d?.defaultEntryId || '跟随插件默认'}`,
+    render: (d: any) => `已设 ${d?.scopeKey || ''} 的默认入口：${d?.defaultEntryId || '不指定（空白任务页）'}`,
   })
   override async run(ctx: ActionInput<this['_input']>) {
     return service.setDefaultEntry(ctx.scopeKey, String(ctx.entryId || ''));

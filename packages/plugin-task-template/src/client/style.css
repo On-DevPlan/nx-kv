@@ -41,19 +41,65 @@
 .tpl-fill-empty{padding:8px 0}
 .tpl-fill-foot{display:flex;gap:8px;justify-content:flex-end;max-width:720px}
 
-/* 自管理页 */
+/* 自管理页：三栏行（名称/摘要 | 元信息 | 操作）+ 拖拽排序 */
+.tpl-page{max-width:900px}
 .tpl-mng-list{display:flex;flex-direction:column;gap:6px;min-width:0}
 .tpl-mng-row{
-  display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;
-  padding:8px 10px;border:1px solid var(--line,#E4E2DC);border-radius:9px;background:var(--paper,#fff);
+  display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:center;gap:10px;
+  padding:9px 12px;border:1px solid var(--line,#E4E2DC);border-radius:10px;background:var(--paper,#fff);
+  transition:border-color .12s,box-shadow .12s,background .12s;
 }
-.tpl-mng-grip{cursor:default;color:var(--mid,#8A8578);display:flex;align-items:center;justify-content:center}
-.tpl-mng-main{min-width:0}
-.tpl-mng-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
-.tpl-mng-name{font-size:12.5px;font-weight:600;color:var(--ink,#222)}
-.tpl-mng-acts{display:flex;align-items:center;gap:2px;flex-wrap:nowrap;justify-content:flex-end}
-.tpl-mng-acts .iconbtn{font-size:11px;padding:4px 6px;color:var(--mid,#8A8578);white-space:nowrap}
-.tpl-mng-acts .iconbtn:hover:not(:disabled){color:var(--ink,#222);background:var(--soft,#F1F0EC)}
+.tpl-mng-row[draggable="true"]{cursor:grab}
+.tpl-mng-row:hover{border-color:var(--line-strong,#C9C6BE);box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.tpl-mng-row.is-builtin{
+  background:var(--soft,#F1F0EC);box-shadow:inset 3px 0 0 var(--mdw-accent-line,#B7D4C8);
+}
+.tpl-mng-row.is-builtin:hover{box-shadow:inset 3px 0 0 var(--mdw-accent-line,#B7D4C8)}
+.tpl-mng-row.is-dragging{opacity:.45;border-style:dashed}
+.tpl-mng-row.is-drop-before{box-shadow:inset 0 2px 0 var(--mdw-accent,#2F6F5E)}
+.tpl-mng-row.is-drop-after{box-shadow:inset 0 -2px 0 var(--mdw-accent,#2F6F5E)}
+.tpl-mng-grip{
+  display:flex;align-items:center;justify-content:center;width:24px;height:30px;
+  border-radius:6px;color:var(--ink-2,#4B515A);user-select:none;
+}
+.tpl-mng-row:hover .tpl-mng-grip{background:var(--soft-2,#E4E2DC)}
+.tpl-mng-row.is-builtin .tpl-mng-grip{color:var(--faint,#8A8578);cursor:default}
+.tpl-mng-row.is-builtin:hover .tpl-mng-grip{background:transparent}
+.tpl-mng-main{min-width:0;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.tpl-mng-line{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0}
+.tpl-mng-name{
+  min-width:0;flex:0 1 auto;font-size:13px;font-weight:600;color:var(--ink,#222);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.tpl-mng-main .tpl-card-sum{
+  font-size:11.5px;color:var(--ink-2,#4B515A);line-height:1.55;
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.tpl-mng-meta{display:flex;align-items:center;gap:6px;flex:none}
+.tpl-mng-meta .tpl-badge{white-space:nowrap}
+.tpl-mng-acts{display:flex;align-items:center;gap:8px;flex:none;justify-content:flex-end}
+.tpl-icon-btn{
+  width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  border:0;border-radius:6px;background:transparent;color:var(--mid,#8A8578);cursor:pointer;
+}
+.tpl-icon-btn:hover:not(:disabled){background:var(--soft-2,#E4E2DC);color:var(--ink,#222)}
+.tpl-icon-btn:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);outline-offset:1px}
+.tpl-icon-btn:disabled{opacity:.45;cursor:default}
+.tpl-confirm{display:flex;align-items:center;gap:6px}
+.tpl-confirm-q{font-size:11.5px;color:var(--mid,#8A8578);white-space:nowrap}
+.tpl-text-btn{
+  height:28px;padding:0 9px;border:0;border-radius:6px;background:transparent;
+  font:inherit;font-size:11.5px;color:var(--ink-2,#4B515A);cursor:pointer;
+}
+.tpl-text-btn:hover:not(:disabled){background:var(--soft-2,#E4E2DC);color:var(--ink,#222)}
+.tpl-text-btn.is-danger{color:#B3261E;background:#FBECEA}
+.tpl-text-btn.is-danger:hover:not(:disabled){background:#F6DCD8}
+.tpl-text-btn:disabled{opacity:.45;cursor:default}
+.tpl-empty{
+  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+  padding:18px 14px;border:1px dashed var(--line,#E4E2DC);border-radius:10px;
+  font-size:12px;color:var(--mid,#8A8578);
+}
 .tpl-editor{
   display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--mdw-accent-line,#B7D4C8);
   border-radius:10px;background:var(--paper,#fff);

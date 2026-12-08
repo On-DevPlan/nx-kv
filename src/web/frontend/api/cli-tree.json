@@ -1925,7 +1925,7 @@
           "action": {
             "id": "plugin.set-default",
             "module": "plugin",
-            "summary": "设某个 scope 的「新建页」默认入口（空 entryId = 跟随插件默认）",
+            "summary": "设某个 scope 的「新建页」默认入口（空 entryId = 不指定，主按钮落空白任务页）",
             "usage": "plugin set-default",
             "http": "POST /api/plugins/default"
           },

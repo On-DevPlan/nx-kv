@@ -54,7 +54,7 @@ test('templates.json 导入：用户行进 plugin_legacy_data，builtin 不迁�
     assert.ok(ids.includes('task-template:ref'), '内置 ref 生成由插件代码声明');
     assert.ok(ids.includes('task-template:t_custom'), 'legacy 用户模板已进插件表');
     const custom = data.templates.find((t) => t.id === 'task-template:t_custom');
-    assert.equal(custom.default, true, 'defaultId → 插件默认入口');
+    assert.equal('default' in custom, false, '插件不再暴露「默认模板」（默认入口归宿主主题配置）');
     assert.equal(custom.vars.目标, '做点事', 'values → vars 原样');
   } finally {
     s.reset();

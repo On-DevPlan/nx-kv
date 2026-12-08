@@ -51,6 +51,21 @@ const MARK_ALIASES: Record<string, string[]> = {
 // 旧栈同口径：正文首个 `# ` 行是标题，归上方标题框管——画布不显示、emit 也不含它
 const stripTitle = (src: string): string => joinMdBlocks(liveBodyBlocks(src));
 
+// crepe 浮层菜单的 body 级宿主（#342）：带 .milkdown 类承接主题作用域（菜单整棵样式与
+// --crepe-* 变量都挂在 .milkdown 下，裸搬 body 会掉样式）。不搬出编辑区的后果：absolute
+// 菜单被 .mdw-lp 滚动容器 overflow 裁剪——任务页探出编辑区即被 dock 切掉、composer 里裁半截。
+// 斜杠菜单走 BlockEdit 的 slashMenu.root 官方配置进这里；链接浮层上游无配置口，
+// 由挂载 effect 的 MutationObserver 挪入。多编辑器实例（任务/旁路/composer）共享一个宿主。
+let floatHost: HTMLElement | null = null;
+function ensureFloatHost(): HTMLElement {
+  if (!floatHost?.isConnected) {
+    floatHost = document.createElement('div');
+    floatHost.className = 'mdw-float-host milkdown';
+    document.body.appendChild(floatHost);
+  }
+  return floatHost;
+}
+
 interface CrepeEditorProps {
   body: string;
   docKey?: string;
@@ -135,6 +150,8 @@ export default function CrepeEditor({
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
+        // 斜杠菜单 portal 到 body 级宿主：root 是 crepe→SlashProvider 的透传口（#342）
+        [Crepe.Feature.BlockEdit]: { slashMenu: { root: ensureFloatHost() } },
         // 附件图：正文里 src 是裸 fileId（nx-kv 约定），展示层映射成取文件接口，
         // attrs.src 仍是 fileId——序列化字节不动
         [Crepe.Feature.ImageBlock]: {
@@ -268,12 +285,22 @@ export default function CrepeEditor({
     };
     host.addEventListener('dblclick', onDbl);
 
+    // 链接浮层（悬停预览 / 编辑框）上游没有 root 配置口：出现即挪进浮层宿主（#342，同上）
+    const floatMo = new MutationObserver(() => {
+      const dest = ensureFloatHost();
+      for (const sel of ['.milkdown-link-preview', '.milkdown-link-edit']) {
+        host.querySelectorAll(sel).forEach((el) => dest.appendChild(el));
+      }
+    });
+    floatMo.observe(host, { childList: true, subtree: true });
+
     return () => {
       host.remove();
       emitter.cancel();
       emitterRef.current = null;
       if (crepeRef.current === crepe) crepeRef.current = null;
       host.removeEventListener('dblclick', onDbl);
+      floatMo.disconnect();
       settled.then(() => { void crepe.destroy(); });
     };
   }, [docKey]);

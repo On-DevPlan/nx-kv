@@ -10,7 +10,8 @@
 /* 字体口径（反馈定版）：正文一律 milkdown 原生（字体栈主题自带 --crepe-font-default 不动，
    字重还原 400——面板把整个 tab 内容设了 600（styles-v2/shell.css .flexlayout__tab））；
    仅标题 h1-h6 用标题框字体（原生衬线不要），粗细按等级递减——主题 reset 统一给了 400 */
-.mdw-crepe .milkdown{
+.mdw-crepe .milkdown,
+.mdw-float-host{
   /* 标题框字体：栈同步自 base.css body（custom property 的 inherit 只会继承「未定义」，绕不开） */
   --crepe-font-title: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
     "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -53,11 +54,17 @@
 .mdw-crepe .milkdown .milkdown-block-handle{gap:0}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item{width:24px;height:24px;padding:3px}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px}
-/* crepe 浮层菜单（斜杠命令 / 链接预览 / 链接编辑）主题给 z-index:10，会被 .mdw-prog(30)/.mdw-fmt-menu(40)
-   压住——提到 50（仍在 .mdw-main 容器查询栈上下文内，只解决编辑器内部遮挡，#339） */
-.mdw-crepe .milkdown .milkdown-slash-menu,
-.mdw-crepe .milkdown .milkdown-link-preview,
-.mdw-crepe .milkdown .milkdown-link-edit{z-index:50}
+/* crepe 浮层菜单已搬进 body 级浮层宿主（.mdw-float-host，机制见 crepe-editor.tsx #342）：
+   留在编辑区会被 .mdw-lp 滚动容器 overflow 裁剪——探出即被切，任务页压到 dock、composer 里裁半截。
+   宿主带 .milkdown 类承接主题作用域；z 提到 110 与 sel/atpick/fmt 同档（主题 z:10 到根栈压不过侧栏 100） */
+.mdw-float-host .milkdown-slash-menu,
+.mdw-float-host .milkdown-link-preview,
+.mdw-float-host .milkdown-link-edit{z-index:110}
+/* 斜杠菜单是长列表：限高内部滚动，向上翻转不再顶出视口（曾把首项顶到 -164px，#342） */
+.mdw-float-host .milkdown-slash-menu{max-height:min(420px,60vh);overflow:auto}
+/* 宿主本体不可见不可点；菜单是绝对定位子元素，照常收事件与定位 */
+.mdw-float-host{pointer-events:none}
+.mdw-float-host > *{pointer-events:auto}
 /* 划选底色回浅绿（#338）：crepe 主题 reset 把 selection 染成 --crepe-color-selected（#d5d5d5 灰），
    特异性高于 editor.css 的 .mdw-lp ::selection；用同结构多一层类盖回，选区面板的淡绿底才回得来 */
 .mdw-crepe .milkdown .ProseMirror *::selection,

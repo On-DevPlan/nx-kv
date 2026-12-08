@@ -109,8 +109,12 @@ export async function loadPluginServer(manifest: DevManifest): Promise<NxkvPlugi
     throw new Error(`插件 api 不支持：${String(plugin.api)}`);
   }
   if (!plugin.name || !plugin.version) throw new Error('插件缺少 name / version');
-  if (typeof plugin.entries !== 'function' || typeof plugin.buildDraft !== 'function') {
-    throw new Error('插件缺少 entries() / buildDraft()');
+  // 必填跟占用走（与 SDK definePlugin / runtime registry 同口径）：占 pretask 入口才成对必填；
+  // 纯 gettask / candidates / rpc+页面 插件（skill-ref、perf）不写假实现。
+  const hasPretask = typeof plugin.entries === 'function' || typeof plugin.buildDraft === 'function';
+  if (hasPretask) {
+    if (typeof plugin.entries !== 'function') throw new Error('占 pretask 入口的插件缺少 entries()');
+    if (typeof plugin.buildDraft !== 'function') throw new Error('占 pretask 入口的插件缺少 buildDraft()');
   }
   if (plugin.rpc && typeof plugin.rpc !== 'object') throw new Error('插件 rpc 必须是对象');
   return plugin;

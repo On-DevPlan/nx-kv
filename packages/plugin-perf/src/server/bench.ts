@@ -1,10 +1,9 @@
-// perf 服务：本机 CLI 启动基准 —— spawn 真实 CLI 计 wall time（hyperfine 同款口径：
-// 预热 + 多次实测，p95 线性插值分位）；node 空载作基线，两者 p50 之比即「启动税」倍数。
-// 结果只留 serve 进程内存（重启即失、重跑即得）——性能档案不进业务 schema。
+// CLI 启动基准（#341 从 src/modules/perf/service.ts 移植为插件实现）：
+// spawn 真实 CLI 计 wall time（hyperfine 同款口径：预热 + 多次实测，p95 线性插值分位）；
+// node 空载作基线，两者 p50 之比即「启动税」倍数。结果只留 serve 进程内存（重启即失、重跑即得）。
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { external, notFound } from '../../core/errors.js';
 
 export interface RunStat {
   warmup: number;
@@ -45,6 +44,11 @@ const RUN_TIMEOUT_MS = 60_000;
 /** routes --json：全模块加载的代表命令（#337：启动税与业务无关，--help 同价） */
 const CLI_ARGS = ['bin/kv.mjs', 'routes', '--json'];
 
+/** 开发期开关：基准以仓库根为工作目录（能 spawn bin/kv.mjs）；线上/宿主目录里不可用。 */
+export function benchAvailable(): boolean {
+  return existsSync(resolve(process.cwd(), 'bin/kv.mjs'));
+}
+
 /** #337 深度拆账（temp/perf-337/REPORT.md）的存档快照，面板固定展示作对照 */
 const BASELINE = {
   date: '2026-12-08',
@@ -67,12 +71,12 @@ export function lastReport(): PerfReport | null {
   return last;
 }
 
-/** 单次运行计时：退出码非 0 / 超时 / spawn 失败都按 external 报（性能工具不该 500 语义混入业务码） */
+/** 单次运行计时：退出码非 0 / 超时 / spawn 失败都按普通 Error 报（宿主 HTTP 层统一包装） */
 function once(execPath: string, args: string[], cwd: string): Promise<number> {
   return new Promise((res, rej) => {
     const t0 = performance.now();
     const child = spawn(execPath, args, { cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-    const fail = (why: string) => rej(external(`perf 基准运行失败：${why}`));
+    const fail = (why: string) => rej(new Error(`perf 基准运行失败：${why}`));
     const timer = setTimeout(() => {
       child.kill();
       fail(`超时（${RUN_TIMEOUT_MS / 1000}s）`);
@@ -90,7 +94,7 @@ function once(execPath: string, args: string[], cwd: string): Promise<number> {
 /** 分位用线性插值（hyperfine 口径，#337 REPORT 同款） */
 function statOf(warmup: number, samples: number[]): RunStat {
   const s = [...samples].sort((a, b) => a - b);
-  if (s.length === 0) throw external('perf：无样本');
+  if (s.length === 0) throw new Error('perf：无样本');
   const q = (p: number): number => {
     const idx = (s.length - 1) * p;
     const lo = Math.floor(idx);
@@ -112,8 +116,8 @@ function statOf(warmup: number, samples: number[]): RunStat {
 
 export async function runBench(opts: { runs: number; warmup: number }): Promise<PerfReport> {
   const cwd = process.cwd();
-  if (!existsSync(resolve(cwd, 'bin/kv.mjs'))) {
-    throw notFound('找不到 bin/kv.mjs —— perf 基准以仓库根为工作目录，请在仓库根起 serve');
+  if (!benchAvailable()) {
+    throw new Error('找不到 bin/kv.mjs —— perf 基准以仓库根为工作目录，请在仓库根起 serve');
   }
   const { runs, warmup } = opts;
   const bench = async (label: string, args: string[]): Promise<BenchTarget> => {

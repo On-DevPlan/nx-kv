@@ -97,16 +97,21 @@ export async function pretaskDraft(
   });
 }
 
-/** 插件自有 RPC（插件管理页 / 目录批注页用）；ctx 由宿主页面透传给插件 server。 */
+/**
+ * 插件自有 RPC（插件管理页 / 目录批注页用）；ctx 由宿主页面透传给插件 server。
+ * opts.timeoutMs：慢 rpc（如跑一轮基准要 20s+）显式放宽，缺省走 api 客户端的 30s。
+ */
 export async function pluginRpc<T = any>(
   pluginId: string,
   method: string,
   params?: unknown,
   ctx?: PretaskContext,
+  opts?: { timeoutMs?: number },
 ): Promise<T> {
   return api<T>('/api/plugins/rpc', {
     method: 'POST',
     body: { pluginId, method, params, ctx },
+    timeoutMs: opts?.timeoutMs,
   });
 }
 

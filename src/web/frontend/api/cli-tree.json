@@ -2162,45 +2162,6 @@
       ]
     },
     {
-      "name": "perf",
-      "path": [
-        "perf"
-      ],
-      "action": null,
-      "children": [
-        {
-          "name": "run",
-          "path": [
-            "perf",
-            "run"
-          ],
-          "action": {
-            "id": "perf.run",
-            "module": "perf",
-            "summary": "跑一轮本机 CLI 启动基准（预热 + 多次实测，输出 p50/p95 与启动税倍数；约 runs×3s）",
-            "usage": "perf run",
-            "http": "POST /api/perf/run"
-          },
-          "children": []
-        },
-        {
-          "name": "show",
-          "path": [
-            "perf",
-            "show"
-          ],
-          "action": {
-            "id": "perf.show",
-            "module": "perf",
-            "summary": "读最近一次 CLI 启动基准结果（JSON；没跑过返回 null）",
-            "usage": "perf show",
-            "http": "GET /api/perf/show"
-          },
-          "children": []
-        }
-      ]
-    },
-    {
       "name": "file",
       "path": [
         "file"

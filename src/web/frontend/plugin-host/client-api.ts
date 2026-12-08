@@ -70,7 +70,7 @@ export function buildPluginClientApi({
     pluginId,
     ctx,
     entry,
-    rpc: (method, params) => pluginRpc(pluginId, method, params, ctx),
+    rpc: (method, params, opts) => pluginRpc(pluginId, method, params, ctx, opts),
     host: {
       get: async (path, params) => {
         if (!path.startsWith('/api/')) throw new Error('host.get 只允许 /api/ 路径');

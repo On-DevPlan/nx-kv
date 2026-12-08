@@ -1,4 +1,4 @@
-/* ---- CLI 性能面板（perf 页，#341）----
+/* ---- CLI 性能插件（bench 页，#341）----
  * 卡片行 + 逐次样本行 + #337 存档块；数字用表格数字字体对齐，避免逐次刷新跳动。 */
 .perf-wrap { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; }
 .perf-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

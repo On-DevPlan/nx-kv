@@ -91,10 +91,6 @@ import type {
   LocaltaskUpdateAction,
 } from '../../../modules/localtask/actions/_manifest.generated.js';
 import type {
-  PerfRunAction,
-  PerfShowAction,
-} from '../../../modules/perf/actions/_manifest.generated.js';
-import type {
   PluginCandidatesAction,
   PluginContextAction,
   PluginEntriesAction,
@@ -421,10 +417,6 @@ export interface ApiClient {
   timegoalShow(input?: z.input<InstanceType<typeof TimegoalShowAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof TimegoalShowAction>['run']>>>;
 /** 更新本目录 timegoal 的提示词（可选同时改时长，--duration；保留起点，不重置计时） */
   timegoalUpdate(input: z.input<InstanceType<typeof TimegoalUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof TimegoalUpdateAction>['run']>>>;
-/** 跑一轮本机 CLI 启动基准（预热 + 多次实测，输出 p50/p95 与启动税倍数；约 runs×3s） */
-  run(input?: z.input<InstanceType<typeof PerfRunAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PerfRunAction>['run']>>>;
-/** 读最近一次 CLI 启动基准结果（JSON；没跑过返回 null） */
-  perfShow(): Promise<Awaited<ReturnType<InstanceType<typeof PerfShowAction>['run']>>>;
 /** 取附件本体：面板内联预览；CLI 打印本机路径 */
   content(input: z.input<InstanceType<typeof FileContentAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof FileContentAction>['run']>>>;
 /** 查单个附件的元数据与本机路径 */
@@ -1432,18 +1424,6 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/timegoals`;
       const body = { "cwd": inp["cwd"], "prompt": inp["prompt"], "duration": inp["duration"] };
       return (await transport.request("PATCH", path, body)) as Awaited<ReturnType<InstanceType<typeof TimegoalUpdateAction>['run']>>;
-    },
-    // action: perf.run
-    async run(input?: z.input<InstanceType<typeof PerfRunAction>['_input']>) {
-      const inp = input ?? ({} as z.input<InstanceType<typeof PerfRunAction>['_input']>);
-      const path = `/api/perf/run`;
-      const body = { "runs": inp["runs"], "warmup": inp["warmup"] };
-      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PerfRunAction>['run']>>;
-    },
-    // action: perf.show
-    async perfShow() {
-      const path = `/api/perf/show`;
-      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof PerfShowAction>['run']>>;
     },
     // action: file.content
     async content(input: z.input<InstanceType<typeof FileContentAction>['_input']>) {

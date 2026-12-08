@@ -17,6 +17,3 @@ function singleton(view: string, component: string, title: string): RoutePage {
 }
 
 export const reposPage = singleton('repos', 'repos', '仓库管理');
-
-/** CLI 性能基准（#341）：同样是单例页——地址就是身份，无参数。 */
-export const perfPage = singleton('perf', 'perf', 'CLI 性能');

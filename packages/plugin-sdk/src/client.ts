@@ -19,7 +19,7 @@ export interface PluginClientApi {
   ctx: PretaskContext;
   /** entry-form 页面才有。 */
   entry?: EntryView;
-  rpc<T = any>(method: string, params?: unknown): Promise<T>;
+  rpc<T = any>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T>;
   /** 请求宿主 HTTP（只允许 /api/ 路径）；缺上下文时用它自行构造内容。 */
   host: {
     get<T = any>(path: string, params?: Record<string, string | number | boolean | null | undefined>): Promise<T>;

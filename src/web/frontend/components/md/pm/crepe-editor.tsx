@@ -16,7 +16,6 @@ import { toggleMark } from '@milkdown/prose/commands';
 // 官方尾段插件：文档末尾不是段落/标题就补一个空段——图片/代码块在末尾时下方仍可点击续写
 import { trailing } from '@milkdown/kit/plugin/trailing';
 import { looksLikeFileId } from '../../../../../shared/attach.js';
-import { collapseBrLines } from '../../../../../shared/br-lines.js';
 import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
@@ -98,11 +97,13 @@ export default function CrepeEditor({
   onAnchorClickRef.current = onAnchorClick;
   const blockTextRef = useRef<BlockText>((node) => node.textContent);
   // crepe 当前正文（自身 emit 的最新值，**归一化形态**）：外部 body 变化靠它判重，避免回声同步。
-  // 两侧必须同形——曾出现比对侧单独 stripTitle 而 lastMdRef 存原文的错位：引用块带空段
-  // （序列化成 <br />）这类结构 split/join 非恒等 → 打字中被误判成外部改动 → replaceWith 回灌，
-  // 新敲的空段被吞、光标弹回块尾（「块内多次换行自动回退」的根因）。
-  // br-lines 归一与 stripTitle 同理必须两侧同形（#331：存量正文里聊天带出的 <br /> 行）。
-  const lastMdRef = useRef(stripTitle(collapseBrLines(body)));
+  // 两侧必须同形（同走 stripTitle），且**任何一侧都不许单独洗 br 行**（#338 回退根因）：
+  // milkdown 7.23 起空段落 ⇄ `<br />` 占位行原生稳定往返（remark-preserve-empty-line，
+  // 序列化空段落 = `<br />` 行、解析时折回空段落）。#331 曾只在比对侧 collapseBrLines——
+  // 用户敲出的空段被 emit 成占位行后，比对侧洗掉它 → 误判外部变更 → replaceWith 回灌，
+  // 新敲的空段被吞、光标弹回（列表/文字多换行即回退）。读入侧也不洗：占位行折回空段是
+  // 原生行为，聊天带来的存量 `<br />` 行正好还原成用户想要的空行。
+  const lastMdRef = useRef(stripTitle(body));
   const readyRef = useRef<Promise<unknown> | null>(null);
   const openFindRef = useRef<(() => void) | null>(null);
   const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
@@ -130,7 +131,7 @@ export default function CrepeEditor({
     root.replaceChildren(host);
     const crepe = new Crepe({
       root: host,
-      defaultValue: stripTitle(collapseBrLines(bodyRef.current)),
+      defaultValue: stripTitle(bodyRef.current),
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
@@ -280,8 +281,10 @@ export default function CrepeEditor({
   // 外部正文同步：附件粘贴/拖拽、外部刷新都直接改 body prop——不同步的话片段在编辑器里
   // 看不见，用户再打字会被 crepe 下一次 emit 覆盖掉（丢数据）。
   // body 含标题行（标题框管），比对与回灌都先剥掉：纯标题改动不打扰编辑器。
+  // 比对只走 stripTitle，与 lastMdRef 同形；空段落 ⇄ <br /> 占位行交给 milkdown 原生往返
+  //（不许单侧洗 br，见 lastMdRef 注释）。
   useEffect(() => {
-    const next = stripTitle(collapseBrLines(body));
+    const next = stripTitle(body);
     if (next === lastMdRef.current) return;
     const run = () => {
       const crepe = crepeRef.current;

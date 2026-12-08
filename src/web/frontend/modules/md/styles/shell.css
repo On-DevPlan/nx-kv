@@ -118,7 +118,7 @@
 .mdw-fmt-btn:hover{background:var(--soft,#F1F0EC);color:var(--mdw-accent)}
 .mdw-fmt-btn:focus-visible{outline:2px solid var(--mdw-accent-line);outline-offset:1px}
 .mdw-fmt-menu{
-  position:absolute;top:calc(100% + 4px);left:0;z-index:40;min-width:140px;
+  position:absolute;top:calc(100% + 4px);left:0;z-index:110;min-width:140px;
   padding:4px;border-radius:8px;border:1px solid var(--line,#E4E2DC);
   background:var(--paper,#fff);box-shadow:0 6px 18px rgba(20,22,26,.1);
 }

@@ -165,8 +165,10 @@
 
 .mdw-prog-note{flex:none;padding:8px 10px 10px;font-size:10.5px;color:var(--faint,#A9AEB4);border-top:1px solid var(--line,#E4E2DC);line-height:1.45}
 
+/* z-index 110：划选浮菜单要压过常驻 chrome——浮出侧栏(100)/面包屑(101)/任务悬卡(103)，
+   但让位给瞬态 toast(120)/拖拽提示(130)/模态遮罩(140+)（#339） */
 .mdw-sel-menu{
-  position:fixed;z-index:80;min-width:200px;background:var(--paper,#fff);
+  position:fixed;z-index:110;min-width:200px;background:var(--paper,#fff);
   border:1px solid var(--line,#E4E2DC);border-radius:8px;box-shadow:0 6px 20px rgba(20,22,26,.12);padding:4px;
 }
 .mdw-sel-menu.kind-format{min-width:0;padding:3px}

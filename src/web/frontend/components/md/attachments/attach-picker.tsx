@@ -9,6 +9,7 @@
 // 图片 ![名](fileId)、其他 [名](fileId)），不发明新方言。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { endpointOf, normAttachment, docIdOfLocator } from './attach-common.js';
 import type {
   Attachment,
@@ -221,7 +222,7 @@ export default function AttachPicker({
     return false;
   };
 
-  return (
+  return createPortal(
     <div className="mdw-atpick" role="dialog" aria-label="选择附件" style={position}>
       <div className="mdw-atpick-search">
         <input
@@ -353,6 +354,7 @@ export default function AttachPicker({
           }}
         />
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import type { SelectionInfo } from '../editor/types.js';
 
 const FMT = [
@@ -15,7 +16,9 @@ interface SelMenuProps {
 
 export default function SelMenu({ at, onFormat, onCopy, onCompose, onDelete }: SelMenuProps) {
   if (!at) return null;
-  return (
+  // portal 到 body：编辑区宿主是 FlexLayout 页签内容区（绝对定位盒子），行内 fixed 会被
+  // 祖先栈上下文困住、压不过浮出侧栏；外移到 body 才能在根栈里与侧栏(100)比 z-index（#339）
+  return createPortal(
     <div
       id="mdw-sel-menu"
       className="mdw-sel-menu open kind-format"
@@ -43,6 +46,7 @@ export default function SelMenu({ at, onFormat, onCopy, onCompose, onDelete }: S
         <span className="mdw-sel-sep" aria-hidden />
         <button type="button" className="mdw-sel-fmt-btn comment" title="评论 → 打开 md 编辑面板" onClick={onCompose}>评论</button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

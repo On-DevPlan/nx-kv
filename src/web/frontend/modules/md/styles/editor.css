@@ -1,6 +1,7 @@
 /* ─── @ 附件选择面板（#108）：圆角下拉 + 搜索框 + ↑↓ 选择 ─── */
+/* z-index 110：与 .mdw-sel-menu 同档，压过浮出侧栏(100)/面包屑(101)/任务悬卡(103)（#339） */
 .mdw-atpick{
-  position:fixed;z-index:70;width:320px;max-height:340px;overflow:hidden;
+  position:fixed;z-index:110;width:320px;max-height:340px;overflow:hidden;
   display:flex;flex-direction:column;
   border-radius:10px;border:1px solid var(--line,#E4E2DC);
   background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.12);

@@ -53,6 +53,11 @@
 .mdw-crepe .milkdown .milkdown-block-handle{gap:0}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item{width:24px;height:24px;padding:3px}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px}
+/* crepe 浮层菜单（斜杠命令 / 链接预览 / 链接编辑）主题给 z-index:10，会被 .mdw-prog(30)/.mdw-fmt-menu(40)
+   压住——提到 50（仍在 .mdw-main 容器查询栈上下文内，只解决编辑器内部遮挡，#339） */
+.mdw-crepe .milkdown .milkdown-slash-menu,
+.mdw-crepe .milkdown .milkdown-link-preview,
+.mdw-crepe .milkdown .milkdown-link-edit{z-index:50}
 /* 划选底色回浅绿（#338）：crepe 主题 reset 把 selection 染成 --crepe-color-selected（#d5d5d5 灰），
    特异性高于 editor.css 的 .mdw-lp ::selection；用同结构多一层类盖回，选区面板的淡绿底才回得来 */
 .mdw-crepe .milkdown .ProseMirror *::selection,

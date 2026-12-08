@@ -23,13 +23,14 @@ R2 按两份评审收敛为：组里高频的**添加成员 / 刷新状态**放�
 - [x] index.tsx：组动作按频率分流（信息条按钮 / 菜单上下文区）、删 RowMenu、注释收紧
 - [x] style.css：`.ta-more-label`、`.ta-bar .btn.is-open`；icons.tsx：IconExport
 - [x] pnpm typecheck / lint / build（index.tsx 571 行，与 main 持平）
-- [x] 隔离探针：before 7/7 复现页级更多=2；after 17/17（真实鼠标事件、页内全量计数、
-  刷新状态点穿只发 1 次 refCheck、零 pageerror）
+- [x] 隔离探针：before 7/7 复现页级更多=2；after 21/21（1440×900：真实鼠标事件、页内全量计数、
+  刷新状态点穿只发 1 次 refCheck、跨页 dir 展开态、零 pageerror）；1100×800 最终代码 19/19（未开 dir 段）
 - [x] 修复前后截图 → `.tool/ui/334/{before,after}-*.png`
 - [x] 回归测试 `components/tool-acts/bar.test.tsx` 9/9（含 task/doc kind 菜单原样、group 可访问名）
-- [x] 两个独立 sub agent 评审（量表 7.0→8.5/10、审美 7/10）→ 扣分项已修
-- [x] 全量门禁 `pnpm test`：R1、R2 代码均 exit 0（unit 1391/1391、vitest 88/88）；R4 收尾重跑
-- [x] 提交到新分支（`618bfd8d` + `f0dfa680` + R4，不合并 main、不推远端，等用户验收）
+- [x] 两个独立 sub agent 评审（量表 7.0→8.5→9.0/10、审美 7/10）→ 扣分项已修
+- [x] 全量门禁 `pnpm test`：R1、R2、最终代码（`c94fadd5`）均 exit 0（unit 1391/1391、vitest 88/88），
+  输出尾段落 `temp/test-334-out.txt`
+- [x] 提交到新分支（`618bfd8d` + `f0dfa680` + `c94fadd5`，不合并 main、不推远端，等用户验收）
 - [ ] timegoal reached 后按 ack done
 
 ## 本轮记录
@@ -39,16 +40,21 @@ R2 按两份评审收敛为：组里高频的**添加成员 / 刷新状态**放�
   复合 key、注释）；探针升级后 17/17；提交 618bfd8d；check reached:false（剩 18.1 分钟）
 - R3（15:04）：复评 8.5/10；测试三态拆分、plan 回写 → 提交 f0dfa680；check reached:false
 - R4（15:12）：复评剩余可修项——上下文区包成 `role="group"` + `aria-label`、测试头注释改口径、
-  信息条注释去掉不准确的「右侧」；探针加跨页回归（dir 页展开态）后 21/21
+  信息条注释去掉不准确的「右侧」；探针加跨页回归（dir 页展开态）后 21/21；提交 `c94fadd5`
+- R5（15:20）：独立复评 9.0/10，无代码缺陷，扣分全在证据链与交接文档——门禁输出落盘、
+  本文件补最终哈希与 21/21、before 记录的脚本漂移写明；窄窗口在最终代码上重跑 19/19
 
 ## 未采纳（附理由）
 
 - 信息条动作区右对齐（`margin-left:auto`）：既有布局，与本 bug 无关，不搭车改
 - 行级「更多」改纯图标：行级作用域，超出任务范围
-- before 基线不可重跑：共享构建产物，保留 `temp/probe-334-before.json` 作记录
+- before 基线不可重跑：共享构建产物已含修复；且 `temp/probe-334-before.json` 出自**旧版探针脚本**
+  （断言形状 `{headMore,barMore}`，现脚本 before 模式输出 `count=N`）——证据以该 JSON + `before-group.png` 为准
 
 ## 约束回顾
 
 - 分支 `fix/334-repos-group-dual-more`，用户验收前不合并 main
 - 槽位原型（slot-prototype.html）本次不涉及 → 总结里说明
 - 探针放 temp/，绝不碰真实队列（7877 在跑，勿动其数据；build 会共用 src/web/public，属已知行为）
+- 未探到的覆盖缺口：`default` 分支未单独跑（与 main 同一代码路径，`branchBoard` 为空）；
+  窄窗口（1100×800）记录在重拍默认宽度截图时被覆盖，磁盘上只剩控制台结果 19/19

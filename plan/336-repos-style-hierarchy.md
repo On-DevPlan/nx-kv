@@ -28,23 +28,33 @@
 
 ## TODO（完成即勾）
 
-- [x] 播种隔离库到真实密度（5 开发仓库 / 3 参考仓库 / 3 组 / 组级绑定），before 截图 7 张
+- [x] 播种隔离库到真实密度（5 开发仓库 / 6 参考仓库 / 3 组 / 组级与仓库级绑定），before 截图 6 机位
 - [x] index.tsx：branchbar + blocktabs 合并为 rp-toolbar；动作按钮类名 rp-toolbar-*
 - [x] block-tabs.tsx / repos-branch.css：tab 改下划线式；清死样式（rp-block-side 等无引用）
 - [x] branch-picker.tsx：浮层分组小标题（总览 / 项目组 / 未归组）；触发器加重
 - [x] repo-table.tsx / ref-block.tsx：展开 chips 加 chevron + aria-expanded；DocsEntry 加右箭头
 - [x] 列宽与行内层次 CSS（路径单行保尾截头、hover、操作列 352px、远程地址 18%）
-- [x] pnpm typecheck / lint / build（全 exit 0）+ vitest 88/88
-- [x] after 截图同机位 7 张 + 功能探针（工具行结构、tab 选中态、aria-expanded、
-  #334 回归：页级更多=1、「本组」区仍在）——运行中
-- [ ] 独立 sub agent 评审（量表）
-- [ ] 提交到 `fix/334-repos-group-dual-more`（不合并 main、不推远端）
+- [x] pnpm typecheck / lint / build（全 exit 0）+ vitest 88/88；3828ccb1 全量 `pnpm test` exit 0
+- [x] after 截图 6 机位 + 功能探针——终版 25/25（含路径 rtl 截断机制、参考表「展开全部」
+  点穿 7 条绑定、860px 窄窗口覆盖规则实测、#334 回归），零 pageerror
+- [x] 复评 8.0/10 → 扣分项全修：窄屏覆盖死代码（媒体查询挪文件尾）、空洞断言换机制断言、
+  注释残渍压缩、重复截图删除、plan 残渍更正
+- [x] 提交到 `fix/334-repos-group-dual-more`（3828ccb1 + 收尾提交，不合并 main、不推远端）
 - [ ] timegoal reached 后 ack done
 
 ## 本轮记录
 
 - R1（16:15）：方案与实现全部落地；三处根因各对应一组改动；过程中发现路径单行
   省略会把末段截掉（五行路径长得一样）→ 改用 direction:rtl 保尾截头
+- R2（16:35）：独立复评 8.0/10（三条投诉确认真实解决、#334 无回退）→ 扣分项全修；
+  探针 19→25 条（新增 rtl 机制断言、参考表 toggle 点穿、窄窗口 ≤900px 实测）
+
+## 遗留（未纳入本轮范围，可能是下一轮反馈源）
+
+- ref-panel（参考仓库管理弹窗）的展开控件与 rp-bind-more/toggle 共用一套新视觉
+  （实线 chip），但没有加 chevron 与 aria-expanded——本次范围只声明了仓库页两处，
+  弹窗里如果也要求「展开状态感」，需要单独一轮
+- 窄窗口实测是 860px（媒体查询断点 ≤900px）；900–1100px 区间未单独截屏
 
 ## 约束回顾
 

@@ -415,8 +415,7 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
     <div className="rp-table-wrap" id="rp-repos">
       <table className={'rp-table' + (isGroup ? ' rp-table-group' : '')}>
         <thead>
-          {/* 列宽之和 ≤ 100%（操作列 352px @min-width 1060 约占 33%）：
-              之前百分比加起来 82%，px 列被挤压，「更多」折到第二行（#336）。 */}
+          {/* 列宽之和 ≤ 100%——超约束时 px 列被挤压，操作会折行（#336）。 */}
           <tr>
             <th scope="col" style={{ width: '19%' }}>仓库</th>
             <th scope="col" style={{ width: '20%' }}>

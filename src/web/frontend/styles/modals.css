@@ -266,7 +266,7 @@
 }
 .rp-bind-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 3px; }
 .rp-bind-label { flex: 0 0 44px; font-size: 10px; color: var(--mid); }
-/* 展开控件（#336）：实线 chip + 旋转箭头 + aria-expanded——纯文字虚线按钮读不出「能展开」 */
+/* 展开控件（#336）：实线 chip + 旋转箭头 + aria-expanded，读得出「能展开」 */
 .rp-bind-more,
 .rp-bind-toggle {
   display: inline-flex;

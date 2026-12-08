@@ -372,9 +372,8 @@ export default function ReposView() {
         </div>
       </div>
 
-      {/* 工具行：左「看哪块」（下划线式 tab）· 右「搜 / 做」。之前信息条与切换条是
-          两张同高卡片上下叠着，层级读不出来（#336）；合并后工具行的底边线就是
-          选中 tab 下划线的基线。组分支保留绿左边线。 */}
+      {/* 工具行：左「看哪块」（下划线式 tab）· 右「搜 / 做」；
+          底边线是选中 tab 下划线的基线（#336）。组分支保留绿左边线。 */}
       <div className={'rp-toolbar' + (branchBoard ? ' is-group' : '')}>
         {kw ? null : <BlockTabs tabs={tabs} value={currentBlock} onChange={(id) => setBlock(id as BlockId)} />}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />

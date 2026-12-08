@@ -142,9 +142,8 @@
   color: var(--mid);
 }
 
-/* ─── 工具行（#336）：一块横条分三段——左「看哪块」· 中「搜」· 右「做」。
-     之前信息条与切换条是两张同高卡片上下叠着，层级读不出来；合并成一行后，
-     工具行的底边线就是选中 tab 下划线的基线。组分支保留绿左边线。 ─── */
+/* ─── 工具行（#336）：一块横条分三段——左「看哪块」· 右「搜 / 做」。
+     底边线是选中 tab 下划线的基线，导航与内容连成一体；组分支保留绿左边线。 ─── */
 .rp-toolbar {
   display: flex;
   align-items: center;
@@ -355,12 +354,6 @@
 }
 .rp-doc-del:hover { border-color: var(--danger); color: var(--danger); }
 
-/* 窄屏：工具行允许换行，别把表格挤到不可读 */
-@media (max-width: 900px) {
-  .rp-toolbar { gap: 8px; }
-  .rp-toolbar .rp-q { margin-left: 0; flex-basis: 200px; }
-}
-
 /* 组分支的操作列：5 个按钮（编辑/打开/删除/更多/移出本组）挤不进 250px，
  * 允许换行——比撑出横向滚动条好读（#143 实测：不换行时每行底部都多一条滑块）。 */
 .rp-acts-wrap {
@@ -433,6 +426,13 @@
   color: var(--ink-2);
 }
 .rp-sr-clear:hover { border-color: var(--mid); color: var(--ink); }
+
+/* 窄屏：工具行允许换行，别把表格挤到不可读。
+   放在文件尾——基础 .rp-toolbar .rp-q 在上面，覆盖规则必须晚于它才生效。 */
+@media (max-width: 900px) {
+  .rp-toolbar { gap: 8px; }
+  .rp-toolbar .rp-q { margin-left: 0; flex-basis: 200px; }
+}
 .rp-sr-sec {
   flex: none;
   font-family: var(--label);

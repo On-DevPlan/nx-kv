@@ -1,10 +1,11 @@
-// #331 空行被带成 <br /> 行：collapseBrLines（读入口径）与 stripPastedBr（粘贴口径）验证。
-// 场景：聊天窗口复制的纯文本把空行带成 `<br />` 行，进编辑器后 remark 解析成 html
-// 原子段落，序列化原样吐回——空行永久变 <br />，交付提示词随之带上。
+// #331 空行被带成 <br /> 行：stripPastedBr（粘贴口径）验证。
+// 场景：聊天窗口复制的纯文本把空行带成 `<br />` 行，milkdown 的 markdown 粘贴链路把它
+// 解析成「只含一个 html 原子的段落」；粘贴时换成真空段，编辑器里就是可退格的空行。
+// 读入/比对侧**不洗**（#338）：milkdown 7.23 空段落 ⇄ `<br />` 占位行原生稳定往返，
+// 单侧清洗会把合法占位行当垃圾 → 回声误判 → 整树回灌（见 crepe-editor.tsx lastMdRef 注释）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Fragment, Schema, Slice } from 'prosemirror-model';
-import { collapseBrLines, hasBrLine } from '../../src/shared/br-lines.js';
 import { stripPastedBr } from '../../src/web/frontend/components/md/pm/crepe-ext/br-paste.js';
 
 // 迷你 schema：doc > paragraph > (text | html)，与 milkdown 的 html 原子同形（inline、attrs.value）
@@ -30,23 +31,6 @@ const paraTexts = (slice) => {
   slice.content.forEach((n) => out.push(n.textContent));
   return out;
 };
-
-test('collapseBrLines：只由 <br> 变体组成的行 → 真空行，其余原样', () => {
-  const src = ['执行任务：', '<br />', '会携带<br/>:', '<BR>', '<br/>x', '结尾'].join('\n');
-  assert.deepEqual(collapseBrLines(src).split('\n'), ['执行任务：', '', '会携带<br/>:', '', '<br/>x', '结尾']);
-});
-
-test('collapseBrLines：幂等，CRLF 与缩进也认', () => {
-  const once = collapseBrLines('a\r\n  <br />\r\nb');
-  assert.equal(once, 'a\r\n\r\nb');
-  assert.equal(collapseBrLines(once), once);
-  assert.equal(collapseBrLines('没有 br'), '没有 br');
-});
-
-test('hasBrLine：行内嵌 <br> 不算命中', () => {
-  assert.equal(hasBrLine('a\n<br />\nb'), true);
-  assert.equal(hasBrLine('a\n会携带<br/>:\nb'), false);
-});
 
 test('stripPastedBr：只含 br-only html 原子的段落 → 真空段', () => {
   const slice = sliceOf([textPara('第一段'), brPara('<br />'), textPara('第二段')]);

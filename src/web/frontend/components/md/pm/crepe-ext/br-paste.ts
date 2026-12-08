@@ -1,8 +1,8 @@
 // 粘贴路径的 <br /> 清洗（#331）：聊天纯文本里的 `<br />` 行经 milkdown 的 markdown
-// 解析变成「只含一个 html 原子的段落」，序列化原样吐回——空行永久变 <br />。
-// transformPasted 挂视图直接 props（先于插件 props 生效检查），把这种段落换成真空段
-// （空段序列化 = 空行，空行语义保住）。只动顶层整段：行内 `<br>`（句子中间的）是
-// 用户原文，交给编辑者自己处理，不猜语义。
+// 粘贴链路变成「只含一个 html 原子的段落」——编辑器里退格/占位行为不对。transformPasted
+// 挂视图直接 props（先于插件 props 生效检查），把这种段落换成真空段，当场就是可退格的
+// 空行（序列化层面它仍写成 `<br />` 占位行，属 milkdown 原生往返口径，见 crepe-editor
+// lastMdRef 注释）。只动顶层整段：行内 `<br>`（句子中间的）是用户原文，不猜语义。
 import { Fragment, Slice } from '@milkdown/prose/model';
 import type { Node as PmNode } from '@milkdown/prose/model';
 

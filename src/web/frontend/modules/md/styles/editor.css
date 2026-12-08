@@ -69,9 +69,16 @@
    1.1M 懒包最后才注入，占位窗口里弹性列失去主子，附件 dock 整体上漂、挂载完成再跳回 */
 .mdw-crepe-loading{flex:1;min-height:0;overflow:auto;padding:24px;color:var(--mid,#838A93);font-size:12px}
 .mdw-lp-sheet{
-  /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160；左留白 52px 是面板窄列容器查询的既有口径（panels.css）
-     反馈：上下留白偏多——原 28/72 收到 16/32 */
-  max-width:1160px;margin:0 auto;padding:16px 120px 32px 120px;min-height:100%;box-sizing:border-box;
+  /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160——上限沿用；上下留白 16/32 同前 */
+  /* #340：限宽改比例口径（以「编辑列」实际宽度为准，容器查询）——黄金比 61.8%，两侧留白合计 38.2%；
+     max(…,720px) 托底窄列（比例算出过窄时行宽优先），左右 padding 随宽伸缩、上限 120 保宽屏正文宽；
+     ≤960 窄列由 panels.css 的容器覆盖接管 padding，下方 @container 让纸面占满 */
+  max-width:min(1160px, max(61.8%, 720px));margin:0 auto;
+  padding:16px clamp(24px, 6%, 120px) 32px;min-height:100%;box-sizing:border-box;
+}
+/* 窄容器（≤960 面板窄列）：纸面占满编辑列，不再按比例限宽 */
+@container mdwmain (max-width: 960px){
+  .mdw-lp-sheet{max-width:100%}
 }
 /* 彻底盖过全局 input/textarea:focus 的边框+光晕（编辑行零 chrome） */
 .mdw-lp input.mdw-lp-title,

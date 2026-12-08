@@ -77,9 +77,25 @@
 .rp-docs-entry:hover .rp-docs-entry-main { color: var(--ink); }
 .rp-docs-entry-n { font-size: 10.5px; color: var(--mid); }
 .rp-docs-entry:hover .rp-docs-entry-n { color: #2F6F5E; }
+/* 「查看详情」的右向箭头（#336）：chevron 朝下转 -90° 朝右，hover 轻推一下 */
+.rp-docs-entry-arrow { display: inline-flex; margin-left: 2px; transform: rotate(-90deg); }
+.rp-docs-entry:hover .rp-docs-entry-arrow { transform: rotate(-90deg) translateX(1px); }
 
-/* 主表：路径挪到仓库名下（原来单列一列太散） */
-.rp-name-path { display: block; font-size: 11px; margin-top: 2px; }
+/* 主表：路径挪到仓库名下（原来单列一列太散）。
+   #336：单行省略——完整路径折行会把名字列撑成三行，主次颠倒。
+   direction:rtl 是「保尾截头」：省略号出现在左侧，留下末段目录名（ASCII 路径
+   整段是一个 LTR run，写法不会翻转）；再配合 rtl 才能把 ellipsis 挤到开头。 */
+.rp-name-path {
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
 .rp-cell-docs { vertical-align: top; }
 .rp-cell-groups { vertical-align: top; }
 .rp-group-chip {

@@ -43,7 +43,7 @@ import { useRepoDelete } from './use-repo-delete.jsx';
 import RepoFormModal from './repo-form-modal.jsx';
 import BindRepoModal from './bind-modals.jsx';
 import RemoteModal from './remote-modal.jsx';
-import { IconBranch, IconDoc, IconDocs, IconExport, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
+import { IconDoc, IconDocs, IconExport, IconRefRepo, IconRepo, IconSync, IconUsers } from './icons.jsx';
 
 /** 一块的内容：仓库 / 参考仓库 / 文档（组分支里没有 docs）。 */
 type BlockId = 'repos' | 'refs' | 'docs';
@@ -372,35 +372,31 @@ export default function ReposView() {
         </div>
       </div>
 
-      {/* 分组信息条：当前分组 + 主操作；组里额外给「文档在右侧」的出口 */}
-      <div className={'rp-branchbar' + (branchBoard ? ' is-group' : '')}>
-        <span className="rp-branchbar-ico">
-          {branchBoard ? <IconBranch size={14} /> : <IconRepo size={14} />}
-        </span>
-        <span className="rp-branchbar-name">{branchBoard ? branchBoard.name : branch === BRANCH_DEFAULT ? 'default' : 'main'}</span>
-        {/* 搜索框之后：组里给文档与成员两个主操作；刷新与 main 同款。计数不重复——区块按钮已各报一次。 */}
+      {/* 工具行：左「看哪块」（下划线式 tab）· 右「搜 / 做」。之前信息条与切换条是
+          两张同高卡片上下叠着，层级读不出来（#336）；合并后工具行的底边线就是
+          选中 tab 下划线的基线。组分支保留绿左边线。 */}
+      <div className={'rp-toolbar' + (branchBoard ? ' is-group' : '')}>
+        {kw ? null : <BlockTabs tabs={tabs} value={currentBlock} onChange={(id) => setBlock(id as BlockId)} />}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />
-        <span className="rp-branchbar-acts">
+        <span className="rp-toolbar-acts">
           {branchBoard ? (
             <>
-              <button type="button" className="rp-branchbar-btn accent" title="组的文档收敛在右侧栏的文档列表里"
+              <button type="button" className="rp-toolbar-btn accent" title="组的文档收敛在右侧栏的文档列表里"
                 onClick={() => openBoardDoc(branchBoard)}>
                 <IconDoc size={13} /> 文档 {Number(branchBoard.docCount) || 0} →
               </button>
-              <button type="button" className="rp-branchbar-btn" title={`往分组「${branchBoard.name}」里加仓库`}
+              <button type="button" className="rp-toolbar-btn" title={`往分组「${branchBoard.name}」里加仓库`}
                 onClick={() => setImpBoardId(branchBoard.id)}>
                 <IconUsers size={13} /> 添加成员
               </button>
             </>
           ) : null}
-          <button type="button" className="rp-branchbar-btn" title="重新检查参考仓库的状态"
+          <button type="button" className="rp-toolbar-btn" title="重新检查参考仓库的状态"
             onClick={() => { loadRefCheck(); toast('已刷新检查结果'); }}>
             <IconSync size={13} /> 刷新状态
           </button>
         </span>
       </div>
-
-      {kw ? null : <BlockTabs tabs={tabs} value={currentBlock} onChange={(id) => setBlock(id as BlockId)} />}
 
       {/* 待初始化占位：只在具体分组里出现（导入布局带进来的空位） */}
       {branchBoard ? (

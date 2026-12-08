@@ -75,6 +75,32 @@ export default function BranchPicker({ branches, value, onChange, onCreate }: {
     if (id !== value) onChange(id);
   };
 
+  // 浮层按「总览 / 项目组 / 未归组」分三段（#336）：main 和各组长得一样时，
+  // 读不出 main 是全局视角、组是子集。虚拟项只有 main / default 两个。
+  const item = (b: BranchOption) => (
+    <button
+      key={b.id}
+      type="button"
+      role="option"
+      aria-selected={b.id === value}
+      className={'rp-branch-item' + (b.id === value ? ' on' : '')}
+      title={b.virtual
+        ? (b.id === BRANCH_MAIN ? '全部：所有仓库 / 参考仓库 / 文档' : '没有归组的仓库都落在这里')
+        : `项目组「${b.name}」`}
+      onClick={() => pick(b.id)}
+    >
+      <span className="rp-branch-item-ico">
+        {b.virtual && b.id === BRANCH_MAIN ? <IconGrid size={13} /> : <IconBranch size={13} />}
+      </span>
+      <span className="rp-branch-item-name">{b.name}</span>
+      <span className="rp-branch-item-n">{b.repoCount}</span>
+      <span className="rp-branch-item-check">{b.id === value ? <IconCheck size={13} /> : null}</span>
+    </button>
+  );
+  const overview = shown.filter((b) => b.virtual && b.id === BRANCH_MAIN);
+  const defaults = shown.filter((b) => b.virtual && b.id !== BRANCH_MAIN);
+  const groups = shown.filter((b) => !b.virtual);
+
   return (
     <div className="rp-branch" ref={rootRef}>
       <button
@@ -108,26 +134,12 @@ export default function BranchPicker({ branches, value, onChange, onCreate }: {
             />
           </div>
           <div className="rp-branch-list">
-            {shown.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                role="option"
-                aria-selected={b.id === value}
-                className={'rp-branch-item' + (b.id === value ? ' on' : '')}
-                title={b.virtual
-                  ? (b.id === BRANCH_MAIN ? '全部：所有仓库 / 参考仓库 / 文档' : '没有归组的仓库都落在这里')
-                  : `项目组「${b.name}」`}
-                onClick={() => pick(b.id)}
-              >
-                <span className="rp-branch-item-ico">
-                  {b.virtual && b.id === BRANCH_MAIN ? <IconGrid size={13} /> : <IconBranch size={13} />}
-                </span>
-                <span className="rp-branch-item-name">{b.name}</span>
-                <span className="rp-branch-item-n">{b.repoCount}</span>
-                <span className="rp-branch-item-check">{b.id === value ? <IconCheck size={13} /> : null}</span>
-              </button>
-            ))}
+            {overview.length ? <div className="rp-branch-sec">总览</div> : null}
+            {overview.map(item)}
+            {groups.length ? <div className="rp-branch-sec">项目组</div> : null}
+            {groups.map(item)}
+            {defaults.length ? <div className="rp-branch-sec">未归组</div> : null}
+            {defaults.map(item)}
             {!shown.length ? <div className="rp-branch-empty">没有匹配的分组</div> : null}
           </div>
           {onCreate ? (

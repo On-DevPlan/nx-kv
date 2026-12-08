@@ -266,20 +266,29 @@
 }
 .rp-bind-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 3px; }
 .rp-bind-label { flex: 0 0 44px; font-size: 10px; color: var(--mid); }
+/* 展开控件（#336）：实线 chip + 旋转箭头 + aria-expanded——纯文字虚线按钮读不出「能展开」 */
 .rp-bind-more,
 .rp-bind-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-family: inherit;
   font-size: 10.5px;
   cursor: pointer;
   color: var(--mid);
   background: transparent;
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line);
   border-radius: 999px;
   padding: 1px 7px;
 }
 .rp-bind-more:hover,
 .rp-bind-toggle:hover { color: var(--ink); border-color: var(--mid); }
 .rp-bind-toggle { margin: 2px 0 3px; }
+.rp-bind-caret { display: inline-flex; transition: transform 0.15s ease; }
+.rp-bind-more.open,
+.rp-bind-toggle.open { color: #2F6F5E; border-color: color-mix(in srgb, #2F6F5E 40%, var(--line)); }
+.rp-bind-more.open .rp-bind-caret,
+.rp-bind-toggle.open .rp-bind-caret { transform: rotate(180deg); }
 
 /* 选项式绑定弹窗：两组 checkbox（开发仓库 / 看板）。
    高度跟着弹窗走（弹窗自己有 max-height:84vh + body 滚动），这里再套一层固定

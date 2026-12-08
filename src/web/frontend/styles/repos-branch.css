@@ -35,7 +35,7 @@
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--paper);
+  background: var(--soft);
   color: var(--ink);
   box-shadow: var(--shadow-sm);
 }
@@ -125,6 +125,14 @@
 }
 .rp-branch-item-check { flex: none; width: 14px; display: inline-flex; color: #2F6F5E; }
 .rp-branch-empty { padding: 12px; font-size: 12px; color: var(--mid); }
+/* 浮层分段小标题（#336）：main / 各组 / default 一字排开时读不出「总览 vs 子集」 */
+.rp-branch-sec {
+  padding: 7px 8px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--mid);
+}
 .rp-branch-tip {
   padding: 8px 10px;
   border-top: 1px solid var(--line);
@@ -134,56 +142,21 @@
   color: var(--mid);
 }
 
-/* ─── 分支信息条：这一支是什么 / 有多少东西 / 有什么额外出口 ───────── */
-.rp-branchbar {
+/* ─── 工具行（#336）：一块横条分三段——左「看哪块」· 中「搜」· 右「做」。
+     之前信息条与切换条是两张同高卡片上下叠着，层级读不出来；合并成一行后，
+     工具行的底边线就是选中 tab 下划线的基线。组分支保留绿左边线。 ─── */
+.rp-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
   flex: none;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: var(--shadow-sm);
-  min-width: 0;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
 }
-.rp-branchbar.is-group { border-left: 3px solid #2F6F5E; }
-.rp-branchbar-ico { display: inline-flex; color: #2F6F5E; flex: none; }
-.rp-branchbar-name {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--ink);
-  flex: none;
-}
-.rp-branchbar-desc {
-  font-size: 11.5px;
-  color: var(--mid);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-branchbar-nums {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  flex: none;
-}
-.rp-dot-sep {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--line);
-  display: inline-block;
-}
-.rp-branchbar-acts { display: inline-flex; gap: 6px; flex: none; }
-.rp-branchbar-btn {
+.rp-toolbar.is-group { border-left: 3px solid #2F6F5E; }
+.rp-toolbar-acts { display: inline-flex; gap: 6px; flex: none; }
+.rp-toolbar-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -196,24 +169,13 @@
   background: var(--paper);
   color: var(--ink-2);
 }
-.rp-branchbar-btn:hover { border-color: var(--mid); color: var(--ink); }
-.rp-branchbar-btn.accent { border-color: #2F6F5E; color: #2F6F5E; }
-.rp-branchbar-btn.accent:hover { background: color-mix(in srgb, #2F6F5E 8%, transparent); }
+.rp-toolbar-btn:hover { border-color: var(--mid); color: var(--ink); }
+.rp-toolbar-btn.accent { border-color: #2F6F5E; color: #2F6F5E; }
+.rp-toolbar-btn.accent:hover { background: color-mix(in srgb, #2F6F5E 8%, transparent); }
 
-/* ─── 区块切换条：三个独立区块 + 右侧统一搜索 ─────────────────────── */
-.rp-blocks {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  flex-wrap: wrap;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: var(--shadow-sm);
-}
-.rp-block-tabs { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* ─── 区块 tab（下划线式）：选中项压住工具行底边线，像「接」到下面的内容上 ── */
+.rp-blocks { display: flex; align-items: center; flex: none; flex-wrap: wrap; }
+.rp-block-tabs { display: inline-flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .rp-block-tab {
   display: inline-flex;
   align-items: center;
@@ -221,53 +183,23 @@
   font-family: inherit;
   font-size: 12.5px;
   cursor: pointer;
-  padding: 6px 12px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  padding: 10px 2px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink-2);
 }
-.rp-block-tab:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.rp-block-tab:hover:not(:disabled) { color: var(--ink); }
 .rp-block-tab.on {
-  background: color-mix(in srgb, #2F6F5E 10%, transparent);
-  border-color: color-mix(in srgb, #2F6F5E 34%, transparent);
   color: #2F6F5E;
   font-weight: 650;
+  border-bottom-color: #2F6F5E;
+  margin-bottom: -1px;
 }
 .rp-block-tab:disabled { opacity: 0.45; cursor: default; }
 .rp-block-tab-ico { display: inline-flex; }
-.rp-block-tab-n {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--canvas);
-  color: var(--mid);
-}
-.rp-block-tab.on .rp-block-tab-n { background: rgba(255, 255, 255, 0.7); color: #2F6F5E; }
-.rp-block-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  min-width: 0;
-}
-.rp-block-hint { font-size: 11px; color: var(--mid); white-space: nowrap; }
-.rp-block-doclink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-  padding: 4px 10px;
-  border: 1px dashed #2F6F5E;
-  border-radius: 999px;
-  background: transparent;
-  color: #2F6F5E;
-  white-space: nowrap;
-}
-.rp-block-doclink:hover { background: color-mix(in srgb, #2F6F5E 8%, transparent); }
+.rp-block-tab-n { font-family: var(--mono); font-size: 10.5px; color: var(--mid); }
+.rp-block-tab.on .rp-block-tab-n { color: #2F6F5E; }
 
 /* 搜索框（label 包 input：图标 + 输入 + 清空 都在一个框里） */
 .rp-q {
@@ -423,12 +355,10 @@
 }
 .rp-doc-del:hover { border-color: var(--danger); color: var(--danger); }
 
-/* 窄屏：分支信息条与区块条允许换行，别把表格挤到不可读 */
+/* 窄屏：工具行允许换行，别把表格挤到不可读 */
 @media (max-width: 900px) {
-  .rp-branchbar { flex-wrap: wrap; }
-  .rp-branchbar-nums { margin-left: 0; }
-  .rp-block-side { margin-left: 0; }
-  .rp-q { min-width: 160px; }
+  .rp-toolbar { gap: 8px; }
+  .rp-toolbar .rp-q { margin-left: 0; flex-basis: 200px; }
 }
 
 /* 组分支的操作列：5 个按钮（编辑/打开/删除/更多/移出本组）挤不进 250px，
@@ -461,11 +391,11 @@
 .rp-branch-new:hover { background: var(--soft); color: #2F6F5E; }
 .rp-branch-new svg { flex: none; }
 
-/* ─── 全局检索（#146）：检索框在分组信息条上，结果三块同屏分段 ─────── */
-.rp-branchbar .rp-q {
-  flex: 1 1 auto;
-  margin-left: 6px;
-  min-width: 200px;
+/* ─── 全局检索（#146）：检索框在工具行右侧，结果三块同屏分段 ─────── */
+.rp-toolbar .rp-q {
+  flex: 0 1 320px;
+  margin-left: auto;
+  min-width: 180px;
   max-width: 380px;
 }
 .rp-q-n {

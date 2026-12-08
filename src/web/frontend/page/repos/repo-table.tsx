@@ -13,7 +13,7 @@ import { BindTags, type BindTagItem } from '../../components/bindings/bind-tags.
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import Pager, { usePager } from '../../components/pager.jsx';
 import type { RepoRow, BoardRow } from '../../types.js';
-import { IconEdit, IconOpen, IconTrash, IconUnlink } from './icons.jsx';
+import { IconChevron, IconEdit, IconOpen, IconTrash, IconUnlink } from './icons.jsx';
 import { scrollPageTo } from './scroll-row.js';
 
 /** #219：仓库表一页多少个（行里有文档 chips / 参考 chips，整页只挂这么多行） */
@@ -247,7 +247,11 @@ export function DocsEntry({ docs, onOpen }: { docs?: RepoDocs | null; onOpen: ()
       ) : (
         <span className="rp-docs-entry-main ghost">＋ 写项目介绍</span>
       )}
-      <span className="rp-docs-entry-n">{total > 0 ? `${total} 篇 · 查看详情` : '查看详情'}</span>
+      <span className="rp-docs-entry-n">
+        {total > 0 ? `${total} 篇 · 查看详情` : '查看详情'}
+        {/* 右向箭头（#336）：读出「点开有下一层」，不是行内说明文字 */}
+        <span className="rp-docs-entry-arrow"><IconChevron size={11} /></span>
+      </span>
     </div>
   );
 }
@@ -273,8 +277,14 @@ function RefRepoChips({ chips, acts }: { chips: RepoChip[]; acts: RepoActs }) {
         </span>
       ))}
       {chips.length > LIMIT ? (
-        <button className="rp-bind-more" title="展开本行全部参考仓库" onClick={() => setOpen((v) => !v)}>
+        <button
+          className={'rp-bind-more' + (open ? ' open' : '')}
+          aria-expanded={open}
+          title={open ? '收起本行参考仓库' : '展开本行全部参考仓库'}
+          onClick={() => setOpen((v) => !v)}
+        >
           {open ? '收起' : `+${chips.length - LIMIT}`}
+          <span className="rp-bind-caret"><IconChevron size={10} /></span>
         </button>
       ) : null}
     </>
@@ -405,15 +415,17 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
     <div className="rp-table-wrap" id="rp-repos">
       <table className={'rp-table' + (isGroup ? ' rp-table-group' : '')}>
         <thead>
+          {/* 列宽之和 ≤ 100%（操作列 352px @min-width 1060 约占 33%）：
+              之前百分比加起来 82%，px 列被挤压，「更多」折到第二行（#336）。 */}
           <tr>
-            <th scope="col" style={{ width: isGroup ? '30%' : '22%' }}>仓库</th>
-            <th scope="col" style={{ width: isGroup ? '46%' : '30%' }}>
+            <th scope="col" style={{ width: '19%' }}>仓库</th>
+            <th scope="col" style={{ width: '20%' }}>
               文档
               <span className="rp-th-hint">主篇标题 · 查看详情打开完整文档列表</span>
             </th>
-            {isGroup ? null : <th scope="col" style={{ width: '14%' }}>所在组</th>}
-            {isGroup ? null : <th scope="col" style={{ width: '16%' }}>参考仓库</th>}
-            <th scope="col" style={{ width: '322px' }}>操作</th>
+            {isGroup ? null : <th scope="col" style={{ width: '13%' }}>所在组</th>}
+            {isGroup ? null : <th scope="col" style={{ width: '14%' }}>参考仓库</th>}
+            <th scope="col" style={{ width: '352px' }}>操作</th>
           </tr>
         </thead>
         <tbody>

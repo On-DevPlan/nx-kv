@@ -10,7 +10,7 @@ import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import Pager, { usePager } from '../../components/pager.jsx';
 import { DocsEntry } from './repo-table.js';
 import type { BoardRecord, RefBackLink, RefCheckMap, RepoActs, RepoRecord } from './repo-table.js';
-import { IconEdit, IconOpen, IconSync, IconTrash, IconUnlink } from './icons.jsx';
+import { IconChevron, IconEdit, IconOpen, IconSync, IconTrash, IconUnlink } from './icons.jsx';
 import { scrollPageTo } from './scroll-row.js';
 
 /** #219：参考仓库表一页多少个（每行都带工具区与绑定 chips，别一次全挂上） */
@@ -78,7 +78,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
         <thead>
           <tr>
             <th scope="col" style={{ width: '26%' }}>参考仓库</th>
-            <th scope="col" style={{ width: '24%' }}>远程地址</th>
+            <th scope="col" style={{ width: '18%' }}>远程地址</th>
             <th scope="col">绑定对象</th>
             <th scope="col" style={{ width: '400px' }}>操作</th>
           </tr>
@@ -146,9 +146,12 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                         </div>
                       ) : null}
                       {groups.length + direct.length > LIMIT * 2 ? (
-                        <button className="rp-bind-toggle"
+                        <button
+                          className={'rp-bind-toggle' + (open ? ' open' : '')}
+                          aria-expanded={open}
                           onClick={() => setExpand((m) => ({ ...m, [r.id]: !open }))}>
                           {open ? '收起' : `展开全部 ${groups.length + direct.length}`}
+                          <span className="rp-bind-caret"><IconChevron size={10} /></span>
                         </button>
                       ) : null}
                     </>

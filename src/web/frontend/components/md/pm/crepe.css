@@ -35,6 +35,14 @@
 .mdw-crepe .milkdown .ProseMirror h4{margin:14px 0 8px}
 .mdw-crepe .milkdown .ProseMirror h5,
 .mdw-crepe .milkdown .ProseMirror h6{margin:11px 0 7px}
+/* 反馈：标题整体偏大——主题 h1..h6 是 2.625/2.25/2/1.75/1.5/1.125em（基准 14px，h1 达 36.75px），
+   收到 26/22/20/18/16/14px（2px 等步长，h6 与正文同号），行高压紧；正文仍 14px */
+.mdw-crepe .milkdown .ProseMirror h1{font-size:26px;line-height:1.25}
+.mdw-crepe .milkdown .ProseMirror h2{font-size:22px;line-height:1.27}
+.mdw-crepe .milkdown .ProseMirror h3{font-size:20px;line-height:1.3}
+.mdw-crepe .milkdown .ProseMirror h4{font-size:18px;line-height:1.35}
+.mdw-crepe .milkdown .ProseMirror h5{font-size:16px;line-height:1.4}
+.mdw-crepe .milkdown .ProseMirror h6{font-size:14px;line-height:1.45}
 /* 首块的上 margin 会叠在标题框的间距上，归零；首个子元素常是装饰挂件（.ProseMirror-widget），
    真正首块排第二，:first-child 落空，需相邻兄弟选择器补齐 */
 .mdw-crepe .milkdown .ProseMirror > :first-child,

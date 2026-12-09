@@ -139,18 +139,6 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
 
-  packages/plugin-perf:
-    dependencies:
-      '@nx-kv/plugin-sdk':
-        specifier: workspace:*
-        version: link:../plugin-sdk
-      react:
-        specifier: ^19.3.0
-        version: 19.3.0
-      react-dom:
-        specifier: ^19.3.0
-        version: 19.3.0(react@19.3.0)
-
   packages/plugin-sdk: {}
 
   packages/plugin-skill-ref:

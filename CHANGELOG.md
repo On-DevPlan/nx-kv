@@ -2,6 +2,51 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.79.1] - 2026-12-09 任务模板管理页重做 + 补回 plugin-perf 的锁文件
+
+### Added
+
+- **任务模板列表支持拖拽排序**：改排序从「一行行点上移/下移」变成拖——左侧 grip 手柄起拖，
+  拖动中目标行上/下缘画落点线，松手即 `reorder` 落库；内置「ref 生成」固定第一、不参与拖拽
+  （它会跟着容器走，允许拖走等于允许把内置模板删到看不见）。用原生 HTML5 DnD 而不是引 DnD 库：
+  一屏几十行、只有纵向一条轴，指针事件 + `dragover` 的落点判前后足够，不值得为此多背一个依赖。
+
+### Changed
+
+- **模板行重排成三栏**（名称/摘要 | 元信息 | 操作，限宽 900px）：摘要里过滤掉 markdown 分隔线
+  和与标题同名的行——模板正文第一行常常就是 `# 标题`，直接显示等于把标题写两遍；内置行加锁图标、
+  accent 徽标与左缘线，扫一眼能分清「出厂」和「自己写的」。
+- **操作从文字按钮换成 16px 图标**（编辑/删除），删除二次确认收成「删除？ + 删除 + 取消」一条，
+  支持 Esc 与点行外取消：原来两个文字按钮挤在行尾，行宽一缩就换行。
+- 空状态改成带「新建模板」按钮的虚线卡片，头部说明拆两行。
+
+### Removed
+
+- **「插件默认」这套逻辑整体移除**：模板行的 `default` 字段、`setDefault` RPC、默认项读写、
+  v18 存量数据里的 legacy 默认写入全部删掉；`removeTemplate` 的返回也从 `{defaultId}` 改成
+  `{removed}`。原因：新建页用哪个模板本来就该由使用者的主题决定（`配置新建页行为…`），
+  插件再记一份「默认」等于同一个决定存两处，谁后写谁赢，删除模板时还得替用户猜回落目标。
+  宿主侧文案「跟随插件默认」相应改成「不指定（空白任务页）」。
+
+### Fixed
+
+- **`pnpm-lock.yaml` 补回 `packages/plugin-perf`**：上游 `5021d641` 把性能面板拆成
+  `@nx-kv/plugin-perf`（含 `react` / `react-dom` / `@nx-kv/plugin-sdk` 三条依赖），但锁文件没跟着更新。
+  CI / contract-guard / npm-publish 三条流水线都用 `pnpm install --frozen-lockfile`，
+  于是从那次提交起全部在安装阶段 18s 秒红（`ERR_PNPM_OUTDATED_LOCKFILE`）——**0.79.0 之后 main 上
+  没有一次绿色构建**。本次 `pnpm install --no-frozen-lockfile` 重生成锁文件一并带上，否则这版也发不出去。
+
+### 验证
+
+- 门禁：`pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:smoke`（91/91）、
+  `pnpm test:unit`（1390/1390）全绿；`pnpm gen:dart --check` 无差异。
+- `test:wizard` 在本机 Windows 上跑不了（不是本次改动引入）：clack 在无 unicode 支持的终端走 ASCII
+  符号兜底，`scripts/wizard-smoke.mjs` 是按 unicode 的 `◆` 认屏的，于是永远等不到按键（exit 13）。
+  CI 是 ubuntu，走 unicode 分支，这条在 CI 上照常通过——修它属于另一个任务。
+- 行为：`tests/unit/plugin-task-template.test.mjs` 覆盖删除只回 id（不再回落内置）、v18 存量模板
+  导入后不再暴露 `default` 标记；契约 `src/web/frontend/api/client.generated.ts` 与
+  `packages/plugin-task-template` 的 RPC 声明一致。
+
 ## [0.79.0] - 2026-12-08 侧栏编辑态拖拽排序 + 空行往返统一 + 存量评论补锚
 
 ### Added

@@ -155,10 +155,12 @@ export default function DocHead({
     <div className="mdw-top">
       {crumb}
       <div className="mdw-head">
-        <div className="mdw-title">{title || '文档'}</div>
+        <div className={'mdw-title' + (dirty ? ' with-tag' : '')}>
+          <span className="mdw-title-t">{title || '文档'}</span>
+          {dirty && <span className="docp-tag dirty" title="有未保存修改">未保存</span>}
+        </div>
         <div className="mdw-path">
           {pathLabel}
-          {dirty ? ' · 未保存' : ''}
           {external ? ' · 外部' : ''}
         </div>
       </div>

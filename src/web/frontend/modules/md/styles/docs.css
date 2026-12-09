@@ -199,6 +199,11 @@
   flex:none;font-size:10.5px;padding:1px 7px;border-radius:9px;
   color:#9E4C00;background:#FBF3E4;
 }
+/* 未保存勋章：标题后挂橙色胶囊（原来是路径行里的灰字「· 未保存」，太弱看不见）。
+   标题先省略再让位勋章，长标题不会被推到行最右（美观评审 #345） */
+.mdw-title.with-tag{display:flex;align-items:center;gap:6px}
+.mdw-title.with-tag > .mdw-title-t{min-width:0;max-width:calc(100% - 80px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mdw-title > .docp-tag.dirty{flex:none;border:1px solid #F0D9B5;font-size:11px;line-height:1}
 .docp-save{flex:none}
 /* 页头（DocHead）已改为与任务页逐字同构的 `.mdw-top` + `.mdw-toolbar` 两条
    （#183）：标题/路径回到上下两行，动作组进工具行。原来的 `.docp-top`

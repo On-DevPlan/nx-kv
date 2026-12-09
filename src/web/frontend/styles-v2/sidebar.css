@@ -27,11 +27,12 @@
 /* #181：命名空间切换器（参考 UI：精致 pill 按钮 + 筛选面板 + 计数 + 当前✓） */
 .ns-picker { position: relative; display: inline-flex; align-items: center; flex: 1 1 auto; min-width: 0; }
 .ns-picker-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
-  padding: 3px 6px 3px 8px; border: 1px solid var(--line, #DCDAD4); border-radius: 7px;
-  background: var(--paper, #fff); color: var(--ink, #16181C);
+  padding: 3px 6px 3px 8px; border: 1px solid transparent; border-radius: 6px;
+  background: var(--soft, #F4F6F4); color: var(--ink, #16181C);
   font: 500 12px/1.3 system-ui, sans-serif; cursor: pointer; }
-.ns-picker-btn:hover { border-color: var(--mdw-accent, #2F6F5E); }
-.ns-picker-btn.is-open { border-color: var(--mdw-accent, #2F6F5E); box-shadow: 0 0 0 2px rgba(47,111,94,.08); }
+/* #353 美观评审：拍平成 .sbox 同族的填充式（Notion 式无框切换器），hover/展开才描边 */
+.ns-picker-btn:hover { background: var(--paper, #fff); border-color: var(--soft-2, #E4E2DC); }
+.ns-picker-btn.is-open { background: var(--paper, #fff); border-color: var(--mdw-accent, #2F6F5E); box-shadow: 0 0 0 2px rgba(47,111,94,.08); }
 .ns-picker-btn > .gico, .ns-picker-btn > svg:first-child { color: var(--mdw-accent, #2F6F5E); }
 .ns-picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .ns-picker-arrow { flex: none; color: var(--faint, #8A8F98); }
@@ -40,7 +41,7 @@
 .ns-picker-add:hover { background: var(--soft, #F4F6F4); color: var(--mdw-accent, #2F6F5E); }
 /* 品牌行右侧三个工具按钮：无边框、细圆角 hover —— 不再是浏览器原生方框 */
 .brandrow { gap: 2px; }
-.brandrow .iconbtn { flex: none; width: 19px; height: 20px; padding: 0; border: 0; border-radius: 5px;
+.brandrow .iconbtn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
   background: transparent; color: var(--ink-2, #6B7078); display: inline-flex; align-items: center; justify-content: center; }
 .brandrow .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
 .brandrow .grow { flex: 1 1 auto; min-width: 4px; }
@@ -287,8 +288,29 @@
 .trow[data-drop="into"] { border-color: var(--ink); background: var(--soft-2); border-style: solid; }
 #tree .droptail { height: 22px; border-radius: var(--r5); margin: 2px 2px 0; }
 .tree-empty { padding: 14px 10px; font-size: 12px; color: var(--faint); text-align: center; }
-.sfoot { border-top: 1px solid var(--line); padding: 6px; }
+.sfoot { border-top: 1px solid var(--line); padding: 6px; display: flex; flex-direction: column; min-height: 0; }
+/* #353：置顶条目多了不许把树和控制行挤走——超出在块内滚 */
+.sfoot-list { display: flex; flex-direction: column; min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; }
 .sfoot .trow { padding: 4px 8px; font-size: 12.5px; }
+/* #353：拖拽抓手——hover 行才亮，复用 .trow .more 的 opacity 显隐（不占额外行宽） */
+.sfoot .trow .grip { flex: none; opacity: 0; width: 20px; height: 20px; display: inline-flex;
+  align-items: center; justify-content: center; color: var(--faint); cursor: grab; }
+.sfoot .trow:hover .grip { opacity: 1; }
+/* #353 底部控制行：namespace 切换（弹层朝上）+ 设置 + 更多——侧栏最底一行的三个入口。
+   图标钮 22px 小方钮、hover 浅底，与品牌行同一尺寸语言 */
+.sfoot-bar { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.sfoot-bar .ns-picker { flex: 1 1 auto; min-width: 0; }
+.sfoot-bar .iconbtn {
+  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
+  background: none; color: var(--mid, #8A8F98); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sfoot-bar .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
+/* #330：拖条目到「更多」钮 = 收起——落点描边沿用旧「…」行的主题淡底（比选中行轻） */
+.sfoot-bar .sfoot-morebtn[data-drop="into"] {
+  border-radius: 5px; color: var(--mdw-accent, #2F6F5E);
+  background: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 12%, transparent);
+}
 
 /* ---- #314 搜索框下方的选项卡条 ---- */
 /* 选中项 = 药丸（icon + 名称），未选中只留 icon——名称走 title，窄栏也不挤行。
@@ -309,12 +331,8 @@
 .sb-tab .nm { white-space: nowrap; }
 /* #351：编辑态（.sb-editbar 提示条 / #side.editing 拖拽手感）整体下线——常态即可拖拽；
    落点指示本就不带作用域，删掉的只有提示条与虚线 hover 这类「编辑态专属」表态。 */
-/* #330：「…」是落点——拖到它上面时实线 + 极淡主题底
-   （不用树里那套「into = 墨色描边 + 中灰填充」——它比选中行还重） */
-.sfoot .trow.sfoot-more[data-drop="into"] {
-  border-style: solid; border-color: var(--mdw-accent, #2F6F5E);
-  background: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 8%, transparent);
-}
+/* #330/#353：「…」行已升级为 sfoot 控制行里的「更多」图标钮——落点淡底规则随迁
+   （见 .sfoot-bar .sfoot-morebtn[data-drop="into"]），行形态样式删除 */
 /* #330：选项卡横排，落点指示线画在左/右缘的间隙里（药丸没有上下留白，借伪元素画竖线） */
 .sb-tab { position: relative; }
 .sb-tab.dragging { opacity: 0.45; }

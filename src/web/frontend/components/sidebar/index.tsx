@@ -1,5 +1,6 @@
-// 侧边栏（应用壳的左栏）：品牌区 + 搜索 + 树（全局池恒顶 → 看板 → 仓库）+ 底部入口。
-// **全局动作集中在品牌区**：设置（齿轮气泡，含重置布局与偏好开关）。
+// 侧边栏（应用壳的左栏）：品牌区（右侧窗口控制钮）+ 搜索 + 树（全局池恒顶 → 看板 → 仓库）
+// + 底部 sfoot（置顶条目 + namespace 切换 / 设置 / 更多，#353）。
+// namespace 切换与设置已从品牌区挪到 sfoot 控制行——品牌区不再承担功能入口。
 // 布局撤销/重做已整体下线（#96）：模型管理回退普通 state，不再保留入口。
 // 收起成窄轨时保留设置入口（见 panel.jsx）。
 // 拖拽编排 = 三段式落点（drag.js）；可见序 = 渲染序，键盘导航走同一份扁平序。
@@ -71,11 +72,12 @@ interface SidebarProps {
   shell?: ShellApi;
 }
 
-/** 菜单在场态：坐标 + 项。 */
+/** 菜单在场态：坐标 + 项；placement:'up' 时以 y 为锚点下缘向上生长（#353）。 */
 export interface MenuState {
   x: number;
   y: number;
   items: PopMenuItem[];
+  placement?: 'up' | 'down';
 }
 
 export default function Sidebar({
@@ -308,18 +310,6 @@ export default function Sidebar({
     <aside id="side">
       <div className="shead">
         <BrandRow
-          namespaces={prefs.namespaces}
-          focusNs={String((prefs as any).focusNs || '')}
-          onFocusNs={setFocusNs}
-          onNewNs={() => setNsForm({ id: '', name: '' })}
-          onManage={() => setManageOpen(true)}
-          onAddCurrent={() => {
-            const list = prefs.namespaces || [];
-            const cur = String((prefs as any).focusNs || '') || list[0]?.id || '';
-            if (cur) setAddFor(cur);
-          }}
-          onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
-          shell={shell}
           onCollapse={onCollapse}
           onHide={onHide}
           onExpand={onExpand}
@@ -472,10 +462,23 @@ export default function Sidebar({
         <div className="droptail" aria-hidden="true" />
       </div>
 
+      {/* #353：sfoot = 置顶条目 + 底部控制行（namespace 切换 / 设置 / 更多全功能面板） */}
       <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-        items={footItems} setMenu={setMenu} />
+        items={footItems} setMenu={setMenu}
+        namespaces={prefs.namespaces}
+        focusNs={String((prefs as any).focusNs || '')}
+        onFocusNs={setFocusNs}
+        onNewNs={() => setNsForm({ id: '', name: '' })}
+        onManage={() => setManageOpen(true)}
+        onAddCurrent={() => {
+          const list = prefs.namespaces || [];
+          const cur = String((prefs as any).focusNs || '') || list[0]?.id || '';
+          if (cur) setAddFor(cur);
+        }}
+        onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
+        shell={shell} />
 
-      {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} placement={menu.placement} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}
       {repoFormOpen ? (
         <RepoFormModal

@@ -15,18 +15,20 @@ export interface NsPickerProps {
   onManage: () => void;
   onAddCurrent?: () => void;
   onDropHere?: (key: string) => void;
+  /** #353 弹出方向：'up' = 朝上开（picker 挪到侧栏底部后，向下开会被视口截掉） */
+  placement?: 'up' | 'down';
 }
 
 interface Item { key: string; label: string; count?: number; icon: string; builtin?: boolean }
 
-export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNewNs, onManage, onAddCurrent, onDropHere }: NsPickerProps) {
+export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNewNs, onManage, onAddCurrent, onDropHere, placement = 'down' }: NsPickerProps) {
   const list = Array.isArray(namespaces) ? namespaces : [];
   const effective = focusNs || list[0]?.id || '';
   const current = list.find((n) => n.id === effective);
   const label = effective === ACTIVE_KEY ? '运行中' : effective === ALL_TOPICS_KEY ? '全部 topic' : current?.name || '全部 topic';
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [at, setAt] = useState({ top: 0, left: 0 });
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
   const rootRef = useRef<HTMLSpanElement | null>(null);
   const popRef = useRef<HTMLSpanElement | null>(null);
 
@@ -72,7 +74,10 @@ export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNew
         onClick={(e) => {
           if (!open) {
             const r = e.currentTarget.getBoundingClientRect();
-            setAt({ top: r.bottom + 6, left: r.left });
+            // #353 placement='up'：用 fixed bottom 锚按钮上缘，面板整体朝上生长
+            setAt(placement === 'up'
+              ? { bottom: window.innerHeight - r.top + 6, left: r.left }
+              : { top: r.bottom + 6, left: r.left });
           }
           setOpen((v) => !v);
         }}
@@ -93,7 +98,8 @@ export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNew
         ) : null}
       </button>
       {open ? createPortal(
-        <span className='ns-picker-pop' role='menu' ref={popRef} style={{ top: at.top, left: at.left }}>
+        <span className='ns-picker-pop' role='menu' ref={popRef}
+          style={at.bottom !== undefined ? { bottom: at.bottom, left: at.left } : { top: at.top, left: at.left }}>
           <label className='ns-picker-search'>
             <Icon name='search' size={13} />
             <input

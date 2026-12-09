@@ -1,4 +1,4 @@
-// 侧栏拖拽编排 hook：起拖 → 悬停落点提示 → 落下（#314：只有编辑态允许起拖）。
+// 侧栏拖拽编排 hook：起拖 → 悬停落点提示 → 落下（#351：常态即可拖拽，编辑态已下线）。
 // 落点规则与落点应用是纯函数，留在 drag.ts；这里只管事件与提示态。
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent } from 'react';
@@ -10,18 +10,15 @@ import type { Prefs } from '../../types.js';
 export interface UseSidebarDragArgs {
   prefs: Partial<Prefs>;
   patchPrefs?: (patch: Partial<Prefs> | ((prev: Prefs) => Partial<Prefs>)) => void;
-  /** 编辑态开关（与行上的 draggable 同源） */
-  editing: boolean;
   /** 当前可见行的排序键（渲染序）——平铺排序以它为底，见 applyDrop 的 visible */
   visibleKeys?: readonly string[];
 }
 
-export function useSidebarDrag({ prefs, patchPrefs, editing, visibleKeys }: UseSidebarDragArgs) {
+export function useSidebarDrag({ prefs, patchPrefs, visibleKeys }: UseSidebarDragArgs) {
   const dragRef = useRef<DragRow | null>(null);                // {type,key|id,name}
   const [dropHint, setDropHint] = useState<{ id: string; zone: DropZone } | null>(null); // {key|id, zone}
 
   const onDragStart = (e: ReactDragEvent<HTMLButtonElement>, row: SideRow) => {
-    if (!editing) return;
     dragRef.current = { type: row.type, key: row.key, id: row.id, name: row.name };
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', row.type + ':' + (row.key || row.id));

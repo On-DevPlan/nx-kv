@@ -290,7 +290,7 @@
 .sfoot { border-top: 1px solid var(--line); padding: 6px; }
 .sfoot .trow { padding: 4px 8px; font-size: 12.5px; }
 
-/* ---- #314 自定义侧边栏：搜索框下方的选项卡条 + 编辑态 ---- */
+/* ---- #314 搜索框下方的选项卡条 ---- */
 /* 选中项 = 药丸（icon + 名称），未选中只留 icon——名称走 title，窄栏也不挤行。
    药丸用纯白底 + 描边：与搜索框 / 提示条的 --soft 拉开一层，避免三块同色糊在一起。 */
 .sb-tabs { display: flex; align-items: center; gap: 4px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
@@ -298,37 +298,24 @@
 .sb-tab {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
   min-width: 24px; height: 24px; padding: 0 6px;
-  border: 1px solid transparent; border-radius: 12px; background: none; color: var(--ink-2);
+  /* #351 美观评审：编辑态删掉后未选中 tab 只剩裸图标，可供性偏弱——
+     极轻描边立边界（不填底，与搜索框的 --soft 拉开） */
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent); border-radius: 12px; background: none; color: var(--ink-2);
   font-family: inherit; font-size: 12px; cursor: pointer;
 }
 .sb-tab:hover { background: var(--soft); color: var(--ink); }
 .sb-tab.on { border-color: var(--line); background: var(--paper); color: var(--ink); padding: 0 9px 0 7px; }
 .sb-tab .gico { flex: none; display: inline-flex; }
 .sb-tab .nm { white-space: nowrap; }
-.sb-editbar {
-  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 4px 4px 8px;
-  border: 1px dashed var(--line); border-radius: var(--r5); background: var(--soft);
-}
-/* #330：提示语在窄侧栏会被截成半句（"拖进「…"），改为按写死的两行显示（见 SideEditBar） */
-.sb-editbar .tip { flex: 1; min-width: 0; font-size: 11px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; }
-.sb-editbar .btn { flex: none; }
-/* 编辑态：树行只在 hover 时亮虚线（常亮会连成"梯子"噪音），底部条目常亮虚线框提示可拖 */
-#side.editing #tree .trow { cursor: grab; }
-#side.editing #tree .trow:hover { border-color: var(--line); }
-#side.editing .sfoot .trow { cursor: grab; border-color: var(--line); }
-#side.editing .trow.dragging { opacity: 0.45; }
-/* 「自定义侧边栏」开关在编辑态用描边表态，不复用选中底色（否则像多选） */
-#side.editing .sfoot .trow.is-editing { border-style: solid; border-color: var(--mdw-accent, #2F6F5E); }
-/* #330：「…」是落点（哪怕还空着），虚线框 = 拖进来；拖到它上面时换成实线 + 极淡主题底
-   （不用树里那套「into = 墨色描边 + 中灰填充」——它比选中行和「完成」按钮还重） */
-#side.editing .sfoot .trow.sfoot-more { border-style: dashed; color: var(--ink-2); }
-#side.editing .sfoot .trow.sfoot-more[data-drop="into"] {
+/* #351：编辑态（.sb-editbar 提示条 / #side.editing 拖拽手感）整体下线——常态即可拖拽；
+   落点指示本就不带作用域，删掉的只有提示条与虚线 hover 这类「编辑态专属」表态。 */
+/* #330：「…」是落点——拖到它上面时实线 + 极淡主题底
+   （不用树里那套「into = 墨色描边 + 中灰填充」——它比选中行还重） */
+.sfoot .trow.sfoot-more[data-drop="into"] {
   border-style: solid; border-color: var(--mdw-accent, #2F6F5E);
   background: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 8%, transparent);
 }
 /* #330：选项卡横排，落点指示线画在左/右缘的间隙里（药丸没有上下留白，借伪元素画竖线） */
-#side.editing .sb-tab { cursor: grab; }
-#side.editing .sb-tab:hover { border-style: dashed; border-color: var(--line); }
 .sb-tab { position: relative; }
 .sb-tab.dragging { opacity: 0.45; }
 .sb-tab[data-drop="before"]::before, .sb-tab[data-drop="after"]::after {

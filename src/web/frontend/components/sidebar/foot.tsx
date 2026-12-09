@@ -1,14 +1,15 @@
-// 左下角 sfoot（#314）：插件条目 + 仓库管理 + 「自定义侧边栏」开关。
-// 编辑态下条目可拖拽排序（落点只取前/后），也能直接拖进底部的「…」收进更多（#330）；
-// 右键任一条目给「上移至选项卡」+「移入更多」（#330：常态也露，隐藏一个入口不该先切编辑态）——
+// 左下角 sfoot（#314）：插件条目 + 仓库管理。
+// 条目可拖拽排序（落点只取前/后），也能直接拖进底部的「…」收进更多（#330）；
+// 右键任一条目给「上移至选项卡」+「移入更多」（#330：不藏入口）——
 // 移走后从 sfoot 消失，只能经底部「…」面板访问（点条目 = 打开，行尾按钮 = 移回）；
-// 「更多」为空时常态不显示「…」，编辑态仍显示（它是拖入的落点）。
+// 「更多」为空时不显示「…」（移入走右键菜单，不需要常驻落点）。
+// #351：编辑态下线——常态即可拖拽，不再有「自定义侧边栏」开关。
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
 import { zoneOf } from './drag.js';
 import {
-  FOOT_CUSTOMIZE, isFootActive, moveToMore, promoteToTab, reorderIds, restoreFromMore, splitFoot,
+  isFootActive, moveToMore, promoteToTab, reorderIds, restoreFromMore, splitFoot,
 } from './foot-model.js';
 import type { FootItem } from './foot-model.js';
 import type { MenuState } from './index.js';
@@ -24,8 +25,6 @@ export interface SidebarFootProps {
   patchPrefs?: (patch: Partial<Prefs> | ((prev: Prefs) => Partial<Prefs>)) => void;
   /** 全部条目（含已上移为选项卡的）：排序写回 footOrder 时保留被移走条目的原位 */
   items: FootItem[];
-  editing: boolean;
-  onToggleEdit: () => void;
   setMenu: (m: MenuState | null) => void;
 }
 
@@ -35,8 +34,6 @@ export default function SidebarFoot({
   prefs = {},
   patchPrefs,
   items,
-  editing,
-  onToggleEdit,
   setMenu,
 }: SidebarFootProps) {
   const dragRef = useRef<string | null>(null);
@@ -44,8 +41,7 @@ export default function SidebarFoot({
   const { foot, more } = splitFoot(items, prefs.footTabs, prefs.footMore);
 
   const open = (item: FootItem) => {
-    if (item.id === FOOT_CUSTOMIZE) onToggleEdit();
-    else if (item.hash) onNavigate?.(item.hash);
+    if (item.hash) onNavigate?.(item.hash);
   };
 
   const openMenu = (e: ReactMouseEvent<HTMLElement>, item: FootItem) => {
@@ -60,17 +56,12 @@ export default function SidebarFoot({
           icon: 'expand',
           onClick: () => patchPrefs?.(promoteToTab(prefs, item.id)),
         },
-        // #328/#330：开关项不能藏（藏了就没法再进编辑态）；其余条目常态也给「移入更多」
-        ...(item.id !== FOOT_CUSTOMIZE
-          ? [
-              'sep' as const,
-              {
-                label: '移入更多',
-                icon: 'dots',
-                onClick: () => patchPrefs?.(moveToMore(prefs, item.id)),
-              },
-            ]
-          : []),
+        'sep' as const,
+        {
+          label: '移入更多',
+          icon: 'dots',
+          onClick: () => patchPrefs?.(moveToMore(prefs, item.id)),
+        },
       ],
     });
   };
@@ -88,8 +79,7 @@ export default function SidebarFoot({
           label: item.label,
           icon: item.icon,
           onClick: () => {
-            if (item.id === FOOT_CUSTOMIZE) onToggleEdit();
-            else if (item.hash) onNavigate?.(item.hash);
+            if (item.hash) onNavigate?.(item.hash);
           },
           hoverActions: (
             <button
@@ -131,10 +121,10 @@ export default function SidebarFoot({
     const zone = zoneOf(e, e.currentTarget) === 'before' ? 'before' : 'after';
     patchPrefs?.({ footOrder: reorderIds(items.map((it) => it.id), drag, item.id, zone) });
   };
-  // #330：「…」是落点——拖上来的条目直接收进更多（开关项不收，理由同右键菜单）
+  // #330：「…」是落点——拖上来的条目直接收进更多
   const onMoreDragOver = (e: ReactDragEvent<HTMLButtonElement>) => {
     const drag = dragRef.current;
-    if (!drag || drag === FOOT_CUSTOMIZE) return;
+    if (!drag) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setDropHint((h) => (h && h.id === MORE_DROP ? h : { id: MORE_DROP, zone: 'into' }));
@@ -144,7 +134,7 @@ export default function SidebarFoot({
     const drag = dragRef.current;
     dragRef.current = null;
     setDropHint(null);
-    if (!drag || drag === FOOT_CUSTOMIZE) return;
+    if (!drag) return;
     patchPrefs?.(moveToMore(prefs, drag));
   };
   const onDragEnd = (e: ReactDragEvent<HTMLButtonElement>) => {
@@ -158,14 +148,10 @@ export default function SidebarFoot({
       {foot.map((item) => (
         <button
           key={item.id}
-          className={
-            'trow' +
-            (isFootActive(item, route) ? ' active' : '') +
-            (item.id === FOOT_CUSTOMIZE && editing ? ' is-editing' : '')
-          }
-          draggable={editing}
+          className={'trow' + (isFootActive(item, route) ? ' active' : '')}
+          draggable
           data-drop={dropHint?.id === item.id ? dropHint.zone : undefined}
-          title={editing ? `${item.label}（拖拽排序 / 拖进「更多」· 右键上移选项卡 / 移入更多）` : item.label}
+          title={`${item.label}（拖拽排序 · 右键上移选项卡 / 移入更多）`}
           onClick={() => open(item)}
           onContextMenu={(e) => openMenu(e, item)}
           onDragStart={(e) => onDragStart(e, item)}
@@ -178,8 +164,8 @@ export default function SidebarFoot({
           <span className="nm">{item.label}</span>
         </button>
       ))}
-      {/* #328：「更多」入口——有移入条目才出现（编辑态常驻，它是拖入的落点）；点开面板选条目打开 / 移回 */}
-      {(more.length > 0 || editing) && (
+      {/* #328：「更多」入口——有移入条目才出现；点开面板选条目打开 / 移回 */}
+      {more.length > 0 && (
         <button
           className="trow sfoot-more"
           title={more.length ? `更多（${more.length} 项已移入）：点开选择` : '更多：把条目拖到这里收起来'}

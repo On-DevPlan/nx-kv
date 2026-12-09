@@ -27,9 +27,8 @@ import NsDialogs from './ns-dialogs.js';
 import TaskChildren from './task-children.jsx';
 import { ensureQueueAndGo } from './queue-nav.js';
 import SidebarFoot from './foot.jsx';
-import { FootTabs, SideEditBar } from './foot-tabs.jsx';
+import { FootTabs } from './foot-tabs.jsx';
 import { useFootItems } from './use-foot-items.js';
-import { splitFoot } from './foot-model.js';
 import type { AppRoute, BoardRow, LocalTopic, LocalTask, Prefs, RepoRow, ShellApi } from '../../types.js';
 import type { TaskScope } from '../../api/tasks.js';
 
@@ -102,9 +101,7 @@ export default function Sidebar({
   const [repoFormOpen, setRepoFormOpen] = useState(false);
   const [boardForm, setBoardForm] = useState<{ name: string; desc: string } | null>(null);
   const [kbIndex, setKbIndex] = useState(-1);  // 键盘焦点行
-  // #314 自定义侧边栏：编辑态开关（拖拽排序只在编辑态开放）与 sfoot 条目清单
-  const [editing, setEditing] = useState(false);
-  const toggleEdit = useCallback(() => setEditing((v) => !v), []);
+  // sfoot 条目清单（#351：常态即可拖拽排序，编辑态已下线）
   const footItems = useFootItems(prefs);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
   const treeRef = useRef<HTMLDivElement | null>(null);
@@ -122,11 +119,11 @@ export default function Sidebar({
       return lastTree.current;
     }
   }, [repos, boards, topics, prefs, kw]);
-  // ─── 拖拽编排（#314：只有编辑态允许起拖）───
+  // ─── 拖拽编排（#351：常态可拖，见 use-sidebar-drag.ts）───
   // 平铺排序以可见行的渲染序为底（order 常常是空的），所以 hook 得排在 rows 之后
   const visibleKeys = useMemo(() => rows.filter((r) => r.type !== 'ns').map(rKey), [rows]);
   const { dragRef, dropHint, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onTreeDropTail } =
-    useSidebarDrag({ prefs, patchPrefs, editing, visibleKeys });
+    useSidebarDrag({ prefs, patchPrefs, visibleKeys });
   // #167：折叠分区的条目行在渲染层跳过（model 输出是扁平序，折叠由这里收口——
   // 条目归属分区用「最近的 ns 头」判定，避免引入第二份数据）
   const hiddenByNs = useMemo(() => {
@@ -308,7 +305,7 @@ export default function Sidebar({
   const noData = !(repos || []).length && !(boards || []).length;
 
   return (
-    <aside id="side" className={editing ? 'editing' : undefined}>
+    <aside id="side">
       <div className="shead">
         <BrandRow
           namespaces={prefs.namespaces}
@@ -336,9 +333,7 @@ export default function Sidebar({
         />
         {/* #314：sfoot 上移的条目落成选项卡（选中显示 icon+名称，其余只显示 icon） */}
         <FootTabs route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-          items={footItems} editing={editing} onToggleEdit={toggleEdit} setMenu={setMenu} />
-        <SideEditBar editing={editing} onDone={toggleEdit}
-          hasTabs={splitFoot(footItems, prefs.footTabs, prefs.footMore).tabs.length > 0} />
+          items={footItems} setMenu={setMenu} />
       </div>
 
       <div
@@ -360,7 +355,6 @@ export default function Sidebar({
             <NsHeadRow
               row={row}
               kbFocus={kbIndex === i}
-              draggable={editing}
               dropHint={dropHint}
               onOpen={() => toggleNsCollapse(row.key)}
               onToggle={() => toggleNsCollapse(row.key)}
@@ -378,7 +372,7 @@ export default function Sidebar({
                 className={'trow group' + (isActive(row) ? ' active' : '') + (boardOpen ? ' open' : '') + (kbIndex === i ? ' kb-focus' : '')}
                 onClick={() => openRow(row)}
                 onContextMenu={(e) => openRowMenu(e, row)}
-                draggable={editing}
+                draggable
                 onDragStart={(e) => onDragStart(e, row)}
                 onDragEnd={onDragEnd}
                 onDragOver={(e) => onDragOver(e, row)}
@@ -422,7 +416,7 @@ export default function Sidebar({
                 onClick={() => openRow(row)}
                 onContextMenu={(e) => openRowMenu(e, row)}
                 title={row.cwd ? `${row.name}\n${row.cwd}\n${row.desc || row.summary || ''}` : row.name}
-                draggable={editing}
+                draggable
                 onDragStart={(e) => onDragStart(e, row)}
                 onDragEnd={onDragEnd}
                 onDragOver={(e) => onDragOver(e, row)}
@@ -479,7 +473,7 @@ export default function Sidebar({
       </div>
 
       <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-        items={footItems} editing={editing} onToggleEdit={toggleEdit} setMenu={setMenu} />
+        items={footItems} setMenu={setMenu} />
 
       {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}

@@ -1,17 +1,19 @@
-// sfoot 条目模型（#314 自定义侧边栏）——纯函数，无 React / DOM。
-// 三类条目：插件页（注册表来）、内置页（仓库管理）、开关项（自定义侧边栏 = 切编辑态）。
+// sfoot 条目模型（#314）——纯函数，无 React / DOM。
+// 两类条目：插件页（注册表来）、内置页（仓库管理）。
 // 落点与 order/namespaces 同一份 prefs：footOrder = 全部条目的显示序（含已上移成选项卡的，
 // 移回底部时回到原位），footTabs = 已上移为选项卡的条目（数组序 = 选项卡序），
 // footMore = #328 已「移入更多」的条目（从 sfoot 隐藏，经 sfoot 底部的「…」面板访问）。
+// #351：编辑态与「自定义侧边栏」开关整体下线——常态即可拖拽排序；
+// 存量 prefs 里的 'customize' id 由 orderFoot / splitFoot 的失效 id 自愈逻辑丢弃。
 import type { PluginSidebarView } from '../../plugin-host/registry.js';
 import type { AppRoute, Prefs } from '../../types.js';
 
 export interface FootItem {
-  /** 稳定 id：插件 = `plugin:<pluginId>:<page>`，内置 = 'repos'，开关 = 'customize' */
+  /** 稳定 id：插件 = `plugin:<pluginId>:<page>`，内置 = 'repos' */
   id: string;
   label: string;
   icon: string;
-  /** 跳转 hash；开关项没有（点了只切编辑态） */
+  /** 跳转 hash */
   hash?: string;
   pluginId?: string;
   page?: string;
@@ -19,14 +21,12 @@ export interface FootItem {
 
 /** 内置条目：仓库管理。 */
 export const FOOT_REPOS = 'repos';
-/** 开关条目：自定义侧边栏（进入/退出编辑态）。 */
-export const FOOT_CUSTOMIZE = 'customize';
 
 export function footItemId(pluginId: string, page: string): string {
   return `plugin:${pluginId}:${page}`;
 }
 
-/** 默认序：插件条目（注册表序）→ 仓库管理 → 自定义侧边栏。 */
+/** 默认序：插件条目（注册表序）→ 仓库管理。 */
 export function buildFootItems(plugins: readonly PluginSidebarView[]): FootItem[] {
   const out: FootItem[] = plugins.map(({ pluginId, entry, icon }) => ({
     id: footItemId(pluginId, entry.page),
@@ -37,7 +37,6 @@ export function buildFootItems(plugins: readonly PluginSidebarView[]): FootItem[
     page: entry.page,
   }));
   out.push({ id: FOOT_REPOS, label: '仓库管理', icon: 'repo', hash: '#/repos' });
-  out.push({ id: FOOT_CUSTOMIZE, label: '自定义侧边栏', icon: 'sidebar' });
   return out;
 }
 

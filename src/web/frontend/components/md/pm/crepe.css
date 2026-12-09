@@ -54,6 +54,9 @@
 .mdw-crepe .milkdown .milkdown-block-handle{gap:0}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item{width:24px;height:24px;padding:3px}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px}
+/* 反馈：手柄换行时上下飘——主题 transition:all 把 floating-ui 的 top/left 也一起补间了，
+   从上一行滑到下一行。这里只补 opacity，位置瞬时落位、原地渐显 */
+.mdw-crepe .milkdown .milkdown-block-handle{transition:opacity .2s}
 /* crepe 浮层菜单已搬进 body 级浮层宿主（.mdw-float-host，机制见 crepe-editor.tsx #342）：
    留在编辑区会被 .mdw-lp 滚动容器 overflow 裁剪——探出即被切，任务页压到 dock、composer 里裁半截。
    宿主带 .milkdown 类承接主题作用域；z 提到 110 与 sel/atpick/fmt 同档（主题 z:10 到根栈压不过侧栏 100） */

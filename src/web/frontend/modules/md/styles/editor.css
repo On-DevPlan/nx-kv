@@ -72,15 +72,17 @@
 .mdw-lp-sheet{
   /* 反馈两轮：720 写着挤 → 960 → 仍挤再放宽 1160——上限沿用；上下留白 16/32 同前 */
   /* #340：限宽改比例口径（以「编辑列」实际宽度为准，容器查询）——黄金比 61.8%，两侧留白合计 38.2%；
-     max(…,720px) 托底窄列（比例算出过窄时行宽优先），左右 padding 随宽伸缩、上限 120 保宽屏正文宽；
-     ≤960 窄列由 panels.css 的容器覆盖接管 padding，下方 @container 让纸面占满 */
+     max(…,720px) 托底窄列，≤720 起纸面占满编辑列，衔接处宽度相等、无跳变。
+     #349：撤销旧 960 断点的 max-width:100%——拖窄跨过 960 的那一刻纸面瞬跳 720→满宽、
+     留白瞬消（反馈「某一刻突变，不按照此比例」）；现在整条宽度曲线连续，
+     横向 padding 也随宽伸缩（无断点跳变），只有标题字号等排版节奏仍按 960/640 分级（panels.css） */
   max-width:min(1160px, max(61.8%, 720px));margin:0 auto;
   padding:16px clamp(24px, 6%, 120px) 32px;min-height:100%;box-sizing:border-box;
 }
-/* 窄容器（≤960 面板窄列）：纸面占满编辑列，不再按比例限宽 */
-@container mdwmain (max-width: 960px){
-  .mdw-lp-sheet{max-width:100%}
-}
+/* crepe 行首手柄要 64px（48 宽 + 16 间距）：编辑态左侧 padding 托底 68px、随宽放大
+   （6% 过 ~1133 接管，衔接连续）。原先是断点里的固定 52/68——窄档 52 裁手柄（≤640 档），
+   断点处 padding 也跳。阅读态（无 is-edit）无手柄，保持左右对称 */
+.mdw-lp-sheet.is-edit{padding-left:max(68px, 6%)}
 /* 彻底盖过全局 input/textarea:focus 的边框+光晕（编辑行零 chrome） */
 .mdw-lp input.mdw-lp-title,
 .mdw-lp input.mdw-lp-title:hover,

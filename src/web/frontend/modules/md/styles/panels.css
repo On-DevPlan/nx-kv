@@ -372,17 +372,12 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
    代码块都要跟着收，整页节奏才回来；全部写在块容器/纸面层，不破坏 #31 的
    视图↔编辑等高约束 */
 @container mdwmain (max-width: 960px){
-  /* 窄列压的是右 padding；左 padding 固定 52px——那是旧栈块侧栏（宽 38px）的悬停区，
-     压掉它侧栏就会贴/压输入框（反馈 #249）。阅读视图无侧栏，照常压缩。 */
-  .mdw-lp-sheet{padding:14px 22px 28px 52px}
-  /* crepe 行首手柄要 64px（48 宽 + 16 间距），52px 装不下：差的那 12px 落到滚动容器外被裁，
-     实测「+」钮只剩 12/24 可见、点不中。只给编辑态补到 68px，阅读态无手柄不动。 */
-  .mdw-lp-sheet.is-edit{padding-left:68px}
+  /* 纸面宽度与横向 padding 已改连续曲线（editor.css #349），此处只剩排版分级：
+     标题字号、阅读态 padding——小步节奏，不再承担手柄保留区（is-edit 68px 托底） */
   .mdw-reader{padding:20px 22px 56px}
   .mdw-lp input.mdw-lp-title,.mdw-lp textarea.mdw-lp-title,.mdw-reader-title{font-size:22px;margin-bottom:20px}
 }
 @container mdwmain (max-width: 640px){
-  .mdw-lp-sheet{padding:12px 16px 24px 52px}
   .mdw-reader{padding:16px 16px 48px}
   .mdw-lp input.mdw-lp-title,.mdw-lp textarea.mdw-lp-title,.mdw-reader-title{font-size:19px;margin-bottom:16px}
   .mdw-lp-view h1,.mdw-preview h1{font-size:18px}

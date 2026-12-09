@@ -65,9 +65,10 @@
 }
 .pp-menu-item:hover { background: var(--soft); }
 .pp-menu-item.danger { color: var(--danger); }
-/* #261：行尾 hover 操作（如图标按钮）——hover 该项才亮，点击不冒泡到整行 */
-.pp-menu-acts { display: none; flex: none; margin-left: auto; gap: 2px; align-items: center; }
-.pp-menu-item:hover .pp-menu-acts { display: inline-flex; }
+/* #261：行尾 hover 操作（如图标按钮）——hover 该项才亮，点击不冒泡到整行。
+   用 visibility 而不是 display:none：display 会让 hover 那拍行高突增、整行文字上下漂（#347） */
+.pp-menu-acts { display: inline-flex; visibility: hidden; flex: none; margin-left: auto; gap: 2px; align-items: center; }
+.pp-menu-item:hover .pp-menu-acts { visibility: visible; }
 .pp-menu-acts > * { display: inline-flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; cursor: pointer;
   color: var(--mid, #838A93); padding: 0; }

@@ -123,18 +123,21 @@
   background:var(--paper,#fff);box-shadow:0 6px 18px rgba(20,22,26,.1);
 }
 .mdw-fmt-menu-sep{height:1px;background:var(--line,#E4E2DC);margin:4px 2px}
-/* 菜单分层（#47）：分组标题 + 组间分隔线——十几条动作平铺没人能扫完 */
+/* 菜单分层（#47）：分组标题 + 组间分隔线——十几条动作平铺没人能扫完。
+   字面与面板标准菜单的 .pp-menu-heading 同口径（#347）；字号 11.5 + .04em 用字号立层级（美观评审） */
 .mdw-fmt-menu-cap{
-  padding:6px 10px 2px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
-  color:var(--faint,#A9AEB4);user-select:none;
+  padding:6px 10px 2px;font-size:11.5px;font-weight:400;letter-spacing:.04em;
+  color:var(--mid,#838A93);user-select:none;
 }
 .mdw-fmt-menu-group + .mdw-fmt-menu-group{
   margin-top:4px;padding-top:4px;border-top:1px solid var(--line,#E4E2DC);
 }
+/* 更多/动作菜单的字面与面板标准菜单（components/popup 的 .pp-menu-item）同一口径：
+   12.5px / 400 / 6px 9px——此前自成一派（12px/650），和侧栏行、右键菜单摆在一起明显两套（#347） */
 .mdw-fmt-menu-item{
-  display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;
+  display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;
   border:0;border-radius:5px;background:none;cursor:pointer;text-align:left;
-  font-weight:650;font-size:12px;font-family:inherit;color:var(--ink,#16181C);
+  font-weight:400;font-size:12.5px;font-family:inherit;color:var(--ink,#16181C);
 }
 .mdw-fmt-menu-item .hint{margin-left:auto;font-weight:400;font-size:10.5px;font-family:inherit;color:var(--faint,#A9AEB4)}
 .mdw-fmt-menu-item .ic{flex:none;color:var(--mid,#838A93)}

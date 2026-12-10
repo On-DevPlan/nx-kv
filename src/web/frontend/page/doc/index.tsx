@@ -17,7 +17,7 @@ import { createDoc, saveDesc as saveDocDesc } from '../../refs/ops.js';
 import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
 import { useApp } from '../../app-context.jsx';
-import { openPanel } from '../../workspace.js';
+import { openPanel, openBesideMain } from '../../workspace.js';
 import PmEditorHost from '../../components/md/pm/pm-editor-host.jsx';
 import { DocAttachBody, DocDockPanel, DocStatusBar } from './doc-dock.js';
 import { useDocBindings } from './bindings.js';
@@ -36,6 +36,7 @@ import { clearHistory, pushHistory } from '../../modules/md/md-history.js';
 import { notifyDocsChanged } from '../../modules/md/doc-bus.js';
 import { useSaveScope } from '../../modules/use-save-scope.js';
 import { useWikiNav } from './use-wiki-nav.js';
+import { useDocMention } from './use-doc-mention.js';
 
 export { useWikiNav };
 export type { DocOpenExtra, WikiNav } from './use-wiki-nav.js';
@@ -203,6 +204,10 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   );
   const headings = useMemo(() => (doc ? extractMdHeadings(doc.body) : []), [doc]);
 
+  const mention = useDocMention({
+    repoKey, boardKey, docId, docRefId: doc?.refId, openByDocId, onNavClick,
+  });
+
   // 预览滚动容器：预览态 .mdw-preview / 实时预览 .mdw-lp
   useEffect(() => {
     const root = rootRef.current;
@@ -278,6 +283,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         // 标题可能变了（正文首行）→ 右轨与「文档列表」跟着刷（#183）
         loadIntroLinks();
         notifyDocsChanged();
+        // 正文保存会按 @ 引用重算 inline 关系：附件区跟着刷新
+        setAttTick((n) => n + 1);
         toast(res.summary ? '已保存，摘要已回写' : '已保存');
       } finally {
         savingRef.current = false;
@@ -458,7 +465,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   }
 
   return (
-    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={onNavClick} ref={(el) => { panelRef(el); rootRef.current = el; }}>
+    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={mention.onShellClick} ref={(el) => { panelRef(el); rootRef.current = el; }}>
       <div className="mdw-main">
         {/* 页头：编辑页唯一的 maincontent DocPanel——面包屑 / 标题·路径 / 更多 · 保存 一条线，
             下面是编辑器本体。 */}
@@ -510,6 +517,28 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
           savedIndex={doc.blocks}
           onSave={writable ? save : null}
           writable={writable}
+          onOpenMention={mention.openMention}
+          attachHost={{
+            host: 'doc',
+            refId: docId,
+            allow: { file: true, url: true, folder: true, task: true, ref: true, repo: false },
+            taskOptions: mention.taskOptions,
+            scope: mention.scope,
+            onOpenTask: (topicKey, seq) => {
+              const m = model || app.model;
+              if (!m || !topicKey || !seq) return;
+              openBesideMain(m, {
+                component: 'page',
+                name: `原文 #${seq}`,
+                config: { dirKey: topicKey, task: String(seq) },
+              });
+            },
+            onOpenDoc: (refId) => {
+              const m = model || app.model;
+              if (!m) return;
+              openBesideMain(m, { component: 'doc', name: '文档', config: { docId: 'ref:' + refId } });
+            },
+          }}
         />
         {/* 信息面板（#183）：附件 / 归属两个 tab，外壳与任务页同构（可拖高 / 最大化 / 关闭） */}
         <DocDockPanel
@@ -520,6 +549,8 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
             <DocAttachBody
               refId={docId}
               writable={writable}
+              taskOptions={mention.taskOptions}
+              refreshToken={attTick}
               onChanged={() => setAttTick((n) => n + 1)}
               onOpenDoc={(locator: unknown) => {
                 const id = docIdOfLocator(locator);

@@ -1,12 +1,13 @@
-// @ 附件面板桥：触发口径照旧栈 inspectTrigger（段落/标题里光标前 `@query` 唤起），
-// 去掉 `/` 分支——crepe 自带 slash 菜单。插入按 embed 解析后的节点形态分两路：
-// 行内引用（[名](fileId) / nxkv 链接）替换 @query，块级（图片块）插在当前块之后。
+// @ 引用面板桥：触发口径 = 段落里光标前 `@query`（中文 / 英文均可，判定在
+// shared/mention 的 mentionQueryAt）；去掉 `/` 分支——crepe 自带 slash 菜单。
+// 插入按 embed 解析后的节点形态分两路：行内引用替换 @query，块级（图片块）插在当前块之后。
 import { Plugin } from '@milkdown/prose/state';
 import type { EditorView } from '@milkdown/prose/view';
 import { editorViewCtx, parserCtx } from '@milkdown/kit/core';
 import type { Crepe } from '@milkdown/crepe';
+import { mentionQueryAt } from '../../../../../../shared/mention.js';
 
-export interface AttachTriggerPos { at: number; caret: number; x: number; y: number }
+export interface AttachTriggerPos { at: number; caret: number; query?: string; x: number; y: number }
 
 export function attachTriggerPlugin(
   openRef: { current: ((pos: AttachTriggerPos) => void) | null },
@@ -21,16 +22,15 @@ export function attachTriggerPlugin(
         const name = $from.parent.type.name;
         if (name !== 'paragraph' && name !== 'heading') { lastKeyRef.current = ''; return; }
         const before = $from.parent.textBetween(0, $from.parentOffset, '\n');
-        const match = /(^|\s)@([a-z0-9]*)$/i.exec(before);
-        if (!match) { lastKeyRef.current = ''; return; }
-        const query = match[2] ?? '';
-        const at = $from.start() + (match.index ?? 0) + (match[1] ?? '').length;
+        const hit = mentionQueryAt(before);
+        if (!hit) { lastKeyRef.current = ''; return; }
+        const at = $from.start() + hit.at;
         const caret = $from.pos;
-        const key = `${at}:${caret}:${query}`;
+        const key = `${at}:${caret}:${hit.query}`;
         if (key === lastKeyRef.current) return;
         lastKeyRef.current = key;
         const coords = view.coordsAtPos(caret);
-        openRef.current?.({ at, caret, x: coords.left, y: coords.bottom + 8 });
+        openRef.current?.({ at, caret, query: hit.query, x: coords.left, y: coords.bottom + 8 });
       },
     }),
   });

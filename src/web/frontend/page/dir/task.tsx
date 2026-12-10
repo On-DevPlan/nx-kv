@@ -33,7 +33,7 @@ import {
 } from '../../modules/md/doc-store.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
 import { useDock } from './task-dock.js';
-import { openPanel } from '../../workspace.js';
+import { openPanel, openBesideMain } from '../../workspace.js';
 import { useGoal } from './task-goal.js';
 import { useChain } from './task-chain.js';
 import { useAnchorJump, useAnchorMarks, useBodyBlocks } from './task-anchor.js';
@@ -53,6 +53,7 @@ import { BoardSection } from './task-board-section.jsx';
 import { NotFoundView } from './task-not-found.jsx';
 import { BesideHeader } from './task-beside-header.jsx';
 import { findGroupTask, renderMarkdownHtml } from './task-utils.js';
+import { parseMentionHref } from '../../modules/md/attach-mention.js';
 import type { DocState, EditorApi, GroupResolved, HistorySnapshot, PreviewState } from './task-utils.js';
 
 interface PagePanelProps {
@@ -270,6 +271,34 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
       .catch((e) => setPreview({ error: String((e as Error).message || e) }));
   }, [topic?.cwd, topicKey, task]);
 
+  // 正文里的 @ 引用：ref → 开文档页签；task 按全局行 id 在快照里反查所在队列再开任务页。
+  const openMention = useCallback((href: string) => {
+    const target = parseMentionHref(href);
+    if (!target) return;
+    const m = model || app.model;
+    if (target.kind === 'ref') {
+      if (!m) return;
+      const att = (doc?.attachments || []).find(
+        (a: any) => a.kind === 'ref' && String(a.refId || a.targetKey || '').replace(/^ref:/, '') === target.id
+      );
+      openPanel(m, {
+        component: 'doc',
+        name: String(att?.title || att?.name || '文档'),
+        config: { docId: 'ref:' + target.id },
+        location: 'center',
+      });
+      return;
+    }
+    for (const t of rows) {
+      const hit = (t.tasks || []).find((x: any) => Number(x.rowId) === target.id);
+      if (!hit) continue;
+      if (app.openPage) app.openPage({ dirKey: t.key, task: String(hit.id), name: `#${hit.id}` });
+      else app.onNavigate?.(`#/dir/${encodeURIComponent(t.key)}?task=${encodeURIComponent(String(hit.id))}`);
+      return;
+    }
+    toast('引用指向的任务已不存在');
+  }, [app, doc, model, rows, toast]);
+
   // ─── 标题与正文双向同步 ───
   const onTitle = (next: string, kind = 'typing') => {
     if (!doc) return;
@@ -417,12 +446,43 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           onTextSel={onEditorTextSel}
           onSave={submit}
           onCloseSelMenu={closeSelMenu}
+          onOpenMention={openMention}
           attachHost={{
             host: 'task',
             hostId: Number(task),
             hostCwd: topic?.cwd,
             allow: { file: true, url: true, folder: true, task: true, ref: true, repo: true },
-            taskOptions: (topic?.tasks || []).map((t: LocalTask) => ({ id: t.id, text: t.text, status: t.status })),
+            taskOptions: groupAnchored
+              ? undefined
+              : (topic?.tasks || []).map((t: LocalTask) => ({
+                  id: t.id,
+                  text: t.text,
+                  status: t.status,
+                  taskId: Number((t as LocalTask & { rowId?: number }).rowId) || 0,
+                  topicKey,
+                })),
+            scope: {
+              // 组锚定页的「当前 topic」是组：任务按组域取（与文档同一范围）；
+              // 目录页才收窄到本队列。
+              topicKey: groupAnchored ? undefined : topicKey,
+              repoKey: pretaskScope.repoKey || undefined,
+              groupKey: pretaskScope.groupKey || undefined,
+              excludeTaskId: task,
+            },
+            onOpenTask: (tk, seq) => {
+              const m = model || app.model;
+              if (!m || !tk || !seq) return;
+              openBesideMain(m, {
+                component: 'page',
+                name: `原文 #${seq}`,
+                config: { dirKey: tk, task: String(seq) },
+              });
+            },
+            onOpenDoc: (refId) => {
+              const m = model || app.model;
+              if (!m) return;
+              openBesideMain(m, { component: 'doc', name: '文档', config: { docId: 'ref:' + refId } });
+            },
           }}
         />
 

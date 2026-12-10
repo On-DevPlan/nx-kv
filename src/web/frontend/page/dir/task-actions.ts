@@ -183,6 +183,7 @@ export function useTaskActions({
       clearHistory(histRef.current, newDocId);
       toast(`已改归属项目：任务迁到「${res.name}」#${newId}${res.promoted ? ' · 已转待领取' : ''}`);
       refreshLocal?.();
+      attachAreaRef.current?.refresh();
       return;
     }
     persistAtt(task, doc.attachments);
@@ -199,6 +200,8 @@ export function useTaskActions({
             : '已同步 MD',
     );
     refreshLocal?.();
+    // 正文保存会按 @ 引用重算 inline 关系：附件区跟着刷新，别让用户以为没存上。
+    attachAreaRef.current?.refresh();
   }), [doc, id, task, topicKey, topic, groupAnchored, groupId, app, model, tabId, refreshLocal, histRef, setDirty, composeText, goalPatchOf, guard, toast, taskRow, fixedDraft]);
 
   const importMd = useCallback(async (file: File) => {

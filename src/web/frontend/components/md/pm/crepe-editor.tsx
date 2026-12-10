@@ -84,11 +84,13 @@ interface CrepeEditorProps {
   onAnchorClick?: (cid: number) => void;
   attachments?: Attachment[];
   attachHost?: AttachHost | null;
+  /** 点正文里的 nxkv://task|ref 链接：交给页面跳转（编辑器不认协议） */
+  onOpenMention?: ((href: string) => void) | null;
 }
 
 export default function CrepeEditor({
   body, docKey = '', onBody, hideTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
-  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, attachments = [], attachHost = null,
+  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, attachments = [], attachHost = null, onOpenMention = null,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -105,6 +107,8 @@ export default function CrepeEditor({
   onTextSelRef.current = onTextSel;
   const onCloseSelMenuRef = useRef(onCloseSelMenu);
   onCloseSelMenuRef.current = onCloseSelMenu;
+  const onOpenMentionRef = useRef(onOpenMention);
+  onOpenMentionRef.current = onOpenMention;
   const viewRef = useRef<EditorView | null>(null);
   const selRef = useRef<SelectionInfo | null>(null);
   const emitterRef = useRef<SelEmitter | null>(null);
@@ -285,6 +289,20 @@ export default function CrepeEditor({
     };
     host.addEventListener('dblclick', onDbl);
 
+    // 正文里的 nxkv:// 引用（@ 插入的任务 / 文档）：点击 = 跳转，而不是让浏览器
+    // 处理不认识的协议。捕获阶段先于 ProseMirror 的点击逻辑。
+    const onMentionClick = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      const a = t?.closest?.('a[data-nxkv], a[href]');
+      if (!a || !host.contains(a)) return;
+      const href = a.getAttribute('href') || a.getAttribute('data-nxkv') || '';
+      if (!/^nxkv:\/\/(?:task|ref)\//i.test(href)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onOpenMentionRef.current?.(href);
+    };
+    host.addEventListener('click', onMentionClick, true);
+
     // 链接浮层（悬停预览 / 编辑框）上游没有 root 配置口：出现即挪进浮层宿主（#342，同上）
     const floatMo = new MutationObserver(() => {
       const dest = ensureFloatHost();
@@ -300,6 +318,7 @@ export default function CrepeEditor({
       emitterRef.current = null;
       if (crepeRef.current === crepe) crepeRef.current = null;
       host.removeEventListener('dblclick', onDbl);
+      host.removeEventListener('click', onMentionClick, true);
       floatMo.disconnect();
       settled.then(() => { void crepe.destroy(); });
     };
@@ -430,6 +449,9 @@ export default function CrepeEditor({
             position={{ left: picker.menu.x, top: picker.menu.y }}
             host={attachHost}
             onReload={picker.reload}
+            taskSearchActive={picker.taskSearchActive}
+            taskTotal={picker.taskTotal}
+            taskLoading={picker.taskLoading}
           />
         )}
       </div>

@@ -1,7 +1,7 @@
 /* ─── @ 附件选择面板（#108）：圆角下拉 + 搜索框 + ↑↓ 选择 ─── */
 /* z-index 110：与 .mdw-sel-menu 同档，压过浮出侧栏(100)/面包屑(101)/任务悬卡(103)（#339） */
 .mdw-atpick{
-  position:fixed;z-index:110;width:320px;max-height:340px;overflow:hidden;
+  position:fixed;z-index:110;width:380px;max-height:420px;overflow:hidden;
   display:flex;flex-direction:column;
   border-radius:10px;border:1px solid var(--line,#E4E2DC);
   background:var(--paper,#fff);box-shadow:0 8px 24px rgba(20,22,26,.12);
@@ -15,17 +15,51 @@
 }
 .mdw-atpick-search input:focus{outline:none;border-color:var(--mdw-accent,#2F6F5E);background:var(--paper,#fff)}
 .mdw-atpick-list{flex:1;min-height:0;overflow:auto;padding:4px}
-/* 条目行：主按钮（引用）+ 可选的 ↗（右侧并排看原文，#109） */
+/* 分组标题（任务 / 文档 / 附件） */
+.mdw-atpick-sec{
+  padding:8px 8px 3px;font:600 10.5px inherit;letter-spacing:.06em;
+  color:var(--mid,#838A93);text-transform:uppercase;
+}
+.mdw-atpick-sec-num{
+  margin-left:6px;padding:0 4px;border-radius:999px;
+  background:var(--soft,#F1F0EC);color:var(--mid,#838A93);font-weight:500;letter-spacing:0;
+}
+.mdw-atpick-status{
+  flex:none;padding:0 5px;border-radius:999px;font:500 9.5px inherit;line-height:16px;
+}
+.mdw-atpick-status.is-pending{background:rgba(184,134,11,.12);color:#9A6E06}
+.mdw-atpick-status.is-claimed{background:rgba(61,99,161,.12);color:#3D63A1}
+.mdw-atpick-status.is-done{background:rgba(47,111,94,.12);color:#2F6F5E}
+.mdw-atpick-status.is-cancelled{background:rgba(131,138,147,.14);color:#6B7280}
+/* 条目行：主按钮（引用）+ 可选的 ↗（右侧并排看原文） */
 .mdw-atpick-row{display:flex;align-items:stretch;gap:2px}
 .mdw-atpick-row .mdw-atpick-item{flex:1;min-width:0}
-.mdw-atpick-empty{padding:12px 10px;font-size:11.5px;color:var(--faint,#A9AEB4);text-align:center}
+.mdw-atpick-empty{padding:16px 10px;font-size:11.5px;color:var(--faint,#A9AEB4);text-align:center}
 .mdw-atpick-item{
-  display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;
+  display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;
   border:0;border-radius:6px;background:none;cursor:pointer;text-align:left;
   font:inherit;font-size:12px;color:var(--ink,#16181C);
 }
+/* 类型徽标：任 / 文 / 件（三色区分，不靠纯文字） */
+.mdw-atpick-kind{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:18px;height:18px;border-radius:5px;
+  font:600 10px inherit;line-height:1;
+}
+.mdw-atpick-kind.is-task{background:rgba(47,111,94,.12);color:#2F6F5E}
+.mdw-atpick-kind.is-doc{background:rgba(61,99,161,.12);color:#3D63A1}
+.mdw-atpick-kind.is-attachment{background:rgba(131,138,147,.14);color:#5F6873}
 .mdw-atpick-item .lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mdw-atpick-item .hint{flex:none;font:400 10.5px ui-monospace,Consolas,monospace;color:var(--faint,#A9AEB4)}
+.mdw-atpick-item .hint{
+  flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:400 10.5px ui-monospace,Consolas,monospace;color:var(--faint,#A9AEB4);
+}
+.mdw-atpick-hit{background:rgba(47,111,94,.16);color:inherit;border-radius:2px;padding:0 1px}
+.mdw-atpick-tag{
+  flex:none;padding:0 4px;border-radius:4px;
+  font:500 9.5px inherit;color:var(--mdw-accent,#2F6F5E);
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
 .mdw-atpick-item:hover{background:var(--soft,#F1F0EC)}
 .mdw-atpick-item.on{
   background:var(--mdw-accent-soft)!important;color:var(--mdw-accent)!important;
@@ -50,6 +84,21 @@
   font:inherit;font-size:11px;color:var(--mdw-accent,#2F6F5E);
 }
 .mdw-atpick-add:hover{background:var(--mdw-accent-soft,#E8F2EE)}
+
+/* 正文里的 @ 引用：任务（绿）/ 文档（蓝）与普通外链区分；点击跳转由页面接管 */
+.mdw-crepe a[href^="nxkv://task/"],
+.mdw-reader a[data-nxkv^="nxkv://task/"]{
+  color:#2F6F5E!important;background:rgba(47,111,94,.09);border-radius:4px;padding:0 3px;
+  text-decoration:none!important;
+}
+.mdw-crepe a[href^="nxkv://ref/"],
+.mdw-reader a[data-nxkv^="nxkv://ref/"]{
+  color:#3D63A1!important;background:rgba(61,99,161,.09);border-radius:4px;padding:0 3px;
+  text-decoration:none!important;
+}
+.mdw-crepe a[href^="nxkv://task/"]:hover,
+.mdw-crepe a[href^="nxkv://ref/"]:hover,
+.mdw-reader a[data-nxkv]:hover{text-decoration:underline!important}
 
 .mdw-preview{overflow:auto;padding:0;background:var(--canvas,#F5F4F1)}
 .mdw-preview article{user-select:text}

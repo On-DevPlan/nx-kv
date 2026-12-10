@@ -4,28 +4,54 @@
 // 面板组件（components/md/attachments/attach-picker.jsx）只做交互。
 import { embedMarkdown } from '../../../../shared/attach.js';
 
-/** 编辑操作读的文本域面：真实 textarea 或单测里的最小对象。 */
-export interface TextSelLike {
-  value: string;
-  selectionStart: number;
-  selectionEnd: number;
+// 触发判定与编辑器插件共用一份（shared 同构、零依赖）
+export { mentionQueryAt } from '../../../../shared/mention.js';
+
+/** 正文内部链接的目标（task / ref）。 */
+export type MentionHref =
+  | { kind: 'task'; id: number }
+  | { kind: 'ref'; id: string };
+
+/** 解析 nxkv://task/<全局 id> / nxkv://ref/<refId>；其余返回 null。 */
+export function parseMentionHref(href: unknown): MentionHref | null {
+  const s = String(href ?? '').trim();
+  const task = /^nxkv:\/\/task\/(\d+)$/i.exec(s);
+  if (task) return { kind: 'task', id: Number(task[1]) };
+  const ref = /^nxkv:\/\/ref\/([^)\s]+)$/i.exec(s);
+  if (ref) return { kind: 'ref', id: String(ref[1]) };
+  return null;
 }
 
-/**
- * @ 触发点：光标前一个字符是 '@'，且前一位不是 ASCII 词字符（避免邮箱/句中误触）。
- * 中文不受限——中文里 @ 常直接跟在文字后。
- * @param ta 文本域（value / 选区）
- * @returns at = '@' 的位置，caret = 光标位置
- */
-export function atTriggerAt(ta: TextSelLike | null | undefined): { at: number; caret: number } | null {
-  if (!ta) return null;
-  const s = ta.selectionStart;
-  if (s !== ta.selectionEnd || s <= 0) return null;
-  const v = ta.value || '';
-  if (v[s - 1] !== '@') return null;
-  const prev = s >= 2 ? (v[s - 2] ?? '') : '';
-  if (/[A-Za-z0-9_]/.test(prev)) return null;
-  return { at: s - 1, caret: s };
+/** 引用名去掉 markdown 方括号与换行，避免把语法撑破。 */
+export function mentionLabel(name: unknown, fallback = '引用'): string {
+  const s = String(name ?? '').replace(/[[\]\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s || fallback;
+}
+
+/** 任务条目的展示名：`#seq 标题`（标题缺省取正文首行）。 */
+export function taskLabelOf(t: { id?: string | number; title?: string; text?: string } | null | undefined): string {
+  if (!t) return '任务';
+  const line = String(t.title || t.text || '')
+    .split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
+  const title = mentionLabel(line.replace(/^#+\s*/, ''), '');
+  return `#${t.id ?? '?'}${title ? ' ' + title : ''}`;
+}
+
+/** 任务引用 → 正文语法。taskId 是全局 tasks.id（正文/资源关系的口径）。 */
+export function embedForTask(t: { id?: string | number; taskId?: string | number; title?: string; text?: string } | null | undefined): string {
+  if (!t) return '';
+  const gid = Number(t.taskId);
+  if (!Number.isFinite(gid) || gid <= 0) return '';
+  return `[${taskLabelOf(t).replace(/[[\]]/g, '')}](nxkv://task/${gid})`;
+}
+
+/** 文档引用 → 正文语法（refId 去掉 ref: 前缀）。 */
+export function embedForDoc(d: { ref?: string; refId?: string; title?: string; desc?: string; name?: string } | null | undefined): string {
+  if (!d) return '';
+  const refId = String(d.refId || d.ref || '').replace(/^ref:/i, '');
+  if (!refId) return '';
+  const name = mentionLabel(d.title || d.desc || d.name || refId);
+  return `[${name.replace(/[[\]]/g, '')}](nxkv://ref/${refId})`;
 }
 
 /**
@@ -65,11 +91,11 @@ export function embedForAttachment(a?: MentionAttachment | null): string {
     return u ? `[${name}](${u})` : '';
   }
   if (a.kind === 'task') {
-    const tid = a.taskId || '';
+    const tid = a.taskId ?? a.meta?.taskId ?? '';
     return tid ? `[${name}](nxkv://task/${tid})` : (a.href ? `[${name}](${a.href})` : '');
   }
   if (a.kind === 'ref') {
-    const rid = a.refId || '';
+    const rid = a.refId ?? a.meta?.refId ?? a.targetKey ?? '';
     return rid ? `[${name}](nxkv://ref/${rid})` : (a.href ? `[${name}](${a.href})` : '');
   }
   return '';

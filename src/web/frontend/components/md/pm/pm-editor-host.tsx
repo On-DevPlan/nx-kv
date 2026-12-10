@@ -30,6 +30,8 @@ export interface PmEditorHostProps {
   onTextSel?: ((info: SelectionInfo | null) => void) | null;
   onCloseSelMenu?: (() => void) | null;
   hideTitle?: boolean;
+  /** 点正文里的 nxkv://task|ref 链接时交给页面跳转 */
+  onOpenMention?: ((href: string) => void) | null;
 }
 
 function asRefObject<T>(ref: ForwardedRef<T>): RefObject<T | null> | null {
@@ -60,6 +62,7 @@ const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEd
         onSave={rest.onSave}
         onTextSel={rest.onTextSel}
         onCloseSelMenu={rest.onCloseSelMenu}
+        onOpenMention={rest.onOpenMention}
       />
     </Suspense>
   );

@@ -75,9 +75,10 @@ interface AttachAreaProps {
   disabled?: boolean;
   disabledText?: string;
   openRef?: Ref<AttachAreaHandle>;
-  /** React 19 的 ref-as-prop：页面按 `<AttachArea ref={...}>` 传句柄。
-   *  历史上本组件只认 openRef，这里保持同一行为（不接管 ref），仅让调用点类型对得上。 */
+  /** React 19 的 ref-as-prop：与 openRef 等价（调用方二选一） */
   ref?: Ref<AttachAreaHandle>;
+  /** 外部改了数据（例如正文保存后重算 inline 关系）→ 递增以触发重载 */
+  refreshToken?: number;
   onChanged?: () => void;
   onOpenTask?: (hit: { key?: string; seq?: number | null }) => void;
   onOpenDoc?: (locator: string) => void;
@@ -162,6 +163,8 @@ export default function AttachArea({
   disabled = false,
   disabledText = '提交任务后可以在这里挂附件（当前是草稿）。',
   openRef,
+  ref: refProp,
+  refreshToken,
   onChanged,
   onOpenTask,
   onOpenDoc,
@@ -211,9 +214,9 @@ export default function AttachArea({
     }
   }, [ep, disabled]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshToken]);
 
-  useImperativeHandle(openRef, () => ({
+  useImperativeHandle(openRef ?? refProp, () => ({
     open: () => setModalOpen(true),
     refresh: load,
   }), [load]);
@@ -354,7 +357,7 @@ export default function AttachArea({
       {loading ? <div className="att-empty">加载附件…</div> : null}
       {error ? <div className="att-empty att-err-text">附件加载失败：{error}</div> : null}
       {emptyAll ? (
-        <div className="att-empty">还没有附件。拖文件到这里，或点「添加附件」——只挂附件区，不写正文。</div>
+        <div className="att-empty">还没有附件。拖文件到这里，或点「添加附件」（只挂附件区）；正文里的 @ 引用保存后会出现在这里。</div>
       ) : null}
 
       {inline.length ? (

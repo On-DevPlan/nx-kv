@@ -10,12 +10,17 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../../components/icons.jsx';
 import AttachArea from '../../components/md/attachments/attach-area.jsx';
+import type { TaskOption } from '../../components/md/attachments/attach-common.js';
 import type { DockState } from '../dir/task-dock.js';
 
 /** 附件 tab 的内容（AttachArea 常用参数收在这里，页面只传业务回调）。 */
-export function DocAttachBody({ refId, writable, onChanged, onOpenDoc }: {
+export function DocAttachBody({ refId, writable, taskOptions, refreshToken, onChanged, onOpenDoc }: {
   refId?: string;
   writable?: boolean;
+  /** 可关联的任务（taskId = 全局 tasks.id，docs.attach 的 --task 口径） */
+  taskOptions?: TaskOption[];
+  /** 正文保存后递增，让附件区重载（@ 引用会重算 inline 关系） */
+  refreshToken?: number;
   onChanged?: () => void;
   onOpenDoc?: (locator: unknown) => void;
 }) {
@@ -23,7 +28,9 @@ export function DocAttachBody({ refId, writable, onChanged, onOpenDoc }: {
     <AttachArea
       host="doc"
       refId={refId}
-      allow={{ file: true, url: true, folder: true, task: false, ref: true, repo: false }}
+      allow={{ file: true, url: true, folder: true, task: true, ref: true, repo: false }}
+      taskOptions={taskOptions || []}
+      refreshToken={refreshToken}
       disabled={!writable}
       disabledText="只读文档不能添加附件。"
       onChanged={onChanged}

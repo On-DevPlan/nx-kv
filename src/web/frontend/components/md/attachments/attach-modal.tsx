@@ -54,6 +54,8 @@ interface PendingItem {
   /** 本地文件夹的绝对路径（#133）：提交时原样发给服务端登记路径指针 */
   folder?: string;
   seq?: number;
+  /** tasks.id（全局行 id）：文档侧 docs.attach 的 --task 口径 */
+  taskId?: number;
   docRef?: string;
   /** #184 仓库 key（source='repo'） */
   repoKey?: string;
@@ -255,6 +257,7 @@ export default function AttachModal({
         key: nextKey(),
         source: 'task',
         seq: Number(t.id),
+        taskId: Number(t.taskId) || 0,
         name: `#${t.id} ${label}`.trim(),
         size: 0,
         status: 'pending',

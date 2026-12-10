@@ -1,33 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { atTriggerAt, embedForAttachment, padEmbed } from '../../src/web/frontend/modules/md/attach-mention.js';
+import {
+  embedForAttachment,
+  embedForDoc,
+  embedForTask,
+  mentionQueryAt,
+  padEmbed,
+  parseMentionHref,
+} from '../../src/web/frontend/modules/md/attach-mention.js';
+import { buildMentionItems, highlightParts } from '../../src/web/frontend/modules/md/attach-picker-model.js';
 
-// #108：md 编辑器里打 @ 唤起附件选择面板。
+// #108 / #248：md 编辑器里打 @ 唤起引用面板（任务 / 文档 / 附件）。
 
-const fakeTa = (value, selectionStart, selectionEnd = selectionStart) => ({ value, selectionStart, selectionEnd });
-
-test('atTriggerAt：光标前是 @ → 触发（返回 @ 的位置与光标）', () => {
-  const hit = atTriggerAt(fakeTa('正文@', 3));
-  assert.ok(hit, '应该触发');
-  assert.equal(hit.at, 2);
-  assert.equal(hit.caret, 3);
+test('mentionQueryAt：段落里 @ 后可为中文', () => {
+  assert.deepEqual(mentionQueryAt('正文@'), { at: 2, query: '' });
+  assert.deepEqual(mentionQueryAt('正文@画布'), { at: 2, query: '画布' });
+  assert.deepEqual(mentionQueryAt('@'), { at: 0, query: '' });
+  assert.deepEqual(mentionQueryAt('看 @b_1'), { at: 2, query: 'b_1' });
 });
 
-test('atTriggerAt：前面是词字符不触发（邮箱/句中不算）', () => {
-  assert.equal(atTriggerAt(fakeTa('mail@', 5)), null);
-  assert.equal(atTriggerAt(fakeTa('a_b@', 4)), null);
+test('mentionQueryAt：前面是词字符不触发（邮箱/句中不算）', () => {
+  assert.equal(mentionQueryAt('mail@'), null);
+  assert.equal(mentionQueryAt('a_b@'), null);
 });
 
-test('atTriggerAt：中文后可直接 @（不误伤）', () => {
-  const hit = atTriggerAt(fakeTa('你好@', 3));
-  assert.ok(hit);
-  assert.equal(hit.at, 2);
+test('mentionQueryAt：不是 @ / 中间有空格不触发', () => {
+  assert.equal(mentionQueryAt('正文'), null);
+  assert.equal(mentionQueryAt('看 @任务 标题'), null);
 });
 
-test('atTriggerAt：不是 @ / 有选区 / 行首都不触发', () => {
-  assert.equal(atTriggerAt(fakeTa('正文', 2)), null);
-  assert.equal(atTriggerAt(fakeTa('@正文', 3)), null); // @ 不在光标前
-  assert.equal(atTriggerAt(fakeTa('@@', 2, 1)), null); // 有选区
+test('parseMentionHref：task 取全局 id、ref 取 refId，其余不认', () => {
+  assert.deepEqual(parseMentionHref('nxkv://task/42'), { kind: 'task', id: 42 });
+  assert.deepEqual(parseMentionHref('nxkv://ref/ref_9'), { kind: 'ref', id: 'ref_9' });
+  assert.equal(parseMentionHref('https://x.com/1'), null);
+  assert.equal(parseMentionHref('nxkv://repo/1'), null);
 });
 
 test('embedForAttachment：图片用 ![]()、文件用 []()（fileId）', () => {
@@ -61,6 +67,59 @@ test('embedForAttachment：名字里的方括号被去掉（免得破 markdown�
     embedForAttachment({ kind: 'file', id: 'x1', name: 'a[b].txt' }),
     '[ab.txt](x1)'
   );
+});
+
+test('embedForTask / embedForDoc：用全局 task id 与 refId', () => {
+  assert.equal(
+    embedForTask({ id: 7, taskId: 42, text: '# 标题\n正文' }),
+    '[#7 标题](nxkv://task/42)',
+  );
+  assert.equal(embedForTask({ id: 7, text: '# 缺全局 id' }), '');
+  assert.equal(
+    embedForDoc({ ref: 'ref:ref_9', title: '设计文档' }),
+    '[设计文档](nxkv://ref/ref_9)',
+  );
+});
+
+test('buildMentionItems：任务 → 文档 → 附件三段，任务搜索复用 topic 口径', () => {
+  const items = buildMentionItems({
+    tasks: [
+      { id: 2, taskId: 102, text: '# 侧边栏分页' },
+      { id: 3, taskId: 103, text: '# 别的任务' },
+    ],
+    docs: [{ ref: 'ref:r1', title: '侧边栏设计稿', desc: '布局' }],
+    attachments: [
+      { id: 'a1', kind: 'file', name: '侧边栏.png', title: '侧边栏.png' },
+      { id: 'a2', kind: 'task', taskId: 103, seq: 3, title: '已挂任务' },
+    ],
+  }, '侧边栏');
+  assert.deepEqual(items.map((x) => x.kind), ['task', 'doc', 'attachment']);
+  assert.equal(items[0].embed, '[#2 侧边栏分页](nxkv://task/102)');
+  assert.equal(items[1].embed, '[侧边栏设计稿](nxkv://ref/r1)');
+  // 已挂过的 task 附件不进附件区（在任务段里标已引用）
+  assert.ok(!items.some((x) => x.kind === 'attachment' && x.attachment.id === 'a2'));
+});
+
+test('buildMentionItems：空查询给默认候选，存量 task/ref 附件补进对应分组', () => {
+  const items = buildMentionItems({
+    tasks: [],
+    docs: [],
+    attachments: [
+      { id: 't1', kind: 'task', taskId: 9, seq: 4, title: '跨主题任务' },
+      { id: 'r1', kind: 'ref', refId: 'ref_x', title: '存量文档' },
+    ],
+  }, '');
+  assert.deepEqual(items.map((x) => x.kind), ['task', 'doc']);
+  assert.ok(items.every((x) => x.already));
+});
+
+test('highlightParts：大小写不敏感、命中段单独标记', () => {
+  assert.deepEqual(highlightParts('SideBAR 面板', 'bar'), [
+    { text: 'Side', hit: false },
+    { text: 'BAR', hit: true },
+    { text: ' 面板', hit: false },
+  ]);
+  assert.deepEqual(highlightParts('无命中', 'zz'), [{ text: '无命中', hit: false }]);
 });
 
 test('padEmbed：前贴中文补一空；文末不补尾空（边界合法）', () => {

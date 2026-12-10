@@ -84,12 +84,16 @@ export interface AttachAllow {
   repo: boolean;
 }
 
-/** 可关联的任务（本主题内）：只用到编号与标题/正文首行。 */
+/** 可关联的任务（本主题内）：编号（seq）+ 标题 + 全局行 id（正文 nxkv 链接用）。 */
 export interface TaskOption {
   id: string | number;
   text?: string;
   title?: string;
   status?: string;
+  /** tasks.id（全局行主键）：拼 nxkv://task/<id> 与跨主题反查用 */
+  taskId?: number;
+  /** 任务所在主题 key（跨主题引用时带出） */
+  topicKey?: string;
 }
 
 /** 可关联的文档（ref）：弹窗自己拉一份，或由宿主传入。 */
@@ -103,6 +107,85 @@ export interface DocOption {
   /** 文档短描述（提示词与列表的快速定位标签） */
   desc?: string;
   name?: string;
+}
+
+/**
+ * @ 搜索范围（当前主题）：
+ *   topicKey 给定时任务直接用该队列；否则由 repoKey / groupKey 从面板快照里取。
+ *   文档按宿主视图查（仓库自己的文档 / 组域文档集）。
+ */
+export interface MentionScope {
+  topicKey?: string;
+  repoKey?: string;
+  groupKey?: string;
+  excludeTaskId?: string | number;
+  excludeRefId?: string | number;
+}
+
+/** 文档归属查询参数（与 docs.bindings 的 host / group 两个视图同口径）。 */
+export function docsBindingsQuery(scope?: MentionScope | null): URLSearchParams | null {
+  if (!scope) return null;
+  const q = new URLSearchParams();
+  if (scope.groupKey) q.set('group', scope.groupKey);
+  else if (scope.repoKey) q.set('host', scope.repoKey);
+  else return null;
+  return q;
+}
+
+/** 当前主题的文档集（标题 / desc / refId），供 @ 面板搜索。 */
+export async function loadScopeDocs(scope?: MentionScope | null): Promise<DocOption[]> {
+  const q = docsBindingsQuery(scope);
+  if (!q) return [];
+  const r = await api<{ bindings?: Array<Record<string, any>> }>('/api/docs/bindings?' + q.toString());
+  const seen = new Set<string>();
+  return (r.bindings || [])
+    .map((b) => {
+      const refId = String(b.refId || '');
+      const title = String(b.title || b.desc || b.summary || refId);
+      const desc = String(b.desc || '');
+      return {
+        ref: refId ? 'ref:' + refId : '',
+        title,
+        sub: desc && desc !== title ? desc : undefined,
+        desc,
+      };
+    })
+    .filter((d) => {
+      if (!d.ref || seen.has(d.ref)) return false;
+      seen.add(d.ref);
+      return true;
+    });
+}
+
+/** 主题任务搜索的一行（localtask.search 轻量出参）。 */
+export interface TaskSearchRow {
+  id: number;
+  rowId: number;
+  status: string;
+  title: string;
+  round?: number;
+  board?: string;
+  createdAt?: string;
+}
+
+/** localtask.search 的一页结果。 */
+export interface TaskSearchPage {
+  key: string;
+  name?: string;
+  total: number;
+  limit: number;
+  tasks: TaskSearchRow[];
+}
+
+/** 主题任务 SQL 搜索（关键字 + 最新排序，取前 limit 条）；不拉整主题正文。 */
+export function searchTopicTasks(
+  key: string,
+  q: string,
+  limit = 6,
+): Promise<TaskSearchPage> {
+  const params = new URLSearchParams({ key, sort: 'latest', limit: String(limit) });
+  if (String(q || '').trim()) params.set('q', String(q).trim());
+  return api<TaskSearchPage>('/api/localtasks/search?' + params.toString());
 }
 
 /** 端点三件套：清单 / 挂载 / 解除。 */
@@ -122,6 +205,8 @@ export interface AttachDraftItem {
   /** 本地文件夹的绝对路径（kind=folder；服务端按它登记路径指针，#133） */
   folder?: string;
   seq?: number | string;
+  /** 全局 tasks.id（文档侧 attach 的 --task 口径） */
+  taskId?: number | string;
   docRef?: string;
   /** #184：仓库 key（kind=repo；服务端按它查已登记元数据） */
   repoKey?: string;
@@ -157,6 +242,7 @@ export function docIdOfLocator(locator: unknown) {
 /** 统一展示形状：服务端两类清单字段不同，这里收口成一套。 */
 export function normAttachment(a: Attachment): NormalizedAttachment {
   const role = String(a.role || 'inline');
+  const meta = a.meta || {};
   const isImage =
     a.kind === 'file' &&
     (a.isImage === true || /^image\//i.test(a.mime || '') || IMG_EXT.test(a.name || ''));
@@ -171,6 +257,13 @@ export function normAttachment(a: Attachment): NormalizedAttachment {
     // 文件走内容接口；folder 是**路径指针**（目录在用户磁盘原地），
     // 没有可打开的 URL —— 别给它编一条会 404 的链接。
     href: a.kind === 'file' ? contentUrl(a.id) : a.kind === 'folder' ? '' : a.href || urlText,
+    // 内部引用（task/ref）的定位字段在两条清单里位置不同：任务侧 resourceOf 已摊平，
+    // 文档侧只有原始行（meta / targetKey）——这里统一收口。
+    taskId: Number(a.taskId ?? meta.taskId) || 0,
+    topicKey: String(a.topicKey || meta.topicKey || a.targetKey || ''),
+    seq: Number(a.seq ?? a.targetSeq ?? meta.seq) || 0,
+    refId: String(a.refId || meta.refId || (a.kind === 'ref' ? a.targetKey || '' : '')),
+    title: String(a.title || a.name || ''),
     targetSeq: a.targetSeq ?? (a.meta && a.meta.seq) ?? null,
     targetKey: a.targetKey || (a.meta && a.meta.topicKey) || '',
     targetRef: a.targetKey || (a.meta && a.meta.refId) || '',
@@ -223,7 +316,11 @@ export function attachBodyOf(item: AttachDraftItem, host: AttachHostKind = 'task
   if (item.source === 'url') return { url: item.url, name: item.name };
   // 本地文件夹（#133）：只把**路径**交给服务端（kind=folder），目录内容不入库。
   if (item.source === 'folder') return { folder: item.folder, name: item.name };
-  if (item.source === 'task') return { task: String(item.seq), name: item.name };
+  if (item.source === 'task') {
+    // 任务侧 action 收队列内编号（seq）；文档侧 action 收全局 tasks.id——两端口径不同。
+    const id = host === 'doc' ? String(item.taskId ?? item.seq ?? '') : String(item.seq);
+    return { task: id, name: item.name };
+  }
   // #184：参考仓库——只给 key，服务端校验「已登记」后按 repoAttachmentId 去重登记
   if (item.source === 'repo') return { repo: item.repoKey, name: item.name };
   if (item.source === 'ref') {

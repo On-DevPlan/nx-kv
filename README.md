@@ -131,6 +131,7 @@ nx-kv localtask reopen --id <n> --text "<新正文>" --json
 
 ```bash
 nx-kv localtask list --json                       # 全部主题：目录、现状、等待中、待领取数
+nx-kv localtask search --q "关键字"               # 单主题内搜任务（默认最新优先，只回轻量行）
 nx-kv localtask update --id <n> --text "<新内容>"  # 改正文（未领取时）
 nx-kv localtask reorder --id <n> --before-id <m>  # 调序
 nx-kv localtask remove --id <n>                   # 软删除（task restore 可恢复）

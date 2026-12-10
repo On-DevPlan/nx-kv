@@ -80,6 +80,7 @@ import type {
   LocaltaskRemoveAction,
   LocaltaskRemoveManyAction,
   LocaltaskReorderAction,
+  LocaltaskSearchAction,
   LocaltaskShowAction,
   LocaltaskSyncQueuesAction,
   LocaltaskTaskRestoreAction,
@@ -351,6 +352,8 @@ export interface ApiClient {
   localtaskRemove(input: z.input<InstanceType<typeof LocaltaskRemoveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskRemoveAction>['run']>>>;
 /** 调整待领取任务优先级（--id <编号> 移到 --before-id <编号> 前或 --after-id <编号> 后） */
   reorder(input: z.input<InstanceType<typeof LocaltaskReorderAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskReorderAction>['run']>>>;
+/** 按关键字搜索一个主题的任务（SQL 过滤 + 最新排序 + 取前 N 条；只回轻量行，不拉整主题正文） */
+  search(input?: z.input<InstanceType<typeof LocaltaskSearchAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskSearchAction>['run']>>>;
 /** 查看单条任务（按 --id，定位到 --cwd 主题或 --key）；正文引用附件时带附件清单与本地路径（自动下载跟随本机设置） */
   show(input: z.input<InstanceType<typeof LocaltaskShowAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskShowAction>['run']>>>;
 /** 补齐仓库 / 组缺的队列 topic（幂等，只补不删）——仓库管理页的「刷新队列」与编排后自动刷新走它 */
@@ -1131,6 +1134,21 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/localtasks/reorder`;
       const body = { "id": inp["id"], "beforeId": inp["beforeId"], "afterId": inp["afterId"], "before-id": inp["before-id"], "after-id": inp["after-id"], "cwd": inp["cwd"], "key": inp["key"] };
       return (await transport.request("PATCH", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskReorderAction>['run']>>;
+    },
+    // action: localtask.search
+    async search(input?: z.input<InstanceType<typeof LocaltaskSearchAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskSearchAction>['_input']>);
+      let path = `/api/localtasks/search`;
+      const q = new URLSearchParams();
+      if (inp["key"] !== undefined) q.set("key", String(inp["key"]));
+      if (inp["cwd"] !== undefined) q.set("cwd", String(inp["cwd"]));
+      if (inp["q"] !== undefined) q.set("q", String(inp["q"]));
+      if (inp["status"] !== undefined) q.set("status", String(inp["status"]));
+      if (inp["sort"] !== undefined) q.set("sort", String(inp["sort"]));
+      if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskSearchAction>['run']>>;
     },
     // action: localtask.show
     async show(input: z.input<InstanceType<typeof LocaltaskShowAction>['_input']>) {

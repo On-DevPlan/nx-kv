@@ -1569,6 +1569,21 @@
           "children": []
         },
         {
+          "name": "search",
+          "path": [
+            "localtask",
+            "search"
+          ],
+          "action": {
+            "id": "localtask.search",
+            "module": "localtask",
+            "summary": "按关键字搜索一个主题的任务（SQL 过滤 + 最新排序 + 取前 N 条；只回轻量行，不拉整主题正文）",
+            "usage": "localtask search",
+            "http": "GET /api/localtasks/search"
+          },
+          "children": []
+        },
+        {
           "name": "show",
           "path": [
             "localtask",

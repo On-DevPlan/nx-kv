@@ -15,6 +15,7 @@
 | `localtask add` | `--cwd` `--summary` `--project` `--board` `--duration 2h` `--goal-prompt` `--block-by 12,13` `--gate` `--fork-of` `--fork-kind` `--file <文件|->` | 提交任务。`--project` 决定归属项目并推导落点目录；`--board` 给组（任务才出现在组面板）；`--cwd` 缺省 = 当前目录（#190 起无全局池）；**`--file` 从文件/标准输入读正文**（多行长文本不必靠引号硬拼，`-` = stdin） |
 | `localtask show` | `--id N` | 看单条（只读，**不领取**） |
 | `localtask list` | — | 全部主题概览（目录、现状、等待中、待领取数） |
+| `localtask search` | `--cwd` \| `--key` `--q` `--status` `--sort latest\|queue` `--limit N` | 单主题内按关键字搜任务（空格分词 AND；数字 token 同时匹配编号前缀；默认最新优先，只回轻量行，不构造完整 task view） |
 | `localtask done` | `--id N` `--summary "…"` | 标完成；summary 记为本轮终态 + timegoal 日志 |
 | `localtask feedback` | `--id N` `--text` `--kind feedback\|comment` `--quote` `--feedback` | **按反馈派生新任务**（新编号、pending）；旧 done 保持 done，链记在 task_links。只给 `--feedback` 时新正文 = 旧正文 + 完成总结 callout + 反馈段 |
 | `localtask chain` | `--id N` | 任务链（origin / reopen / comment / current） |

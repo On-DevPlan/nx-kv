@@ -30,6 +30,7 @@ import { LocaltaskPruneAction } from './localtask-prune.js';
 import { LocaltaskRemoveManyAction } from './localtask-remove-many.js';
 import { LocaltaskRemoveAction } from './localtask-remove.js';
 import { LocaltaskReorderAction } from './localtask-reorder.js';
+import { LocaltaskSearchAction } from './localtask-search.js';
 import { LocaltaskShowAction } from './localtask-show.js';
 import { LocaltaskSyncQueuesAction } from './localtask-sync-queues.js';
 import { LocaltaskTaskRestoreAction } from './localtask-task-restore.js';
@@ -66,6 +67,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   LocaltaskRemoveManyAction,
   LocaltaskRemoveAction,
   LocaltaskReorderAction,
+  LocaltaskSearchAction,
   LocaltaskShowAction,
   LocaltaskSyncQueuesAction,
   LocaltaskTaskRestoreAction,
@@ -102,6 +104,7 @@ export { LocaltaskPruneAction };
 export { LocaltaskRemoveManyAction };
 export { LocaltaskRemoveAction };
 export { LocaltaskReorderAction };
+export { LocaltaskSearchAction };
 export { LocaltaskShowAction };
 export { LocaltaskSyncQueuesAction };
 export { LocaltaskTaskRestoreAction };

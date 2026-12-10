@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.79.1",
-  "hash": "504b072c1f0286be",
+  "hash": "6b2e095c8efa5acc",
   "actions": [
     {
       "id": "board.list",
@@ -1160,6 +1160,185 @@
         ]
       },
       "summary": "总览全部主题（工作目录、现状、是否等待中、待领取数）"
+    },
+    {
+      "id": "localtask.search",
+      "cli": [
+        [
+          "localtask",
+          "search"
+        ]
+      ],
+      "http": "GET /api/localtasks/search",
+      "input": [
+        {
+          "name": "key",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "主题键（不给 --key 时用 --cwd 定位）"
+        },
+        {
+          "name": "cwd",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "主题绑定的工作目录"
+        },
+        {
+          "name": "q",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "关键字：空格分词 AND；正文模糊匹配，数字 token 同时匹配编号前缀；* 为通配"
+        },
+        {
+          "name": "status",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "只看某个状态：pending / claimed / done / cancelled / plan"
+        },
+        {
+          "name": "sort",
+          "kind": "enum",
+          "positional": false,
+          "required": false,
+          "enumValues": [
+            "latest",
+            "queue"
+          ],
+          "hint": "latest=按创建时间倒序（默认）；queue=按队列编号正序"
+        },
+        {
+          "name": "limit",
+          "kind": "number",
+          "positional": false,
+          "required": false,
+          "hint": "最多返回几条（默认 20，上限 100）"
+        }
+      ],
+      "output": {
+        "k": "model",
+        "name": "LocaltaskSearchOutput",
+        "fields": [
+          {
+            "name": "key",
+            "required": true,
+            "type": {
+              "k": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "type": {
+              "k": "string"
+            }
+          },
+          {
+            "name": "cwd",
+            "required": true,
+            "type": {
+              "k": "string"
+            }
+          },
+          {
+            "name": "total",
+            "required": true,
+            "type": {
+              "k": "int"
+            },
+            "hint": "关键字命中的总条数（未截断）"
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "type": {
+              "k": "int"
+            }
+          },
+          {
+            "name": "sort",
+            "required": true,
+            "type": {
+              "k": "enum",
+              "name": "LocaltaskSearchSort",
+              "values": [
+                "latest",
+                "queue"
+              ]
+            }
+          },
+          {
+            "name": "tasks",
+            "required": true,
+            "type": {
+              "k": "list",
+              "of": {
+                "k": "model",
+                "name": "LocaltaskSearchTask",
+                "fields": [
+                  {
+                    "name": "id",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    },
+                    "hint": "任务编号（主题内 seq）"
+                  },
+                  {
+                    "name": "rowId",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    },
+                    "hint": "全局 tasks.id（nxkv://task/<id> 用）"
+                  },
+                  {
+                    "name": "status",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    }
+                  },
+                  {
+                    "name": "title",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "正文首个 # 标题（没有则首行，截 80 字）"
+                  },
+                  {
+                    "name": "round",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    }
+                  },
+                  {
+                    "name": "board",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "组任务标注（组队列 key；纯项目任务为空串）"
+                  },
+                  {
+                    "name": "createdAt",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "summary": "按关键字搜索一个主题的任务（SQL 过滤 + 最新排序 + 取前 N 条；只回轻量行，不拉整主题正文）"
     },
     {
       "id": "localtask.show",

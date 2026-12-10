@@ -163,6 +163,12 @@ test('normalizeTask：boardKey 两边空白裁掉（脏数据容错）', () => {
   assert.equal(t.boardMark, 'group/x');
 });
 
+test('normalizeTask：透出全局 rowId（@ 引用写 nxkv://task/<rowId>，不是 seq）', () => {
+  assert.equal(normalizeTask({ id: 2, rowId: 42, text: '# x' }).rowId, 42);
+  // 缺 rowId 的旧输入不炸，落 0（前端据此判定「缺少全局 id」）
+  assert.equal(normalizeTask({ id: 2, text: '# x' }).rowId, 0);
+});
+
 test('isGroupTask：只认 boardMark 标注', () => {
   assert.equal(isGroupTask({ boardMark: 'b1' }), true);
   assert.equal(isGroupTask({ boardMark: '' }), false);

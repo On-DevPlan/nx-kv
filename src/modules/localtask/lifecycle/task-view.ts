@@ -164,6 +164,8 @@ export function normalizeTask(t: TaskInput, siblings?: any[] | null, readyOpts: 
   const blocksFollowing = !!t.blocksFollowing;
   const base: Record<string, any> = {
     id: Number(t.id) || 0,
+    // 全局行主键：面板拼 nxkv://task/<id> 与按行反查任务都用它（seq 只是队列内编号）
+    rowId: Number((t as any).rowId) || 0,
     text: String(t.text ?? ''),
     // 状态词表：pending / claimed / done / cancelled（权威见 src/shared/task-status.js）。
     // **不认识的词原样透出**，不做「归一成 pending」的兜底 —— 兜底等于把没见过的状态

@@ -71,6 +71,8 @@ export function rowToTask(row: any): TaskObject {
   const foreignDeps = Array.isArray(ext[EXT.DEPS_FOREIGN]) ? ext[EXT.DEPS_FOREIGN].map(String) : [];
   return {
     id: Number(row.seq),
+    // 全局行主键：正文里的 nxkv://task/<id> 与附件关系都用它（seq 会随搬队列变）。
+    rowId: Number(row.id) || 0,
     text: String(row.body ?? ''),
     status: String(row.status ?? 'pending'),
     createdAt: stampOf(row.createdAtMs),
@@ -112,6 +114,8 @@ export function rowToTask(row: any): TaskObject {
 /** JSON 形态的任务对象（rowToTask 的出站形状；显式声明避免 ReturnType 循环引用）。 */
 export interface TaskObject {
   id: number;
+  /** 全局行主键（正文 nxkv://task/<id> 用；seq 会随搬队列变） */
+  rowId?: number;
   text: string;
   status: string;
   /** #197：仓库队列 topic（必填；编号与领取按它） */

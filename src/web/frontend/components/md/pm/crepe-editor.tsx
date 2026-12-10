@@ -303,6 +303,26 @@ export default function CrepeEditor({
     };
     host.addEventListener('click', onMentionClick, true);
 
+    // 行首手柄（+ / 拖拽点）只在鼠标**在编辑区或手柄上**时可见。上游 BlockProvider 只
+    // 在 pointermove 命中块时 show，鼠标移出编辑区时不会主动 hide——手柄会一直挂在页面上
+    // （#252：鼠标移出去后按钮还留着）。
+    const onPointerMove = (e: PointerEvent) => {
+      const handle = host.querySelector<HTMLElement>('.milkdown-block-handle');
+      if (!handle || handle.dataset.show !== 'true') return;
+      const hr = host.getBoundingClientRect();
+      const inHost = e.clientX >= hr.left && e.clientX <= hr.right && e.clientY >= hr.top && e.clientY <= hr.bottom;
+      if (inHost) return;
+      const br = handle.getBoundingClientRect();
+      const inHandle = e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom;
+      if (!inHandle) handle.dataset.show = 'false';
+    };
+    const onPointerLeave = () => {
+      const handle = host.querySelector<HTMLElement>('.milkdown-block-handle');
+      if (handle) handle.dataset.show = 'false';
+    };
+    document.addEventListener('pointermove', onPointerMove, true);
+    document.addEventListener('pointerleave', onPointerLeave, true);
+
     // 链接浮层（悬停预览 / 编辑框）上游没有 root 配置口：出现即挪进浮层宿主（#342，同上）
     const floatMo = new MutationObserver(() => {
       const dest = ensureFloatHost();
@@ -319,6 +339,8 @@ export default function CrepeEditor({
       if (crepeRef.current === crepe) crepeRef.current = null;
       host.removeEventListener('dblclick', onDbl);
       host.removeEventListener('click', onMentionClick, true);
+      document.removeEventListener('pointermove', onPointerMove, true);
+      document.removeEventListener('pointerleave', onPointerLeave, true);
       floatMo.disconnect();
       settled.then(() => { void crepe.destroy(); });
     };

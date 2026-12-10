@@ -19,8 +19,8 @@ export interface GetLoopMemberRef {
   name: string;
 }
 
-/** 阻塞窗口的兜底显示值（与 GetLoopModal 的 DEFAULT_MINUTES 同口径）。 */
-const DEFAULT_MINUTES = 10;
+/** 阻塞窗口的兜底显示值（与 GetLoopModal 的 DEFAULT_MINUTES 同口径；#251 起默认 0 = 不阻塞）。 */
+const DEFAULT_MINUTES = 0;
 
 export default function GetLoopMembersMenu({ x, y, members, repos, onPick, onClose }: {
   /** 弹出坐标（视口系，来自触发点击） */

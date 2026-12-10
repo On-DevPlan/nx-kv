@@ -168,6 +168,23 @@ test('get：项目开启持续 get → 交付文本带「继续 get」模板；d
   assert.ok(Date.now() - t0 >= 900, '开启持续 get 后确实阻塞了窗口');
 });
 
+test('get：持续 get 开启但未配分钟 → 默认 0（不阻塞，立即 timeout）', async () => {
+  const repos = await import('../../src/modules/repos/service.js');
+  const { getTask } = await import('../../src/modules/claim/get.js');
+  const { getLoopForCwd } = await import('../../src/modules/claim/waitgoal-config.js');
+  const cwd = join(dir, 'loop-zero');
+  const repo = await repos.addRepo({ path: cwd, name: 'loop-zero', remote: 'https://github.com/me/zero' });
+  // 只开开关、不写分钟：老数据 / 部分更新都走这条
+  await repos.updateRepo(repo.id, { getLoop: { enabled: true } });
+  assert.deepEqual(await getLoopForCwd(cwd), { enabled: true, waitMinutes: 0 }, '缺省分钟 = 0');
+
+  const t0 = Date.now();
+  const r = await getTask({ cwd, open: false });
+  assert.equal(r.status, 'timeout');
+  assert.equal(r.instant, true, '0 分钟走 instant，不挂住请求');
+  assert.ok(Date.now() - t0 < 1000, '默认不阻塞');
+});
+
 test('HTTP 领取：claim 路由存在，且 instant 强制立即返回（持续 get 也不挂住请求）', async () => {
   const { ACTIONS } = await import('../../src/runtime/registry.js');
   const claim = ACTIONS.find((a) => a.id === 'localtask.get');

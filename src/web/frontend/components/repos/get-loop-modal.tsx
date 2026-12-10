@@ -12,8 +12,8 @@ import { Modal } from '../../components/popup/index.jsx';
 import { updateRepo } from '../../page/repos/api.js';
 import type { RepoRow } from '../../types.js';
 
-/** 阻塞窗口的兜底值（与服务端 GET_LOOP_DEFAULT_MINUTES 同口径）。 */
-const DEFAULT_MINUTES = 10;
+/** 阻塞窗口的兜底值（与服务端 GET_LOOP_DEFAULT_MINUTES 同口径；#251 起默认 0 = 不阻塞）。 */
+const DEFAULT_MINUTES = 0;
 
 export interface GetLoopModalProps {
   /** 仓库记录（含 getLoop；#165 起 topic 主页也开这个弹窗——id 缺失时只读提示，不可保存） */

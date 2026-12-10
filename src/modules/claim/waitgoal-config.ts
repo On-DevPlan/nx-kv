@@ -18,8 +18,11 @@
 // repos 在模块互依禁列里 → 动态 import（与 localtask→timegoal 探针同一惯例）。
 // sanitizeGetLoop 已下沉 core/config.ts（repos 与 claim 共用），本文件只留读取。
 
-/** 阻塞窗口默认 10 分钟（上限仍受 get --timeout 的 600s 夹制）。#230 起循环文案唯一真相在 getloop 插件类。 */
-export const GET_LOOP_DEFAULT_MINUTES = 10;
+/**
+ * 阻塞窗口默认 0 分钟 = 不阻塞（#251：最常见的用法就是没活立即 timeout）。
+ * 上限仍受 get --timeout 的 600s 夹制。#230 起循环文案唯一真相在 getloop 插件类。
+ */
+export const GET_LOOP_DEFAULT_MINUTES = 0;
 
 /** getLoopForCwd 返回的项目级配置形态（#182 起没有 template：文案归全局区块）。 */
 export interface GetLoopState {
@@ -45,7 +48,7 @@ export async function getLoopForCwd(cwd: unknown): Promise<GetLoopState> {
     const loop = repo && repo.getLoop && typeof repo.getLoop === 'object' ? repo.getLoop : null;
     if (!loop || !loop.enabled) return { enabled: false };
     // #112：显式 0 是合法值（= get 没任务时不阻塞，立即 timeout）；只有字段缺失 /
-    // 非数字时才回落到默认 10 分钟（老数据兼容）。
+    // 非数字时才回落到默认值（#251 起默认 0 分钟）。
     const rawMinutes = loop.waitMinutes;
     const n = rawMinutes === undefined || rawMinutes === null ? NaN : Number(rawMinutes);
     const minutes = Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 600) : GET_LOOP_DEFAULT_MINUTES;

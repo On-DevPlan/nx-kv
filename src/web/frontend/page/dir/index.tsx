@@ -311,7 +311,7 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
                 className="btn small ghost"
                 onClick={() => setGlOpen(true)}
               >
-                {glOn ? `持续 get：开（${glMinutes ?? 10} 分钟）` : '持续 get：关'}
+                {glOn ? `持续 get：开（${glMinutes ?? 0} 分钟）` : '持续 get：关'}
               </button>
             ),
           },

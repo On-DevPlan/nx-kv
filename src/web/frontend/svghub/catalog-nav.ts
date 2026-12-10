@@ -1,7 +1,7 @@
 // SVG 资产 · 分类：外壳与导航。
 // 图标按 name 复用：侧栏、面板头、面包屑、footer 都走同一份定义。
 import type { SvgAsset } from './types.js';
-import { c, p, r } from './types.js';
+import { c, f, p, r } from './types.js';
 
 export const NAV_ASSETS: SvgAsset[] = [
   {
@@ -133,7 +133,20 @@ export const NAV_ASSETS: SvgAsset[] = [
     group: 'nav',
     keys: ['pin', '置顶', '固定'],
     where: '侧栏行菜单「置顶」',
+    w: 2,
     els: [p('M12 21v-7M7.5 4h9l-1.2 6.5c1 .8 1.7 2 1.7 3.5h-11c0-1.5.7-2.7 1.7-3.5z')],
+  },
+  {
+    name: 'pin-filled',
+    label: '置顶（实色）',
+    group: 'nav',
+    keys: ['pin', 'pinned', '置顶', '固定', '实心'],
+    where: '侧栏「更多」面板的置顶开关（已置顶态）',
+    w: 2,
+    els: [
+      f('M7.5 4h9l-1.2 6.5c1 .8 1.7 2 1.7 3.5h-11c0-1.5.7-2.7 1.7-3.5z'),
+      p('M12 21v-7'),
+    ],
   },
   {
     name: 'jump',

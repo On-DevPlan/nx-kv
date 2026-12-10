@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOOT_REPOS, buildFootItems, demoteToFoot, footItemId,
-  isFootActive, moveToMore, orderFoot, promoteToTab, reorderIds, restoreFromMore, splitFoot,
+  FOOT_REPOS, buildFootItems, demoteToFoot, footItemId, hideToMore,
+  isFootActive, moveToMore, orderFoot, promoteToTab, reorderIds, restoreFromMore, splitFoot, togglePinned,
 } from '../../src/web/frontend/components/sidebar/foot-model.js';
 
 const plugins = [
@@ -109,6 +109,31 @@ test('footMore 里的失效 id 自动丢弃（插件被禁用后「…」不空�
   const items = buildFootItems(plugins);
   const { more } = splitFoot(items, [], ['plugin:gone:x', FOOT_REPOS]);
   assert.deepEqual(more.map((i) => i.id), [FOOT_REPOS]);
+});
+
+// ---- #251 「更多」面板的单枚 PIN 开关 ----
+
+test('hideToMore：选项卡里的条目也能收起（同时摘出 footTabs）', () => {
+  const items = buildFootItems(plugins);
+  const prefs = { footOrder: items.map((i) => i.id), footTabs: [FOOT_REPOS] };
+  const next = { ...prefs, ...hideToMore(prefs, FOOT_REPOS) };
+  const { tabs, foot, more } = splitFoot(items, next.footTabs, next.footMore);
+  assert.deepEqual(tabs, [], '不得留在选项卡');
+  assert.deepEqual(more.map((i) => i.id), [FOOT_REPOS]);
+  assert.ok(!foot.some((i) => i.id === FOOT_REPOS));
+});
+
+test('togglePinned：收起 ⇄ 置顶，置顶回底部而不是回选项卡', () => {
+  const items = buildFootItems(plugins);
+  const prefs = { footOrder: items.map((i) => i.id), footTabs: [FOOT_REPOS] };
+  const hidden = { ...prefs, ...togglePinned(prefs, FOOT_REPOS) };
+  assert.deepEqual(hidden.footMore, [FOOT_REPOS]);
+  assert.deepEqual(hidden.footTabs, []);
+  const shown = { ...hidden, ...togglePinned(hidden, FOOT_REPOS) };
+  const { tabs, foot, more } = splitFoot(items, shown.footTabs, shown.footMore);
+  assert.deepEqual(more, []);
+  assert.deepEqual(tabs, [], '不恢复成选项卡');
+  assert.deepEqual(foot.map((i) => i.id), items.map((i) => i.id));
 });
 
 test('选中判定：插件页按 pluginId+pageId，内置页按 view', () => {

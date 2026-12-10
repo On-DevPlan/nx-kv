@@ -1,20 +1,18 @@
-// 侧栏底部 sfoot（#314 起家，#353 重排为「置顶条目 + 底部控制行」两层）：
-// 上层 = 被置顶的功能条目（可拖拽排序，右键上移选项卡 / 移入更多）；
-// 底层控制行 = namespace 切换（弹层朝上）+ 设置 + 「更多」图标钮——
-// 更多面板列**全部**侧栏功能（不只已收起的），行尾按钮做置顶/收起切换，
-// 被置顶（未收起）的才在上层或搜索框下选项卡可见；拖条目到「更多」钮 = 直接收起（#330）。
-// #351：编辑态下线——常态即可拖拽排序。
+// 侧栏底部 sfoot（#314 起家）：上层 = 被置顶的功能条目（可拖拽排序，右键上移选项卡 /
+// 移入更多）；底层控制行 = 设置 + 「更多」面板。
+// 更多面板列**全部**侧栏功能，行尾一枚 PIN 开关：实色 = 已置顶可见，空心 = 已收起；
+// 拖条目到「更多」钮 = 直接收起（#330）。namespace 切换器在头部品牌行（#251 移回），
+// 不在这条控制行。 #351：编辑态下线——常态即可拖拽排序。
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
-import NsPicker from './ns-picker.js';
 import { zoneOf } from './drag.js';
 import {
-  demoteToFoot, isFootActive, moveToMore, promoteToTab, reorderIds, restoreFromMore, splitFoot,
+  isFootActive, moveToMore, promoteToTab, reorderIds, splitFoot, togglePinned,
 } from './foot-model.js';
 import type { FootItem } from './foot-model.js';
 import type { MenuState } from './index.js';
-import type { AppRoute, Prefs, SidebarNs, ShellApi } from '../../types.js';
+import type { AppRoute, Prefs, ShellApi } from '../../types.js';
 
 /** 「更多」钮的落点 id（它不是条目，拖上去 = 收进更多）。 */
 const MORE_DROP = '__more__';
@@ -27,14 +25,6 @@ export interface SidebarFootProps {
   /** 全部条目（含已上移为选项卡 / 已收起的）：排序写回 footOrder 时保留被移走条目的原位 */
   items: FootItem[];
   setMenu: (m: MenuState | null) => void;
-  // ─── #353 namespace 切换与设置从顶部品牌行挪到这条控制行 ───
-  namespaces?: SidebarNs[];
-  focusNs?: string;
-  onFocusNs: (focus: string) => void;
-  onNewNs: () => void;
-  onManage: () => void;
-  onAddCurrent: () => void;
-  onDropHere: (key: string) => void;
   shell?: ShellApi;
 }
 
@@ -45,13 +35,6 @@ export default function SidebarFoot({
   patchPrefs,
   items,
   setMenu,
-  namespaces,
-  focusNs,
-  onFocusNs,
-  onNewNs,
-  onManage,
-  onAddCurrent,
-  onDropHere,
   shell,
 }: SidebarFootProps) {
   const dragRef = useRef<string | null>(null);
@@ -92,63 +75,46 @@ export default function SidebarFoot({
     });
   };
 
-  // #353「更多」面板：列出**全部**侧栏功能，点行 = 打开，行尾按钮切换置顶/收起。
-  // 置顶 = 未收起（底部行或搜索框下选项卡可见）；收起 = 只在本面板可见。
+  // 「更多」面板：列出**全部**侧栏功能，点行 = 打开，行尾 PIN 开关切换置顶/收起。
+  // 置顶 = 在底部行或搜索框下选项卡可见（实色）；收起 = 只在本面板可见（空心）。
   // 锚定走触发钮 rect 而非点击坐标——键盘 Enter/Space 的合成 click 坐标是 (0,0)。
   const openMorePanel = (e: ReactMouseEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
+    // 面板贴底栏「更多」钮，按**右缘**反算 x 并给固定宽：左缘锚定会让面板
+    // 从侧栏里伸进主内容区。
+    const width = 200;
     setMenu({
-      x: r.left,
+      x: Math.max(8, r.right - width),
       y: r.top - 6,
       placement: 'up',
+      width,
       items: [
         { kind: 'heading' as const, label: '侧栏功能' },
         ...items.map((item) => {
-          const pos = where.get(item.id) || 'foot';
+          const pinned = (where.get(item.id) || 'foot') !== 'more';
           return {
             label: item.label,
             icon: item.icon,
-            trailing: pos === 'foot' ? '★' : pos === 'tab' ? '★ 选项卡' : undefined,
             onClick: () => {
               if (item.hash) onNavigate?.(item.hash);
             },
-            hoverActions: pos === 'more' ? (
+            // 独立按钮放在行按钮之外（PopMenu 的 aside 槽）：可聚焦、可键盘触发，
+            // 也避免 button 套 button。
+            aside: (
               <button
                 type="button"
-                title={`置顶「${item.label}」到侧栏底部`}
-                aria-label={`置顶「${item.label}」到侧栏底部`}
+                className={'pp-pin' + (pinned ? ' is-pinned' : '')}
+                title={pinned ? `取消置顶「${item.label}」（收进「更多」）` : `置顶「${item.label}」（显示在侧栏）`}
+                aria-label={pinned ? `取消置顶「${item.label}」` : `置顶「${item.label}」`}
+                aria-pressed={pinned}
                 onClick={() => {
-                  patchPrefs?.(restoreFromMore(prefs, item.id));
+                  patchPrefs?.(togglePinned(prefs, item.id));
                   setMenu(null);
                 }}
               >
-                <Icon name="pin" size={13} />
-              </button>
-            ) : pos === 'tab' ? (
-              <button
-                type="button"
-                title={`把「${item.label}」移回底部`}
-                aria-label={`把「${item.label}」移回底部`}
-                onClick={() => {
-                  patchPrefs?.(demoteToFoot(prefs, item.id));
-                  setMenu(null);
-                }}
-              >
-                <Icon name="dock" size={13} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                title={`收起「${item.label}」（只留在「更多」面板）`}
-                aria-label={`收起「${item.label}」（只留在「更多」面板）`}
-                onClick={() => {
-                  patchPrefs?.(moveToMore(prefs, item.id));
-                  setMenu(null);
-                }}
-              >
-                <Icon name="archive" size={13} />
+                <Icon name={pinned ? 'pin-filled' : 'pin'} size={15} />
               </button>
             ),
           };
@@ -224,18 +190,8 @@ export default function SidebarFoot({
           </button>
         ))}
       </div>
-      {/* #353 底部控制行：namespace 切换（弹层朝上）+ 设置 + 更多（全部功能/置顶面板） */}
+      {/* 底部控制行：设置 + 更多（全部功能 / 置顶开关）。namespace 切换在头部品牌行。 */}
       <div className="sfoot-bar">
-        <NsPicker
-          namespaces={namespaces}
-          focusNs={focusNs}
-          onFocus={onFocusNs}
-          onNewNs={onNewNs}
-          onManage={onManage}
-          onAddCurrent={onAddCurrent}
-          onDropHere={onDropHere}
-          placement="up"
-        />
         <button
           type="button"
           className="iconbtn"

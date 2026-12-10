@@ -298,7 +298,7 @@
 .sfoot .trow:hover .grip { opacity: 1; }
 /* #353 底部控制行：namespace 切换（弹层朝上）+ 设置 + 更多——侧栏最底一行的三个入口。
    图标钮 22px 小方钮、hover 浅底，与品牌行同一尺寸语言 */
-.sfoot-bar { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.sfoot-bar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .sfoot-bar .ns-picker { flex: 1 1 auto; min-width: 0; }
 .sfoot-bar .iconbtn {
   flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;

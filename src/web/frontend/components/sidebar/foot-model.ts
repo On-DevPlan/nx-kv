@@ -113,6 +113,22 @@ export function restoreFromMore(prefs: Partial<Prefs>, id: string): Partial<Pref
   return { footMore: (prefs.footMore || []).filter((x) => x !== id) };
 }
 
+/**
+ * 收起：进「更多」。选项卡里的条目**必须同时摘出 footTabs**——splitFoot 里选项卡
+ * 优先于 more，只写 footMore 的话条目在界面上根本不会消失。
+ */
+export function hideToMore(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  return {
+    footMore: [...(prefs.footMore || []).filter((x) => x !== id), id],
+    footTabs: (prefs.footTabs || []).filter((x) => x !== id),
+  };
+}
+
+/** 「更多」面板的置顶开关：收起 ⇄ 置顶（置顶回底部，不恢复成选项卡）。 */
+export function togglePinned(prefs: Partial<Prefs>, id: string): Partial<Prefs> {
+  return (prefs.footMore || []).includes(id) ? restoreFromMore(prefs, id) : hideToMore(prefs, id);
+}
+
 /** 编辑态拖拽排序：把 id 排到 targetId 之前/之后（其余相对序不变）。 */
 export function reorderIds(
   ids: readonly string[],

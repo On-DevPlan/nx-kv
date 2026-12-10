@@ -210,8 +210,8 @@ export type PopMenuItem =
       onClick?: () => void;
       /** #353：右对齐状态列（如「★ 已置顶」）；与 label 分离，长短标签下状态仍成列 */
       trailing?: ReactNode;
-      /** #261：hover 该项时亮出的行尾操作（如图标按钮）；点击不会触发整行 onClick */
-      hoverActions?: ReactNode;
+      /** 行尾的独立操作（按钮）：渲染在行按钮**之外**，避免嵌套 button，键盘可聚焦 */
+      aside?: ReactNode;
     }
   | {
       /** 分组标题（不可点、不参与键盘项导航） */
@@ -286,7 +286,7 @@ export function PopMenu({ x, y, items, onClose, width, placement }: PopMenuProps
   // 视口内夹取：top 不低于视口顶 8px、且至少给菜单留 ~160px 可视（#261）。
   // 超高内容由 .pp-menu 的 max-height + 内部滚动兜底，定位只需保证可见。
   // placement:'up' 时 y 是锚点下缘，改用 bottom 向上生长（#353 底行控件）。
-  const left = Math.min(x ?? 0, window.innerWidth - 190);
+  const left = Math.max(8, Math.min(x ?? 0, window.innerWidth - (width ? width + 8 : 190)));
   const style: CSSProperties = placement === 'up'
     ? { left, bottom: Math.max(8, window.innerHeight - (y ?? window.innerHeight)) }
     : { left, top: Math.min(Math.max(y ?? 0, 8), Math.max(8, window.innerHeight - 160)) };
@@ -300,6 +300,19 @@ export function PopMenu({ x, y, items, onClose, width, placement }: PopMenuProps
           <div className="pp-sep" key={i} />
         ) : it.kind === 'heading' ? (
           <div className="pp-menu-heading" key={i}>{it.label}</div>
+        ) : it.aside ? (
+          <div className="pp-menu-row" key={i}>
+            <button
+              role="menuitem"
+              className={'pp-menu-item' + (it.danger ? ' danger' : '')}
+              onClick={() => { onClose(); if (it.onClick) it.onClick(); }}
+            >
+              {it.icon ? <Icon name={it.icon} /> : null}
+              {it.label}
+              {it.trailing ? <span className="pp-menu-trailing">{it.trailing}</span> : null}
+            </button>
+            <span className="pp-menu-aside">{it.aside}</span>
+          </div>
         ) : (
           <button
             key={i}
@@ -310,11 +323,6 @@ export function PopMenu({ x, y, items, onClose, width, placement }: PopMenuProps
             {it.icon ? <Icon name={it.icon} /> : null}
             {it.label}
             {it.trailing ? <span className="pp-menu-trailing">{it.trailing}</span> : null}
-            {it.hoverActions ? (
-              <span className="pp-menu-acts" onClick={(e) => e.stopPropagation()}>
-                {it.hoverActions}
-              </span>
-            ) : null}
           </button>
         )
       )}

@@ -78,6 +78,8 @@ export interface MenuState {
   y: number;
   items: PopMenuItem[];
   placement?: 'up' | 'down';
+  /** 固定宽度（贴边控件按右缘反算 x 时一并给，避免内容伸出去） */
+  width?: number;
 }
 
 export default function Sidebar({
@@ -310,6 +312,17 @@ export default function Sidebar({
     <aside id="side">
       <div className="shead">
         <BrandRow
+          namespaces={prefs.namespaces}
+          focusNs={String((prefs as any).focusNs || '')}
+          onFocusNs={setFocusNs}
+          onNewNs={() => setNsForm({ id: '', name: '' })}
+          onManage={() => setManageOpen(true)}
+          onAddCurrent={() => {
+            const list = prefs.namespaces || [];
+            const cur = String((prefs as any).focusNs || '') || list[0]?.id || '';
+            if (cur) setAddFor(cur);
+          }}
+          onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
           onCollapse={onCollapse}
           onHide={onHide}
           onExpand={onExpand}
@@ -461,23 +474,12 @@ export default function Sidebar({
         <div className="droptail" aria-hidden="true" />
       </div>
 
-      {/* #353：sfoot = 置顶条目 + 底部控制行（namespace 切换 / 设置 / 更多全功能面板） */}
+      {/* sfoot = 置顶条目 + 底部控制行（设置 / 更多全功能面板）；namespace 切换在头部品牌行 */}
       <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
         items={footItems} setMenu={setMenu}
-        namespaces={prefs.namespaces}
-        focusNs={String((prefs as any).focusNs || '')}
-        onFocusNs={setFocusNs}
-        onNewNs={() => setNsForm({ id: '', name: '' })}
-        onManage={() => setManageOpen(true)}
-        onAddCurrent={() => {
-          const list = prefs.namespaces || [];
-          const cur = String((prefs as any).focusNs || '') || list[0]?.id || '';
-          if (cur) setAddFor(cur);
-        }}
-        onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
         shell={shell} />
 
-      {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} placement={menu.placement} onClose={() => setMenu(null)} />}
+      {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} placement={menu.placement} width={menu.width} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}
       {repoFormOpen ? (
         <RepoFormModal

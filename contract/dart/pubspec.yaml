@@ -1,6 +1,6 @@
 name: nx_kv_client
 description: nx-kv contract client (6b2e095c8efa5acc) - generated, zero deps.
-version: 0.79.1
+version: 0.80.0
 publish_to: none
 environment:
   sdk: '>=3.0.0 <4.0.0'

@@ -2,6 +2,39 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.80.0] - 2026-12-10 @ 引用升级：任务/文档/附件三段搜索 + 正文内链跳转
+
+### Added
+
+- **`localtask search` 命令**（`--cwd` / `--key` `--q` `--status` `--sort` `--limit`，
+  HTTP `GET /api/localtasks/search`）：单主题内按关键字搜任务。原来只能 `list` 拉整个主题、
+  再在前端筛，主题一大就把全部正文搬进浏览器；现在过滤下沉到 SQL（`repo_topic_id` 索引 +
+  LIKE 分词 AND + 最新排序 + LIMIT），只回 seq / rowId / 标题 / 状态这类轻量行，
+  不算 ready 图、不构造完整 task view，数字 token 同时命中编号前缀。
+- **@ 引用面板扩成任务 / 文档 / 附件三段**：任务走 `localtask.search`（180ms 防抖 + 请求序号防竞态，
+  只取最新 6 条，带状态徽标），文档按 `docs.bindings` 的仓库 / 组视图取，存量 task/ref 附件补进
+  对应分组并标「已引用」；命中关键字高亮，空查询也给候选。选中即插入标准 markdown，
+  保存时与图片走同一条 inline 关系同步路径。
+- **正文 `nxkv://task/<id>` / `nxkv://ref/<refId>` 可点击跳转**：此前会被浏览器当作未知协议。
+  编辑器在捕获阶段接管点击交给页面——文档页开文档，任务页按全局 rowId 在快照里反查所在队列
+  再开任务页（跨队列引用也能落地）。
+- 任务对象透出全局 `rowId`（`tasks.id`）：主题内 `seq` 会随搬队列变化，内链与附件关系必须按
+  全局 id 定位，否则链接迟早指错人。
+
+### Changed
+
+- 文档页附件区允许关联任务（`allow.task`），并给附件区加 `refreshToken`：正文保存会按 @ 引用
+  重算 inline 关系，附件区跟着刷新，避免用户以为没存上。
+- 任务页在组锚定时 @ 候选按组域取（与文档同范围），目录页才收窄到本队列。
+
+### 验证
+
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:smoke`、`pnpm test:unit` 全绿
+  （单测 1404 条、smoke 91 条）；新增 search / mention-scope / picker-model 单测钉住排序、
+  编号命中与范围筛选。
+- 面板实测（隔离 `NX_KV_HOME` + 临时端口 7991 + Playwright）：任务页输入 `@` 出任务候选、
+  Enter 插入 `nxkv://task/2`、点击内链跳到 `?task=2`。
+
 ## [0.79.1] - 2026-12-09 任务模板管理页重做 + 补回 plugin-perf 的锁文件
 
 ### Added

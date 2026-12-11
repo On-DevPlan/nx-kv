@@ -223,7 +223,8 @@ export default function SidebarPanel() {
         const curPx = renderedPx(w, d.geom);
         if (Math.abs(targetPx - curPx) < 1.5) return;
         // minWidth 一并写回 1：从 icon 轨/隐藏态拖回展开时，模型里还留着 0/1 的旧值。
-        setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false, minWidth: 1 });
+        // maxWidth: undefined = 删掉属性：展开/拖宽期间不能留着 icon 轨的 RAIL_PX 钳制（#253）。
+        setTabsetAttrs(model, d.tsId, { weight: next, enableTabStrip: false, minWidth: 1, maxWidth: undefined });
       };
       // 手感判定（纯函数，见 width-drag.ts）：指针位移 → 目标模式 + 目标宽度。
       // 迟滞与「下限按实际宽缩放」都在那边，保证右移永不误触收起（窄窗口闪屏的根因）。

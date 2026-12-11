@@ -1,8 +1,8 @@
 // 侧栏底部 sfoot（#314 起家）：上层 = 被置顶的功能条目（可拖拽排序，右键上移选项卡 /
-// 移入更多）；底层控制行 = 设置 + 「更多」面板。
+// 移入更多）；底层 = **左下角「更多」栏目**（#254）。
 // 更多面板列**全部**侧栏功能，行尾一枚 PIN 开关：实色 = 已置顶可见，空心 = 已收起；
-// 拖条目到「更多」钮 = 直接收起（#330）。namespace 切换器在头部品牌行（#251 移回），
-// 不在这条控制行。 #351：编辑态下线——常态即可拖拽排序。
+// 拖条目到「更多」栏目 = 直接收起（#330）。设置已上移头部图标栏（#254），底部只留这一条
+// 栏目——它同时是入口、落点与「已收起几条」的计数位。 #351：编辑态下线——常态即可拖拽排序。
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
@@ -12,7 +12,7 @@ import {
 } from './foot-model.js';
 import type { FootItem } from './foot-model.js';
 import type { MenuState } from './index.js';
-import type { AppRoute, Prefs, ShellApi } from '../../types.js';
+import type { AppRoute, Prefs } from '../../types.js';
 
 /** 「更多」钮的落点 id（它不是条目，拖上去 = 收进更多）。 */
 const MORE_DROP = '__more__';
@@ -25,7 +25,6 @@ export interface SidebarFootProps {
   /** 全部条目（含已上移为选项卡 / 已收起的）：排序写回 footOrder 时保留被移走条目的原位 */
   items: FootItem[];
   setMenu: (m: MenuState | null) => void;
-  shell?: ShellApi;
 }
 
 export default function SidebarFoot({
@@ -35,7 +34,6 @@ export default function SidebarFoot({
   patchPrefs,
   items,
   setMenu,
-  shell,
 }: SidebarFootProps) {
   const dragRef = useRef<string | null>(null);
   const [dropHint, setDropHint] = useState<{ id: string; zone: 'before' | 'after' | 'into' } | null>(null);
@@ -82,7 +80,7 @@ export default function SidebarFoot({
     e.preventDefault();
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    // 面板贴底栏「更多」钮，按**右缘**反算 x 并给固定宽：左缘锚定会让面板
+    // 面板贴底部「更多」栏目，按**右缘**反算 x 并给固定宽：左缘锚定会让面板
     // 从侧栏里伸进主内容区。
     const width = 200;
     setMenu({
@@ -190,20 +188,11 @@ export default function SidebarFoot({
           </button>
         ))}
       </div>
-      {/* 底部控制行：设置 + 更多（全部功能 / 置顶开关）。namespace 切换在头部品牌行。 */}
+      {/* 左下角「更多」栏目（#254）：整行入口 + 拖拽落点 + 已收起计数；设置已上移头部图标栏。 */}
       <div className="sfoot-bar">
         <button
           type="button"
-          className="iconbtn"
-          title="设置（浮动面板）"
-          aria-label="设置"
-          onClick={() => shell?.openSettings()}
-        >
-          <Icon name="gear" size={14} />
-        </button>
-        <button
-          type="button"
-          className="iconbtn sfoot-morebtn"
+          className="sfoot-more"
           title="更多"
           aria-label="更多，侧栏功能列表"
           data-drop={dropHint?.id === MORE_DROP ? 'into' : undefined}
@@ -212,7 +201,9 @@ export default function SidebarFoot({
           onDragLeave={() => setDropHint(null)}
           onDrop={onMoreDrop}
         >
-          <Icon name="dots" size={14} />
+          <span className="gico"><Icon name="dots" size={14} /></span>
+          <span className="nm">更多</span>
+          {more.length ? <span className="cnt" title={`已收起 ${more.length} 项`}>{more.length}</span> : null}
         </button>
       </div>
     </div>

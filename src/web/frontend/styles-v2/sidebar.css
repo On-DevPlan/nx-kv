@@ -28,23 +28,29 @@
 .ns-picker { position: relative; display: inline-flex; align-items: center; flex: 1 1 auto; min-width: 0; }
 .ns-picker-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
   padding: 3px 6px 3px 8px; border: 1px solid transparent; border-radius: 6px;
-  background: var(--soft, #F4F6F4); color: var(--ink, #16181C);
+  background: transparent; color: var(--ink, #16181C);
   font: 500 12px/1.3 system-ui, sans-serif; cursor: pointer; }
-/* #353 美观评审：拍平成 .sbox 同族的填充式（Notion 式无框切换器），hover/展开才描边 */
-.ns-picker-btn:hover { background: var(--paper, #fff); border-color: var(--soft-2, #E4E2DC); }
-.ns-picker-btn.is-open { background: var(--paper, #fff); border-color: var(--mdw-accent, #2F6F5E); box-shadow: 0 0 0 2px rgba(47,111,94,.08); }
+/* #253：常态**不填底、不带阴影**（灰填充块读起来就是一块阴影）；hover 只描细边提示可点，
+   点开列表（is-open）才浮起阴影——阴影只属于「展开」这一个状态。 */
+.ns-picker-btn:hover { background: transparent; border-color: var(--soft-2, #E4E2DC); }
+.ns-picker-btn.is-open { background: var(--paper, #fff); border-color: var(--mdw-accent, #2F6F5E);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, .08), 0 0 0 2px rgba(47,111,94,.08); }
 .ns-picker-btn > .gico, .ns-picker-btn > svg:first-child { color: var(--mdw-accent, #2F6F5E); }
 .ns-picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .ns-picker-arrow { flex: none; color: var(--faint, #8A8F98); }
 .ns-picker-add { flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 17px; height: 17px; margin-left: 2px; border-radius: 4px; color: var(--ink-2, #6B7078); }
 .ns-picker-add:hover { background: var(--soft, #F4F6F4); color: var(--mdw-accent, #2F6F5E); }
-/* 品牌行右侧三个工具按钮：无边框、细圆角 hover —— 不再是浏览器原生方框 */
-.brandrow { gap: 2px; }
+/* #254 头部 = **横排图标栏**：设置 / 收起 / 隐藏同尺寸同基线（22px 方钮、同一档灰），
+   与左侧 ns 切换器等高对齐——原先头部是「pill + 26px 通用钮」两套尺寸混排，底部又只有
+   两枚孤立图标，两头都不成栏。图标钮与搜索行的「＋ / ⋯」同一尺寸语言。 */
+.brandrow { gap: 2px; margin-bottom: 6px; }
 .brandrow .iconbtn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
   background: transparent; color: var(--ink-2, #6B7078); display: inline-flex; align-items: center; justify-content: center; }
 .brandrow .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
 .brandrow .grow { flex: 1 1 auto; min-width: 4px; }
+/* ns 切换器与右侧图标钮同一行高（22px），pill 上下不再比图标钮高出一截 */
+.brandrow .ns-picker-btn { height: 22px; box-sizing: border-box; }
 .ns-picker-pop { position: fixed; z-index: 2147483000; width: 284px; min-width: 284px;
   display: flex; flex-direction: column; padding: 8px; border: 1px solid var(--line, #D8D6D0);
   border-radius: 10px; background: var(--paper, #fff); box-shadow: 0 8px 24px rgba(0,0,0,.1); }
@@ -84,7 +90,11 @@
 .sb-ns-row { gap: 6px; }
 .sb-ns-pick { flex: 0 1 auto; min-width: 0; max-width: 120px; }
 .sb-ns-pick .btn, .sb-ns-pick > .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.searchrow .iconbtn { flex: none; }
+/* #254：搜索行的「＋ / ⋯」与头部图标栏同一尺寸语言（22px 方钮、细圆角、同一档灰）——
+   头部 22px、搜索行 26px 两套尺寸并排就是「不和谐」的来源。 */
+.searchrow .iconbtn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--ink-2, #6B7078); }
+.searchrow .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
 .searchrow .sbox {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; background: var(--soft);
   border-radius: 6px; height: 24px; padding: 0 7px; border: 1px solid transparent; color: var(--ink-2); cursor: text;
@@ -289,28 +299,35 @@
 #tree .droptail { height: 22px; border-radius: var(--r5); margin: 2px 2px 0; }
 .tree-empty { padding: 14px 10px; font-size: 12px; color: var(--faint); text-align: center; }
 .sfoot { border-top: 1px solid var(--line); padding: 6px; display: flex; flex-direction: column; min-height: 0; }
-/* #353：置顶条目多了不许把树和控制行挤走——超出在块内滚 */
+/* #353：置顶条目多了不许把树和「更多」栏目挤走——超出在块内滚 */
 .sfoot-list { display: flex; flex-direction: column; min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; }
 .sfoot .trow { padding: 4px 8px; font-size: 12.5px; }
 /* #353：拖拽抓手——hover 行才亮，复用 .trow .more 的 opacity 显隐（不占额外行宽） */
 .sfoot .trow .grip { flex: none; opacity: 0; width: 20px; height: 20px; display: inline-flex;
   align-items: center; justify-content: center; color: var(--faint); cursor: grab; }
 .sfoot .trow:hover .grip { opacity: 1; }
-/* #353 底部控制行：namespace 切换（弹层朝上）+ 设置 + 更多——侧栏最底一行的三个入口。
-   图标钮 22px 小方钮、hover 浅底，与品牌行同一尺寸语言 */
-.sfoot-bar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
-.sfoot-bar .ns-picker { flex: 1 1 auto; min-width: 0; }
-.sfoot-bar .iconbtn {
-  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
-  background: none; color: var(--mid, #8A8F98); cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center;
+/* #254 底部只留**一条「更多」栏目**（设置已上移头部图标栏）：整行 = 入口 + 拖拽落点 +
+   已收起计数，行高与上方功能条目对齐——底栏不再是两枚孤立的小图标。 */
+.sfoot-bar { display: flex; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--line); }
+.sfoot-more {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r5);
+  background: none; color: var(--ink-2); cursor: pointer;
+  font-family: inherit; font-size: 12.5px; text-align: left;
 }
-.sfoot-bar .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
-/* #330：拖条目到「更多」钮 = 收起——落点描边沿用旧「…」行的主题淡底（比选中行轻） */
-.sfoot-bar .sfoot-morebtn[data-drop="into"] {
-  border-radius: 5px; color: var(--mdw-accent, #2F6F5E);
+.sfoot-more:hover { background: var(--soft); color: var(--ink); }
+.sfoot-more .gico { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--mid, #8A8F98); }
+.sfoot-more .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfoot-more .cnt {
+  flex: none; font-size: 10.5px; line-height: 16px; padding: 0 6px; border-radius: 8px;
+  color: var(--ink-2); background: var(--soft-2);
+}
+/* #330/#254：拖条目到「更多」栏目 = 收起——整行淡青绿底 + 描边，提示「松手就收进来」 */
+.sfoot-more[data-drop="into"] {
+  color: var(--mdw-accent, #2F6F5E); border-color: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 45%, transparent);
   background: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 12%, transparent);
 }
+.sfoot-more[data-drop="into"] .gico { color: var(--mdw-accent, #2F6F5E); }
 
 /* ---- #314 搜索框下方的选项卡条 ---- */
 /* 选中项 = 药丸（icon + 名称），未选中只留 icon——名称走 title，窄栏也不挤行。

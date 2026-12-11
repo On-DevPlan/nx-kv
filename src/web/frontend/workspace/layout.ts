@@ -23,6 +23,7 @@ export interface LayoutJson {
   name?: string;
   weight?: number;
   minWidth?: number;
+  maxWidth?: number;
   enableTabStrip?: boolean;
   enableClose?: boolean;
   selected?: number;
@@ -279,14 +280,18 @@ export function healSidebarLayout(json: LayoutJson | null): boolean {
     const w = Number(sidebarTs.weight);
     // 读盘归一：病态小值（含旧布局关闭档 / 被拖到近 0）按三态分档拉回；展开档手拖宽度原样保留。
     const next = normalizeSidebarWeight(w);
-    // 隐藏档必须 minWidth 0 才真的没有宽度（库默认 1px 会顶出一条缝）；只缺时补——
-    // toJson 只存差量，展开档的 minWidth=1 不落盘，不能每次读盘都报 changed。
-    const hidden = classifySideState(next) === 'hidden';
-    const needMin = hidden && Number(sidebarTs.minWidth) !== 0;
-    if (w !== next || needMin) {
+    // 宽度钳制按态归一（#253）：隐藏档必须 minWidth 0（库默认 1px 会顶出一条缝），
+    // icon 轨必须钉死在 RAIL_PX，展开档不能留着轨道的钳制（否则侧栏被压成一条）。
+    // 缺省值按库默认（min 1 / max 99999）比对 → 只在真的不一致时才回写，读盘幂等。
+    const attrs = sideStateAttrs(classifySideState(next));
+    const curMin = sidebarTs.minWidth === undefined ? 1 : Number(sidebarTs.minWidth);
+    const curMax = sidebarTs.maxWidth === undefined ? 99999 : Number(sidebarTs.maxWidth);
+    if (w !== next || curMin !== attrs.minWidth || curMax !== (attrs.maxWidth ?? 99999)) {
       sidebarTs.weight = next;
-      sidebarTs.enableTabStrip = sideStateAttrs('collapsed').enableTabStrip;
-      sidebarTs.minWidth = hidden ? 0 : 1;
+      sidebarTs.enableTabStrip = attrs.enableTabStrip;
+      sidebarTs.minWidth = attrs.minWidth;
+      if (attrs.maxWidth === undefined) delete sidebarTs.maxWidth;
+      else sidebarTs.maxWidth = attrs.maxWidth;
       changed = true;
     }
   }

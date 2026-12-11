@@ -326,6 +326,7 @@ export default function Sidebar({
           onCollapse={onCollapse}
           onHide={onHide}
           onExpand={onExpand}
+          onSettings={() => shell?.openSettings()}
         />
         <SearchRow
           kw={kw}
@@ -476,8 +477,7 @@ export default function Sidebar({
 
       {/* sfoot = 置顶条目 + 底部控制行（设置 / 更多全功能面板）；namespace 切换在头部品牌行 */}
       <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-        items={footItems} setMenu={setMenu}
-        shell={shell} />
+        items={footItems} setMenu={setMenu} />
 
       {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} placement={menu.placement} width={menu.width} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}

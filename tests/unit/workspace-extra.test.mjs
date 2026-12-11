@@ -295,3 +295,33 @@ test('#318 healSidebarLayout：隐藏档读盘补 minWidth 0，且幂等', () =>
   assert.equal(healSidebarLayout(expanded), false);
   assert.equal(expanded.layout.children[0].minWidth, undefined);
 });
+
+
+test('#253 healSidebarLayout：icon 轨读盘钉死 RAIL_PX，展开档清掉残留钳制', () => {
+  const mk = (attrs) => ({
+    global: {},
+    borders: [],
+    layout: {
+      type: 'row',
+      children: [
+        { type: 'tabset', id: 'ts_sidebar', enableTabStrip: false, ...attrs, children: [{ type: 'tab', id: 't_sidebar', name: '目录', component: 'sidebar', enableClose: false }] },
+        { type: 'tabset', id: 'ts_main', weight: 68, enableTabStrip: false, children: [{ type: 'tab', id: 't1', name: '开始', component: 'welcome' }] },
+      ],
+    },
+  });
+  // 存量 icon 轨（只有 weight）：补上 min=max=RAIL_PX，轨道不再被兄弟权重撑宽
+  const rail = mk({ weight: 2.5 });
+  assert.equal(healSidebarLayout(rail), true);
+  const side = rail.layout.children[0];
+  assert.equal(side.minWidth, 52);
+  assert.equal(side.maxWidth, 52);
+  // 幂等：钳制已到位再读不报 changed
+  assert.equal(healSidebarLayout(mk({ weight: 2.5, minWidth: 52, maxWidth: 52 })), false);
+  // 展开档若留着轨道的 maxWidth（拖宽后没清掉）→ 删掉，否则侧栏被压成一条
+  const expanded = mk({ weight: 16, minWidth: 1, maxWidth: 52 });
+  assert.equal(healSidebarLayout(expanded), true);
+  assert.equal(expanded.layout.children[0].maxWidth, undefined);
+  assert.equal(expanded.layout.children[0].minWidth, 1);
+  // 幂等：展开档干净时不报 changed
+  assert.equal(healSidebarLayout(mk({ weight: 16 })), false);
+});

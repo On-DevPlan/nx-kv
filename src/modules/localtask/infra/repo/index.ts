@@ -10,6 +10,7 @@ import * as presence from './presence.js';
 import * as settings from './settings.js';
 import { createDbTopicAdapter } from './snapshot.js';
 import * as links from './links.js';
+import * as pending from './pending.js';
 
 export {
   openLocaltaskStore,
@@ -22,6 +23,7 @@ export {
   presence,
   settings,
   links,
+  pending,
   createDbTopicAdapter,
 };
 export { closeDb, isStoreOpen } from '../../../../core/db/index.js';
@@ -36,6 +38,7 @@ export default {
   topics,
   tasks,
   links,
+  pending,
   presence,
   settings,
   createDbTopicAdapter,

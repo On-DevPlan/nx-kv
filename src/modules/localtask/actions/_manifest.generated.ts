@@ -24,6 +24,7 @@ import { LocaltaskEventsAction } from './localtask-events.js';
 import { LocaltaskFeedbackAction } from './localtask-feedback.js';
 import { LocaltaskForkAction } from './localtask-fork.js';
 import { LocaltaskListAction } from './localtask-list.js';
+import { LocaltaskPendingAction } from './localtask-pending.js';
 import { LocaltaskPlanAction } from './localtask-plan.js';
 import { LocaltaskPresenceAction } from './localtask-presence.js';
 import { LocaltaskPruneAction } from './localtask-prune.js';
@@ -61,6 +62,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   LocaltaskFeedbackAction,
   LocaltaskForkAction,
   LocaltaskListAction,
+  LocaltaskPendingAction,
   LocaltaskPlanAction,
   LocaltaskPresenceAction,
   LocaltaskPruneAction,
@@ -98,6 +100,7 @@ export { LocaltaskEventsAction };
 export { LocaltaskFeedbackAction };
 export { LocaltaskForkAction };
 export { LocaltaskListAction };
+export { LocaltaskPendingAction };
 export { LocaltaskPlanAction };
 export { LocaltaskPresenceAction };
 export { LocaltaskPruneAction };

@@ -52,6 +52,7 @@ export * from './lifecycle/task-lifecycle.js';
 // 反馈派生（feedbackTask → deriveFeedback）：与领取/完成同层，但独立成文件。
 export * from './lifecycle/feedback.js';
 export * from './lifecycle/topics.js';
+export * from './lifecycle/pending.js';
 export * from './lifecycle/search.js';
 export * from './lifecycle/task-ops.js';
 export * from './lifecycle/task-remove.js';

@@ -74,6 +74,7 @@ import type {
   LocaltaskFeedbackAction,
   LocaltaskForkAction,
   LocaltaskListAction,
+  LocaltaskPendingAction,
   LocaltaskPlanAction,
   LocaltaskPresenceAction,
   LocaltaskPruneAction,
@@ -340,6 +341,8 @@ export interface ApiClient {
   fork(input: z.input<InstanceType<typeof LocaltaskForkAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskForkAction>['run']>>>;
 /** 总览全部主题（工作目录、现状、是否等待中、待领取数） */
   localtaskList(): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>>;
+/** 全部主题的待领取任务（一条 SQL）：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 是否可领 / 创建时间；--cwd 只看一个主题、--limit 只取前 N 条 */
+  pending(input?: z.input<InstanceType<typeof LocaltaskPendingAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPendingAction>['run']>>>;
 /** 临时草稿态：plan 不进队列（get 领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换 */
   plan(input: z.input<InstanceType<typeof LocaltaskPlanAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPlanAction>['run']>>>;
 /** 探测主面板上当前打开的「实时任务」标签数（活动 SSE 连接数；用于 get --timeout 阻塞不重复开页） */
@@ -1094,6 +1097,17 @@ export function createApiClient(transport: Transport): ApiClient {
     async localtaskList() {
       const path = `/api/localtasks`;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>;
+    },
+    // action: localtask.pending
+    async pending(input?: z.input<InstanceType<typeof LocaltaskPendingAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskPendingAction>['_input']>);
+      let path = `/api/localtasks/pending`;
+      const q = new URLSearchParams();
+      if (inp["cwd"] !== undefined) q.set("cwd", String(inp["cwd"]));
+      if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskPendingAction>['run']>>;
     },
     // action: localtask.plan
     async plan(input: z.input<InstanceType<typeof LocaltaskPlanAction>['_input']>) {

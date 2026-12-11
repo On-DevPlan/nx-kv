@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.80.0",
-  "hash": "6b2e095c8efa5acc",
+  "hash": "228984cfac38d3a1",
   "actions": [
     {
       "id": "board.list",
@@ -1160,6 +1160,140 @@
         ]
       },
       "summary": "总览全部主题（工作目录、现状、是否等待中、待领取数）"
+    },
+    {
+      "id": "localtask.pending",
+      "cli": [
+        [
+          "localtask",
+          "pending"
+        ]
+      ],
+      "http": "GET /api/localtasks/pending",
+      "input": [
+        {
+          "name": "cwd",
+          "kind": "string",
+          "positional": false,
+          "required": false,
+          "hint": "只看一个主题（主题绑定的工作目录）；不给 = 全部主题"
+        },
+        {
+          "name": "limit",
+          "kind": "number",
+          "positional": false,
+          "required": false,
+          "hint": "只取前 N 条（按输出顺序）；不给 = 全部"
+        }
+      ],
+      "output": {
+        "k": "model",
+        "name": "LocaltaskPendingOutput",
+        "fields": [
+          {
+            "name": "total",
+            "required": true,
+            "type": {
+              "k": "int"
+            },
+            "hint": "命中的待领取总数（未截断）"
+          },
+          {
+            "name": "tasks",
+            "required": true,
+            "type": {
+              "k": "list",
+              "of": {
+                "k": "model",
+                "name": "LocaltaskPendingTask",
+                "fields": [
+                  {
+                    "name": "topic",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "主题名"
+                  },
+                  {
+                    "name": "topicKey",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "主题键"
+                  },
+                  {
+                    "name": "cwd",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "主题绑定的工作目录；全局共享池为空串"
+                  },
+                  {
+                    "name": "global",
+                    "required": true,
+                    "type": {
+                      "k": "bool"
+                    },
+                    "hint": "主题没有绑定目录（全局共享池）"
+                  },
+                  {
+                    "name": "id",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    },
+                    "hint": "任务编号（主题内 seq）"
+                  },
+                  {
+                    "name": "rowId",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    },
+                    "hint": "全局行主键（nxkv://task/<rowId> 用）"
+                  },
+                  {
+                    "name": "title",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "正文首个 # 标题（没有则首行，截 80 字）"
+                  },
+                  {
+                    "name": "round",
+                    "required": true,
+                    "type": {
+                      "k": "int"
+                    },
+                    "hint": "第几轮"
+                  },
+                  {
+                    "name": "ready",
+                    "required": true,
+                    "type": {
+                      "k": "bool"
+                    },
+                    "hint": "当前是否可领取（依赖 / 闸门未满足为 false）"
+                  },
+                  {
+                    "name": "createdAt",
+                    "required": true,
+                    "type": {
+                      "k": "string"
+                    },
+                    "hint": "创建时间（YYYY-MM-DD HH:MM:SS）"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "summary": "全部主题的待领取任务（一条 SQL）：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 是否可领 / 创建时间；--cwd 只看一个主题、--limit 只取前 N 条"
     },
     {
       "id": "localtask.search",

@@ -65,7 +65,6 @@ export default function Introduction({ kind, owner, model }: IntroductionProps) 
           <button
             type="button"
             className="nx-intro-link-main is-empty"
-            title={`还没有${label}——点这里写第一篇`}
             disabled={creating}
             onClick={start}
           >
@@ -79,7 +78,6 @@ export default function Introduction({ kind, owner, model }: IntroductionProps) 
           <button
             type="button"
             className="nx-intro-btn"
-            title={`在右侧栏列出${label}的全部文章（也可以在那里新建）`}
             onClick={openList}
           >
             查看详情
@@ -95,7 +93,6 @@ export default function Introduction({ kind, owner, model }: IntroductionProps) 
         <button
           type="button"
           className="nx-intro-link-main"
-          title={`打开${label}（在主内容区阅读 / 编辑）`}
           onClick={openMain}
         >
           {label}
@@ -105,7 +102,6 @@ export default function Introduction({ kind, owner, model }: IntroductionProps) 
         <button
           type="button"
           className="nx-intro-btn"
-          title={`在右侧栏列出${label}的全部文章（点标题在主内容区打开，可编辑）`}
           onClick={openList}
         >
           查看详情{extrasCount > 0 ? ` ${extrasCount}` : ''}

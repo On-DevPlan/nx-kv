@@ -269,7 +269,7 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
         title='任务'
         intro={repo ? <Introduction kind="repo" owner={repo} model={model} /> : null}
         rows={pageRows}
-        emptyText='还没有页面：点「＋ 新建页」写第一篇，或让 agent 往这个目录投递任务。'
+        emptyText='还没有页面'
         tplMenuItems={tplMenuItems}
         onNew={() => {
           if (defaultEntry) pickEntry(defaultEntry);
@@ -309,9 +309,6 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
               <button
                 type="button"
                 className="btn small ghost"
-                title={glOn
-                  ? `持续 get 已开启：agent 领完任务没活时会阻塞等待（每轮 ${glMinutes ?? 10} 分钟）——点这里去配置/关闭`
-                  : '持续 get 未开启：开启后 agent 领完任务没活会自动唤起阻塞等待——点这里配置'}
                 onClick={() => setGlOpen(true)}
               >
                 {glOn ? `持续 get：开（${glMinutes ?? 10} 分钟）` : '持续 get：关'}

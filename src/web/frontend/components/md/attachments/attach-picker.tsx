@@ -511,7 +511,7 @@ export default function AttachPicker({
           <button
             type="button"
             className="mdw-atpick-add"
-            title="上传本机文件（草稿：先挂进会话草稿，提交任务时一并带上）"
+            title="上传本机文件"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => fileRef.current?.click()}
           >

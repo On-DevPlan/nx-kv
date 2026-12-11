@@ -17,7 +17,7 @@ export default function DocDesc({
   onDraft,
   onSave,
 }: DocDescProps) {
-  const placeholder = '未填写——写一句这篇讲什么，列表与提示词里用它快速定位';
+  const placeholder = '一句话描述';
   return (
     <div className={'docp-desc' + (desc ? '' : ' empty')}>
       <span className="k">描述</span>

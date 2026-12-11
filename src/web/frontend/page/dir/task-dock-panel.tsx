@@ -212,7 +212,7 @@ export function DockPanel({
                     ))}
                   </div>
                 ) : (
-                  <div className="mdw-dock-empty">还没有 check 记录——任务领取后每轮 check 会出现在这里。</div>
+                  <div className="mdw-dock-empty">还没有 check 记录</div>
                 )}
               </>
             ) : null}
@@ -259,7 +259,7 @@ export function DockPanel({
               </div>
               <div className="mdw-review-acts">
                 {/* #245：每个任务节点都支持反馈——在旧轮次上反馈是任务链树的正常分叉（链的真相是树，taskChain.tree）。 */}
-                <button type="button" className="ghost" onClick={openFeedback} title="新开一条任务携带反馈（原任务不动；链在此分叉成树）">
+                <button type="button" className="ghost" onClick={openFeedback} title="新开任务携带反馈（原任务不变）">
                   反馈
                 </button>
                 {(!isChainTip && latestChild) ? (
@@ -267,7 +267,6 @@ export function DockPanel({
                     type="button"
                     className="ghost"
                     onClick={openLatestRound}
-                    title={`这条任务已有后续轮次——去最新一轮 #${latestChild.id}（反馈也可以留在这里，会从本节点分叉）`}
                   >
                     去最新一轮 #{latestChild.id}
                   </button>
@@ -275,7 +274,7 @@ export function DockPanel({
               </div>
             </div>
           ) : (
-            <div className="mdw-dock-empty">任务完成后，agent 的完成总结会显示在这里。</div>
+            <div className="mdw-dock-empty">还没有完成总结</div>
           )
         ) : null}
       </div>

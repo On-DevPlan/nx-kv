@@ -114,8 +114,8 @@ export default function IntroRail({
         className="doc-rail-menu"
         title={
           open
-            ? '收起目录（按住拖动 · 双击回默认位）'
-            : '展开目录 · 按住拖动 · 双击回默认位'
+            ? '收起目录（拖动 · 双击复位）'
+            : '展开目录（拖动 · 双击复位）'
         }
         aria-expanded={open}
         onClick={() => {

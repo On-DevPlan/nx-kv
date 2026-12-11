@@ -39,10 +39,10 @@ const GROUP_LABEL: Record<string, string> = {
 };
 
 const GROUP_HINT: Record<string, string> = {
-  get: 'agent 执行 get 领走任务时拼在任务正文之后的一大段',
-  check: '每轮等待检查时告诉 agent「离目标还差多少」',
-  done: 'agent 调 done 时给出的完成门禁',
-  gettask: '插件注册的任务区块：编辑页底部有自己的 tab，领取时按任务数据展开成 nxkv.plugin.* 区块',
+  get: 'get 时拼在任务正文之后的提示词',
+  check: '每轮检查时告知离目标还差多少',
+  done: 'done 时给出的完成门禁',
+  gettask: '编辑页底部 tab；领取时按任务数据展开为 nxkv.plugin.* 区块',
 };
 
 /** 预览结果（POST /api/localtasks/preview 的 segments = compose 的 trace）。 */
@@ -137,7 +137,6 @@ export default function PromptTemplatesSection() {
     <div className='setp-tpl-editor'>
       <div className='setp-tpl-head'>
         <span className='setp-tpl-head-label'>提示词模板</span>
-        <span className='setp-note'>系统提示词固定按 XML 区块包裹（每段独立标签，agent 一眼分清任务原文与系统规则）</span>
       </div>
 
       <div className='ppt-split'>
@@ -213,10 +212,7 @@ export default function PromptTemplatesSection() {
 
           {/* #185：切换模板 / 启用按钮在上，说明描述在下——先操作再看解释 */}
           <div className='ppt-ed-desc'>
-            <span className='ppt-ed-sub'>
-              {GROUP_HINT[selected.group] || ''}
-              {' · 本段的模板只能引用自己的变量与任务上下文，别的段的数据引用不到'}
-            </span>
+            <span className='ppt-ed-sub'>{GROUP_HINT[selected.group] || ''}</span>
           </div>
 
           {selected.fields.length > 0 && (
@@ -262,7 +258,6 @@ export default function PromptTemplatesSection() {
           )}
 
           <div className='ppt-actions'>
-            <span className='setp-note'>模板改动即时生效（交付与 timegoal check 同源）。</span>
             <span className='spacer' />
             <Button
               variant='secondary'
@@ -299,7 +294,7 @@ export default function PromptTemplatesSection() {
                     )}
                   </>
                 ) : (
-                  <div className='ppt-pv-empty'>点右上「预览交付」，用一条草稿任务渲染真实领取时会拿到的提示词。</div>
+                  <div className='ppt-pv-empty'>还没有预览</div>
                 )}
               </div>
             )}

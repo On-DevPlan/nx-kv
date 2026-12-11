@@ -47,7 +47,7 @@ export default function NsAddModal({ nsName, candidates, onClose, onAdd }: NsAdd
           onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }}
         />
       </label>
-      <div className="ns-add-filter-note">{q ? `${shown.length} / ${candidates.length} 项匹配` : `${candidates.length} 项可加入（可多选，一个条目可同时在多个命名空间）`}</div>
+      <div className="ns-add-filter-note">{q ? `${shown.length} / ${candidates.length} 项匹配` : `${candidates.length} 项可加入`}</div>
       <div className="ns-add-list">
         {shown.length ? (
           shown.map((c) => (
@@ -59,7 +59,7 @@ export default function NsAddModal({ nsName, candidates, onClose, onAdd }: NsAdd
             </label>
           ))
         ) : (
-          <div className="setp-note">{q ? '没有匹配项——换个关键词试试。' : '没有可添加的条目——先去「＋」登记仓库或新建分组。'}</div>
+          <div className="setp-note">{q ? '没有匹配项' : '没有可添加的条目'}</div>
         )}
       </div>
       <div className="form-acts">

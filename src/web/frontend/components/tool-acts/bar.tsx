@@ -128,7 +128,7 @@ export default function ToolActsBar({
           style={{ top: morePos.top, right: morePos.right }}
         >
           {moreItems.length === 0 && (
-            <div className="ta-more-empty">没有收纳的工具——可在编排里把按钮收入更多</div>
+            <div className="ta-more-empty">没有收纳的工具</div>
           )}
           {moreItems.map((x) => {
             const m = metaOf(kind, x.id);

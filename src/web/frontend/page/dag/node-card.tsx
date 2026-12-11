@@ -70,7 +70,7 @@ export default function DagNode({
       style={{ transform: `translate(${p.x}px, ${p.y}px)`, width: NODE_W }}
       onPointerDown={(e) => onStartDrag(e, n)}
     >
-      <span className="dagp-port in" title="入：箭头指向我 = 我等对方" aria-hidden="true" />
+      <span className="dagp-port in" title="入边 = 等待对方" aria-hidden="true" />
       <div className="dagp-body">
         <div className="dagp-top">
           <span className="dagp-no mono">#{n.id}</span>
@@ -147,7 +147,7 @@ export default function DagNode({
       <button
         type="button"
         className="dagp-port out"
-        title="点一下再点目标，或按住拖到目标 = 有向顺序（可跨项目）"
+        title="点目标或拖拽 = 连线"
         aria-label={`从 #${n.id} 开始连线`}
         onPointerDown={(e) => onStartLink(e, n)}
       />

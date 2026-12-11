@@ -94,7 +94,7 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
           <Button small title="粘贴/选择看板 JSON" onClick={() => setImpOpen(true)}>导入</Button>
           <Button small title="导出全部看板为 JSON" onClick={doExport}>导出</Button>
         </span>
-        <span className="muted">一个分组 = 一个主题；同一个仓库可以同时在多个分组里。</span>
+        <span className="muted">一个分组 = 一个主题；仓库可属于多个分组。</span>
       </div>
       {boardList.length ? (
         <div className="rp-board-admin">
@@ -188,7 +188,6 @@ export default function BoardAdminModal({ boardList, unassigned, onClose, onFilt
                   id="bd-desc"
                   rows={3}
                   spellCheck="false"
-                  placeholder={'新建时给的介绍正文（之后在组介绍文档里继续维护）。\n如：这组仓库在这个环境里的侧重、配合关系、关键路径与搜索关键词。'}
                   value={boardForm.desc}
                   onChange={(e) => setBoardForm((f) => (f ? { ...f, desc: e.target.value } : f))}
                 />

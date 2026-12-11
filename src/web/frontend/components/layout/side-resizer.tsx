@@ -117,7 +117,7 @@ export function SideResizer({ sideW, beginDrag, onKeyDown, reset, hidden }: Side
       aria-valuenow={Math.round(sideW)}
       aria-valuemin={SIDE_W_MIN}
       aria-valuemax={SIDE_W_MAX}
-      title="拖拽调整侧边栏宽度 · 方向键微调 · 双击重置"
+      title="拖动调整宽度 · 双击重置"
       onMouseDown={beginDrag}
       onDoubleClick={reset}
       onKeyDown={onKeyDown}

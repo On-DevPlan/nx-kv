@@ -158,7 +158,6 @@ export function PromptItemsEditor({
                 type="button"
                 className="pp-items-row"
                 disabled={disabled}
-                title="点击展开编辑"
                 onClick={() => setOpenIdx(i)}
               >
                 <span className="pp-items-no">{i + 1}</span>

@@ -195,7 +195,6 @@ export default function TaskHoverCard({
         onClick={onOpen}
         role={onOpen ? 'button' : undefined}
         tabIndex={onOpen ? -1 : undefined}
-        title={onOpen ? '点击打开这条任务' : undefined}
       >
         <span className="vsc-hc-id">#{preview.id}</span>
         <span className={'vsc-hc-st is-' + (preview.status || 'unknown')}>{preview.statusLabel}</span>

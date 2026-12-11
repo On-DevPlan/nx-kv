@@ -91,14 +91,14 @@ export default function TrashModal({ scopes, onClose, onChanged }: TrashModalPro
       <div className="trash-modal" onClick={(e) => e.stopPropagation()}>
         <div className="trash-head">
           <span className="trash-title">回收站</span>
-          <span className="trash-hint">软删除的任务在这找回；「彻底清除」不可逆</span>
+          <span className="trash-hint">「彻底清除」不可逆</span>
           <button type="button" className="trash-close" aria-label="关闭回收站" onClick={onClose}>×</button>
         </div>
         <div className="trash-body">
           {rows === null && <div className="trash-empty">加载中…</div>}
           {rows !== null && err && <div className="trash-empty is-err">{err}</div>}
           {rows !== null && !err && rows.length === 0 && (
-            <div className="trash-empty">回收站是空的——删除的任务会出现这里，5 秒内可直接在删除提示里撤回</div>
+            <div className="trash-empty">回收站是空的</div>
           )}
           {rows !== null && rows.map((r) => (
             <div key={r.id} className="trash-row">

@@ -18,7 +18,7 @@ export default function SearchRow(p: SearchRowProps) {
         <Icon name='search' />
         <input
           value={p.kw}
-          placeholder='搜索仓库（命中自动展开）'
+          placeholder='搜索仓库'
           onChange={(e) => p.onKw(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') p.onKw(''); }}
         />

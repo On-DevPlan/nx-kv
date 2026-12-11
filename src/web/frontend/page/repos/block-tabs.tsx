@@ -28,7 +28,7 @@ export function RpSearch({ value, onChange, placeholder, count }: {
   count?: number;
 }) {
   return (
-    <label className="rp-q" title="全局检索：仓库 / 参考仓库 / 文档 一起搜">
+    <label className="rp-q">
       <IconSearch size={13} />
       <input
         value={value}

@@ -53,7 +53,6 @@ export default function SearchResults({
       {!total ? (
         <div className="rp-block-empty">
           <div className="rp-block-empty-t">没有匹配「{kw}」的结果</div>
-          <div className="rp-block-empty-d">换个关键词，或清除检索回到正常视图。</div>
         </div>
       ) : null}
 

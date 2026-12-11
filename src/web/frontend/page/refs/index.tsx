@@ -307,12 +307,15 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
         {!err && !rows ? <div className="nx-refs-empty">读取中…</div> : null}
         {!err && rows && !shownRows.length ? (
           <div className="nx-refs-empty">
-            还没有文档<br />
-            {canAdd
-              ? '点右上角「＋」新建，建完直接编辑'
-              : followedRes.kind === 'none'
-                ? '当前打开的目录还没登记为本机仓库：nx-kv repo add "<目录>" --key <key> 之后才有文档列表'
-                : '这个宿主还没有可挂的文档'}
+            还没有文档
+            {!canAdd ? (
+              <>
+                <br />
+                {followedRes.kind === 'none'
+                  ? '当前打开的目录还没登记为本机仓库：nx-kv repo add "<目录>" --key <key> 之后才有文档列表'
+                  : '这个宿主还没有可挂的文档'}
+              </>
+            ) : null}
           </div>
         ) : null}
         {shownRows.map((b) => {
@@ -327,7 +330,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
               <button
                 type="button"
                 className="nx-refs-row"
-                title={`${[title, desc].filter(Boolean).join('\n')}\n点击打开（可编辑）`}
+                title={[title, desc].filter(Boolean).join('\n')}
                 onClick={() => openDoc(b.refId)}
               >
                 <span className="nx-refs-row-label">
@@ -350,7 +353,7 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
                     b.main || b.type === 'group_repo' ? null : {
                       label: '设为主篇',
                       icon: <Icon name="star" size={13} title={undefined} />,
-                      hint: '把它挪到主篇位；原主篇退回附加篇（不丢归属）',
+                      hint: '设为主篇（原主篇转为附加）',
                       onPick: () => setMain(b),
                     },
                     {
@@ -373,7 +376,6 @@ export default function RefsPanel({ repoKey, repoName, boardKey, boardName, scop
           );
         })}
       </div>
-      <div className="nx-refs-note">点一行打开文档（编辑 / 保存在那一页）；行尾 ⋯ 里可以设为主篇 / 移出列表（不删文档）。</div>
       {dialogNode}
     </div>
   );

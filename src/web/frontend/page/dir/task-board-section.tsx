@@ -19,10 +19,7 @@ export function BoardSection({ boardCtx, docFm, projectEditable, id, markDirty }
 
   return (
     <div className="mdw-goal">
-      <span
-        className="mdw-goal-lab"
-        title="归属项目（限本组成员）：决定提交进哪个项目的队列；由组面板「新增任务」创建时自动携带本组语义"
-      >
+      <span className="mdw-goal-lab">
         归属项目
       </span>
       {projectEditable ? (

@@ -141,7 +141,7 @@ function renderItem(a: NormalizedAttachment, { onRemove, onPreview, onOpenTask, 
 
       {a.kind === 'ref' ? (
         <span className="att-item-acts">
-          {onEditNote ? <button type="button" className="att-act" title="改这条绑定的一行说明（交付清单会透出）" onClick={() => onEditNote(a)}>✎ 说明</button> : null}
+          {onEditNote ? <button type="button" className="att-act" title="改一行说明" onClick={() => onEditNote(a)}>✎ 说明</button> : null}
           <button type="button" className="att-act" title="换成另一篇文档（替换这条绑定）" onClick={() => onReplace?.(a)}>⇄ 更换</button>
         </span>
       ) : null}
@@ -261,7 +261,7 @@ export default function AttachArea({
       const res = await dialog({
         title: `说明 · ${item.name}`,
         input: true,
-        placeholder: '这一行里大概是什么（交付清单会透出给 agent）',
+        placeholder: '这一行是什么',
         value: item.note || '',
         okText: '保存说明',
       }) as string | { value?: string } | null;
@@ -357,19 +357,19 @@ export default function AttachArea({
       {loading ? <div className="att-empty">加载附件…</div> : null}
       {error ? <div className="att-empty att-err-text">附件加载失败：{error}</div> : null}
       {emptyAll ? (
-        <div className="att-empty">还没有附件。拖文件到这里，或点「添加附件」（只挂附件区）；正文里的 @ 引用保存后会出现在这里。</div>
+        <div className="att-empty">还没有附件。拖文件或点「添加附件」。</div>
       ) : null}
 
       {inline.length ? (
         <div className="att-section">
-          <div className="att-section-head">{AREA_LABEL.inline}<span className="att-section-hint">正文里的引用，删正文行会跟着消失</span></div>
+          <div className="att-section-head">{AREA_LABEL.inline}<span className="att-section-hint">随正文行删除</span></div>
           {inline.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
         </div>
       ) : null}
 
       {area.length ? (
         <div className="att-section">
-          <div className="att-section-head">{AREA_LABEL.area}<span className="att-section-hint">不依赖正文，删正文行也不会丢</span></div>
+          <div className="att-section-head">{AREA_LABEL.area}<span className="att-section-hint">独立保存</span></div>
           {area.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
         </div>
       ) : null}

@@ -32,15 +32,9 @@ const wrap = (el: ReactNode) => (
   <Suspense fallback={<div className="pad muted">加载中…</div>}>{el}</Suspense>
 );
 
-/** 空态：还没开任何面板时的落地页。讲清「下一步做什么」，不放装饰。 */
+/** 空态：还没开任何面板时的落地页。 */
 function WelcomePanel() {
-  return (
-    <div className="pad stack welcome">
-      <div><strong>从左边目录选一个项目组或目录</strong>——选中的内容显示在中间主内容区。</div>
-      <div className="hint">主内容区一次只放一块面板（顶部面包屑告诉你现在在哪）；设置这类临时面板以浮窗形式出现。</div>
-      <div className="hint">目录在左、并发进程在右；两边都能收起或关掉，需要时再开。</div>
-    </div>
-  );
+  return <div className="pad stack welcome" />;
 }
 
 /** 目录工作台（子任务表） */

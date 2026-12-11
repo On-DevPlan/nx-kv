@@ -280,7 +280,7 @@ export default function DocCrumbs() {
               type="button"
               className="vsc-crumb-t"
               disabled={!seg.siblings.length}
-              title={seg.siblings.length ? `显示「${seg.label}」的同级（点 › 展开该归属的文档）` : seg.label}
+              title={seg.siblings.length ? `显示「${seg.label}」的同级` : seg.label}
               onClick={(e) => openSiblings(seg, e)}
             >
               {seg.label}

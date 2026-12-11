@@ -30,7 +30,7 @@ export function goalSection({
     ? {
       label: `⏱ ${goalDur || '目标'}`,
       title: goalPrompt
-        || (goalEditable ? '任务级时间目标（在「更多」里设置；领取即计时）' : '已领取计时，时长不可改（附加要求仍可编辑）'),
+        || (goalEditable ? '领取即计时' : '已领取计时，时长不可改'),
     }
     : null;
   const goalMenu = (goalEditable || canEditPrompt || declaredGoal) ? (

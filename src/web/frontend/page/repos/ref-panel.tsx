@@ -363,7 +363,7 @@ export default function RefPanel({
                   {!boardList.length ? <span className="muted">（还没有看板）</span> : null}
                 </div>
               </div>
-              <div className="form-hint">一个参考可同时服务多个仓库/组；之后随时在「绑定…」里增删。</div>
+              <div className="form-hint">一个参考可绑定多个仓库/组。</div>
             </div>
             <div className="form-acts">
               <Button  onClick={() => { setCloneOpen(false); setCloneTargets({}); }}>取消</Button>

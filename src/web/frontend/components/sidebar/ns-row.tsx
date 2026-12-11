@@ -35,7 +35,7 @@ export default function NsHeadRow(p: NsHeadRowProps) {
       onDragLeave={p.onDragLeave}
       onDrop={p.onDrop}
       data-drop={dropHint?.id === row.key ? dropHint?.zone : undefined}
-      title={`${row.name} · ${row.count} 个条目（分区：拖动排序；把条目拖进来即归入）`}
+      title={`${row.name} · ${row.count} 个条目`}
     >
       <span
         className="tw" role="button" tabIndex={-1} aria-label="折叠分区"
@@ -47,7 +47,7 @@ export default function NsHeadRow(p: NsHeadRowProps) {
       <span className="nm">
         {row.pinned ? <span className="ns-pin" aria-hidden>★</span> : null}
         {row.name}
-        <span className="ns-badge" title="这是一个侧栏分区（namespace），不是分组/仓库">分区</span>
+        <span className="ns-badge" title="侧栏分区，不是分组或仓库">分区</span>
       </span>
       {row.pending > 0 && <span className="cnt">{row.pending}</span>}
       {p.onAdd && row.key !== '__UNGROUPED__' ? (

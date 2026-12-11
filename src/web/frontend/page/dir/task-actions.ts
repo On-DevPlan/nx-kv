@@ -274,8 +274,8 @@ export function useTaskActions({
         const summary = await dialog({
           title: `标为完成「${title}」`,
           message: claimed
-            ? `该任务正被${who ? ` ${who} ` : ' agent '}领取中。你是最终验收方——确认它已经做完、直接标为完成？可写一句完成总结（agent 稍后的回执会被忽略，不算冲突）。`
-            : '任务还没被领取。确认把当前正文视为已完成？可写一句完成总结。',
+            ? `该任务正被${who ? ` ${who} ` : ' agent '}领取中。确认已完成、直接标为完成？agent 回执会被忽略。`
+            : '任务还没被领取。确认把当前正文视为已完成？',
           input: true,
           placeholder: '完成总结（可选；留空使用默认说明）',
           okText: '标为完成',

@@ -310,7 +310,7 @@ export default function ReposView() {
   // ---- 区块按钮（组分支没有文档区块：改成右侧一个「文档 N →」按钮） ----
   const tabs: BlockTab[] = [
     { id: 'repos', label: '仓库', count: repoRows.length, icon: <IconRepo size={14} />, tip: '开发仓库（本机 git 目录）' },
-    { id: 'refs', label: '参考仓库', count: refRows.length, icon: <IconRefRepo size={14} />, tip: '拿来做参考的本机代码' },
+    { id: 'refs', label: '参考仓库', count: refRows.length, icon: <IconRefRepo size={14} /> },
   ];
   if (branch === BRANCH_MAIN) {
     tabs.push({
@@ -318,7 +318,7 @@ export default function ReposView() {
       label: '文档',
       count: docCount === null ? 0 : docCount,
       icon: <IconDocs size={14} />,
-      tip: '全部文档（含没有归属的 ref）——组的文档在右侧栏按宿主看',
+      tip: '全部文档（含未归属）',
     });
   }
 
@@ -351,10 +351,10 @@ export default function ReposView() {
             kind="repos"
             titles={{
               add: '登记本机开发仓库',
-              queues: '补齐仓库/组缺的队列 topic（登记与编排后会自动刷新，这里兜历史缺口）',
+              queues: '补齐仓库/组缺失的队列 topic',
               boards: '分组管理：建组 / 成员 / 组介绍文档',
-              refs: '参考仓库面板：克隆 / 绑定 / 同步 / 检查 / 存储根',
-              transfer: '布局与仓库的导入导出（逐条选择 / 冲突方案 / 差异检查）',
+              refs: '参考仓库面板',
+              transfer: '布局导入导出',
             }}
             actions={{
               add: () => setFormFor(null),
@@ -379,7 +379,7 @@ export default function ReposView() {
         <span className="rp-branchbar-acts">
           {branchBoard ? (
             <>
-              <button type="button" className="rp-branchbar-btn accent" title="组的文档收敛在右侧栏的文档列表里"
+              <button type="button" className="rp-branchbar-btn accent"
                 onClick={() => openBoardDoc(branchBoard)}>
                 <IconDoc size={13} /> 文档 {Number(branchBoard.docCount) || 0} →
               </button>

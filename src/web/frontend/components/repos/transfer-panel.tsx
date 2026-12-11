@@ -278,7 +278,7 @@ export default function TransferPanel({ onClose, onChanged, repos, boards }: Tra
         <div className="rp-full-head">
           <div className="rp-full-title">
             导入导出
-            <span className="muted">以全局 key 为身份 · 不含本地路径 · 逐条选择与冲突方案</span>
+            <span className="muted">全局 key 为身份 · 不含本地路径</span>
           </div>
           <div className="rp-full-tabs">
             <button className={'rp-tab' + (tab === 'import' ? ' on' : '')} onClick={() => setTab('import')}>导入</button>
@@ -338,7 +338,7 @@ export default function TransferPanel({ onClose, onChanged, repos, boards }: Tra
             <div className="rp-full-col">
               <div className="rp-full-colhead"><span>导出结果</span></div>
               <textarea className="rp-full-out" readOnly value={expResult} spellCheck="false"
-                placeholder="点「生成布局」后在这里预览 JSON（可直接复制或下载）" />
+                placeholder="生成布局后在这里预览 JSON" />
             </div>
           </div>
         ) : (
@@ -505,7 +505,7 @@ export default function TransferPanel({ onClose, onChanged, repos, boards }: Tra
                   ) : null}
                 </>
               ) : (
-                <div className="muted rp-full-empty">粘贴或选择一份布局 JSON，点「差异检查」后在这里逐条查看与勾选。</div>
+                <div className="muted rp-full-empty">还没有导入</div>
               )}
             </div>
           </div>

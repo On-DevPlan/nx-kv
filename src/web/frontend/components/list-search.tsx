@@ -16,7 +16,7 @@ export function ListSearch({ value, onChange, placeholder, count, title, classNa
 }) {
   const label = title || '搜索';
   return (
-    <label className={'nx-list-search' + (className ? ' ' + className : '')} title={title || '输入关键词过滤列表'}>
+    <label className={'nx-list-search' + (className ? ' ' + className : '')} title={title}>
       <Icon name="search" size={13} />
       <input
         value={value}

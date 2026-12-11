@@ -211,14 +211,6 @@ export function inMoreOf(kind: string, item: LayoutItem): boolean {
   return !onBarOf(kind, item);
 }
 
-/** 编排面板脚注：说明这份配置被谁共用（#216）。 */
-export function sharedHintOf(kind: string): string {
-  const scope = layoutScopeOf(kind);
-  if (scope === 'topic') return '保存到本机 localStorage——repo 主题页与组主题页共用这一份';
-  if (scope === 'repos-row') return '保存到本机 localStorage——开发仓库行与参考仓库行共用这一份';
-  return '保存到本机 localStorage（这种工具区单独一份）';
-}
-
 export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefined): LayoutItem[] {
   const mods = SCOPE_MODULES[layoutScopeOf(kind)] || [];
   const known = new Set(mods.map((m) => m.id));

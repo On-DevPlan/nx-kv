@@ -186,9 +186,6 @@ export function useDocBindings(docId: string | undefined, writable: boolean, doc
         onAdd={writable && refIdOf(docId || '') ? openAdd : undefined}
         empty="没有任何归属（孤儿文档）—— 不会被任何仓库 / 组面板列出"
       />
-      {!rows.length && writable ? (
-        <div className="docp-bind-orphan">孤儿状态：给这篇文档加绑一个仓库或项目组，它才会出现在对应面板的文档集里。</div>
-      ) : null}
     </div>
   ) : null;
 

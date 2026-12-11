@@ -369,11 +369,10 @@ export default function Sidebar({
                 onDragLeave={onDragLeave}
                 onDrop={(e) => onDrop(e, row)}
                 data-drop={dropHint?.id === row.id ? dropHint?.zone : undefined}
-                title={`${row.name} · ${row.count} 个目录\n${row.desc || '项目组：点进去操作组下的项目'}`}
+                title={`${row.name} · ${row.count} 个目录${row.desc ? `\n${row.desc}` : ''}`}
               >
                 <span
                   className="tw" role="button" tabIndex={-1} aria-label="展开本组任务"
-                  title="展开 / 收起本组任务（只列 frontmatter.board 指向本组的任务）"
                   onClick={(e) => { e.stopPropagation(); toggleRow(row); }}
                 >
                   <Icon name="chevron" size={10} />
@@ -455,7 +454,7 @@ export default function Sidebar({
                 </button>
               ) : (
                 // #174：有数据但一行都出不来 = 当前视图（分区 / 运行中）里没有条目，给出路
-                '当前视图没有条目：顶上切回「全部分区」，或把仓库拖进一个分区'
+                '当前视图没有条目'
               )}
           </div>
         )}
@@ -508,7 +507,6 @@ export default function Sidebar({
                 id="sb-board-desc"
                 rows={3}
                 spellCheck="false"
-                placeholder={'新建时给的介绍正文（之后在组介绍文档里继续维护）。'}
                 value={boardForm.desc}
                 onChange={(e) => setBoardForm((f) => (f ? { ...f, desc: e.target.value } : f))}
               />

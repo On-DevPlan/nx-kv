@@ -158,7 +158,7 @@ export default function PluginVisibilityPanel({ config }: { config?: VisibilityC
           <section className="plugin-vis-section">
             <div className="plugin-vis-sec-head">
               <b>点「＋ 新建页」时执行</b>
-              <span className="muted">单选。草稿入口会直接生成正文并打开编辑页；面板入口会直接打开插件页。</span>
+              <span className="muted">草稿入口生成正文并打开编辑；面板入口打开插件页。</span>
             </div>
             <div className="plugin-vis-list" role="radiogroup" aria-label="新建页默认入口">
               <label className="plugin-vis-row">
@@ -196,7 +196,7 @@ export default function PluginVisibilityPanel({ config }: { config?: VisibilityC
           <details className="plugin-vis-section plugin-vis-advanced">
             <summary className="plugin-vis-sec-head">
               <b>高级：下拉菜单里显示哪些入口</b>
-              <span className="muted">一般不点开也不影响「＋ 新建页」；勾选 = 出现在「新建页 ▾」里，取消只影响本主题。</span>
+              <span className="muted">勾选后出现在「新建页 ▾」，仅影响本主题。</span>
             </summary>
             <div className="plugin-vis-list">
               {rows.map((row, index) => (

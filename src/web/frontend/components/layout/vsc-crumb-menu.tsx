@@ -294,9 +294,6 @@ export default function VscCrumbMenu({
     >
       <div className="pp-menu-heading vsc-menu-head">
         <span className="vsc-menu-title">{title}</span>
-        {items.some((s) => s.children && s.children.length) ? (
-          <span className="vsc-menu-count">点 › 逐层展开</span>
-        ) : null}
       </div>
       {items.length === 0 ? (
         <div className="pp-menu-item is-empty">（没有同级）</div>

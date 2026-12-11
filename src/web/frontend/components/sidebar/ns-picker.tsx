@@ -70,7 +70,7 @@ export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNew
       <button
         type='button'
         className={'ns-picker-btn' + (open ? ' is-open' : '')}
-        title={`当前命名空间：${label}（点击切换；拖条目到这里可加入）`}
+        title={`当前命名空间：${label}`}
         onClick={(e) => {
           if (!open) {
             const r = e.currentTarget.getBoundingClientRect();

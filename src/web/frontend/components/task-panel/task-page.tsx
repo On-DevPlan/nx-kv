@@ -349,7 +349,7 @@ export default function TaskPage({
       }
       emptyText={
         searching
-          ? `没有匹配「${q.trim()}」的任务（标题与正文都搜过了）`
+          ? `没有匹配「${q.trim()}」的任务`
           : emptyText
       }
     >
@@ -453,7 +453,7 @@ export default function TaskPage({
               titles={{
                 new: '按默认模板新建一页（▾ 选模板）',
                 import: '把一个 .md 文件导入成任务',
-                plan: '选中任务后：待领取 ↔ 草稿（草稿不进 get 队列；行尾 ⋯ 菜单也能单条切换）',
+                plan: '切换待领取 / 草稿（草稿不进 get 队列）',
                 ...toolActs.titles,
               }}
               disabled={toolActs.disabled}
@@ -464,7 +464,7 @@ export default function TaskPage({
                 import: () => fileRef.current?.click(),
                 plan: () => {
                   if (!planTargets.length) {
-                    toast('先勾选任务：待领取可转草稿，草稿可转回待领取（行尾 ⋯ 菜单也能单条切换）');
+                    toast('先勾选任务，再切换待领取 / 草稿');
                     return;
                   }
                   onTogglePlan?.(planTargets, planTo);

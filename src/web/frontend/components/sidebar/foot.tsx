@@ -104,7 +104,7 @@ export default function SidebarFoot({
       y: r.top - 6,
       placement: 'up',
       items: [
-        { kind: 'heading' as const, label: '侧栏功能（★ = 已置顶可见）' },
+        { kind: 'heading' as const, label: '侧栏功能' },
         ...items.map((item) => {
           const pos = where.get(item.id) || 'foot';
           return {
@@ -210,7 +210,6 @@ export default function SidebarFoot({
             className={'trow' + (isFootActive(item, route) ? ' active' : '')}
             draggable
             data-drop={dropHint?.id === item.id ? dropHint.zone : undefined}
-            title={`${item.label}（拖拽排序 · 右键上移选项卡 / 收起）`}
             onClick={() => open(item)}
             onContextMenu={(e) => openMenu(e, item)}
             onDragStart={(e) => onDragStart(e, item)}
@@ -249,7 +248,7 @@ export default function SidebarFoot({
         <button
           type="button"
           className="iconbtn sfoot-morebtn"
-          title={`更多（全部 ${items.length} 项侧栏功能 · 拖条目到这里收起）`}
+          title="更多"
           aria-label="更多，侧栏功能列表"
           data-drop={dropHint?.id === MORE_DROP ? 'into' : undefined}
           onClick={openMorePanel}

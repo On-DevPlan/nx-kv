@@ -141,7 +141,7 @@ export default function NsManageModal({
                         </div>
                       ))
                     ) : (
-                      <div className="setp-note">空分区——用下面「添加成员」或拖拽侧栏行加入。</div>
+                      <div className="setp-note">空分区</div>
                     )}
                     <Button small variant="secondary" onClick={() => onAddItems(n.id)}>＋ 添加成员</Button>
                   </div>
@@ -150,7 +150,7 @@ export default function NsManageModal({
             );
           })
         ) : (
-          <div className="setp-note">{q ? '没有匹配的命名空间——换个关键词试试。' : '还没有命名空间——点下面「新建」开始。'}</div>
+          <div className="setp-note">{q ? '没有匹配的命名空间' : '还没有命名空间'}</div>
         )}
       </div>
       <div className="form-acts">

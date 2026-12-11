@@ -256,7 +256,6 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
         <button
           type="button"
           className="trow child task-more"
-          title={`还有 ${rest} 条任务没铺开——点一次多加载 ${Math.min(SIDE_TASK_STEP, rest)} 条`}
           onClick={(e) => {
             e.stopPropagation();
             setLimit((n) => n + SIDE_TASK_STEP);
@@ -285,7 +284,6 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
         <button
           type="button"
           className="trow child task-new"
-          title="在本组新建任务（默认归属上次选的项目，可在编辑页改）"
           onClick={(e) => {
             e.stopPropagation();
             void createGroupTask();
@@ -298,7 +296,7 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
         <button
           type="button"
           className="trow child task-new"
-          title="按本目录的默认入口新建（草稿或插件面板；还没有任务队列时先创建队列）"
+          title="按目录默认入口新建"
           onClick={(e) => {
             e.stopPropagation();
             void openNewPage();

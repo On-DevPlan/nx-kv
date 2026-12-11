@@ -41,8 +41,8 @@ export default function DagHead({
         {linkArmed
           ? `连线中：再点目标完成 #${srcLabel} → 目标（Esc 取消）`
           : groupMode
-            ? '组内全量任务；跨项目连线对 get 生效；未连线走各队列默认序'
-            : '点右侧 ● 再点目标 = 有向顺序；未连线 = 无先后、走默认序'}
+            ? '组内全量任务；跨项目连线对 get 生效'
+            : '点 ● 再点目标 = 有向顺序'}
       </span>
       {groupMode && queues.length > 0 && (
         <span className="dagp-queues">

@@ -53,8 +53,7 @@ export default function WorkspaceExportModal({ board, onClose }: WorkspaceExport
     <Modal title={`导出 VSCode 工作区 · ${board.name}`} onClose={busy ? null : onClose} size="md">
       <div className="rp-gl">
         <div className="rp-gl-note">
-          {'把组成员的本地路径写进 .code-workspace（多根工作区），浏览器直接下载；'
-            + '占位成员（本机没有登记）不会进工作区。CLI 等价：nx-kv board workspace ' + board.id + ' > x.code-workspace'}
+          {'成员本地路径导出为 .code-workspace，占位成员不进工作区。CLI：nx-kv board workspace ' + board.id}
         </div>
         <label className="rp-ws-check">
           <input

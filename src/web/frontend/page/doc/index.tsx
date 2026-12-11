@@ -248,7 +248,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
       const name = await dialog({
         title: '补充介绍文档',
         input: true,
-        placeholder: '文档描述（列表里显示这一行，便于快速定位）',
+        placeholder: '一句话描述',
       });
       if (name === null) return;
       const desc = String(name).trim();
@@ -347,7 +347,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         title: '改描述',
         input: true,
         value: doc.desc || '',
-        placeholder: '一句话描述（列表 / 提示词模板里显示）',
+        placeholder: '一句话描述',
       });
       if (next === null) return;
       const desc = String(next).trim();
@@ -454,11 +454,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         </div>
         <div className="pad stack">
           <div><strong>{shell ? '这条文档没有正文' : '文档还没有正文'}</strong></div>
-          <div className="hint">
-            {shell
-              ? String(doc.reason || '历史索引条目或外部文件镜像，正文不在库内。')
-              : '正文的唯一来源是库内 ref_bodies。'}
-          </div>
+          {shell && doc.reason ? <div className="hint">{String(doc.reason)}</div> : null}
         </div>
       </div>
     );

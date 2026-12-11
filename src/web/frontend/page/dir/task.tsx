@@ -365,7 +365,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           {topic?.cwdExists === false && (
             <span
               className="mdw-top-note"
-              title="工作目录已不存在：目录被删除或磁盘未挂载。任务本身还在，只是不再有对应目录。"
+              title="工作目录不存在，任务仍在库内"
             >
               · 目录已不存在
             </span>

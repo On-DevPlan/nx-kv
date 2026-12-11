@@ -91,7 +91,6 @@ export function FootTabs({
           <button
             key={item.id}
             className={'sb-tab' + (on ? ' on' : '')}
-            title={`${item.label}（拖拽排序 · 右键移回底部）`}
             aria-label={item.label}
             draggable
             data-drop={dropHint?.id === item.id ? dropHint.zone : undefined}

@@ -123,7 +123,7 @@ export default function RepoFormModal({ editing, repos, onClose, onSaved }: {
     const rawKey = form.key.trim();
     const nextKey = rawKey ? normalizeKey(rawKey) : keyFromRemote(remote);
     if (!nextKey) {
-      toast('仓库 key 必填：没有远程 git 地址时必须手工填写 key（不会再自动生成 local/<目录名>）');
+      toast('仓库无远程地址时，key 必填');
       return;
     }
     const body: RepoBody = {

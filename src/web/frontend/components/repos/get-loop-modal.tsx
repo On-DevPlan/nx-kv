@@ -105,13 +105,13 @@ export default function GetLoopModal({ repo, onClose, onSaved }: GetLoopModalPro
                   value={minutes}
                   onChange={(e) => setMinutes(e.target.value)}
                   inputMode="numeric"
-                  title="0 = 不阻塞：没任务时 get 立即返回 timeout"
+                  title="0 = 不阻塞"
                 />
                 分钟
               </span>
             </div>
             <div className="rp-gl-note">
-              {'这里只决定没有任务时 get 最多阻塞多久（0 = 不阻塞，立即返回 timeout）。领到任务后那段「继续 get 直到 timeout」的提示词是全局的，只有一份：要改文案去 设置 → 提示词模板 → 持续 get。'}
+              {'仅决定无任务时 get 的阻塞时长（0 = 不阻塞）。持续 get 文案在 设置 → 提示词模板 → 持续 get。'}
             </div>
             <div className="rp-gl-acts">
               <span className="spacer" />

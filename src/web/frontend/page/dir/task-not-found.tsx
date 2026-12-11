@@ -14,7 +14,7 @@ export function NotFoundView({ task, app, groupAnchored, groupId, dirKey }: NotF
     <div className="mdw">
       <div className="pad stack">
         <div><strong>找不到任务 #{task}</strong></div>
-        <div className="hint">它可能已被删除（软删除可用 nx-kv localtask task restore 恢复），或这个深链写错了。</div>
+        <div className="hint">任务不存在或已删除（可用 nx-kv localtask task restore 恢复）。</div>
         <div>
           <button
             className="btn ghost sm"

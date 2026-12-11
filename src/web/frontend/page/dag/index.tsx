@@ -492,8 +492,8 @@ export default function DagPanel({ dirKey, groupId }: DagPanelProps) {
         {!nodes.length && (
           <div className="dagp-empty">
             {groupMode
-              ? '本组还没有带 board 归属的任务。连线可跨项目，对 get 生效。'
-              : '这个队列没有任务。连线是编排里唯一的顺序关系；不连就保持默认序。'}
+              ? '本组还没有任务'
+              : '这个队列没有任务'}
           </div>
         )}
       </div>

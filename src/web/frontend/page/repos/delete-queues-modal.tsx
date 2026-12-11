@@ -86,8 +86,8 @@ export default function DeleteQueuesModal({ target, onClose, onDone }: {
               )}
             </p>
             <p className="rp-del-queues-hint">
-              {`队列是任务的容器：${isBoard ? '分组' : '登记'}删掉之后这些队列没有宿主，` +
-                '任务也不会再出现在任何列表里。这一步不可恢复。'}
+              {`删除后${isBoard ? '分组' : '仓库'}名下队列失去宿主，` +
+                '任务不再出现在任何列表。不可恢复。'}
             </p>
           </div>
         ) : (

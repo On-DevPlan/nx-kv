@@ -113,7 +113,7 @@ export default function PendingSection({ boards, devRepos, refRepos, reload }: {
           <h3>
             待初始化<span className="rp-pending-count">{pendingInit.length}</span>
           </h3>
-          <p>组里有位置、本机没有登记。接到本机仓库、克隆下来，或者直接移除。</p>
+          <p>组内有位置、本机未登记。</p>
         </div>
         <Button small onClick={prunePending}>
           清理无来源占位

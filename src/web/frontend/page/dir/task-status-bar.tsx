@@ -33,7 +33,6 @@ export function StatusBar({
         type="button"
         className={`mdw-sbar-item${dockOpen && dockTab === 'attach' ? ' is-on' : ''}`}
         onClick={() => showDockTab('attach')}
-        title="附件（点击展开信息面板）"
       >
         {/* icons.tsx 尚未类型化完（title 被推断为必填）：显式传 undefined 与不传等价 */}
         <Icon name="list" title={undefined} />
@@ -44,7 +43,6 @@ export function StatusBar({
           type="button"
           className={`mdw-sbar-item${dockOpen && dockTab === 'check' ? ' is-on' : ''}`}
           onClick={openGoalLog}
-          title="时间目标每轮 check（点击展开信息面板）"
         >
           <Icon name="clock" title={undefined} />
           <span className="mdw-sbar-lab">check</span>
@@ -55,7 +53,6 @@ export function StatusBar({
         type="button"
         className={`mdw-sbar-item${dockOpen && dockTab === 'feedback' ? ' is-on' : ''}`}
         onClick={() => showDockTab('feedback')}
-        title="完成总结 / 反馈（点击展开信息面板）"
       >
         <Icon name="edit" title={undefined} />
         <span className="mdw-sbar-lab">反馈</span>

@@ -52,7 +52,6 @@ export function PreviewModal({ state, onClose }: PreviewModalProps) {
       onClose={onClose}
       footer={
         <>
-          <span className='mdw-prev-hint'>与 CLI 取任务共用同一份排版；不含「已取得下一条任务…」头部行。</span>
           <span className='grow' />
           <button type='button' className='btn ghost sm' onClick={copy} disabled={!data}>复制原文</button>
           <button type='button' className='btn sm' onClick={onClose}>关闭</button>
@@ -90,7 +89,7 @@ export function PreviewModal({ state, onClose }: PreviewModalProps) {
               <div className='mdw-prev-note'>改这些段去「设置 → 提示词 / 模板」；「持续 get」在项目级设置里。</div>
             </details>
           ) : (
-            <div className='mdw-prev-note'>当前没有任何模板段：交付时就只有任务正文。</div>
+            <div className='mdw-prev-note'>没有模板段</div>
           )}
           <div className='mdw-prev-switch'>{swLine}</div>
         </>

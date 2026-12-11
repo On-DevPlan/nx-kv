@@ -135,13 +135,13 @@ export default function ComposePanel({
           <div className="cmp-quote-cap">
             之前的引用
             {canOpenOriginal && (
-              <button type="button" className="cmp-quote-cmp" onClick={openOriginal} title="在右侧并排显示原文，方便对照">
+              <button type="button" className="cmp-quote-cmp" onClick={openOriginal} title="并排显示原文">
                 对照原文 ↗
               </button>
             )}
           </div>
           {canOpenOriginal ? (
-            <button type="button" className="cmp-quote" onClick={openOriginal} title="点击在右侧并排显示原文，方便对照">
+            <button type="button" className="cmp-quote" onClick={openOriginal} title="并排显示原文">
               {prevQuote || '（这条任务还没有可引用的上轮总结）'}
             </button>
           ) : (
@@ -153,13 +153,13 @@ export default function ComposePanel({
           <div className="cmp-quote-cap">
             引用
             {canOpenOriginal && (
-              <button type="button" className="cmp-quote-cmp" onClick={openOriginal} title="在右侧并排显示原文，方便对照">
+              <button type="button" className="cmp-quote-cmp" onClick={openOriginal} title="并排显示原文">
                 对照原文 ↗
               </button>
             )}
           </div>
           {canOpenOriginal ? (
-            <button type="button" className="cmp-quote" onClick={openOriginal} title="点击在右侧并排显示原文，方便对照">
+            <button type="button" className="cmp-quote" onClick={openOriginal} title="并排显示原文">
               {quote}
             </button>
           ) : (

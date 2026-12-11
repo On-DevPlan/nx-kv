@@ -67,7 +67,7 @@ export default function PluginPageHost({ config }: { config?: PluginPageConfig }
         <button
           type="button"
           className={`plugin-fs-toggle${fullscreen ? ' is-on' : ''}`}
-          title={fullscreen ? '退出全屏（Esc）' : '全屏（覆盖整个工作区）'}
+          title={fullscreen ? '退出全屏（Esc）' : undefined}
           aria-pressed={fullscreen}
           onClick={() => setFullscreen((v) => !v)}
         >

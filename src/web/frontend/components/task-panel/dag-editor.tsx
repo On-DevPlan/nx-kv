@@ -158,7 +158,6 @@ export default function DagEditor({ task, tasks, onClose, onSave }: DagEditorPro
         <label className="mdw-dag-item mdw-dag-gate" title="闸门：本任务未完成前，队列里排在后面的全部待领取任务都不能被领取">
           <input type="checkbox" checked={gate} disabled={busy} onChange={toggleGate} />
           <b>闸门</b>
-          <span className="mdw-dag-hint">挡住队列里所有排在后面的待领取任务（闸门不声明上游依赖）</span>
         </label>
         {gate ? (
           <div className="mdw-dag-note">

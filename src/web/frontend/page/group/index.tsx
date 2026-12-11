@@ -370,7 +370,7 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
         rows={pageRows}
         // 头部计数：任务数 / 待领取由模板出，本页再加成员目录数
         extraCounts={[`${items.length} 个目录`]}
-        emptyText="本组还没有任务——点「＋ 新建页」创建；只有在本组创建的任务（携带本组语义）才会出现在这里。"
+        emptyText="本组还没有任务"
         tplMenuItems={tplMenuItems}
         onNew={() => createTask()}
         newDisabled={!sel}

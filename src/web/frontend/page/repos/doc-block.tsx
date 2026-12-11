@@ -166,7 +166,6 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
     return (
       <div className="rp-block-empty">
         <div className="rp-block-empty-t">还没有文档</div>
-        <div className="rp-block-empty-d">文档挂在仓库 / 组的文档列表里，也可以从仓库行的「＋ 写项目介绍」起一篇。</div>
       </div>
     );
   }
@@ -238,7 +237,7 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
                       ))}
                     </span>
                   ) : (
-                    <span className="rp-doc-orphan" title="没有绑到任何仓库 / 组：只在 main 的文档区块里能看到">
+                    <span className="rp-doc-orphan" title="未绑定仓库/组，仅在 main 显示">
                       未归属
                     </span>
                   )}
@@ -260,7 +259,7 @@ export default function DocBlock({ repos, boardList, q, onGoHost, tick, onCount,
             );
           })}
           {!docs.length ? (
-            <tr><td colSpan={5} className="muted rp-empty">{q.trim() ? '没有匹配的文档：换个关键字。' : '这一页没有文档。'}</td></tr>
+            <tr><td colSpan={5} className="muted rp-empty">{q.trim() ? '没有匹配的文档' : '这一页没有文档'}</td></tr>
           ) : null}
         </tbody>
       </table>

@@ -498,7 +498,6 @@ export default function ProgressPanel({
                     checked={on}
                     onChange={() => togglePick(cid)}
                     aria-label={`选择任务 #${c.taskId ?? c.id} ${c.title}`}
-                    title="选择此任务（可多选后批量删除）"
                   />
                   <button
                     type="button"
@@ -519,15 +518,12 @@ export default function ProgressPanel({
                         <div className="sub">{c.detail}</div>
                       </div>
                       {/* 任务编号（#127）：用户口径「楼数」= #xxx 这个编号 */}
-                      <span
-                        className="mdw-tcard-num"
-                        title={`任务编号 #${c.taskId ?? c.id}`}
-                      >
+                      <span className="mdw-tcard-num">
                         #{c.taskId ?? c.id}
                       </span>
                       <span
                         className={`el ${c.status}`}
-                        title="从领取时刻起计；待领取与已完成回填不计时间"
+                        title="从领取时刻起计"
                       >
                         {elapsedOf(c, now)}
                       </span>
@@ -549,10 +545,6 @@ export default function ProgressPanel({
                 </div>
               );
             })}
-          </div>
-          <div className="mdw-prog-note">
-            {group ? '组内各项目的任务聚在这里；可按项目筛选，勾选后批量删除。' : '本目录的任务；点卡打开，勾选后批量删除。'}
-            {' '}跨轮追溯看右栏「任务链」（任务页更多菜单里打开）。
           </div>
       </>
     </div>

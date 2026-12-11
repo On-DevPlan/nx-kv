@@ -129,7 +129,6 @@ export function DocStatusBar({ dock, attCount = 0, bindCount = 0 }: {
         type="button"
         className={`mdw-sbar-item${dockOpen && dockTab === 'attach' ? ' is-on' : ''}`}
         onClick={() => showDockTab('attach')}
-        title="附件（点击展开信息面板）"
       >
         <Icon name="list" title={undefined} />
         <span className="mdw-sbar-lab">附件</span>
@@ -139,14 +138,13 @@ export function DocStatusBar({ dock, attCount = 0, bindCount = 0 }: {
         type="button"
         className={`mdw-sbar-item${dockOpen && dockTab === 'bind' ? ' is-on' : ''}`}
         onClick={() => showDockTab('bind')}
-        title="归属：这篇文档被哪些仓库 / 项目组引用（点击展开信息面板）"
       >
         <Icon name="repo" title={undefined} />
         <span className="mdw-sbar-lab">归属</span>
         {bindCount ? <span className="mdw-sbar-num">{bindCount}</span> : null}
       </button>
       <span className="mdw-sbar-grow" />
-      <span className="docp-sbar-hint">双链 [[]] 点击跳转 · Ctrl+S 保存 · 正文存库（v6 起不落盘）</span>
+      <span className="docp-sbar-hint">双链跳转 · Ctrl+S 保存</span>
       <button
         type="button"
         className={`mdw-sbar-chev${dockOpen ? ' is-open' : ''}`}

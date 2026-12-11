@@ -436,11 +436,11 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
                     {filterBoard ? <Button small onClick={() => onAddMember(filterBoard.id)}>添加成员</Button> : null}
                   </>
                 ) : mode === 'default' ? (
-                  '没有未归组的仓库 —— 所有仓库都至少在一个分组里。'
+                  '没有未归组的仓库'
                 ) : devRepos.length ? (
-                  '没有匹配的仓库：换个关键字，或切换分组看看。'
+                  '没有匹配的仓库'
                 ) : (
-                  '还没有登记开发仓库 —— 点右上「登记仓库」加一条。'
+                  '还没有登记开发仓库'
                 )}
               </td>
             </tr>

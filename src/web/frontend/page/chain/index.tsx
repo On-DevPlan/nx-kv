@@ -146,7 +146,7 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
   }, [id, topicKey]);
 
   if (!id) {
-    return <div className="pad muted">主区还没有打开任务。打开一条任务后，这里显示它的链。</div>;
+    return <div className="pad muted">主区还没有打开任务</div>;
   }
 
   const openNode = (node: ChainTreeNode) => {
@@ -170,8 +170,7 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
           <ChainRow node={tree} depth={0} onOpen={openNode} />
         </ul>
       ) : null}
-      {!err && !loading && !tree ? <div className="pad muted">这条任务还没有链（反馈或评论派生后会出现）。</div> : null}
-      <div className="mdw-chain-panel-note">链是树：每个节点都能再反馈分叉。点节点换主区，右栏不动。</div>
+      {!err && !loading && !tree ? <div className="pad muted">这条任务还没有链</div> : null}
     </div>
   );
 }

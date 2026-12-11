@@ -218,7 +218,6 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       <div className='ppt-tpl-list'>
         <div className='ppt-tpl-list-head'>
           <span className='ppt-tpl-list-cap'>模板</span>
-          <span className='ppt-tpl-list-hint'>点行即启用 · 末尾新建</span>
         </div>
         <div className='ppt-tpl-rows'>
           <div className={rowClass('builtin')} {...rowProps('builtin')}>
@@ -291,11 +290,7 @@ export default function PromptTemplateEditor({ segment, label, builtinText, seg,
       />
 
       <div className='ppt-tpl-foot'>
-        <span className='ppt-ro-note'>
-          {isBuiltin
-            ? '出厂模板只读；点列表末尾「创建新模板」基于当前正文另存一份，可改名。'
-            : '启用中的模板对交付实时生效；Ctrl/⌘+S 保存。'}
-        </span>
+        {isBuiltin && <span className='ppt-ro-note'>出厂模板只读</span>}
         <span className='ppt-tpl-save-slot'>
           {isBuiltin ? (
             <Button variant='secondary' disabled={busy} title='基于出厂正文另存一份，可改名' onClick={() => void createNew()}>

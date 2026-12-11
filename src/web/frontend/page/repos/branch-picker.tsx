@@ -116,7 +116,7 @@ export default function BranchPicker({ branches, value, onChange, onCreate }: {
                 aria-selected={b.id === value}
                 className={'rp-branch-item' + (b.id === value ? ' on' : '')}
                 title={b.virtual
-                  ? (b.id === BRANCH_MAIN ? '全部：所有仓库 / 参考仓库 / 文档' : '没有归组的仓库都落在这里')
+                  ? (b.id === BRANCH_MAIN ? '全部仓库 / 参考 / 文档' : undefined)
                   : `项目组「${b.name}」`}
                 onClick={() => pick(b.id)}
               >

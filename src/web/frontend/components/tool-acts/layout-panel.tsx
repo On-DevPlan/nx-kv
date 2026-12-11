@@ -7,7 +7,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   SetStateAction,
 } from 'react';
-import { defaultLayout, inMoreOf, metaOf, onBarOf, sharedHintOf } from './modules.js';
+import { defaultLayout, inMoreOf, metaOf, onBarOf } from './modules.js';
 import type { LayoutItem } from './modules.js';
 import { isLocked, moveModule, nudgeModule, setFlag } from './dnd.js';
 import { Icon } from '../icons.jsx';
@@ -181,7 +181,7 @@ export default function ToolActsLayoutPanel({ kind, layout, setLayout, onClose }
     <div className="tlp-panel" role="dialog" aria-label="自定义工具栏">
       <div className="tlp-head">
         <b>自定义工具栏</b>
-        <span className="tlp-head-sub">拖拽排序；关显隐 → 收入「更多」</span>
+        <span className="tlp-head-sub">拖动排序</span>
       </div>
 
       <div className="tlp-body">
@@ -297,17 +297,16 @@ export default function ToolActsLayoutPanel({ kind, layout, setLayout, onClose }
             })}
             <div className="tlp-drop-hint" role="presentation">
               {dropKey === 'menu'
-                ? '松手 = 收入「更多」'
+                ? '松手收入「更多」'
                 : moreRows.length
-                  ? '把项拖到上方工具栏区域 = 显示到工具栏'
-                  : '工具栏上的按钮拖到这里即可收入「更多」'}
+                  ? '拖到上方工具栏'
+                  : '把工具栏按钮拖到这里'}
             </div>
           </div>
         </div>
       </div>
 
       <div className="tlp-foot">
-        <span className="tlp-equiv">{sharedHintOf(kind)}</span>
         <button type="button" className="btn ghost sm" onClick={reset}>恢复默认</button>
         <button type="button" className="btn ghost sm" onClick={onClose}>取消</button>
         <button type="button" className="btn sm primary" onClick={save}>保存</button>

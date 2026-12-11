@@ -429,6 +429,7 @@ export default function GroupView({ dirKey, rows, repoData, model }: {
         onDeleteRows={(rs) => runBatchDelete(ops, groupsOf(rs))}
         onCancelRows={(rs) => runBatchCancel(ops, groupsOf(rs))}
         onCompleteRows={(rs) => runBatchComplete(ops, groupsOf(rs))}
+        pluginCtx={entryCtx}
         toolActs={{
           titles: {
             progress: '打开本组的任务进程面板',

@@ -26,6 +26,7 @@ import TaskPanel from './index.jsx';
 import TaskPanelLayout from './layout.jsx';
 import TaskRow from './task-row.jsx';
 import { contextOf, hitTaskQuery } from '../../modules/board/task-search.js';
+import type { PretaskContext } from '@nx-kv/plugin-sdk';
 import type { LocalTask } from '../../types.js';
 
 /** 列表每页条数（两页同值：20）。 */
@@ -75,6 +76,8 @@ export interface TaskPageProps {
   /** 工具区额外节点（如持续 get 的成员子菜单与配置弹窗） */
   actionExtra?: ReactNode;
   toolActs?: TaskPageToolActs;
+  /** 插件动作点击时传给插件的页面上下文（主题定位）。 */
+  pluginCtx?: PretaskContext;
   /** 「＋ 新建页」主区点击 */
   onNew: () => void;
   /** 新建按钮禁用（组页没有成员时不可建任务） */
@@ -118,6 +121,7 @@ export default function TaskPage({
   extraCounts = [],
   actionExtra = null,
   toolActs = {},
+  pluginCtx,
   onNew,
   newDisabled = false,
   tplMenuItems,
@@ -449,6 +453,7 @@ export default function TaskPage({
           <>
             <ToolActsBar
               kind={kind}
+              pluginCtx={pluginCtx}
               labels={{ more: '更多', ...toolActs.labels, plan: planLabel }}
               titles={{
                 new: '按默认模板新建一页（▾ 选模板）',

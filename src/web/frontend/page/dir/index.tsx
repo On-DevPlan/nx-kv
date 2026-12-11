@@ -302,6 +302,7 @@ export default function DirPanel({ dirKey }: DirPanelProps) {
         onCompleteRows={(rs) =>
           runBatchComplete(ops, [{ scope: scopeBody(), ids: rs.map((r) => Number(r.task.id)) }])
         }
+        pluginCtx={entryCtx}
         toolActs={{
           // #165：持续 get 开/关状态直读（配置弹窗点开改）
           renderers: {

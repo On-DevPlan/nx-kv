@@ -109,6 +109,14 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     [topicKey, dirKey, groupAnchored, groupId, topic, app.repoData],
   );
   const entryCtx = pretaskScope.ctx;
+  // 插件动作的调用上下文：与 pretask 同源，另带当前任务号（插件据此定位这条任务）。
+  const pluginCtx = useMemo(
+    () => ({
+      ...entryCtx,
+      location: { ...(entryCtx.location || {}), taskId: String(task || '') },
+    }),
+    [entryCtx, task]
+  );
   const entryState = usePretaskEntries({
     topic: topicKey,
     repo: pretaskScope.repoKey,
@@ -383,6 +391,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
 
         <ToolBar
           showMark
+          pluginCtx={pluginCtx}
           submitLabel={
             String(taskRow?.status || '') === 'plan'
               ? fixedDraft

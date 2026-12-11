@@ -29,6 +29,7 @@ export const SLOT_CATALOG: readonly SlotDecl[] = [
   { key: 'sidebar.foot', kind: 'list', decl: 'registerPlugin().sidebar[]', where: '左下角插件条目（展开态 sfoot / 用户上移后的选项卡条 / 折叠态 rail 图标列）' },
   { key: 'plugin.page', kind: 'keyed', decl: 'registerPlugin().pages[]（area 缺省）', where: '插件独立页（路由 #/plugin/<id>/<page>）' },
   { key: 'rail.panel', kind: 'list', decl: 'registerPlugin().pages[].area = "right"', where: '右侧栏插件页签（与并发进程并存）' },
+  { key: 'toolbar.action', kind: 'list', decl: 'toolbar()[].scopes（topic / task）', where: '工具区动作项（主题页与任务页的「更多」菜单 / 编排面板）' },
 ];
 
 /** plugin.page / rail.panel 共用 pages 表；area 决定落点，取值封闭。 */

@@ -241,6 +241,22 @@ export interface PluginGetTaskEntry {
   data(taskCtx: PluginGetTaskContext): Record<string, unknown> | null | Promise<Record<string, unknown> | null>;
 }
 
+/** 插件贡献的工具区动作（宿主工具区「更多」菜单 / 编排里的一项）。 */
+export interface PluginToolbarAction {
+  /** 局部 id（宿主用 `<pluginId>:<localId>` 作为唯一键）。 */
+  id: string;
+  /** 菜单项文字。 */
+  label: string;
+  /** 悬浮提示 / 说明。 */
+  description?: string;
+  /** 宿主图标集里的图标名（如 'bolt' / 'play' / 'refresh'）；空 = 纯文字。 */
+  icon?: string;
+  /** 出现在哪些工具区：topic = dir/group 主题页，task = 任务编辑页。 */
+  scopes: Array<'topic' | 'task'>;
+  /** 点击后宿主调用插件的哪个 rpc 方法（无参调用）。 */
+  rpc: string;
+}
+
 export interface NxkvPlugin {
   id: string;
   version: string;
@@ -265,6 +281,11 @@ export interface NxkvPlugin {
    * 宿主按插件启用状态聚合，`GET /api/plugins/candidates` 与 `plugin candidates` 对外。
    */
   candidates?(ctx: PluginContext): Promise<PluginCandidate[]> | PluginCandidate[];
+  /**
+   * 第三生命周期点 toolbar：声明「工具区『更多』菜单里的一项」。
+   * 声明与具体页面无关（ctx 可能为空）；点击时宿主调用本条 rpc 指定的插件方法。
+   */
+  toolbar?(ctx: PluginContext): Promise<PluginToolbarAction[]> | PluginToolbarAction[];
   /**
    * @deprecated 新建任务即真实实体，不再有草稿键迁移。宿主保留调用点仅为兼容旧插件。
    */

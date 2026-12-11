@@ -1,11 +1,13 @@
 // 可编排工具区（#139）：按 layout 渲染；隐藏项进「更多」；底部「编排工具区…」。
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { PretaskContext } from '@nx-kv/plugin-sdk';
 import { inMoreOf, metaOf, onBarOf } from './modules.js';
 import { useToolActsLayout } from './use-layout.js';
 import ToolActsLayoutPanel from './layout-panel.jsx';
 import { Icon } from '../icons.jsx';
+import { usePluginToolbar } from '../../plugin-host/toolbar.js';
 import './style.css';
 
 /** ToolActsBar 入参：kind 决定模块表，其余是按 id 覆盖的渲染/动作/文案。 */
@@ -18,6 +20,8 @@ export interface ToolActsBarProps {
   disabled?: Record<string, boolean | undefined>;
   /** 覆盖模块表 label（如「更多 (3)」） */
   labels?: Record<string, string | undefined>;
+  /** 插件动作点击时传给插件的页面上下文（主题定位）。 */
+  pluginCtx?: PretaskContext;
   className?: string;
 }
 
@@ -38,6 +42,7 @@ export default function ToolActsBar({
   titles = {},
   disabled = {},
   labels = {},
+  pluginCtx,
   className = '',
 }: ToolActsBarProps) {
   const { layout, setLayout } = useToolActsLayout(kind);
@@ -46,6 +51,8 @@ export default function ToolActsBar({
   const [panelOpen, setPanelOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  // 插件贡献的动作：与宿主模块同一张表（编排面板里可见可拖），点击走插件自己的 rpc。
+  const plugin = usePluginToolbar(pluginCtx);
 
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -69,6 +76,19 @@ export default function ToolActsBar({
   const moreItems = layout.filter((x) => inMoreOf(kind, x));
 
   const labelOf = (id: string) => labels[id] || metaOf(kind, id).label || id;
+  /** 插件贡献的动作（模块项带 pluginId）。 */
+  const isPluginItem = (id: string) => !!metaOf(kind, id).pluginId;
+  /** 提示文案：宿主给的 titles 优先，插件动作用自己的 description。 */
+  const titleOf = (id: string) => titles[id] || metaOf(kind, id).description || labelOf(id);
+  /** 点击：插件动作走插件自己的 rpc，宿主动作走页面给的 handler。 */
+  const runItem = (id: string, e?: ReactMouseEvent<HTMLButtonElement>) => {
+    if (isPluginItem(id)) {
+      plugin.run(id);
+      return;
+    }
+    const act = actions[id];
+    if (act) act(e);
+  };
 
   const renderDefaultBtn = (id: string, opts: { primary?: boolean } = {}) => {
     const m = metaOf(kind, id);
@@ -77,9 +97,9 @@ export default function ToolActsBar({
         key={id}
         type="button"
         className={opts.primary ? 'btn small primary' : 'btn small ghost'}
-        title={titles[id] || labelOf(id)}
+        title={titleOf(id)}
         disabled={!!disabled[id]}
-        onClick={(e) => actions[id] && actions[id](e)}
+        onClick={(e) => runItem(id, e)}
       >
         {m.icon ? <Icon name={m.icon} /> : null}
         {labelOf(id)}
@@ -130,25 +150,28 @@ export default function ToolActsBar({
           {moreItems.length === 0 && (
             <div className="ta-more-empty">没有收纳的工具</div>
           )}
-          {moreItems.map((x) => {
+          {moreItems.map((x, i) => {
             const m = metaOf(kind, x.id);
+            // 插件动作与宿主项之间一条分隔线（插件动作默认排在宿主项之后）。
+            const sep = isPluginItem(x.id) && moreItems.slice(0, i).some((y) => !isPluginItem(y.id));
             return (
-              <button
-                key={x.id}
-                type="button"
-                role="menuitem"
-                className="ta-more-it"
-                disabled={!!disabled[x.id]}
-                title={titles[x.id] || labelOf(x.id)}
-                onClick={(e) => {
-                  setMoreOpen(false);
-                  const act = actions[x.id];
-                  if (act) act(e);
-                }}
-              >
-                {m.icon ? <Icon name={m.icon} /> : null}
-                {labelOf(x.id)}
-              </button>
+              <Fragment key={x.id}>
+                {sep ? <div className="ta-more-sep" /> : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ta-more-it"
+                  disabled={!!disabled[x.id]}
+                  title={titleOf(x.id)}
+                  onClick={(e) => {
+                    setMoreOpen(false);
+                    runItem(x.id, e);
+                  }}
+                >
+                  {m.icon ? <Icon name={m.icon} /> : null}
+                  {labelOf(x.id)}
+                </button>
+              </Fragment>
             );
           })}
           <div className="ta-more-sep" />

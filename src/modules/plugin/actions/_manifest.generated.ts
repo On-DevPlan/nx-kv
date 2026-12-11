@@ -20,6 +20,7 @@ import { PluginSetDefaultAction } from './plugin-set-default.js';
 import { PluginSetStateAction } from './plugin-set-state.js';
 import { PluginSetVisibilityAction } from './plugin-set-visibility.js';
 import { PluginTaskCreatedAction } from './plugin-task-created.js';
+import { PluginToolbarAction } from './plugin-toolbar.js';
 import { PluginTreeAction } from './plugin-tree.js';
 import { PluginVisibilityAction } from './plugin-visibility.js';
 import { PretaskDraftAction } from './pretask-draft.js';
@@ -40,6 +41,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   PluginSetStateAction,
   PluginSetVisibilityAction,
   PluginTaskCreatedAction,
+  PluginToolbarAction,
   PluginTreeAction,
   PluginVisibilityAction,
   PretaskDraftAction,
@@ -60,6 +62,7 @@ export { PluginSetDefaultAction };
 export { PluginSetStateAction };
 export { PluginSetVisibilityAction };
 export { PluginTaskCreatedAction };
+export { PluginToolbarAction };
 export { PluginTreeAction };
 export { PluginVisibilityAction };
 export { PretaskDraftAction };

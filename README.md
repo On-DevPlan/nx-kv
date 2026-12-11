@@ -78,6 +78,7 @@ pnpm test
 nx-kv plugin list --json
 nx-kv plugin entries --topic <topicKey> --json
 nx-kv plugin gettask --json
+nx-kv plugin toolbar --json
 nx-kv plugin candidates --pluginId skill-ref --cwd <repoRoot> --json
 ```
 

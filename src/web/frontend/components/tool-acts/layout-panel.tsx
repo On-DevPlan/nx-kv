@@ -257,6 +257,7 @@ export default function ToolActsLayoutPanel({ kind, layout, setLayout, onClose }
                     <span className="tlp-nm-ico">{m.icon ? <Icon name={m.icon} size={13} /> : null}</span>
                     {m.label || item.id}
                     {m.noHide ? <span className="tlp-sub">固定显示</span> : null}
+                    {m.pluginName ? <span className="tlp-sub">插件：{m.pluginName}</span> : null}
                   </span>
                 </div>
               );
@@ -291,7 +292,11 @@ export default function ToolActsLayoutPanel({ kind, layout, setLayout, onClose }
                     onChange={() => toggleVis(item.id)}
                     title="显示到工具栏"
                   />
-                  <span className="tlp-nm">{m.icon ? <span className="tlp-nm-ico"><Icon name={m.icon} size={13} /></span> : null}{m.label || item.id}</span>
+                  <span className="tlp-nm">
+                    {m.icon ? <span className="tlp-nm-ico"><Icon name={m.icon} size={13} /></span> : null}
+                    {m.label || item.id}
+                    {m.pluginName ? <span className="tlp-sub">插件：{m.pluginName}</span> : null}
+                  </span>
                 </div>
               );
             })}

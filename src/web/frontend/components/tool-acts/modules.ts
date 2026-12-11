@@ -29,6 +29,12 @@ export interface ToolModule {
   only?: string[];
   /** 按 kind 覆盖文案（共享模块表时保留各页叫法）；#216 */
   labelByKind?: Record<string, string>;
+  /** 插件贡献的动作：所属插件 id（宿主模块没有）。 */
+  pluginId?: string;
+  /** 插件贡献的动作：所属插件名（编排面板里标注来源）。 */
+  pluginName?: string;
+  /** 插件贡献的动作：说明文案（悬浮提示）。 */
+  description?: string;
 }
 
 /** 编排后的一项（存 localStorage 的布局条目）。 */
@@ -136,9 +142,76 @@ const SCOPE_MODULES: Record<string, ToolModule[]> = {
   'repos-row': REPOS_ROW_MODULES,
 };
 
+// ── 插件贡献的动作（动态并入模块表）──────────────────────────────
+//
+// 插件动作由 plugin-host/toolbar.ts 取回后并进来：宿主不认识具体插件，
+// 只把「工具区动作」当普通模块项对待——同一套编排判定（onBarOf / inMoreOf）、
+// 同一份 layout（localStorage）、同一个编排面板。
+//
+// 三个要点：
+//   ① 排在宿主模块之后（scopeModules 拼接顺序）——插件不挤占宿主按钮的位置；
+//   ② 默认进「更多」（section='more'），用户可拖上工具栏；
+//   ③ 取回之前不清理 layout 里残留的插件 id（插件被停用/卸载时才丢），
+//      否则一次刷新就会把用户的编排抹掉。
+/** 动态并入的模块（scope → 模块表）。 */
+let dynamicScopeModules: Record<string, ToolModule[]> = {};
+/** 插件动作是否已取回过（false = 还没取回，layout 里的插件 id 一律保留）。 */
+let dynamicLoaded = false;
+let dynamicVersion = 0;
+const dynamicListeners = new Set<() => void>();
+
+function emitDynamic(): void {
+  dynamicVersion += 1;
+  for (const l of dynamicListeners) l();
+}
+
+/** 并入插件动作（整表替换：某个 scope 没给 = 该 scope 没有插件动作）。 */
+export function setPluginModules(byScope: Record<string, ToolModule[]>): void {
+  dynamicScopeModules = byScope;
+  dynamicLoaded = true;
+  rebuildIndex();
+  emitDynamic();
+}
+
+/** 清空插件动作（测试夹具 / 插件全部停用时）。 */
+export function resetPluginModules(): void {
+  dynamicScopeModules = {};
+  dynamicLoaded = false;
+  rebuildIndex();
+  emitDynamic();
+}
+
+/** 插件动作是否已取回过。 */
+export function pluginModulesLoaded(): boolean {
+  return dynamicLoaded;
+}
+
+/** 动态模块版本号（变化即重算编排）。 */
+export function pluginModulesVersion(): number {
+  return dynamicVersion;
+}
+
+/** 订阅动态模块变化（供 React 侧重算 layout）。 */
+export function subscribePluginModules(cb: () => void): () => void {
+  dynamicListeners.add(cb);
+  return () => {
+    dynamicListeners.delete(cb);
+  };
+}
+
+/** 插件动作的 id 形如 `<pluginId>:<localId>`；宿主模块 id 不含冒号。 */
+function isPluginActionId(id: string): boolean {
+  return id.includes(':');
+}
+
+/** 作用域内的模块表（宿主模块 + 插件动作；插件排在宿主之后）。 */
+function scopeModules(scope: string): ToolModule[] {
+  return [...(SCOPE_MODULES[scope] || []), ...(dynamicScopeModules[scope] || [])];
+}
+
 /** 按 kind 过滤后的模块表（only 生效，文案按 kind 覆盖）。 */
 function modulesForKind(kind: string): ToolModule[] {
-  return (SCOPE_MODULES[layoutScopeOf(kind)] || []).filter((m) => !m.only || m.only.includes(kind));
+  return scopeModules(layoutScopeOf(kind)).filter((m) => !m.only || m.only.includes(kind));
 }
 
 function labelFor(kind: string, m: ToolModule): string {
@@ -146,18 +219,27 @@ function labelFor(kind: string, m: ToolModule): string {
 }
 
 function indexOfScope(scope: string): Record<string, ToolModule> | undefined {
-  const mods = SCOPE_MODULES[scope];
-  return mods ? Object.fromEntries(mods.map((m) => [m.id, m])) : undefined;
+  const mods = scopeModules(scope);
+  return mods.length ? Object.fromEntries(mods.map((m) => [m.id, m])) : undefined;
 }
 
 // kind → id → 模块（含本 kind 的文案；缺 key 的 id 查不到，调用方用 `|| {}` 兜）
-const META: Record<string, Record<string, ToolModule>> = {};
-for (const kind of ['dir', 'group', 'task', 'doc', 'repos', 'repos-row-ref', 'repos-row']) {
-  META[kind] = Object.fromEntries(modulesForKind(kind).map((m) => [m.id, { ...m, label: labelFor(kind, m) }]));
-}
+let META: Record<string, Record<string, ToolModule>> = {};
+let SCOPE_META: Record<string, Record<string, ToolModule>> = {};
 
-const SCOPE_META: Record<string, Record<string, ToolModule>> = {};
-for (const scope of Object.keys(SCOPE_MODULES)) SCOPE_META[scope] = indexOfScope(scope) || {};
+/** 重建派生表（静态表 + 插件动作）。插件动作并入/替换后要重跑。 */
+function rebuildIndex(): void {
+  const kinds = ['dir', 'group', 'task', 'doc', 'repos', 'repos-row-ref', 'repos-row'];
+  META = {};
+  for (const kind of kinds) {
+    META[kind] = Object.fromEntries(modulesForKind(kind).map((m) => [m.id, { ...m, label: labelFor(kind, m) }]));
+  }
+  SCOPE_META = {};
+  for (const scope of new Set([...Object.keys(SCOPE_MODULES), ...Object.keys(dynamicScopeModules)])) {
+    SCOPE_META[scope] = indexOfScope(scope) || {};
+  }
+}
+rebuildIndex();
 
 /** 某 kind 下是否存在这个模块（共享配置里别的 kind 的项不算）。 */
 export function availableIn(kind: string, id: string): boolean {
@@ -212,12 +294,15 @@ export function inMoreOf(kind: string, item: LayoutItem): boolean {
 }
 
 export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefined): LayoutItem[] {
-  const mods = SCOPE_MODULES[layoutScopeOf(kind)] || [];
+  const mods = scopeModules(layoutScopeOf(kind));
   const known = new Set(mods.map((m) => m.id));
   const seen = new Set<string>();
   const out: LayoutItem[] = [];
   for (const x of list || []) {
-    if (!x || !x.id || !known.has(x.id) || seen.has(x.id)) continue;
+    if (!x || !x.id || seen.has(x.id)) continue;
+    // 插件动作还没取回时，先留着编排里的插件 id：否则一次刷新就把用户的编排抹了。
+    // 取回后不在表里的插件 id 自然被丢掉（插件被停用/卸载）。
+    if (!known.has(x.id) && !(isPluginActionId(x.id) && !pluginModulesLoaded())) continue;
     seen.add(x.id);
     const m = metaOf(kind, x.id);
     out.push(m.noHide ? { ...x, visible: true } : x);
@@ -251,7 +336,7 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
 export function defaultLayout(kind: string): LayoutItem[] {
   return normalizeLayout(
     kind,
-    (SCOPE_MODULES[layoutScopeOf(kind)] || []).map((m) => ({
+    scopeModules(layoutScopeOf(kind)).map((m) => ({
       id: m.id,
       visible: m.noHide ? true : !scopeDefaultInMore(kind, m.id),
     }))

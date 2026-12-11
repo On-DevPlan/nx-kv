@@ -1,9 +1,15 @@
 // 工具区编排持久化（#139/#143）：localStorage key = nx-kv-tb-{scope}
 // #216：按作用域共享——dir/group 共用 nx-kv-tb-topic，开发仓库行/参考仓库行共用
 // nx-kv-tb-repos-row；dir/group 两个旧 key 在首次读取时迁移。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { defaultLayout, layoutScopeOf, normalizeLayout } from './modules.js';
+import {
+  defaultLayout,
+  layoutScopeOf,
+  normalizeLayout,
+  pluginModulesVersion,
+  subscribePluginModules,
+} from './modules.js';
 import type { LayoutItem } from './modules.js';
 
 const STORAGE_KEY = (scope: string) => `nx-kv-tb-${scope}`;
@@ -83,6 +89,20 @@ export function useToolActsLayout(kind: string): ToolActsLayoutApi {
     window.addEventListener(CHANGE_EVENT, onChanged);
     return () => window.removeEventListener(CHANGE_EVENT, onChanged);
   }, [kind, scope]);
+
+  // 插件动作是异步取回的：取回后重算一次编排，新项并进来、失效项丢掉。
+  // （取回前 normalizeLayout 已经把编排里的插件 id 留着，不会被冲掉。）
+  const pluginVersion = useSyncExternalStore(
+    subscribePluginModules,
+    pluginModulesVersion,
+    pluginModulesVersion
+  );
+  useEffect(() => {
+    setLayout((cur) => {
+      const next = normalizeLayout(kind, cur);
+      return JSON.stringify(next) === JSON.stringify(cur) ? cur : next;
+    });
+  }, [kind, pluginVersion]);
 
   return {
     layout,

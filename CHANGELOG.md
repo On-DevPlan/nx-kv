@@ -2,6 +2,34 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.81.0] - 2026-12-12 插件工具区动作槽位 + localtask pending
+
+### Added
+
+- **插件工具区动作槽位（第三生命周期点 `toolbar`）**：插件可声明一个动作
+  （`id` / `label` / `description` / `icon` / `scopes` / `rpc`），宿主把它并进工具区模块表，
+  与宿主按钮一样参与「自定义工具栏…」编排——可拖上栏、可排序、可收进「更多」。
+  两处渲染点：主题页（dir / group）与任务编辑页；点击调 `POST /api/plugins/rpc` 并 toast 结果。
+  服务端 action `plugin.toolbar`（`GET /api/plugins/toolbar`，CLI `nx-kv plugin toolbar`）：
+  只聚合已启用插件，声明非法或插件报错只跳过该条目并记 warning，不让整次请求失败。
+  SDK 新增 `PluginToolbarAction` 与 `NxkvPlugin.toolbar?(ctx)`。
+- **`localtask pending` 命令**（`--cwd` / `--limit` / `--json`）：一条 SQL join tasks 与 topics
+  查 pending 行（排除软删除、迁出墓碑、归档残留），直接给出主题名、主题 key、cwd、任务编号、
+  标题、轮次、是否可领、创建时间；ready 复用现有 `isReadyToClaim`，与 `list` / `tasks` 同一口径。
+  进程内查询 0.5–0.8 ms（`listTasks` 为 34.5–76.9 ms），输出 1 KB 对 1.9 MB。
+
+### Fixed
+
+- 侧栏头部改成横排图标栏：设置从底部控制行上移，与收起 / 隐藏同尺寸同基线；搜索行的
+  「＋ / ⋯」同一尺寸语言；底部只留左下角「更多」栏目。
+- icon 轨宽度由 `RAIL_PX` 钉死（min/max 同值）：只靠 weight 时兄弟 tabset 权重一小，轨道会被
+  撑到上百 px；展开 / 拖宽时删掉 maxWidth，不留轨道的钳制。读盘归一按态比对库默认，读盘幂等。
+- ns 切换器常态不填底不带阴影，hover 只描细边，点开列表才浮起阴影——阴影只属于「展开」这
+  一个状态。
+- 持续 get 的阻塞窗口默认值 10 分钟改为 0（不阻塞）：老数据或只开开关不填分钟的场景不再
+  意外阻塞 10 分钟。
+- 块手柄在鼠标移出编辑区后自动隐藏。
+
 ## [0.80.0] - 2026-12-10 @ 引用升级：任务/文档/附件三段搜索 + 正文内链跳转
 
 ### Added

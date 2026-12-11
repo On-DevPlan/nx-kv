@@ -202,3 +202,67 @@ test('task 更多里有 plan 项（转草稿 / 转回待领取）', () => {
   assert.equal(plan.menuGroup, 'task');
   assert.equal(plan.section, 'more');
 });
+
+// ---- 插件动作并入模块表（toolbar 生命周期点） ----
+//
+// 插件动作与宿主模块同一张表：能被编排（上栏 / 收进更多 / 排序），
+// 插件停用后残留 id 要被安全丢掉，取回前不能把用户的编排抹掉。
+test('插件动作并入模块表：默认进「更多」，可拖上工具栏；dir/group 共用 topic 作用域', async () => {
+  const {
+    setPluginModules,
+    resetPluginModules,
+    pluginModulesLoaded,
+  } = await import('../../src/web/frontend/components/tool-acts/modules.js');
+  try {
+    setPluginModules({
+      topic: [{ id: 'ade:claim', label: '领取任务', icon: 'refresh', section: 'more', pluginId: 'ade', pluginName: 'ADE' }],
+      task: [],
+    });
+    assert.equal(pluginModulesLoaded(), true);
+
+    const layout = defaultLayout('dir');
+    const more = layout.filter((x) => inMoreOf('dir', x)).map((x) => x.id);
+    assert.ok(more.includes('ade:claim'), '插件动作默认收在「更多」菜单里');
+    assert.equal(onBarOf('dir', layout.find((x) => x.id === 'ade:claim')), false, '默认不占工具栏');
+    // dir 与 group 共用 topic 作用域 → 两边都能看到
+    assert.ok(
+      defaultLayout('group').filter((x) => inMoreOf('group', x)).map((x) => x.id).includes('ade:claim'),
+      '组页同样能看到（共用 topic 作用域）',
+    );
+    // task 作用域没并入 → 任务页看不到
+    assert.equal(
+      defaultLayout('task').some((x) => x.id === 'ade:claim'),
+      false,
+      'task 作用域未声明 → 任务页不出现',
+    );
+    // 编排：能拖上工具栏
+    const pinned = setVisible(layout, 'ade:claim', true, 'dir');
+    assert.equal(onBarOf('dir', pinned.find((x) => x.id === 'ade:claim')), true, '可被 pin 到工具栏');
+    assert.equal(inMoreOf('dir', pinned.find((x) => x.id === 'ade:claim')), false, '上栏后不再进「更多」');
+  } finally {
+    resetPluginModules();
+  }
+});
+
+test('插件动作：取回前保留编排里的插件 id（不抹掉用户配置），取回后失效 id 被丢掉', async () => {
+  const {
+    setPluginModules,
+    resetPluginModules,
+    normalizeLayout,
+    pluginModulesLoaded,
+  } = await import('../../src/web/frontend/components/tool-acts/modules.js');
+  try {
+    // 还没取回（插件清单在路上）：编排里的插件 id 先留着
+    resetPluginModules();
+    assert.equal(pluginModulesLoaded(), false);
+    const kept = normalizeLayout('dir', [{ id: 'ade:claim', visible: true }]);
+    assert.ok(kept.some((x) => x.id === 'ade:claim'), '取回前先留着，别把用户的编排抹了');
+
+    // 取回后：插件已停用 → 残留 id 被安全丢掉（不留点了没反应的空项）
+    setPluginModules({ topic: [], task: [] });
+    const dropped = normalizeLayout('dir', [{ id: 'ade:claim', visible: true }]);
+    assert.equal(dropped.some((x) => x.id === 'ade:claim'), false, '插件停用后残留 id 被丢掉');
+  } finally {
+    resetPluginModules();
+  }
+});

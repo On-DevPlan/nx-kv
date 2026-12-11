@@ -2007,6 +2007,21 @@
           "children": []
         },
         {
+          "name": "toolbar",
+          "path": [
+            "plugin",
+            "toolbar"
+          ],
+          "action": {
+            "id": "plugin.toolbar",
+            "module": "plugin",
+            "summary": "列出插件注册的工具区动作（工具区「更多」菜单项 / 编排里的一项）",
+            "usage": "plugin toolbar",
+            "http": "GET /api/plugins/toolbar"
+          },
+          "children": []
+        },
+        {
           "name": "tree",
           "path": [
             "plugin",

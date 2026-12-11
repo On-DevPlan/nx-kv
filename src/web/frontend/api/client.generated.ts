@@ -104,6 +104,7 @@ import type {
   PluginSetStateAction,
   PluginSetVisibilityAction,
   PluginTaskCreatedAction,
+  PluginToolbarAction,
   PluginTreeAction,
   PluginVisibilityAction,
   PretaskDraftAction,
@@ -401,6 +402,8 @@ export interface ApiClient {
   setVisibility(input: z.input<InstanceType<typeof PluginSetVisibilityAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetVisibilityAction>['run']>>>;
 /** 草稿提交创建任务后通知插件（迁移按 draftKey 暂存的插件数据） */
   taskCreated(input: z.input<InstanceType<typeof PluginTaskCreatedAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginTaskCreatedAction>['run']>>>;
+/** 列出插件注册的工具区动作（工具区「更多」菜单项 / 编排里的一项） */
+  toolbar(input?: z.input<InstanceType<typeof PluginToolbarAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginToolbarAction>['run']>>>;
 /** 列出已登记仓库的目录（插件页用） */
   tree(input: z.input<InstanceType<typeof PluginTreeAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginTreeAction>['run']>>>;
 /** 读某个 scope 的入口可见性 / 顺序 / 默认入口（管理页用） */
@@ -1363,6 +1366,18 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/plugins/task-created`;
       const body = { "draftKey": inp["draftKey"], "taskId": inp["taskId"], "taskText": inp["taskText"], "topic": inp["topic"], "group": inp["group"], "repo": inp["repo"], "cwd": inp["cwd"], "boardKey": inp["boardKey"], "projectKey": inp["projectKey"], "status": inp["status"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginTaskCreatedAction>['run']>>;
+    },
+    // action: plugin.toolbar
+    async toolbar(input?: z.input<InstanceType<typeof PluginToolbarAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginToolbarAction>['_input']>);
+      let path = `/api/plugins/toolbar`;
+      const q = new URLSearchParams();
+      if (inp["topic"] !== undefined) q.set("topic", String(inp["topic"]));
+      if (inp["group"] !== undefined) q.set("group", String(inp["group"]));
+      if (inp["repo"] !== undefined) q.set("repo", String(inp["repo"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof PluginToolbarAction>['run']>>;
     },
     // action: plugin.tree
     async tree(input: z.input<InstanceType<typeof PluginTreeAction>['_input']>) {

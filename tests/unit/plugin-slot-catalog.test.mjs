@@ -206,7 +206,7 @@ test('槽位目录：pretask 家族只有 row + panel（form 与 panel 是同一
   );
 });
 
-test('槽位目录：六个 key 与声明字段一一对应（称呼以 key 为准，两个 ui.panel 是两个槽位）', async () => {
+test('槽位目录：七个 key 与声明字段一一对应（称呼以 key 为准，两个 ui.panel 是两个槽位）', async () => {
   const { SLOT_CATALOG, PAGE_AREAS } = await import('../../src/web/frontend/plugin-host/slots.ts');
   assert.deepEqual(
     SLOT_CATALOG.map((s) => `${s.key} ← ${s.decl}`),
@@ -217,6 +217,7 @@ test('槽位目录：六个 key 与声明字段一一对应（称呼以 key 为�
       'sidebar.foot ← registerPlugin().sidebar[]',
       'plugin.page ← registerPlugin().pages[]（area 缺省）',
       'rail.panel ← registerPlugin().pages[].area = "right"',
+      'toolbar.action ← toolbar()[].scopes（topic / task）',
     ],
     '改槽位 key / 声明字段必须同步改这张表与 B09 的槽位目录',
   );

@@ -9,10 +9,12 @@ import type {
   SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
+import type { PretaskContext } from '@nx-kv/plugin-sdk';
 import { inMoreOf, metaOf, onBarOf } from '../../tool-acts/modules.js';
 import { useToolActsLayout } from '../../tool-acts/use-layout.js';
 import ToolActsLayoutPanel from '../../tool-acts/layout-panel.jsx';
 import { Icon } from '../../icons.jsx';
+import { usePluginToolbar } from '../../../plugin-host/toolbar.js';
 import '../../tool-acts/style.css';
 
 const KIND = 'task';
@@ -133,6 +135,8 @@ interface ToolBarProps {
   onShortcuts?: (() => void) | null;
   goalBadge?: { label?: ReactNode; title?: string } | null;
   goalMenu?: ReactNode;
+  /** 插件动作点击时传给插件的页面上下文（任务定位）。 */
+  pluginCtx?: PretaskContext;
 }
 
 export default function ToolBar({
@@ -161,10 +165,13 @@ export default function ToolBar({
   onShortcuts,
   goalBadge,
   goalMenu,
+  pluginCtx,
 }: ToolBarProps) {
   const actMore = useMenu();
   const { layout, setLayout } = useToolActsLayout(KIND);
   const [panelOpen, setPanelOpen] = useState(false);
+  // 插件贡献的动作：与宿主模块同一张表（编排面板里可见可拖），点击走插件自己的 rpc。
+  const plugin = usePluginToolbar(pluginCtx);
 
   useEffect(() => {
     actMore.setOpen(false);
@@ -197,13 +204,16 @@ export default function ToolBar({
     shortcuts: onShortcuts && { label: '快捷键', run: onShortcuts },
   };
 
-  const available = (id: string) => id === 'more' || !!specs[id];
+  /** 插件贡献的动作（模块项带 pluginId）。 */
+  const isPluginItem = (id: string) => !!metaOf(KIND, id).pluginId;
+  const available = (id: string) => id === 'more' || !!specs[id] || isPluginItem(id);
 
   const barItems = layout.filter((x: { id: string }) => onBarOf(KIND, x) && available(x.id));
   const moreItems = layout.filter((x: { id: string }) => inMoreOf(KIND, x) && available(x.id));
 
   const runItem = (id: string) => {
-    specs[id]?.run?.();
+    if (isPluginItem(id)) plugin.run(id);
+    else specs[id]?.run?.();
     actMore.setOpen(false);
   };
 
@@ -226,17 +236,18 @@ export default function ToolBar({
       );
     }
     const s = specs[id];
-    if (!s) return null;
     const m = metaOf(KIND, id);
+    if (!s && !isPluginItem(id)) return null;
     return (
       <button
         key={id}
         type="button"
-        className={s.primary ? 'btn sm primary' : 'btn ghost sm'}
+        className={s?.primary ? 'btn sm primary' : 'btn ghost sm'}
+        title={m.description || undefined}
         onClick={() => runItem(id)}
       >
         {m.icon ? <Icon name={m.icon} /> : null}
-        {s.label}
+        {s?.label || m.label || id}
       </button>
     );
   };
@@ -247,6 +258,8 @@ export default function ToolBar({
     items: moreItems.filter((x: { id: string }) => metaOf(KIND, x.id).menuGroup === g.id),
   })).filter((g) => g.items.length);
   const ungroupedMore = moreItems.filter((x: { id: string }) => !metaOf(KIND, x.id).menuGroup);
+  // 插件动作与宿主项之间一条分隔线（插件动作默认排在宿主项之后）。
+  const firstPluginIdx = ungroupedMore.findIndex((x: { id: string }) => isPluginItem(x.id));
 
   return (
     <div className="mdw-toolbar">
@@ -295,20 +308,25 @@ export default function ToolBar({
               })}
             </div>
           ))}
-          {ungroupedMore.map((x: { id: string }) => {
+          {ungroupedMore.map((x: { id: string }, i: number) => {
             const s = specs[x.id];
             const m = metaOf(KIND, x.id);
             return (
-              <button
-                key={x.id}
-                type="button"
-                role="menuitem"
-                className={'mdw-fmt-menu-item' + (s?.danger || metaOf(KIND, x.id).danger ? ' danger' : '')}
-                onClick={() => runItem(x.id)}
-              >
-                {m.icon ? <Icon name={m.icon} /> : null}
-                {s?.label || metaOf(KIND, x.id).label || x.id}
-              </button>
+              <span key={x.id}>
+                {i === firstPluginIdx && firstPluginIdx > 0 ? (
+                  <div className="mdw-fmt-menu-sep" role="separator" />
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={'mdw-fmt-menu-item' + (s?.danger || m.danger ? ' danger' : '')}
+                  title={m.description || undefined}
+                  onClick={() => runItem(x.id)}
+                >
+                  {m.icon ? <Icon name={m.icon} /> : null}
+                  {s?.label || m.label || x.id}
+                </button>
+              </span>
             );
           })}
           <div className="mdw-fmt-menu-sep" role="separator" />

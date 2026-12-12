@@ -125,3 +125,66 @@ test('--cwd 只看一个主题，--limit 只取前 N 条（total 仍是全量）
   assert.equal(limited.total, 3);
   assert.equal(limited.tasks.length, 2);
 });
+
+test('正在跑的任务单独一段：claimed 段带领取时间与领取方，pending 段不含它', async () => {
+  svc.resetLocaltaskStore();
+  await svc.addTask({ cwd: projA, text: '# 领走的\n\n正文' });
+  await svc.addTask({ cwd: projA, text: '# 还在排的\n\n正文' });
+  await svc.claimFirstPending(svc.normalizeCwd(projA).key, '领走', {
+    key: svc.normalizeCwd(projA).key,
+    name: 'proj-a',
+  });
+
+  const out = svc.listPendingTasks();
+  assert.equal(out.total, 1, 'pending 只剩一条');
+  assert.deepEqual(out.tasks.map((t) => t.title), ['还在排的']);
+  assert.equal(out.claimedTotal, 1);
+  assert.equal(out.claimed.length, 1);
+  const c = out.claimed[0];
+  assert.equal(c.title, '领走的');
+  assert.equal(c.topic, 'proj-a');
+  assert.equal(c.topicKey, svc.normalizeCwd(projA).key);
+  assert.equal(c.cwd, svc.normalizeCwd(projA).cwd);
+  assert.equal(c.global, false);
+  assert.ok(c.claimedAt, '领取时间在');
+  assert.ok(c.claimedByName, '领取方在');
+});
+
+test('claimed 段按领取时间倒序，并受 --cwd 过滤', async () => {
+  svc.resetLocaltaskStore();
+  await svc.addTask({ cwd: projA, text: '# A1\n\n正文' });
+  await svc.addTask({ cwd: projB, text: '# B1\n\n正文' });
+  svc.claimFirstPending(svc.normalizeCwd(projA).key, '');
+  svc.claimFirstPending(svc.normalizeCwd(projB).key, '');
+
+  const all = svc.listPendingTasks();
+  assert.equal(all.claimedTotal, 2);
+
+  const onlyB = svc.listPendingTasks({ cwd: projB });
+  assert.equal(onlyB.claimedTotal, 1);
+  assert.equal(onlyB.claimed[0].title, 'B1');
+  assert.equal(onlyB.tasks.length, 0, 'B 的活已被领走，pending 为空');
+});
+
+test('没有 pending 但有正在跑的任务：仍返回 claimed 段（不早退成空）', async () => {
+  svc.resetLocaltaskStore();
+  await svc.addTask({ cwd: projA, text: '# 唯一一条\n\n正文' });
+  svc.claimFirstPending(svc.normalizeCwd(projA).key, '');
+
+  const out = svc.listPendingTasks();
+  assert.equal(out.total, 0);
+  assert.deepEqual(out.tasks, []);
+  assert.equal(out.claimedTotal, 1);
+  assert.equal(out.claimed[0].title, '唯一一条');
+});
+
+test('软删的正在跑任务不算（与 pending 同一套排除口径）', async () => {
+  svc.resetLocaltaskStore();
+  const a = await svc.addTask({ cwd: projA, text: '# 删掉的\n\n正文' });
+  svc.claimFirstPending(svc.normalizeCwd(projA).key, '');
+  await svc.removeTask({ cwd: projA, id: a.task.id });
+
+  const out = svc.listPendingTasks();
+  assert.equal(out.claimedTotal, 0);
+  assert.deepEqual(out.claimed, []);
+});

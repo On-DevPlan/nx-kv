@@ -1487,7 +1487,7 @@
           "action": {
             "id": "localtask.pending",
             "module": "localtask",
-            "summary": "全部主题的待领取任务（一条 SQL）：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 是否可领 / 创建时间；--cwd 只看一个主题、--limit 只取前 N 条",
+            "summary": "全部主题的待领取任务（一条 SQL）+ 正在跑的任务：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 时间；--cwd 只看一个主题、--limit 只取前 N 条、--no-claimed 不带正在跑的",
             "usage": "localtask pending",
             "http": "GET /api/localtasks/pending"
           },

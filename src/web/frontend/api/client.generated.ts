@@ -342,7 +342,7 @@ export interface ApiClient {
   fork(input: z.input<InstanceType<typeof LocaltaskForkAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskForkAction>['run']>>>;
 /** 总览全部主题（工作目录、现状、是否等待中、待领取数） */
   localtaskList(): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>>;
-/** 全部主题的待领取任务（一条 SQL）：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 是否可领 / 创建时间；--cwd 只看一个主题、--limit 只取前 N 条 */
+/** 全部主题的待领取任务（一条 SQL）+ 正在跑的任务：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 时间；--cwd 只看一个主题、--limit 只取前 N 条、--no-claimed 不带正在跑的 */
   pending(input?: z.input<InstanceType<typeof LocaltaskPendingAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPendingAction>['run']>>>;
 /** 临时草稿态：plan 不进队列（get 领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换 */
   plan(input: z.input<InstanceType<typeof LocaltaskPlanAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPlanAction>['run']>>>;
@@ -1108,6 +1108,8 @@ export function createApiClient(transport: Transport): ApiClient {
       const q = new URLSearchParams();
       if (inp["cwd"] !== undefined) q.set("cwd", String(inp["cwd"]));
       if (inp["limit"] !== undefined) q.set("limit", String(inp["limit"]));
+      if (inp["claimed"] !== undefined) q.set("claimed", String(inp["claimed"]));
+      if (inp["no-claimed"] !== undefined) q.set("no-claimed", String(inp["no-claimed"]));
       const query = q.toString();
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskPendingAction>['run']>>;

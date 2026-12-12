@@ -96,6 +96,58 @@ export function listPendingTaskRows(
   }));
 }
 
+/** 正在跑（claimed）的行上限：够看清「谁在跑」，又不至于把陈年残留全拖出来。 */
+export const CLAIMED_ROWS_MAX = 20;
+
+/**
+ * 全部主题里**正在跑**（claimed）的任务：给 `localtask pending` 补一段「别忘 done」。
+ *
+ * 与 pending 同一套排除口径（软删 / 迁出 / 归档），按领取时间倒序——
+ * 最久没回执的排最后，最近领的最先看到。
+ */
+export function listClaimedTaskRows(
+  { key = '', limit = CLAIMED_ROWS_MAX }: { key?: string; limit?: number | null } = {},
+  conn: DbApi = db(),
+): PendingTaskRow[] {
+  const where = [
+    `t.status = 'claimed'`,
+    `t.deleted_at IS NULL`,
+    `tp.deleted_at IS NULL`,
+    NOT_MIGRATED,
+    NOT_ARCHIVED,
+  ];
+  const params: Record<string, unknown> = {};
+  if (key) {
+    where.push('tp.key = :key');
+    params.key = key;
+  }
+  if (limit != null) params.limit = limit;
+
+  const rows = conn.all(
+    `SELECT t.id, t.seq, t.status, t.body, t.ext, t.round,
+            t.blocks_following AS blocksFollowing,
+            t.claimed_at AS claimedAtMs, t.done_at AS doneAtMs, t.deleted_at AS deletedAtMs,
+            t.created_at AS createdAtMs,
+            tp.id AS topicId, tp.key AS topicKey, tp.name AS topicName, tp.cwd AS topicCwd,
+            ${DEPS_LOCAL} AS depsLocal,
+            count(*) OVER () AS totalCount
+       FROM tasks t
+       JOIN topics tp ON tp.id = t.repo_topic_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY t.claimed_at DESC, t.seq DESC
+      ${limit != null ? 'LIMIT :limit' : ''}`,
+    params,
+  );
+  return rows.map((r) => ({
+    topicId: Number(r.topicId),
+    topicKey: String(r.topicKey || ''),
+    topicName: String(r.topicName || ''),
+    cwd: String(r.topicCwd || ''),
+    totalCount: Number(r.totalCount) || 0,
+    task: rowToTask({ ...r, depsLocal: depsOf(r.depsLocal) }),
+  }));
+}
+
 /**
  * 这些主题的**活任务行**（不含正文），按队列顺序 —— isReadyToClaim 的 all 入参。
  * 顺序必须与 assembleTopic 一致：闸门挡的是「排在它后面」的任务。

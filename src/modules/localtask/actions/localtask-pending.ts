@@ -3,6 +3,7 @@
 // 给调度方用：一条 SQL join 任务与主题直接出结果，不走「加载全部主题的全部任务再过滤」。
 // ready 不在这里重算 —— 服务层对查出来的行调用 isReadyToClaim，口径与 localtask tasks 一致。
 // claimed 段是防幻觉的：只看 pending 会以为手上没活，于是把上一条永远留在 claimed。
+// 出参里的 `text` 是本命令输出的逐字原文——外部消费方引用它，就不会自己拼一套会漂的行格式。
 import { action } from '../../../runtime/action-decorator.js';
 import { z } from 'zod';
 import { ActionBase, type ActionInput } from '../../../runtime/action-base.js';
@@ -47,7 +48,59 @@ const output = z.object({
   tasks: z.array(row),
   claimedTotal: z.int().describe('正在跑的任务总数（未截断）'),
   claimed: z.array(claimedRow).describe('正在跑的任务（按领取时间倒序，最多 20 条）'),
+  text: z.string().describe('与 CLI 输出逐字一致的文本（外部消费方直接引用，不必自己拼一套行格式）'),
 });
+
+/** pending 的逐字文本：CLI 输出与出参 `text` 共用这一份实现。 */
+export function renderPendingText(d: {
+  total: number;
+  tasks: Array<{
+    ready: boolean;
+    topic: string;
+    topicKey: string;
+    id: number;
+    round: number;
+    createdAt: string;
+    cwd: string;
+    title: string;
+  }>;
+  claimedTotal: number;
+  claimed: Array<{
+    topic: string;
+    topicKey: string;
+    id: number;
+    round: number;
+    claimedAt: string;
+    claimedBy: string;
+    claimedByName: string;
+    title: string;
+  }>;
+}): string {
+  const lines: string[] = [];
+  if (!d.tasks.length) lines.push('（没有待领取任务）');
+  else {
+    // 截断只在给了 --limit 时发生；默认输出保持「一行一条任务」，方便按行解析。
+    if (d.total > d.tasks.length) lines.push(`共 ${d.total} 条待领取，只显示前 ${d.tasks.length} 条`);
+    for (const t of d.tasks) {
+      lines.push(
+        `${t.ready ? '可领' : '被挡'} ${t.topic}（${t.topicKey}） #${t.id} 第${t.round}轮 ${t.createdAt} ${t.cwd || '（全局池）'} · ${t.title}`,
+      );
+    }
+  }
+  const claimed = Array.isArray(d.claimed) ? d.claimed : [];
+  if (claimed.length) {
+    // 正在跑的任务单独一段：提醒「这些还没 done」，别只看 pending 就以为手上没活。
+    lines.push('', `正在跑 ${d.claimedTotal} 条（先回执再领新的，别忘 localtask done）：`);
+    for (const t of claimed) {
+      const who = t.claimedByName || t.claimedBy || '未知';
+      lines.push(
+        `进行中 ${t.topic}（${t.topicKey}） #${t.id} 第${t.round}轮 领于 ${t.claimedAt || '—'} 由 ${who} · ${t.title}`,
+      );
+    }
+    if (d.claimedTotal > claimed.length) lines.push(`（只显示最近 ${claimed.length} 条）`);
+  }
+  return lines.join('\n');
+}
 
 export class LocaltaskPendingAction extends ActionBase<typeof input> {
   @action({
@@ -58,37 +111,14 @@ export class LocaltaskPendingAction extends ActionBase<typeof input> {
       '全部主题的待领取任务（一条 SQL）+ 正在跑的任务：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 时间；--cwd 只看一个主题、--limit 只取前 N 条、--no-claimed 不带正在跑的',
     input,
     output,
-    render: (d: any) => {
-      const lines: string[] = [];
-      if (!d.tasks.length) lines.push('（没有待领取任务）');
-      else {
-        // 截断只在给了 --limit 时发生；默认输出保持「一行一条任务」，方便按行解析。
-        if (d.total > d.tasks.length) lines.push(`共 ${d.total} 条待领取，只显示前 ${d.tasks.length} 条`);
-        for (const t of d.tasks) {
-          lines.push(
-            `${t.ready ? '可领' : '被挡'} ${t.topic}（${t.topicKey}） #${t.id} 第${t.round}轮 ${t.createdAt} ${t.cwd || '（全局池）'} · ${t.title}`,
-          );
-        }
-      }
-      const claimed = Array.isArray(d.claimed) ? d.claimed : [];
-      if (claimed.length) {
-        // 正在跑的任务单独一段：提醒「这些还没 done」，别只看 pending 就以为手上没活。
-        lines.push('', `正在跑 ${d.claimedTotal} 条（先回执再领新的，别忘 localtask done）：`);
-        for (const t of claimed) {
-          const who = t.claimedByName || t.claimedBy || '未知';
-          lines.push(
-            `进行中 ${t.topic}（${t.topicKey}） #${t.id} 第${t.round}轮 领于 ${t.claimedAt || '—'} 由 ${who} · ${t.title}`,
-          );
-        }
-        if (d.claimedTotal > claimed.length) lines.push(`（只显示最近 ${claimed.length} 条）`);
-      }
-      return lines.join('\n');
-    },
+    render: (d: any) => renderPendingText(d),
   })
   override async run(ctx: ActionInput<this['_input']>) {
     const r = listPendingTasks({ cwd: ctx.cwd, limit: ctx.limit ?? null });
     // claimed 默认带；--no-claimed / --claimed=false 只是不展示，查询照跑（一条 join 很便宜）。
     const off = ctx['no-claimed'] === true || ctx.claimed === false;
-    return off ? { ...r, claimedTotal: 0, claimed: [] } : r;
+    const base = off ? { ...r, claimedTotal: 0, claimed: [] } : r;
+    // text 与 CLI 输出同源：外部消费方（调度插件等）逐字取这段原文，不必自己拼行格式。
+    return { ...base, text: renderPendingText(base) };
   }
 }

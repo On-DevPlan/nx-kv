@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.81.0",
-  "hash": "cb6fbc27c8e20223",
+  "hash": "26101cc86949b8bc",
   "actions": [
     {
       "id": "board.list",
@@ -1414,6 +1414,14 @@
               }
             },
             "hint": "正在跑的任务（按领取时间倒序，最多 20 条）"
+          },
+          {
+            "name": "text",
+            "required": true,
+            "type": {
+              "k": "string"
+            },
+            "hint": "与 CLI 输出逐字一致的文本（外部消费方直接引用，不必自己拼一套行格式）"
           }
         ]
       },

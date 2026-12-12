@@ -237,8 +237,6 @@ export async function runBatchComplete(deps: TaskOpsDeps, groups: ScopeIds[]): P
   if (!total) return false;
   const ok = await deps.dialog({
     title: `把选中的 ${total} 条任务标为完成`,
-    message:
-      '待领取与已领取都能收；agent 回执忽略，原文留档。已完成/已取消跳过。',
     okText: '标为完成',
   });
   if (!ok) return false;

@@ -407,10 +407,7 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
         <thead>
           <tr>
             <th scope="col" style={{ width: isGroup ? '30%' : '22%' }}>仓库</th>
-            <th scope="col" style={{ width: isGroup ? '46%' : '30%' }}>
-              文档
-              <span className="rp-th-hint">主篇标题 · 查看详情打开完整文档列表</span>
-            </th>
+            <th scope="col" style={{ width: isGroup ? '46%' : '30%' }}>文档</th>
             {isGroup ? null : <th scope="col" style={{ width: '14%' }}>所在组</th>}
             {isGroup ? null : <th scope="col" style={{ width: '16%' }}>参考仓库</th>}
             <th scope="col" style={{ width: '322px' }}>操作</th>

@@ -181,8 +181,6 @@
   color: var(--live);
 }
 .rp-chip.on b { color: var(--live); }
-/* 表头小提示：说明这一列可点进编辑 */
-.rp-th-hint { display: block; font-size: 11px; font-weight: 400; color: var(--mid); margin-top: 1px; }
 /* 跳到宿主时闪一下，避免只看滚动猜落点 */
 @keyframes rp-row-flash {
   0% { background: color-mix(in srgb, var(--ink) 10%, var(--paper)); }

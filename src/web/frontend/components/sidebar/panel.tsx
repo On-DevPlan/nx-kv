@@ -361,10 +361,10 @@ export default function SidebarPanel() {
     setSidebarState(state);
   }, [state, setSidebarState]);
 
-  // 展开态宿主与浮出面板共用同一份侧栏元素，三态直达按钮按宿主给（#323）：
-  // 展开态 → onHide（一键隐藏，不必先收起）；浮出面板 → onExpand（一键展开，不必先收起）；
-  // onCollapse（收起回 icon 轨）两处都有。onNavigate 里顺手关浮出（导航后面板不必再留）
-  const sidebarEl = (extra: { onHide?: () => void; onExpand?: () => void }) => (
+  // 展开态宿主与浮出面板共用同一份侧栏元素，三态直达按钮按宿主给：
+  // 展开态 → onCollapse + onHide；浮出面板 → 只给 onExpand（浮层里不摆一左一右两个箭头）。
+  // onNavigate 里顺手关浮出（导航后面板不必再留）
+  const sidebarEl = (extra: { onCollapse?: () => void; onHide?: () => void; onExpand?: () => void }) => (
     <Sidebar
       repos={app.repoData ? app.repoData.repos : []}
       boards={app.repoData ? app.repoData.boards : []}
@@ -375,9 +375,10 @@ export default function SidebarPanel() {
       refreshRepos={app.refreshRepos}
       prefs={app.prefs}
       patchPrefs={app.patchPrefs}
-      onCollapse={collapse}
+      onCollapse={extra.onCollapse}
+      onHide={extra.onHide}
+      onExpand={extra.onExpand}
       shell={app.shell}
-      {...extra}
     />
   );
 
@@ -406,11 +407,11 @@ export default function SidebarPanel() {
   return (
     <div ref={attachHost} className="nx-side-host">
       <div className="nx-side-tree" hidden={treeHidden}>
-        {sidebarEl({ onHide: hide })}
+        {sidebarEl({ onCollapse: collapse, onHide: hide })}
       </div>
       <div className="nx-rail-host" hidden={railHidden}>
         <button className="nx-rail" title="展开目录" aria-label="展开目录" onClick={expand}>
-          <span className="nx-rail-btn" aria-hidden>»</span>
+          <span className="nx-rail-btn" aria-hidden><Icon name="panel-expand" size={15} /></span>
           <span className="nx-rail-label">目录</span>
         </button>
         {/* 轨底图标列：隐藏目录 + 插件入口 + 仓库管理 + 设置，纯图标（名称走 title），与展开态 sfoot 同源 */}
@@ -419,7 +420,7 @@ export default function SidebarPanel() {
             className="nx-rail-act" title="隐藏目录（鼠标移到屏幕左缘可再唤出）" aria-label="隐藏目录"
             onClick={hide}
           >
-            <Icon name="back" size={15} />
+            <Icon name="eye-off" size={15} />
           </button>
           {pluginEntries.map(({ pluginId, entry, icon }) => (
             <button

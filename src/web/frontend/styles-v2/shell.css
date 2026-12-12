@@ -74,7 +74,7 @@
   color: var(--ink-2); font-family:inherit;
 }
 .nx-rail:hover { background: var(--soft); }
-.nx-rail-btn { font-size: 15px; line-height: 1; }
+.nx-rail-btn { display: inline-flex; }
 .nx-rail-label { writing-mode: vertical-rl; font-size: 11px; color: var(--mid); }
 .nx-rail-acts { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .nx-rail-act {

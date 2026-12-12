@@ -48,6 +48,13 @@
 .brandrow .iconbtn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
   background: transparent; color: var(--ink-2, #6B7078); display: inline-flex; align-items: center; justify-content: center; }
 .brandrow .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
+/* 面板控制（隐藏 / 收起）成组排在设置钮之后，读起来是两类；收起贴最右缘，隐藏退到内侧，
+   hover 用暖色提示「整个消失」而不是「变窄」。 */
+.brandrow .ctrl-group { flex: none; display: inline-flex; align-items: center;
+  border: 1px solid var(--soft-2, #E4E2DC); border-radius: 6px; overflow: hidden; }
+.brandrow .ctrl-group .iconbtn { border-radius: 0; }
+.brandrow .ctrl-group .iconbtn + .iconbtn { border-left: 1px solid var(--soft-2, #E4E2DC); }
+.brandrow .ctrl-group .iconbtn.hide:hover { background: rgba(179, 38, 30, 0.08); color: var(--danger, #B3261E); }
 .brandrow .grow { flex: 1 1 auto; min-width: 4px; }
 /* ns 切换器与右侧图标钮同一行高（22px），pill 上下不再比图标钮高出一截 */
 .brandrow .ns-picker-btn { height: 22px; box-sizing: border-box; }

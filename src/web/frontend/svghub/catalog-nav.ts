@@ -31,6 +31,36 @@ export const NAV_ASSETS: SvgAsset[] = [
     where: '侧栏收起/展开按钮、救援浮钮',
     els: [r(3.5, 4.5, 17, 15, 2), p('M9.5 4.5v15')],
   },
+  // 面板三态控制用一对图标（panel-collapse / panel-expand）与一个可见性图标（eye-off），
+  // 不再复用 back / sidebar / chevron——那三个在别处另有含义（返回、布局、展开子项）。
+  {
+    name: 'panel-collapse',
+    label: '收起侧栏',
+    group: 'nav',
+    keys: ['panel', 'collapse', '收起', '侧栏收起', '变窄'],
+    where: '侧栏头部「收起目录」',
+    els: [r(3.5, 4.5, 17, 15, 2), p('M9.5 4.5v15'), p('M16.8 9.4 13.8 12l3 2.6')],
+  },
+  {
+    name: 'panel-expand',
+    label: '展开侧栏',
+    group: 'nav',
+    keys: ['panel', 'expand', '展开', '侧栏展开', '变宽'],
+    where: '隐藏态浮出面板「展开目录」/ icon 轨顶部展开钮',
+    els: [r(3.5, 4.5, 17, 15, 2), p('M9.5 4.5v15'), p('M13.2 9.4 16.2 12l-3 2.6')],
+  },
+  {
+    name: 'eye-off',
+    label: '隐藏',
+    group: 'nav',
+    keys: ['eye-off', 'hide', '隐藏', '不可见'],
+    where: '侧栏头部与 icon 轨底部的「隐藏目录」',
+    els: [
+      p('M3 12c2.6-4.3 5.6-6.2 9-6.2s6.4 1.9 9 6.2c-2.6 4.3-5.6 6.2-9 6.2S5.6 16.3 3 12z'),
+      c(12, 12, 2.4),
+      p('M4.2 4.2 19.8 19.8'),
+    ],
+  },
   {
     name: 'globe',
     label: '球体',

@@ -83,3 +83,43 @@
 .mdw-crepe .milkdown .ProseMirror *::-moz-selection{
   background:color-mix(in srgb, var(--mdw-accent,#2F6F5E) 18%, transparent);
 }
+/* ── 提示框（GitHub 风格 Alert：`> [!NOTE] …`，#365）──
+   文档仍是普通 blockquote，类来自装饰（crepe-ext/callout.ts）；配色口径同阅读态
+   modules/md/styles/editor.css 的 .md-callout-*。主题给 blockquote 的 40px 左距与
+   ::before 竖条在此关掉，卡片自带的 3px 左边框代替 */
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout{
+  padding:9px 12px 10px;margin:10px 0;border-radius:8px;
+  border:1px solid var(--mdw-accent-line,#B7D4C8);
+  border-left:3px solid var(--mdw-accent,#2F6F5E);
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout::before{content:none}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout > :first-child{margin-top:0}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout > :last-child{margin-bottom:0}
+/* `[!TYPE]` 徽章与标题行的强调（标题 = 标记同行其余文字，同阅读态 .md-callout-t 的字色） */
+.mdw-crepe .milkdown .ProseMirror .nx-callout-badge{
+  display:inline-block;padding:0 6px;margin-right:2px;border-radius:4px;
+  font-size:12px;font-weight:650;color:var(--mdw-accent,#2F6F5E);
+  background:color-mix(in srgb, var(--mdw-accent,#2F6F5E) 12%, transparent);
+}
+.mdw-crepe .milkdown .ProseMirror .nx-callout-title{font-weight:650;color:var(--mdw-accent,#2F6F5E)}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-warning{
+  border-color:#E8D9B5;border-left-color:#C08A2D;background:#FBF3E1}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-warning .nx-callout-badge,
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-warning .nx-callout-title{color:#8A6508}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-warning .nx-callout-badge{background:rgba(192,138,45,.14)}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-tip{
+  border-color:#CFE3DA;border-left-color:#3D8F79;background:#EDF6F2}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-tip .nx-callout-badge,
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-tip .nx-callout-title{color:#2F6F5E}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-tip .nx-callout-badge{background:rgba(61,143,121,.13)}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-important{
+  border-color:#DCCFE8;border-left-color:#8A5FB0;background:#F5EFFA}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-important .nx-callout-badge,
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-important .nx-callout-title{color:#6B4590}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-important .nx-callout-badge{background:rgba(138,95,176,.13)}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-caution{
+  border-color:#EBCCCB;border-left-color:#C0504A;background:#FAEDEC}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-caution .nx-callout-badge,
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-caution .nx-callout-title{color:#A03934}
+.mdw-crepe .milkdown .ProseMirror blockquote.nx-callout-caution .nx-callout-badge{background:rgba(192,80,74,.12)}

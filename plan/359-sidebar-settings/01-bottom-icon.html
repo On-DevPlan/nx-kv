@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#359 · 方案 01 · 底栏右端图标</title>
+<style>
+:root{
+  --ink:#16181c; --ink-2:#4b515a; --mid:#838a93; --paper:#ffffff; --canvas:#ffffff;
+  --soft:#f9f8f7; --soft-2:#e5e3de; --line:#e7e5e0; --live:#1f7a4d; --danger:#b3261e;
+  --doing:#2f5fb5; --doing-bg:#edf2fc; --faint:#76736c; --r5:5px;
+  --accent:#2F6F5E;
+  --shadow:0 1px 2px rgba(22,24,28,.05), 0 10px 28px -16px rgba(22,24,28,.18);
+  --label:"Bahnschrift","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:13px;line-height:1.5;color:var(--ink);background:#f3f2ef;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button{font-family:inherit}
+.page{max-width:1260px;margin:0 auto;padding:28px 24px 56px}
+.kicker{font-family:var(--label);font-size:11px;letter-spacing:.09em;color:var(--mid)}
+h1{font-size:22px;line-height:1.3;margin:6px 0 8px;font-weight:750;letter-spacing:-.01em}
+.lede{margin:0;max-width:80ch;color:var(--ink-2);font-size:13.5px}
+.pg-main{display:grid;grid-template-columns:minmax(0,780px) minmax(300px,1fr);gap:24px;align-items:start;margin-top:20px}
+@media (max-width:1100px){.pg-main{grid-template-columns:1fr}}
+.stage-col{min-width:0}
+.app{position:relative;display:flex;height:640px;background:var(--canvas);border:1px solid var(--soft-2);border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:11.5px;color:var(--mid)}
+.legend .k{display:inline-flex;align-items:center;gap:6px}
+.legend .ring{width:12px;height:12px;border-radius:4px;box-shadow:0 0 0 2px var(--accent),0 0 0 4px rgba(47,111,94,.18)}
+.legend .dash{width:12px;height:12px;border-radius:4px;border:1.5px dashed var(--danger)}
+.stage-note{margin-top:6px;font-size:11.5px;color:var(--mid)}
+
+/* ── 侧栏（节选自 styles-v2/sidebar.css）── */
+#side{position:relative;z-index:2;flex:none;width:230px;display:flex;flex-direction:column;min-height:0;background:var(--paper);border-right:1px solid var(--line)}
+.shead{padding:10px 10px 8px;border-bottom:1px solid var(--line)}
+.brandrow{display:flex;align-items:center;gap:2px;margin-bottom:6px}
+.brandrow .grow{flex:1 1 auto;min-width:4px}
+.iconbtn{width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.iconbtn:hover{background:var(--soft);color:var(--ink)}
+.brandrow .iconbtn{flex:none}
+.ctrl-group{flex:none;display:inline-flex;align-items:center;border:1px solid var(--soft-2);border-radius:6px;overflow:hidden}
+.ctrl-group .iconbtn{border-radius:0}
+.ctrl-group .iconbtn + .iconbtn{border-left:1px solid var(--soft-2)}
+.ctrl-group .iconbtn.hide:hover{background:rgba(179,38,30,.08);color:var(--danger)}
+.ns-picker{position:relative;display:inline-flex;align-items:center;flex:1 1 auto;min-width:0}
+.ns-picker-btn{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;height:22px;padding:3px 6px 3px 8px;
+  border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);font:500 12px/1.3 system-ui,sans-serif;cursor:pointer}
+.ns-picker-btn:hover{border-color:var(--soft-2)}
+.ns-picker-btn.is-open{background:var(--paper);border-color:var(--accent);box-shadow:0 1px 2px rgba(20,22,26,.08),0 0 0 2px rgba(47,111,94,.08)}
+.ns-picker-btn > svg:first-child{color:var(--accent)}
+.ns-picker-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.ns-picker-arrow{flex:none;color:var(--faint)}
+.ns-picker-pop{position:absolute;z-index:20;top:32px;left:10px;width:284px;display:flex;flex-direction:column;padding:8px;
+  border:1px solid var(--line);border-radius:10px;background:var(--paper);box-shadow:0 8px 24px rgba(0,0,0,.1)}
+.ns-picker-search{display:flex;align-items:center;gap:6px;padding:5px 8px;margin-bottom:6px;border:1px solid var(--line);border-radius:7px;color:var(--faint)}
+.ns-picker-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:12px/1.5 system-ui,sans-serif;color:var(--ink)}
+.ns-picker-list{display:flex;flex-direction:column;gap:1px}
+.ns-picker-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:none;text-align:left;cursor:pointer;font:13px/1.4 system-ui,sans-serif;color:var(--ink)}
+.ns-picker-item:hover{background:var(--soft)}
+.ns-picker-item.is-current{background:var(--soft-2);font-weight:600}
+.ns-picker-item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-picker-count{flex:none;font-size:11px;color:var(--faint)}
+.ns-picker-check{flex:none;color:var(--accent)}
+.ns-picker-foot{display:flex;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.ns-picker-foot button{flex:1;white-space:nowrap;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;font-size:11px;color:var(--ink-2)}
+.searchrow{display:flex;gap:6px;align-items:center}
+.searchrow .iconbtn{flex:none}
+.searchrow .sbox{flex:1;min-width:0;display:flex;align-items:center;gap:5px;background:var(--soft);border-radius:6px;height:24px;padding:0 7px;border:1px solid transparent;color:var(--ink-2)}
+.searchrow .sbox input{flex:1;border:0;outline:0;background:transparent;font-size:12.5px;min-width:0;color:var(--ink)}
+#tree{flex:1;overflow-y:auto;padding:6px 6px 10px}
+.trow{display:flex;align-items:center;gap:7px;width:100%;padding:5px 8px;border-radius:var(--r5);font-size:13px;text-align:left;position:relative;
+  border:1px dashed transparent;cursor:pointer;color:var(--ink);background:none}
+.trow:hover{background:var(--soft)}
+.trow.ns-head{color:var(--ink-2);font-weight:600;letter-spacing:.02em}
+.trow.ns-head .nm{font-size:12px}
+.trow.ns-head .ns-pin{color:var(--accent);margin-right:3px}
+.trow.ns-head .ns-badge{margin-left:6px;padding:0 5px;border-radius:6px;background:var(--soft-2);color:var(--faint);font-size:9.5px;font-weight:600;letter-spacing:0;vertical-align:1px}
+.trow .tw{width:14px;flex:none;display:inline-flex;justify-content:center;color:var(--faint)}
+.trow.open .tw{transform:rotate(90deg)}
+.trow .gico{flex:none;color:var(--ink-2);width:16px;display:inline-flex;justify-content:center}
+.trow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow .cnt{flex:none;font-size:10.5px;color:var(--ink-2);background:var(--soft-2);border-radius:8px;padding:0 6px;line-height:16px}
+.trow .wdot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--doing);box-shadow:0 0 0 3px var(--doing-bg)}
+.trow .wtimer{flex:none;display:inline-flex;align-items:center;gap:5px;color:var(--doing);font-size:10.5px;font-variant-numeric:tabular-nums}
+.trow .more{flex:none;opacity:0;width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;color:var(--faint)}
+.trow:hover .more{opacity:1}
+.trow.active{background:color-mix(in srgb,#2F6F5E 10%,var(--paper))}
+.trow.active .cnt{background:color-mix(in srgb,#2F6F5E 16%,transparent);color:#2F6F5E}
+.trow.active .gico,.trow.active .tw{color:#2F6F5E;opacity:.85}
+.trow.child{padding-left:26px}
+.trow.child.task-child{padding-left:40px;height:26px;font-size:12px;color:var(--ink-2)}
+.trow.child.task-child.is-current{background:var(--soft);color:var(--ink);font-weight:600}
+.trow.child.task-child .gico.num{width:auto;min-width:28px;justify-content:flex-end;font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink-2)}
+.trow.child.task-child .cnt{background:var(--soft);color:var(--ink-2);font-size:10px}
+.trow.child.task-child .cnt.doing{background:var(--doing-bg);color:var(--doing)}
+.trow.child.task-child .cnt.done{background:rgba(31,122,77,.1);color:var(--live)}
+.trow.child.task-new{height:26px;font-size:12px;color:var(--faint)}
+.trow.child.task-new .gico{color:var(--faint)}
+.sfoot{border-top:1px solid var(--line);padding:6px;display:flex;flex-direction:column;min-height:0}
+.sfoot-list{display:flex;flex-direction:column;min-height:0;max-height:min(40vh,360px);overflow-y:auto}
+.sfoot .trow{padding:4px 8px;font-size:12.5px}
+.sfoot .trow .grip{flex:none;opacity:0;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--faint)}
+.sfoot-bar{display:flex;align-items:center;gap:4px;margin-top:4px;padding-top:5px;border-top:1px solid var(--line)}
+.sfoot-more{display:flex;align-items:center;gap:7px;flex:1;min-width:0;padding:4px 8px;border:1px solid transparent;border-radius:var(--r5);background:none;color:var(--ink-2);cursor:pointer;font-size:12.5px;text-align:left}
+.sfoot-more:hover,.sfoot-more.is-open{background:var(--soft);color:var(--ink)}
+.sfoot-more .gico{flex:none;width:16px;display:inline-flex;justify-content:center;color:var(--mid)}
+.sfoot-more .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfoot-more .cnt{flex:none;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:8px;color:var(--ink-2);background:var(--soft-2)}
+/* 方案专用：底栏的设置入口（01 / 02 / 03） */
+.sfoot-bar .iconbtn{flex:none}
+.sfoot-set{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 8px;border:1px solid transparent;border-radius:var(--r5);background:none;color:var(--ink-2);cursor:pointer;font-size:12.5px}
+.sfoot-set:hover{background:var(--soft);color:var(--ink)}
+.sfoot-set .gico{flex:none;width:16px;display:inline-flex;justify-content:center;color:var(--mid)}
+.sfoot-bar.col{flex-direction:column;align-items:stretch;gap:0}
+.sfoot-bar .setrow{width:auto;flex:none}
+
+/* ── 浮层菜单（节选自 components/popup/style.css）── */
+.pp-menu{position:absolute;z-index:20;min-width:168px;background:var(--paper);border:1px solid var(--soft-2);border-radius:8px;box-shadow:var(--shadow);padding:4px}
+.pp-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;border-radius:5px;font-size:12.5px;text-align:left;border:0;background:none;cursor:pointer;color:var(--ink);white-space:nowrap;overflow:hidden}
+.pp-menu-item:hover{background:var(--soft)}
+.pp-menu-row{display:flex;align-items:center;gap:2px}
+.pp-menu-row > .pp-menu-item{flex:1;min-width:0}
+.pp-menu-aside{flex:none;display:inline-flex;align-items:center;padding-right:4px}
+.pp-menu-item-ico{display:inline-flex;flex:none;color:var(--mid)}
+.pp-sep{height:1px;background:var(--line);margin:4px 6px}
+.pp-menu-heading{padding:6px 10px 3px;font-size:10.5px;line-height:1.4;color:var(--mid);letter-spacing:.02em}
+.pp-pin{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:0;border-radius:5px;background:none;padding:0;color:var(--ink-2)}
+.pp-pin.is-pinned{color:var(--accent)}
+
+/* ── 主内容区（示意）── */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--canvas)}
+.tabbar{flex:none;display:flex;align-items:stretch;background:var(--paper);border-bottom:1px solid var(--line);padding:5px 8px}
+.tabbar-strip{display:flex;align-items:center;gap:3px;min-width:0}
+.tab{display:inline-flex;align-items:center;gap:5px;max-width:180px;min-width:0;padding:4px 8px;border-radius:7px;font-size:12px;color:var(--ink-2);border:1px solid transparent}
+.tab.on{background:color-mix(in srgb,#2F6F5E 10%,var(--paper));border-color:color-mix(in srgb,#2F6F5E 24%,transparent);color:#2F6F5E;font-weight:650}
+.tab .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc{flex:1;padding:22px 26px;overflow:hidden}
+.doc-h{font-size:17px;font-weight:700;margin-bottom:16px}
+.sk{height:9px;border-radius:5px;background:var(--soft-2);opacity:.55;margin-bottom:11px}
+.doc-note{margin-top:26px;font-size:11.5px;color:var(--mid)}
+
+/* ── 标注 ── */
+.spot{position:relative;z-index:6;border-radius:6px;box-shadow:0 0 0 2px var(--accent),0 0 0 5px rgba(47,111,94,.18)}
+.spot::before{content:"";position:absolute;left:calc(100% + 7px);top:50%;width:8px;height:8px;background:var(--ink);transform:translateY(-50%) rotate(45deg);border-radius:1px;z-index:7}
+.spot::after{content:attr(data-tag);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);white-space:nowrap;
+  background:var(--ink);color:#fff;font-size:11.5px;line-height:1;padding:6px 9px;border-radius:5px;z-index:7}
+.spot.far::before{display:none}
+.spot.far::after{left:calc(100% + 58px);top:calc(50% + 26px)}
+.pp-menu-item.spot{overflow:visible}
+.conflict{outline:1.5px dashed var(--danger);outline-offset:2px;border-radius:6px}
+
+/* ── 说明栏 ── */
+.notes{background:var(--paper);border:1px solid var(--soft-2);border-radius:10px;padding:18px 18px 14px;box-shadow:var(--shadow)}
+.notes h2{font-family:var(--label);font-size:11px;letter-spacing:.09em;color:var(--mid);font-weight:600;margin:16px 0 6px}
+.notes h2:first-child{margin-top:0}
+.notes p{margin:0 0 6px}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.verdict{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border-radius:8px;background:var(--soft);border:1px solid var(--line);margin-bottom:14px}
+.verdict .vlabel{font-family:var(--label);font-size:11px;letter-spacing:.08em;color:var(--mid)}
+.verdict .vstars{color:var(--accent);letter-spacing:1px;font-size:13px}
+.verdict .vtext{font-weight:650}
+.notes code{font-family:var(--mono);font-size:11.5px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.vnav{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+.vnav a{font-size:11.5px;color:var(--ink-2);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 8px}
+.vnav a:hover{background:var(--soft);color:var(--ink)}
+.vnav a.cur{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* ── 画廊（index）── */
+.gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+@media (max-width:900px){.gal{grid-template-columns:1fr}}
+.gal figure{margin:0;background:var(--paper);border:1px solid var(--soft-2);border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+.gal figcaption{display:flex;align-items:baseline;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.gal figcaption b{font-size:13px}
+.gal figcaption span{font-size:11.5px;color:var(--mid)}
+.gal figcaption .pick{margin-left:auto;font-size:11px;color:#fff;background:var(--accent);border-radius:5px;padding:2px 7px}
+.gal iframe{display:block;width:100%;height:640px;border:0;background:var(--canvas)}
+.gal .open{display:block;padding:8px 12px;font-size:11.5px;color:var(--ink-2);text-decoration:none;border-top:1px solid var(--line)}
+.gal .open:hover{background:var(--soft);color:var(--ink)}
+table.cmp{width:100%;border-collapse:collapse;margin-top:14px;background:var(--paper);border:1px solid var(--soft-2);border-radius:10px;overflow:hidden;font-size:12.5px}
+table.cmp th,table.cmp td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.cmp th{font-family:var(--label);font-size:11px;letter-spacing:.06em;color:var(--mid);font-weight:600;background:var(--soft)}
+table.cmp tr:last-child td{border-bottom:0}
+table.cmp td.pick{color:var(--accent);font-weight:650}
+.concl{margin-top:20px;background:var(--paper);border:1px solid var(--soft-2);border-left:3px solid var(--accent);border-radius:10px;padding:16px 18px}
+.concl h2{margin:0 0 8px;font-size:15px}
+.concl ol{margin:0;padding-left:20px}
+.concl li{margin:4px 0}
+
+/* ── ?bare=1：只留侧栏、不带文字标注（画廊 iframe 用）；再加 &tag=1 保留标注（截图用）── */
+body.bare{background:var(--canvas)}
+body.bare .pg-head,body.bare .notes,body.bare .legend,body.bare .stage-note{display:none}
+body.bare .page{padding:0;max-width:none}
+body.bare .pg-main{display:block;margin:0}
+body.bare .app{height:100vh;border:0;border-radius:0;box-shadow:none}
+body.bare .spot::before,body.bare .spot::after{display:none}
+body.bare.tagged .spot::before,body.bare.tagged .spot::after{display:block}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="pg-head">
+    <div class="kicker">nx-kv #359 · 展开态侧边栏 · 设置按钮位置</div>
+    <h1>方案 01 · 底栏右端图标</h1>
+    <p class="lede">齿轮移到侧栏最底「更多」行的右端；头部只剩「命名空间切换 + 窗口形态」两类控件。</p>
+  </header>
+  <div class="pg-main">
+    <div class="stage-col">
+      <div class="app">
+        <aside id="side">
+      <div class="shead">
+        <div class="brandrow ns-brandrow">
+          <span class="ns-picker">
+            <button class="ns-picker-btn" title="当前命名空间：全部 topic">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.2v9.6"/><path d="M6 12h6.6a2 2 0 0 1 2 2v-4a2 2 0 0 1 2-2"/></svg><span class="ns-picker-label">全部 topic</span><svg class="ic ns-picker-arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </span>
+          <span class="grow"></span>
+          
+          <span class="ctrl-group">
+            <button class="iconbtn hide" title="隐藏目录（鼠标移到屏幕左缘可再唤出）" aria-label="隐藏目录"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c2.6-4.3 5.6-6.2 9-6.2s6.4 1.9 9 6.2c-2.6 4.3-5.6 6.2-9 6.2S5.6 16.3 3 12z"/><circle cx="12" cy="12" r="2.4"/><path d="M4.2 4.2 19.8 19.8"/></svg></button>
+            <button class="iconbtn collapse" title="收起目录" aria-label="收起目录"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/><path d="M16.8 9.4 13.8 12l3 2.6"/></svg></button>
+          </span>
+        </div>
+        <div class="searchrow">
+          <label class="sbox"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20.2 20.2-4.5-4.5"/></svg><input placeholder="搜索仓库" readonly></label>
+          <button class="iconbtn add" title="添加目录 / 新建分组" aria-label="添加目录或新建分组"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="iconbtn more" title="更多：查看命名空间详情" aria-label="命名空间详情"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></button>
+        </div></div>
+      
+      <div id="tree">
+        <div class="tblock">
+        <button class="trow ns-head pinned"><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6M14 7h6M4 17h6M14 17h6M10 7a4 4 0 0 0 4 4M14 13a4 4 0 0 0-4 4"/></svg></span><span class="nm"><span class="ns-pin">★</span>nx 家族<span class="ns-badge">分区</span></span><span class="cnt">6</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+          
+        <button class="trow group active open"><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.2v9.6"/><path d="M6 12h6.6a2 2 0 0 1 2 2v-4a2 2 0 0 1 2-2"/></svg></span><span class="nm">nx-kv</span><span class="cnt">3</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button>
+          <button class="trow child task-child is-current"><span class="gico num">#359</span><span class="nm">优化侧边栏设置按钮位置</span><span class="cnt doing">跑</span></button>
+          <button class="trow child task-child"><span class="gico num">#357</span><span class="nm">侧栏空态与设置模板</span><span class="cnt done">完</span></button>
+          <button class="trow child task-child"><span class="gico num">#356</span><span class="nm">目录页任务筛选</span><span class="cnt">等</span></button>
+          <button class="trow child task-new"><span class="gico"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="nm">新建任务</span></button>
+        </div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5"/><path d="M12 13v7"/></svg></span><span class="nm">nx-sk</span><span class="cnt">2</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5"/><path d="M12 13v7"/></svg></span><span class="nm">nx-as</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9 10 5.4l6.5 3.6v5.6L10 18.2 3.5 14.6z"/><path d="M3.5 9 10 12.8 16.5 9"/><path d="M10 12.8v5.4"/><path d="M15.5 17.5h5"/><path d="M18.4 15.4 20.5 17.5l-2.1 2.1"/></svg></span><span class="nm">milkdown</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow ns-head"><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6M14 7h6M4 17h6M14 17h6M10 7a4 4 0 0 0 4 4M14 13a4 4 0 0 0-4 4"/></svg></span><span class="nm">未分组<span class="ns-badge">分区</span></span><span class="cnt">3</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5"/><path d="M12 13v7"/></svg></span><span class="nm">deepseek-harness</span><span class="wtimer"><span class="wdot"></span><span>剩 4:32</span></span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9 10 5.4l6.5 3.6v5.6L10 18.2 3.5 14.6z"/><path d="M3.5 9 10 12.8 16.5 9"/><path d="M10 12.8v5.4"/><path d="M15.5 17.5h5"/><path d="M18.4 15.4 20.5 17.5l-2.1 2.1"/></svg></span><span class="nm">flamegraph</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+        <div class="tblock">
+        <button class="trow "><span class="tw"><svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5"/><path d="M12 13v7"/></svg></span><span class="nm">hyperfine</span><span class="cnt">1</span><span class="more"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span></button></div>
+      </div>
+      <div class="sfoot">
+        <div class="sfoot-list">
+          <button class="trow"><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 6h12M8.5 12h12M8.5 18h12M4 6h.5M4 12h.5M4 18h.5"/></svg></span><span class="nm">任务模板</span><span class="grip"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.35" fill="currentColor" stroke="none"/></svg></span></button>
+          <button class="trow"><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5"/><path d="M12 13v7"/></svg></span><span class="nm">仓库管理</span><span class="grip"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.35" fill="currentColor" stroke="none"/></svg></span></button>
+        </div>
+        <div class="sfoot-bar"><button class="sfoot-more" title="更多"><span class="gico"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span><span class="nm">更多</span><span class="cnt" title="已收起 1 项">1</span></button><button class="iconbtn spot" data-tag="设置入口 · 底栏右端（图标）" title="设置（浮动面板）" aria-label="设置"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1 1 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1 1 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1 1 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1 1 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+      </div>
+        </aside>
+        <div class="main" aria-hidden="true">
+          <div class="tabbar"><div class="tabbar-strip"><span class="tab on"><span class="tt">#359 优化侧边栏设置按钮位置</span></span><span class="tab"><span class="tt">目录</span></span></div></div>
+          <div class="doc">
+            <div class="doc-h">#359 未命名任务</div>
+            <div class="sk" style="width:62%"></div><div class="sk" style="width:90%"></div><div class="sk" style="width:74%"></div><div class="sk" style="width:41%"></div>
+            <div class="doc-note">主内容区（示意）</div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="k"><span class="ring"></span>设置入口</span>
+        
+      </div>
+      <div class="stage-note">静态原型：只画展开态，无交互。侧栏样式节选自 <code>src/web/frontend/styles-v2/sidebar.css</code>，图标取自 svghub 资产库，树内容为示意。</div>
+    </div>
+    <aside class="notes">
+      <div class="verdict"><span class="vlabel">推荐度</span><span class="vstars">★★★★★</span><span class="vtext">首选</span></div>
+      <h2>位置</h2><p>侧栏最底「更多」行右端，22px 幽灵图标钮（与头部图标钮同一尺寸语言）。</p>
+      <h2>为什么</h2><ul><li>把侧栏按「谁的事」分两段：顶部管这块面板自己（当前空间、隐藏、收起），底部管应用级入口（更多功能、设置）。</li><li>「更多」与「设置」都是低频、开了就盖在内容上的浮层，语义同族；这也是 VS Code / Linear / Slack 底栏的惯例。</li></ul>
+      <h2>优点</h2><ul><li>头部只剩两类控件，违和感从根上消失。</li><li>齿轮仍常驻可见——底栏固定，不随树滚动。</li><li>改动小：删一个按钮、加一个按钮。</li><li>隐藏态浮出面板自动跟着走（同一组件），设置不会不可达。</li></ul>
+      <h2>缺点</h2><ul><li>齿轮离视线起点最远，第一次用的人未必找得到，只能靠 tooltip 与「更多」旁的邻近性提示。</li><li>底行由「一条栏目」变成「栏目 + 图标」；窄侧栏下要保证「更多」标签不被挤（230px 下富余约 60px）。</li></ul>
+      <h2>改动面（若落地）</h2><ul><li><code>brand-row.tsx</code>：去掉设置钮与 <code>onSettings</code> prop。</li><li><code>index.tsx</code>：不再传 <code>onSettings</code>。</li><li><code>foot.tsx</code>：<code>sfoot-bar</code> 末尾加钮，onClick → <code>shell.openSettings()</code>（需把 shell 传进 SidebarFoot）。</li><li><code>sidebar.css</code>：<code>.sfoot-bar .iconbtn</code>（22px，与头部同款）。</li></ul>
+      <h2>注意</h2><ul><li>收起态 icon 轨底部的齿轮不动（<code>panel.tsx</code> 独立渲染）。</li><li>齿轮不是拖拽落点，不影响「拖条目到更多 = 收起」。</li></ul>
+      <nav class="vnav"><a href="00-current.html">00 现状（对照）</a><a href="01-bottom-icon.html" class="cur">01 底栏右端 · 图标</a><a href="02-bottom-label.html">02 底栏右端 · 带标签</a><a href="03-foot-row.html">03 底栏条目行</a><a href="04-ns-menu.html">04 命名空间菜单内</a><a href="05-more-panel.html">05 更多面板内</a><a href="index.html">总览</a></nav>
+    </aside>
+  </div>
+</div>
+<script>if (location.search.indexOf('bare') >= 0) document.body.classList.add('bare');if (location.search.indexOf('tag=1') >= 0) document.body.classList.add('tagged');</script>
+</body>
+</html>

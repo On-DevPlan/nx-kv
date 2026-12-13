@@ -244,14 +244,14 @@ export function DockPanel({
           taskRow?.completedAt ? (
             <div className="mdw-review" ref={reviewBarRef}>
               <div className="mdw-review-main">
-                <span className="mdw-review-badge">已完成 · 等待验收</span>
+                <span className="mdw-review-badge">已完成 · 等你看结果</span>
                 <span className="mdw-review-at mono">{taskRow.completedAt}</span>
                 {taskRow.roundSummary ? (
                   <>
                     {/* #283：全文常驻显示（超高时块内滚动，无展开/收起按钮） */}
                     <div
                       className="mdw-review-sum"
-                      title="agent 的完成总结（ack）"
+                      title="agent 做完后的总结"
                       dangerouslySetInnerHTML={{ __html: ackHtml }}
                     />
                   </>

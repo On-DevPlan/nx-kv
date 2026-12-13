@@ -54,11 +54,11 @@ export function lineageTreeOf(rootId: number, selfId: number, links: Map<number,
 /** 谱系树的人读文本：缩进 + └─ 表达层级，边上带派生类型标签，本轮用 ● 标出。 */
 export function renderLineageTree(root: ChainTreeNode | null): string {
   if (!root) return '';
-  const lines: string[] = ['任务树（完整谱系，当前轮 ●）：'];
+  const lines: string[] = ['任务树（完整的任务关系，● 是当前这一轮）：'];
   const walk = (n: ChainTreeNode, indent: string, last: boolean, prefix: string): void => {
     const tag = n.kind ? `（${linkLabelOf(n.kind)}）` : '';
     const mark = n.current ? '●' : '○';
-    lines.push(`${indent}${prefix}${mark} #${n.id}《${n.title}》第 ${n.round} 轮${tag}${n.current ? ' ← 本轮' : ''}`);
+    lines.push(`${indent}${prefix}${mark} #${n.id}《${n.title}》第 ${n.round} 轮${tag}${n.current ? ' ← 这一轮' : ''}`);
     const next = indent + (prefix ? (last ? '  ' : '│ ') : '');
     n.children.forEach((c, i) => walk(c, next, i === n.children.length - 1, i === n.children.length - 1 ? '└─ ' : '├─ '));
   };

@@ -172,7 +172,10 @@ export function undeclaredTemplateVars(
   const bad = new Set<string>();
   const check = (text: string): void => {
     for (const block of text.match(/\{\{[^}]*\}\}/g) || []) {
-      for (const m of block.matchAll(/\b[A-Za-z_$][\w$]*\.[\w$]+\b/g)) {
+      // 先剥掉字符串字面量：`{{xmlBlock "round.text" text}}` 里的 tag 是标签名不是变量，
+      // 带点的标签（round.text）否则会被当成「引用了本段没有的变量」。
+      const bare = block.replace(/"[^"]*"|'[^']*'/g, '""');
+      for (const m of bare.matchAll(/\b[A-Za-z_$][\w$]*\.[\w$]+\b/g)) {
         const path = m[0];
         if (fields.has(path)) continue;
         const seg = path.split('.')[0]!;

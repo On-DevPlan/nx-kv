@@ -139,7 +139,7 @@ export async function runFeedbackTask(deps: TaskOpsDeps, scope: TaskScope, t: Lo
     const sameId = String(res?.task?.id ?? t.id);
     saveTaskDoc(deps, res?.key, sameId, String(res?.task?.text ?? ''));
     toast(
-      `已回写「${title}」#${sameId}` + (res?.moved && res.name ? `；归属迁到「${res.name}」` : ''),
+      `已把反馈写进「${title}」#${sameId}` + (res?.moved && res.name ? `；任务已转到「${res.name}」` : ''),
     );
     deps.refresh?.();
   });

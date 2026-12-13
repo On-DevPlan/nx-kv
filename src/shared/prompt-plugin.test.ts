@@ -88,6 +88,11 @@ describe('undeclaredTemplateVars', () => {
     ).toEqual([]);
     expect(undeclaredTemplateVars('{{percent goal.oops}}', [], ['goal.elapsedSec'])).toEqual(['goal.oops']);
   });
+
+  it('字符串字面量不是变量：带点的 tag（round.text）不被误报', () => {
+    expect(undeclaredTemplateVars('{{xmlBlock "round.text" text}}', [], [])).toEqual([]);
+    expect(undeclaredTemplateVars('{{xmlBlock "round.ack" summary}}', [], [])).toEqual([]);
+  });
 });
 
 describe('chainOf / uiDescriptor', () => {

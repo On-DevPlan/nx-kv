@@ -275,7 +275,7 @@ export default function TaskPage({
       // #144 反馈只在链尖：已有派生子任务的旧轮次不再给入口（否则把链分叉）
       onFeedback && t.status !== 'cancelled' && !t.childCount && (t.status === 'claimed' || t.status === 'done' || t.completedAt)
         ? {
-            label: t.completedAt ? '反馈：新开一条任务（原任务不动）' : '反馈修改：回写本任务并记入任务链',
+            label: t.completedAt ? '反馈：新开一条任务（原任务不动）' : '反馈修改：改本任务正文并重开',
             onPick: () => onFeedback(r),
           }
         : null,

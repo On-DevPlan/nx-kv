@@ -200,7 +200,7 @@ export function useFeedback({
         model.doAction(Actions.updateNodeAttributes(tabId, { config: { dirKey: landedKey, task: sameId } }));
       }
       setDirty(false);
-      toast(`已回写评论「${title}」#${sameId}`);
+      toast(`已把评论写进「${title}」#${sameId}`);
       refreshLocal?.();
     });
   }, [doc, task, topic, topicKey, model, tabId, refreshLocal, closeSelMenu, lastSel, setDirty, guard, toast, fetchServerTask]);

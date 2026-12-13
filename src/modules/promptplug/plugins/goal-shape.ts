@@ -48,7 +48,7 @@ export const taskShape = z
   .looseObject({
     id: z.number().describe('任务号'),
     text: z.string().describe('任务正文原文'),
-    round: z.number().optional().describe('第几轮（原始任务 = 1，每次反馈派生 +1）'),
+    round: z.number().optional().describe('第几轮（最初的任务 = 1，每提一次反馈 +1）'),
   })
   .optional()
   .nullable()

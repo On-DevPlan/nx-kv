@@ -32,7 +32,7 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
 
   const r2 = await localtask.feedbackTask({ cwd, id: r1.task.id, text: 'P2：第二轮改 B' });
   assert.equal(r2.status, 'ok');
-  // 第 2 轮也走完一遍：ack 总结要落进该行，chain[] 才有非空 summary 可给 <ack> 块
+  // 第 2 轮也走完一遍：ack 总结要落进该行，chain[] 才有非空 summary 可给 <round.ack> 块
   const c2 = await waitForTask({ cwd, summary: 'R2', timeoutSec: 1, open: false });
   assert.equal(c2.status, 'ok');
   await localtask.completeTask({ cwd, id: c2.task.id, summary: 'R2 完成' });
@@ -53,7 +53,7 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
   assert.deepEqual(
     brief.chain.map((n) => n.summary),
     ['R1 完成', 'R2 完成'],
-    '每轮带该轮 AI 回填的完成总结（ack），供 round 段在每轮末尾出 <ack> 块',
+    '每轮带该轮做完后的总结（ack），供 round 段在每轮末尾出 <round.ack> 块',
   );
   assert.equal(brief.parent.id, r2.id, 'parent 仍是直接来源（chain 末位）');
   assert.equal(brief.root.id, r1.task.id, 'root 仍是首轮（chain 首位）');
@@ -65,7 +65,7 @@ test('chainBrief 返回 root → parent 每轮正文全文，顺序正序，不�
   assert.equal(brief.root.children[0].id, r2.id, 'root → parent');
   assert.equal(brief.root.children[0].children[0].id, r3.id, 'parent → 本轮');
   assert.equal(brief.root.children[0].children[0].current, true, '本轮标 current');
-  assert.ok(brief.rootText.includes('任务树（完整谱系'), 'rootText 有引导语');
+  assert.ok(brief.rootText.includes('任务树（完整的任务关系'), 'rootText 有引导语');
   assert.ok(brief.rootText.includes('● #' + r3.id), 'rootText 用 ● 标本轮');
   assert.ok(brief.rootText.includes('└─'), 'rootText 有树形缩进');
 });

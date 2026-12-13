@@ -287,7 +287,7 @@ body.bare.tagged .spot::before,body.bare.tagged .spot::after{display:block}
       <h2>优点</h2><ul><li>头部只剩两类控件，违和感从根上消失。</li><li>齿轮仍常驻可见——底栏固定，不随树滚动。</li><li>改动小：删一个按钮、加一个按钮。</li><li>隐藏态浮出面板自动跟着走（同一组件），设置不会不可达。</li></ul>
       <h2>缺点</h2><ul><li>齿轮离视线起点最远，第一次用的人未必找得到，只能靠 tooltip 与「更多」旁的邻近性提示。</li><li>底行由「一条栏目」变成「栏目 + 图标」；窄侧栏下要保证「更多」标签不被挤（230px 下富余约 60px）。</li></ul>
       <h2>改动面（若落地）</h2><ul><li><code>brand-row.tsx</code>：去掉设置钮与 <code>onSettings</code> prop。</li><li><code>index.tsx</code>：不再传 <code>onSettings</code>。</li><li><code>foot.tsx</code>：<code>sfoot-bar</code> 末尾加钮，onClick → <code>shell.openSettings()</code>（需把 shell 传进 SidebarFoot）。</li><li><code>sidebar.css</code>：<code>.sfoot-bar .iconbtn</code>（22px，与头部同款）。</li></ul>
-      <h2>注意</h2><ul><li>收起态 icon 轨底部的齿轮不动（<code>panel.tsx</code> 独立渲染）。</li><li>齿轮不是拖拽落点，不影响「拖条目到更多 = 收起」。</li></ul>
+      <h2>注意</h2><ul><li>收起态 icon 轨底部的齿轮不动（<code>panel.tsx</code> 独立渲染）。</li><li>齿轮不是拖拽落点，不影响「拖条目到更多 = 收起」。</li><li>审美评审实测的两处顺手修正：底栏内容右内边距 6px 与头部 10px 上下错位 4px，落地时把 <code>.sfoot</code> 右内边距对齐 10px；「更多」徽标两侧间距不等（左 8px / 右约 14px），徽标应贴回自己的标签。</li></ul>
       <nav class="vnav"><a href="00-current.html">00 现状（对照）</a><a href="01-bottom-icon.html" class="cur">01 底栏右端 · 图标</a><a href="02-bottom-label.html">02 底栏右端 · 带标签</a><a href="03-foot-row.html">03 底栏条目行</a><a href="04-ns-menu.html">04 命名空间菜单内</a><a href="05-more-panel.html">05 更多面板内</a><a href="index.html">总览</a></nav>
     </aside>
   </div>

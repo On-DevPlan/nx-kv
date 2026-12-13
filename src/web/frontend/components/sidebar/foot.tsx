@@ -1,8 +1,9 @@
 // 侧栏底部 sfoot（#314 起家）：上层 = 被置顶的功能条目（可拖拽排序，右键上移选项卡 /
 // 移入更多）；底层 = **左下角「更多」栏目**（#254）。
 // 更多面板列**全部**侧栏功能，行尾一枚 PIN 开关：实色 = 已置顶可见，空心 = 已收起；
-// 拖条目到「更多」栏目 = 直接收起（#330）。设置已上移头部图标栏（#254），底部只留这一条
-// 栏目——它同时是入口、落点与「已收起几条」的计数位。 #351：编辑态下线——常态即可拖拽排序。
+// 拖条目到「更多」栏目 = 直接收起（#330）。设置 #360 起落在「更多」行右端——
+// 应用级入口（更多 / 设置）同住底栏，品牌区只管面板自身；齿轮不是拖拽落点。
+// #351：编辑态下线——常态即可拖拽排序。
 import { useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
@@ -25,6 +26,8 @@ export interface SidebarFootProps {
   /** 全部条目（含已上移为选项卡 / 已收起的）：排序写回 footOrder 时保留被移走条目的原位 */
   items: FootItem[];
   setMenu: (m: MenuState | null) => void;
+  /** 设置（浮动面板）：「更多」行右端（#360）；不给则不渲染 */
+  onSettings?: () => void;
 }
 
 export default function SidebarFoot({
@@ -34,6 +37,7 @@ export default function SidebarFoot({
   patchPrefs,
   items,
   setMenu,
+  onSettings,
 }: SidebarFootProps) {
   const dragRef = useRef<string | null>(null);
   const [dropHint, setDropHint] = useState<{ id: string; zone: 'before' | 'after' | 'into' } | null>(null);
@@ -188,7 +192,7 @@ export default function SidebarFoot({
           </button>
         ))}
       </div>
-      {/* 左下角「更多」栏目（#254）：整行入口 + 拖拽落点 + 已收起计数；设置已上移头部图标栏。 */}
+      {/* 左下角「更多」栏目（#254）：整行入口 + 拖拽落点 + 已收起计数；#360 设置入口在其右端。 */}
       <div className="sfoot-bar">
         <button
           type="button"
@@ -205,6 +209,11 @@ export default function SidebarFoot({
           <span className="nm">更多</span>
           {more.length ? <span className="cnt" title={`已收起 ${more.length} 项`}>{more.length}</span> : null}
         </button>
+        {onSettings && (
+          <button type="button" className="iconbtn" title="设置（浮动面板）" aria-label="设置" onClick={onSettings}>
+            <Icon name="gear" size={14} />
+          </button>
+        )}
       </div>
     </div>
   );

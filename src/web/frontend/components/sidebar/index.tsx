@@ -1,7 +1,7 @@
-// 侧边栏（应用壳的左栏）：品牌区（右侧窗口控制钮）+ 搜索 + 树（全局池恒顶 → 看板 → 仓库）
-// + 底部 sfoot（置顶条目 + namespace 切换 / 设置 / 更多，#353）。
-// namespace 切换与设置已从品牌区挪到 sfoot 控制行——品牌区不再承担功能入口。
-// 布局撤销/重做已整体下线（#96）：模型管理回退普通 state，不再保留入口。
+// 侧边栏（应用壳的左栏）：品牌区（ns 切换 + 窗口控制钮）+ 搜索 + 树（全局池恒顶 → 看板 → 仓库）
+// + 底部 sfoot（置顶条目 + 底栏「更多」行 + 右端设置入口，#353/#360）。
+// #360：设置钮从品牌区挪到底栏「更多」行右端——顶部只管这块面板自身（空间 / 隐藏 / 收起），
+// 底部管应用级入口。布局撤销/重做已整体下线（#96）：模型管理回退普通 state，不再保留入口。
 // 收起成窄轨时保留设置入口（见 panel.jsx）。
 // 拖拽编排 = 三段式落点（drag.js）；可见序 = 渲染序，键盘导航走同一份扁平序。
 //
@@ -326,7 +326,6 @@ export default function Sidebar({
           onCollapse={onCollapse}
           onHide={onHide}
           onExpand={onExpand}
-          onSettings={() => shell?.openSettings()}
         />
         <SearchRow
           kw={kw}
@@ -475,9 +474,9 @@ export default function Sidebar({
         <div className="droptail" aria-hidden="true" />
       </div>
 
-      {/* sfoot = 置顶条目 + 底部控制行（设置 / 更多全功能面板）；namespace 切换在头部品牌行 */}
+      {/* sfoot = 置顶条目 + 底栏「更多」行（右端设置入口 #360）；namespace 切换在头部品牌行 */}
       <SidebarFoot route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
-        items={footItems} setMenu={setMenu} />
+        items={footItems} setMenu={setMenu} onSettings={() => shell?.openSettings()} />
 
       {menu && <PopMenu x={menu.x} y={menu.y} items={menu.items} placement={menu.placement} width={menu.width} onClose={() => setMenu(null)} />}
       {/* #193：登记仓库 = repos 页同款表单（路径探测 / key 归一 / 名称与描述齐备） */}

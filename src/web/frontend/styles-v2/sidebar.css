@@ -305,7 +305,9 @@
 .trow[data-drop="into"] { border-color: var(--ink); background: var(--soft-2); border-style: solid; }
 #tree .droptail { height: 22px; border-radius: var(--r5); margin: 2px 2px 0; }
 .tree-empty { padding: 14px 10px; font-size: 12px; color: var(--faint); text-align: center; }
-.sfoot { border-top: 1px solid var(--line); padding: 6px; display: flex; flex-direction: column; min-height: 0; }
+/* #360：右内边距与头部 .shead 对齐（评审给的 10px 是 sidebar.css 基准值；应用壳
+   shell.css 把 .nx-side-host .shead 盖成右 8px——对齐目标是**生效值** 8px） */
+.sfoot { border-top: 1px solid var(--line); padding: 6px 8px 6px 6px; display: flex; flex-direction: column; min-height: 0; }
 /* #353：置顶条目多了不许把树和「更多」栏目挤走——超出在块内滚 */
 .sfoot-list { display: flex; flex-direction: column; min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; }
 .sfoot .trow { padding: 4px 8px; font-size: 12.5px; }
@@ -313,9 +315,12 @@
 .sfoot .trow .grip { flex: none; opacity: 0; width: 20px; height: 20px; display: inline-flex;
   align-items: center; justify-content: center; color: var(--faint); cursor: grab; }
 .sfoot .trow:hover .grip { opacity: 1; }
-/* #254 底部只留**一条「更多」栏目**（设置已上移头部图标栏）：整行 = 入口 + 拖拽落点 +
-   已收起计数，行高与上方功能条目对齐——底栏不再是两枚孤立的小图标。 */
-.sfoot-bar { display: flex; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--line); }
+/* #254 底部「更多」栏目；#360 栏目右端加设置图标钮——应用级入口（更多 / 设置）同住底栏，
+   同排同基线。齿轮不是拖拽落点：拖条目到「更多」= 收起的判定不受影响。 */
+.sfoot-bar { display: flex; align-items: center; gap: 4px; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--line); }
+.sfoot-bar .iconbtn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--ink-2, #6B7078); display: inline-flex; align-items: center; justify-content: center; }
+.sfoot-bar .iconbtn:hover { background: var(--soft, #F4F6F4); color: var(--ink, #16181C); }
 .sfoot-more {
   display: flex; align-items: center; gap: 7px; width: 100%;
   padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r5);
@@ -324,7 +329,9 @@
 }
 .sfoot-more:hover { background: var(--soft); color: var(--ink); }
 .sfoot-more .gico { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--mid, #8A8F98); }
-.sfoot-more .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* #360 美观评审修正：nm 不再整行拉伸——「已收起 N」徽标贴回「更多」标签旁，
+   不再悬在标签与齿轮之间两不管 */
+.sfoot-more .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sfoot-more .cnt {
   flex: none; font-size: 10.5px; line-height: 16px; padding: 0 6px; border-radius: 8px;
   color: var(--ink-2); background: var(--soft-2);

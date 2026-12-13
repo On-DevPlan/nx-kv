@@ -123,9 +123,9 @@
 .docp{display:flex;flex-direction:column;height:100%;position:relative}
 .docp .mdw-main{display:flex;flex-direction:column;min-height:0;flex:1}
 
-/* 右侧滚动目录轨（简介 / 文档页） */
+/* 右侧滚动目录轨（简介 / 文档页）：钉死右侧垂直居中，不可拖动（#362） */
 .doc-rail{
-  position:absolute;right:8px;top:52px;bottom:36px;z-index:30;
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:30;
   display:flex;flex-direction:column;align-items:flex-end;gap:10px;
   pointer-events:none;
 }
@@ -158,14 +158,6 @@
   box-shadow:0 8px 24px rgba(20,22,26,.12);padding:8px 0;
 }
 
-/* 可拖动（任务 #55，2026-11-12 推广到文档目录轨）：汉堡钮是拖把。
-   touch-action:none 防触屏拖动被页面滚动劫持；拖动态抬层 + grabbing 光标。
-   落点落定后是 inline left/top（组件里写），right/bottom 置 auto 解除钉位。
-   注：任务页曾有一条 .ack-rail 定位轨（#48），2026-12-01 删除——正文只留当前轮，
-   跨轮追溯交给任务链面板，页内不再需要按轮次的刻度轨。 */
-.doc-rail .doc-rail-menu{cursor:grab;touch-action:none}
-.doc-rail.dragging{z-index:80}
-.doc-rail.dragging .doc-rail-menu{cursor:grabbing;background:var(--soft,#F1F0EC);color:var(--ink,#16181C)}
 .doc-rail-sec{padding:4px 0 8px;border-bottom:1px solid var(--line,#E4E2DC)}
 .doc-rail-sec:last-child{border-bottom:0;padding-bottom:4px}
 .doc-rail-sec-lab{

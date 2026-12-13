@@ -268,6 +268,23 @@ test('round · feedback：分支只讲本轮，任务树与整链原文由共享
   assert.ok(!text.includes('评论旁支'), '别的 kind 的分支不该出');
 });
 
+test('round · ack 压缩：长完成总结只留首尾各 10 字，中间 ...', async () => {
+  // 前 10 字 + 一大段「错误反馈正文」+ 后 10 字；只有首尾该进提示词
+  const long = `0123456789${'中间的错误反馈'.repeat(8)}abcdefghij`;
+  const text = await makeCompose({}, {}, {
+    task: { id: 9, round: 2, text: '# 反馈第 2 轮' },
+    rounds: {
+      round: 2,
+      kind: 'feedback',
+      parent: { id: 8, round: 1, title: 'T', summary: long, text: '上一轮正文' },
+      root: null,
+      chain: [{ id: 8, turnNo: 1, text: '上一轮正文', summary: long }],
+    },
+  });
+  assert.ok(text.includes('<ack>\n0123456789...abcdefghij\n</ack>'), '每轮 ack 块压缩首尾');
+  assert.ok(!text.includes('中间的错误反馈'), '中间正文不随 ack 进提示词');
+});
+
 test('round · comment：分支只讲这条批注，任务树同样共享', async () => {
   const text = await makeCompose({}, {}, {
     task: { id: 14, round: 5, text: '# 字段type' },

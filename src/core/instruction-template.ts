@@ -197,6 +197,19 @@ const HELPER_DEFS: Record<string, HelperFn> = {
     if (Array.isArray(v) && v.length === 0) return fallback;
     return v;
   },
+  // ellipsis(text, head=10, tail=10)：长文只留首尾各 head/tail 个字，中间用 `...` 表示。
+  // 用于历史轮的 ack（AI 的完成总结）：那是「上一轮做到哪」的定位信息，不是要复用的正文，
+  // 整篇带进提示词只会让错误反馈继续占上下文。空白（含换行）先压成单空格——
+  // 否则截断会切在多行总结的行中间；按码点切，不劈开代理对。
+  ellipsis: (text, head = 10, tail = 10) => {
+    const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    const chars = Array.from(s);
+    const h = Math.max(0, Math.trunc(toNum(head) ?? 10));
+    const t = Math.max(0, Math.trunc(toNum(tail) ?? 10));
+    if (chars.length <= h + t) return s;
+    return `${chars.slice(0, h).join('')}...${chars.slice(chars.length - t).join('')}`;
+  },
 
   // —— 时间 ——
   // 秒 → 人话（与交付文本里的「剩余 / 已过」同一套措辞）

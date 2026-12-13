@@ -15,7 +15,7 @@ test('helper 清单：五类社区惯用命名都在', () => {
     'eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'between',
     'and', 'or', 'not',
     'add', 'sub', 'mul', 'div', 'mod', 'round', 'floor', 'ceil', 'percent', 'ratio', 'clamp',
-    'includes', 'length', 'default',
+    'includes', 'length', 'default', 'ellipsis',
     'formatDuration',
     'xmlBlock',
   ]) {
@@ -77,6 +77,17 @@ test('字符串与时间：includes / length / default / formatDuration', () => 
   assert.equal(r('{{default "  " "兜底"}}'), '兜底');
   assert.equal(r('{{default "有值" "兜底"}}'), '有值');
   assert.match(r('{{formatDuration 5400}}'), /1\.5\s*小时|90\s*分钟/);
+});
+
+test('ellipsis：只留首尾各 10 字，中间 ...；短文本原样；多行压成一行', () => {
+  assert.equal(r('{{ellipsis "短总结"}}'), '短总结', '不超长就原样');
+  assert.equal(r('{{ellipsis long}}', { long: '一二三四五六七八九十甲一二三四五六七八九十乙' }), '一二三四五六七八九十...二三四五六七八九十乙');
+  assert.equal(r('{{ellipsis long}}', { long: '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸' }), '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸', '恰好 20 字不截');
+  assert.equal(r('{{ellipsis long 3 2}}', { long: 'abcdefghij' }), 'abc...ij', '可自定义首尾字数');
+  assert.equal(r('{{ellipsis long}}', { long: '第一行\n\n第二行   第三行' }), '第一行 第二行 第三行', '空白与换行压成单空格');
+  assert.equal(r('{{ellipsis missing}}'), '', '空值不出');
+  assert.equal(r('{{ellipsis "  "}}'), '', '纯空白不出');
+  assert.equal(r('{{ellipsis long}}', { long: '😀'.repeat(30) }), `${'😀'.repeat(10)}...${'😀'.repeat(10)}`, '按码点切，不劈开代理对');
 });
 
 test('xmlBlock：包 XML 块；空正文整块不出；坏 tag 不撑破结构', () => {

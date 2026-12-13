@@ -106,7 +106,8 @@
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; background: var(--soft);
   border-radius: 6px; height: 24px; padding: 0 7px; border: 1px solid transparent; color: var(--ink-2); cursor: text;
 }
-.searchrow .sbox:focus-within { background: var(--paper); border-color: var(--soft-2); }
+/* #367：聚焦只换底色，不出描边——边框常驻留 1px transparent 占位，保证聚焦前后不抖尺寸 */
+.searchrow .sbox:focus-within { background: var(--paper); }
 .searchrow input { flex: 1; border: 0; outline: 0; background: transparent; font-family:inherit; font-size: 12.5px; min-width: 0; }
 .searchrow .kwcount {
   flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;

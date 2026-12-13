@@ -26,6 +26,7 @@ import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
 import { createSelEmitter } from '../editor/sel-emit.js';
 import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
+import { addCalloutMenu, calloutPlugin, fixCalloutMarkerEscape } from './crepe-ext/callout.js';
 import { remarkMathGuard } from './crepe-ext/math-guard.js';
 import { findPlugin } from './crepe-ext/find.js';
 import { useCrepeFind } from './crepe-ext/use-find.js';
@@ -50,6 +51,10 @@ const MARK_ALIASES: Record<string, string[]> = {
 
 // 旧栈同口径：正文首个 `# ` 行是标题，归上方标题框管——画布不显示、emit 也不含它
 const stripTitle = (src: string): string => joinMdBlocks(liveBodyBlocks(src));
+
+// 比对/emit 的归一化口径：stripTitle + 提示框标记还原（序列化会把段落里的 `[` 转义成 `\[`，
+// 见 callout.ts fixCalloutMarkerEscape；两侧同形才不会回声重灌）
+const norm = (src: string): string => fixCalloutMarkerEscape(stripTitle(src));
 
 // crepe 浮层菜单的 body 级宿主（#342）：带 .milkdown 类承接主题作用域（菜单整棵样式与
 // --crepe-* 变量都挂在 .milkdown 下，裸搬 body 会掉样式）。不搬出编辑区的后果：absolute
@@ -122,7 +127,7 @@ export default function CrepeEditor({
   // 用户敲出的空段被 emit 成占位行后，比对侧洗掉它 → 误判外部变更 → replaceWith 回灌，
   // 新敲的空段被吞、光标弹回（列表/文字多换行即回退）。读入侧也不洗：占位行折回空段是
   // 原生行为，聊天带来的存量 `<br />` 行正好还原成用户想要的空行。
-  const lastMdRef = useRef(stripTitle(body));
+  const lastMdRef = useRef(norm(body));
   const readyRef = useRef<Promise<unknown> | null>(null);
   const openFindRef = useRef<(() => void) | null>(null);
   const attachOpenRef = useRef<((pos: AttachTriggerPos) => void) | null>(null);
@@ -154,8 +159,9 @@ export default function CrepeEditor({
       features: { [Crepe.Feature.TopBar]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.Toolbar]: false },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
-        // 斜杠菜单 portal 到 body 级宿主：root 是 crepe→SlashProvider 的透传口（#342）
-        [Crepe.Feature.BlockEdit]: { slashMenu: { root: ensureFloatHost() } },
+        // 斜杠菜单 portal 到 body 级宿主：root 是 crepe→SlashProvider 的透传口（#342）；
+        // buildMenu 在默认分组后追加提示框插入组（> [!NOTE]，见 crepe-ext/callout.ts）
+        [Crepe.Feature.BlockEdit]: { slashMenu: { root: ensureFloatHost() }, buildMenu: addCalloutMenu },
         // 附件图：正文里 src 是裸 fileId（nx-kv 约定），展示层映射成取文件接口，
         // attrs.src 仍是 fileId——序列化字节不动
         [Crepe.Feature.ImageBlock]: {
@@ -208,8 +214,8 @@ export default function CrepeEditor({
     });
     // nx-kv 专有语法扩展：==高亮==；行内公式护栏（孤立 $ 误配成公式时
     // KaTeX 会把 ParseError 渲染进正文，须退回文本——跑在 crepe 自带
-    // remark-math 之后，本文件的 use 顺序天然满足）
-    crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule).use(remarkMathGuard);
+    // remark-math 之后，本文件的 use 顺序天然满足）；提示框（> [!NOTE]，纯装饰不进 schema）
+    crepe.editor.use(remarkHighlight).use(highlightSchema).use(highlightInputRule).use(remarkMathGuard).use(calloutPlugin);
     // 选区 → nx-kv SelMenu（crepe 自带工具栏已关）：坐标/markdown 口径照旧栈 selectionInfo，
     // markdown 是「块 textContent 用空行拼」而非真序列化，blockIds 在 crepe 里没有（置空）
     const emitter = createSelEmitter(
@@ -250,10 +256,10 @@ export default function CrepeEditor({
     crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref).use(trailing);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）。
-      // lastMdRef 与同步比对同形（归一化），onBody 仍发序列化原文
+      // lastMdRef 与同步比对同形（归一化 = norm），onBody 发序列化原文（仅还原提示框标记的转义）
       api.markdownUpdated((_ctx, md, prev) => {
-        lastMdRef.current = stripTitle(md);
-        if (md !== prev) onBodyRef.current?.(md, 'op');
+        lastMdRef.current = norm(md);
+        if (md !== prev) onBodyRef.current?.(fixCalloutMarkerEscape(md), 'op');
       });
     });
     const settled = crepe.create().catch(() => undefined);
@@ -349,10 +355,10 @@ export default function CrepeEditor({
   // 外部正文同步：附件粘贴/拖拽、外部刷新都直接改 body prop——不同步的话片段在编辑器里
   // 看不见，用户再打字会被 crepe 下一次 emit 覆盖掉（丢数据）。
   // body 含标题行（标题框管），比对与回灌都先剥掉：纯标题改动不打扰编辑器。
-  // 比对只走 stripTitle，与 lastMdRef 同形；空段落 ⇄ <br /> 占位行交给 milkdown 原生往返
+  // 比对只走 norm，与 lastMdRef 同形；空段落 ⇄ <br /> 占位行交给 milkdown 原生往返
   //（不许单侧洗 br，见 lastMdRef 注释）。
   useEffect(() => {
-    const next = stripTitle(body);
+    const next = norm(body);
     if (next === lastMdRef.current) return;
     const run = () => {
       const crepe = crepeRef.current;

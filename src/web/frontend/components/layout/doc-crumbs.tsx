@@ -17,6 +17,9 @@ import type { BindingRow } from '../../refs/api.js';
 import { docLabelOf, encodeDocRef } from '../../routes/doc-ref.js';
 import { onDocsChanged } from '../../modules/md/doc-bus.js';
 import type { Prefs, RepoData } from '../../types.js';
+// .vsc-crumb* 样式原先只由任务页引入、落在 task 懒加载 chunk——直接打开 /doc
+// （如从组页文档列表进来）时样式表没加载，面包屑退化成浏览器默认按钮。
+import './vsc-crumbs.css';
 
 type SegKind = 'ns' | 'owner' | 'doc';
 

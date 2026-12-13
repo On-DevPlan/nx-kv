@@ -104,8 +104,6 @@
   padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
   box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
 }
-.nx-side-tip.warn { background: var(--wait, #a86a12); }
-.nx-side-tip.danger { background: var(--danger, #b3261e); }
 
 /* ---- #318 第三形态：完全隐藏 ---- */
 /* 隐藏态宿主只占位（tabset 宽 0），目录靠左缘 hover 以浮层盖在内容上（panel.tsx 挂 portal） */

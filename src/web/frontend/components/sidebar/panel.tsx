@@ -50,7 +50,7 @@ interface DragSession {
   geom: WidthGeometry;
 }
 
-/** 拖拽阶段（驱动提示气泡与 splitter 线色）：idle 无拖拽。 */
+/** 拖拽阶段：仅 reopen 出气泡（松手完成展开）；detent/cross 只配 splitter 线色。 */
 type DragPhase = 'idle' | 'free' | 'detent' | 'cross' | 'hold' | 'reopen';
 
 /** 拖拽期间给 splitter 线的配色类（shell.css），null = 恢复库默认色。 */
@@ -72,8 +72,6 @@ export default function SidebarPanel() {
   const pluginEntries = usePluginSidebar();
   const [state, setState] = useState<SideState>(() => initialSideState(model));
   const [dragPhase, setDragPhase] = useState<DragPhase>('idle');
-  // 吸附带锁定宽度（px）：窄窗口下下限按实际宽缩放，提示得显示真实值而不是写死 200。
-  const [lockPx, setLockPx] = useState(0);
   const [floatOpen, setFloatOpen] = useState(false); // 隐藏态：左缘 hover 浮出的圆角面板
   const hostRef = useRef<HTMLDivElement | null>(null);
   const attachHost = useCallback((el: HTMLDivElement | null) => { hostRef.current = el; }, []);
@@ -250,7 +248,6 @@ export default function SidebarPanel() {
         spLine(null);
       } else if (step.phase === 'detent') {
         setDragPhase('detent');
-        setLockPx(step.state.floor);
         spLine('nx-sp-detent');
       } else if (step.phase === 'reopen') {
         setDragPhase('reopen');
@@ -453,8 +450,6 @@ export default function SidebarPanel() {
         role="separator" aria-orientation="vertical"
         aria-label={railHidden ? '拖拽调整目录宽度' : '拖拽展开目录'}
       />
-      {dragPhase === 'cross' && <div className="nx-side-tip danger">松手收起为 icon 轨</div>}
-      {dragPhase === 'detent' && <div className="nx-side-tip warn">已固定 {lockPx}px · 继续左拖收起</div>}
       {dragPhase === 'reopen' && <div className="nx-side-tip">松手完成展开</div>}
     </div>
   );

@@ -7,6 +7,7 @@
 import type { ActionBase } from '../../../runtime/action-base.js';
 import type { Container } from '../../../runtime/container.js';
 import { PluginAddAction } from './plugin-add.js';
+import { PluginBindAction } from './plugin-bind.js';
 import { PluginCandidatesAction } from './plugin-candidates.js';
 import { PluginCheckAction } from './plugin-check.js';
 import { PluginContextAction } from './plugin-context.js';
@@ -30,6 +31,7 @@ import { PretaskDraftAction } from './pretask-draft.js';
 /** 本模块的全部 action 类（容器按这个顺序建实例）。 */
 export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   PluginAddAction,
+  PluginBindAction,
   PluginCandidatesAction,
   PluginCheckAction,
   PluginContextAction,
@@ -53,6 +55,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
 
 // 再导出类本身：前端 apiclient 的返回类型从这里 type-only 引用（实现即契约）。
 export { PluginAddAction };
+export { PluginBindAction };
 export { PluginCandidatesAction };
 export { PluginCheckAction };
 export { PluginContextAction };

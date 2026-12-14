@@ -44,6 +44,10 @@ export interface HostPluginSummary {
   /** 面板可点的「更新」（npm 落后 / git 与远端不一致）/「卸载」（已登记）。 */
   canUpdate?: boolean;
   canRemove?: boolean;
+  /** 面板可点的「绑定 git 来源」：来源不明且有可绑定的 git 地址。 */
+  canBind?: boolean;
+  /** 可绑定的 git 地址（package.json 声明的仓库 / 登记的 git 来源）。 */
+  bindUrl?: string;
 }
 
 const loaded = new Set<string>();

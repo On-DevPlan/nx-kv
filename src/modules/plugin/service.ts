@@ -17,3 +17,4 @@ export {
 } from './host.js';
 export { checkExternalPlugins } from './npm.js';
 export { updateExternalPlugin, removeExternalPlugin } from './install.js';
+export { bindExternalPluginSource } from './bind.js';

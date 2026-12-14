@@ -18,6 +18,7 @@ import {
 } from './external.js';
 import {
   cachedGitProbe,
+  gitBindUrlOf,
   originOf,
   probeGit,
   shortSha,
@@ -178,6 +179,10 @@ export interface ExternalStatus {
   originHint: string;
   /** 面板可点的「更新」：npm 通道本地落后于远端 / git 通道本机 HEAD 与远端分支不一致。 */
   canUpdate: boolean;
+  /** 面板可点的「绑定 git 来源」：来源不明且有可绑定的 git 地址。 */
+  canBind: boolean;
+  /** 可绑定的 git 地址（package.json 声明的仓库 / 登记的 git 来源）。 */
+  bindUrl: string;
   /** 面板可点的「卸载」：在注册表里有登记。 */
   canRemove: boolean;
 }
@@ -196,6 +201,8 @@ export function externalStatusOf(info: PluginPackageInfo, localVersion: string):
     remoteRev: '',
     originHint: '',
     canUpdate: false,
+    canBind: false,
+    bindUrl: '',
     canRemove: !!rec,
   };
   if (!info.external) return base; // 内置插件随 nx-kv 一起更新，没有自己的通道
@@ -230,7 +237,8 @@ export function externalStatusOf(info: PluginPackageInfo, localVersion: string):
   } else if (hit) {
     next = `${hit.error}。${origin.hint}`;
   }
-  return { ...base, originHint: `${origin.reason}。${next}` };
+  const bindUrl = gitBindUrlOf(info.dir, info.source);
+  return { ...base, originHint: `${origin.reason}。${next}`, canBind: !!bindUrl, bindUrl };
 }
 
 export interface CheckRow {

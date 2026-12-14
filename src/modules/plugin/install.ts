@@ -351,6 +351,27 @@ async function loadedIdOf(dir: string): Promise<string> {
   }
 }
 
+/** 按 id / 包名 / 目录 / 来源字符串定位一个外部插件（登记优先，其次按加载结果）。 */
+export async function resolveExternalTarget(
+  raw: string,
+): Promise<{ dir: string; source: string; packageName: string; rec?: ExternalPluginRecord }> {
+  const target = String(raw || '').trim();
+  const targetAbs = resolve(process.cwd(), target);
+  const rec = readExternalRecords().find(
+    (r) => r.package === target || resolve(r.dir) === targetAbs || r.dir === target || r.source === target,
+  );
+  if (rec) return { dir: rec.dir, source: rec.source, packageName: rec.package, rec };
+  // 没登记的（安装根扫描 / env 发现）：按加载结果找目录，来源仍只看插件自己。
+  const loaded = await loadPlugins();
+  const hit = loaded.find(
+    (l) =>
+      l.info.external &&
+      (l.plugin?.id === target || l.info.packageName === target || resolve(l.info.dir) === targetAbs),
+  );
+  if (!hit) return { dir: '', source: '', packageName: '' };
+  return { dir: hit.info.dir, source: hit.info.source, packageName: hit.info.packageName };
+}
+
 /**
  * 更新一个外部插件到最新：按更新通道分流（origin.ts）。
  * npm 通道装到安装根（包名取登记的 npm 来源 / 插件自己的清单，不接受调用方传包名）；
@@ -360,27 +381,7 @@ async function loadedIdOf(dir: string): Promise<string> {
 export async function updateExternalPlugin(raw: string): Promise<UpdateExternalResult> {
   const target = String(raw || '').trim();
   if (!target) throw badInput('用法：nx-kv plugin update <插件 id | 包名 | 目录>');
-  const targetAbs = resolve(process.cwd(), target);
-  const rec = readExternalRecords().find(
-    (r) => r.package === target || resolve(r.dir) === targetAbs || r.dir === target || r.source === target,
-  );
-  let dir = rec?.dir || '';
-  let source = rec?.source || '';
-  let packageName = rec?.package || '';
-  if (!rec) {
-    // 没登记的（安装根扫描 / env 发现）：按加载结果找目录，来源仍只看插件自己。
-    const loaded = await loadPlugins();
-    const hit = loaded.find(
-      (l) =>
-        l.info.external &&
-        (l.plugin?.id === target || l.info.packageName === target || resolve(l.info.dir) === targetAbs),
-    );
-    if (hit) {
-      dir = hit.info.dir;
-      source = hit.info.source;
-      packageName = hit.info.packageName;
-    }
-  }
+  const { dir, source, packageName, rec } = await resolveExternalTarget(target);
   if (!dir) throw badInput(`没有登记为「${target}」的外部插件（nx-kv plugin list 查看）`);
   const origin = originOf(dir, source, packageName);
   if (origin.channel === 'git' && origin.git) return updateGitPlugin(dir, origin.git, packageName);

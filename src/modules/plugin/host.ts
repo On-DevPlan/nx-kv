@@ -63,6 +63,10 @@ export interface PluginSummary {
   /** 面板可点的「更新」/「卸载」。 */
   canUpdate?: boolean;
   canRemove?: boolean;
+  /** 面板可点的「绑定 git 来源」：来源不明且有可绑定的 git 地址。 */
+  canBind?: boolean;
+  /** 可绑定的 git 地址（package.json 声明的仓库 / 登记的 git 来源）。 */
+  bindUrl?: string;
 }
 
 export interface HostEntry extends EntryView {

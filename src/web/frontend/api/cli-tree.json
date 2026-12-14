@@ -1812,6 +1812,21 @@
           "children": []
         },
         {
+          "name": "bind",
+          "path": [
+            "plugin",
+            "bind"
+          ],
+          "action": {
+            "id": "plugin.bind",
+            "module": "plugin",
+            "summary": "把来源不明的外部插件绑定到 git 仓库（地址取插件自己的 package.json 声明）：克隆到安装根并登记，之后跟随 git 更新",
+            "usage": "plugin bind",
+            "http": "POST /api/plugins/bind"
+          },
+          "children": []
+        },
+        {
           "name": "candidates",
           "path": [
             "plugin",

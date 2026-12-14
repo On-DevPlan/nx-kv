@@ -93,6 +93,12 @@ export function updatePlugin(id: string): Promise<any> {
   return api('/api/plugins/update', { method: 'POST', body: { id }, timeoutMs: 600000 });
 }
 
+/** 把来源不明的外部插件绑定到它声明的 git 仓库（POST /api/plugins/bind；CLI plugin bind 等价）。
+    克隆 + 构建都在后端跑，超时给足。 */
+export function bindPluginSource(id: string): Promise<any> {
+  return api('/api/plugins/bind', { method: 'POST', body: { id }, timeoutMs: 600000 });
+}
+
 /** 卸载外部插件（POST /api/plugins/remove；safe = 安装根之外只注销登记）。 */
 export function removePlugin(id: string): Promise<any> {
   return api('/api/plugins/remove', { method: 'POST', body: { id, safe: true }, timeoutMs: 60000 });

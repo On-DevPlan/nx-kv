@@ -9,7 +9,7 @@ import { useDialog } from '../../components/popup/index.jsx';
 import { usePlugins } from '../../modules/pretask/use-plugins.js';
 import { pluginUiOf, usePluginUiVersion } from '../../plugin-host/registry.js';
 import { refreshPluginUi, type HostPluginSummary } from '../../plugin-host/loader.js';
-import { checkPlugins, removePlugin, updatePlugin } from './api.js';
+import { bindPluginSource, checkPlugins, removePlugin, updatePlugin } from './api.js';
 import '../../plugin-host/style.css';
 
 /**
@@ -204,6 +204,32 @@ export default function PluginsSection() {
       }
     });
 
+  // 来源不明 → 绑到插件自己声明的 git 仓库（#372）：克隆到安装根并登记，原目录只注销。
+  const onBind = (plugin: HostPluginSummary) =>
+    guard(async () => {
+      const ok = await dialog({
+        title: `绑定「${plugin.name}」的更新来源`,
+        message: `把 ${plugin.id} 的更新来源绑定到 git 仓库 ${plugin.bindUrl || ''}：从该仓库克隆到插件安装根并登记来源，之后跟随 git 仓库更新。当前登记的目录只注销登记、文件保留；克隆与构建用的是仓库里的代码，本地目录未推送的改动不会跟过去。绑定后要重启 nx-kv serve 才生效。`,
+        okText: '绑定',
+      });
+      if (!ok) return;
+      setBusyId(plugin.id);
+      try {
+        const r = await bindPluginSource(plugin.id);
+        await refetch();
+        try {
+          await refreshPluginUi();
+        } catch {
+          /* 宿主 UI 刷新失败不影响已完成的绑定 */
+        }
+        toast(`已绑定到 git 仓库 ${r?.url || plugin.bindUrl || ''}，重启 nx-kv serve 后生效`);
+      } catch (e) {
+        toast(`绑定失败：${msgOf(e)}`);
+      } finally {
+        setBusyId('');
+      }
+    });
+
   return (
     <>
       <div className="setp-note">
@@ -211,7 +237,9 @@ export default function PluginsSection() {
       </div>
       {hasExternal ? (
         <div className="plugin-set-bar">
-          <span className="muted">外部插件跟随它的 npm 包或 git 仓库更新；来源不明的无法自动更新。</span>
+          <span className="muted">
+            外部插件跟随它的 npm 包或 git 仓库更新；来源不明的无法自动更新，可绑定到它声明的 git 仓库。
+          </span>
           <Button
             variant="secondary"
             small
@@ -269,6 +297,17 @@ export default function PluginsSection() {
                     onClick={() => void onUpdate(plugin)}
                   >
                     {busyId === plugin.id ? '更新中…' : '更新'}
+                  </Button>
+                ) : null}
+                {plugin.canBind ? (
+                  <Button
+                    variant="secondary"
+                    small
+                    disabled={!!busyId}
+                    title={`绑定到 ${plugin.bindUrl || ''}`}
+                    onClick={() => void onBind(plugin)}
+                  >
+                    {busyId === plugin.id ? '绑定中…' : '绑定 git 来源'}
                   </Button>
                 ) : null}
                 {plugin.canRemove ? (

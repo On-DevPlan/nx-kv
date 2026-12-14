@@ -213,6 +213,19 @@ function repositoryUrl(dir: string): string {
 
 const UNKNOWN_HINT = 'nx-kv plugin add <npm 包名 | GitHub 地址> 重新安装以登记来源';
 
+/**
+ * 可绑定的 git 地址（#372）：登记的 git 来源优先（那本来就是用户给过的），
+ * 其次 package.json 声明的仓库；都没有为空串。原样返回（保留 git+ 前缀）——
+ * 来源分类（install.ts 的 classifySource）要靠 git+ 前缀认出 git+file / git+ssh 这类写法。
+ */
+export function gitBindUrlOf(dir: string, source: string): string {
+  const kind = sourceKindOf(source);
+  if (kind === 'git') return String(source || '').slice(kind.length + 1).trim();
+  const repo = readPkg(dir)?.repository;
+  const raw = typeof repo === 'string' ? repo : repo?.url;
+  return String(raw || '').trim();
+}
+
 /** 一个外部插件的更新通道（纯读；不触网）。 */
 export function originOf(dir: string, source: string, packageName: string): Origin {
   const kind = sourceKindOf(source);

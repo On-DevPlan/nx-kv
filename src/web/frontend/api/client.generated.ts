@@ -93,6 +93,7 @@ import type {
   LocaltaskUpdateAction,
 } from '../../../modules/localtask/actions/_manifest.generated.js';
 import type {
+  PluginBindAction,
   PluginCandidatesAction,
   PluginCheckAction,
   PluginContextAction,
@@ -383,6 +384,8 @@ export interface ApiClient {
   localtaskGet(input?: z.input<InstanceType<typeof LocaltaskGetAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskGetAction>['run']>>>;
 /** 预览一条任务领取时（get，含 --timeout 阻塞）的交付提示词（只读：不领取、不写盘、不启动计时、不为附件发网）；草稿用 --text 直接预览 */
   preview(input?: z.input<InstanceType<typeof LocaltaskPreviewAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPreviewAction>['run']>>>;
+/** 把来源不明的外部插件绑定到 git 仓库（地址取插件自己的 package.json 声明）：克隆到安装根并登记，之后跟随 git 更新 */
+  pluginBind(input: z.input<InstanceType<typeof PluginBindAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginBindAction>['run']>>>;
 /** 插件候选条目标准接口（面板列表 / 正文搜索与引用；按插件启用状态聚合） */
   candidates(input?: z.input<InstanceType<typeof PluginCandidatesAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginCandidatesAction>['run']>>>;
 /** 检查外部插件的更新来源：npm 通道查 npm 并登记，git 通道比对远端分支，来源不明的只读探测；内置插件不查 */
@@ -1270,6 +1273,13 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/localtasks/preview`;
       const body = { "id": inp["id"], "cwd": inp["cwd"], "key": inp["key"], "text": inp["text"], "taskKey": inp["taskKey"], "repo": inp["repo"], "param": inp["param"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskPreviewAction>['run']>>;
+    },
+    // action: plugin.bind
+    async pluginBind(input: z.input<InstanceType<typeof PluginBindAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginBindAction>['_input']>);
+      const path = `/api/plugins/bind`;
+      const body = { "id": inp["id"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginBindAction>['run']>>;
     },
     // action: plugin.candidates
     async candidates(input?: z.input<InstanceType<typeof PluginCandidatesAction>['_input']>) {

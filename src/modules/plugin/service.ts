@@ -15,3 +15,5 @@ export {
   callRpc,
   scopeKeyOf,
 } from './host.js';
+export { checkExternalPlugins } from './npm.js';
+export { updateExternalPlugin, removeExternalPlugin } from './install.js';

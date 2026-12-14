@@ -82,3 +82,19 @@ export function previewDelivery(input: {
   return api('/api/localtasks/preview', { method: 'POST', body: input });
 }
 
+/** 检查外部插件的 npm 来源并登记（POST /api/plugins/check；CLI plugin check 等价）。
+    每个外部插件要跑一次 `npm view`，超时给足。 */
+export function checkPlugins(force = false): Promise<any[]> {
+  return api('/api/plugins/check', { method: 'POST', body: { force }, timeoutMs: 120000 });
+}
+
+/** 从 npm 更新一个已登记的外部插件（POST /api/plugins/update；CLI plugin update 等价）。 */
+export function updatePlugin(id: string): Promise<any> {
+  return api('/api/plugins/update', { method: 'POST', body: { id }, timeoutMs: 600000 });
+}
+
+/** 卸载外部插件（POST /api/plugins/remove；safe = 安装根之外只注销登记）。 */
+export function removePlugin(id: string): Promise<any> {
+  return api('/api/plugins/remove', { method: 'POST', body: { id, safe: true }, timeoutMs: 60000 });
+}
+

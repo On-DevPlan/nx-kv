@@ -22,6 +22,8 @@ export interface PluginPackageInfo {
   server: string;
   client: string;
   style: string;
+  /** package.json 的 version（版本对齐以它为本地版本基线；插件未加载成功时也可用）。 */
+  pkgVersion: string;
   /** 是否来自外部登记（plugin add / NX_KV_PLUGIN_DIRS / $NX_KV_HOME/plugins）。 */
   external: boolean;
   /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
@@ -75,6 +77,7 @@ function readPackageInfo(ref: PluginPackageRef & { external: boolean; source: st
       server: resolve(dir, String(nxkv.server)),
       client: nxkv.client ? resolve(dir, String(nxkv.client)) : '',
       style: nxkv.style ? resolve(dir, String(nxkv.style)) : '',
+      pkgVersion: String(pkg.version || ''),
       external: !!ref.external,
       source: ref.source || '',
       manifest: {
@@ -111,6 +114,7 @@ async function loadOne(ref: PluginPackageRef & { external: boolean; source: stri
         server: '',
         client: '',
         style: '',
+        pkgVersion: '',
         external: !!ref.external,
         source: ref.source || '',
       },

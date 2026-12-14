@@ -94,11 +94,13 @@ import type {
 } from '../../../modules/localtask/actions/_manifest.generated.js';
 import type {
   PluginCandidatesAction,
+  PluginCheckAction,
   PluginContextAction,
   PluginEntriesAction,
   PluginFileAction,
   PluginGetTaskAction,
   PluginListAction,
+  PluginRemoveAction,
   PluginRpcAction,
   PluginSetDefaultAction,
   PluginSetStateAction,
@@ -106,6 +108,7 @@ import type {
   PluginTaskCreatedAction,
   PluginToolbarAction,
   PluginTreeAction,
+  PluginUpdateAction,
   PluginVisibilityAction,
   PretaskDraftAction,
 } from '../../../modules/plugin/actions/_manifest.generated.js';
@@ -382,6 +385,8 @@ export interface ApiClient {
   preview(input?: z.input<InstanceType<typeof LocaltaskPreviewAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPreviewAction>['run']>>>;
 /** 插件候选条目标准接口（面板列表 / 正文搜索与引用；按插件启用状态聚合） */
   candidates(input?: z.input<InstanceType<typeof PluginCandidatesAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginCandidatesAction>['run']>>>;
+/** 检查外部插件的 npm 来源并登记（包名 + 远端版本）；内置插件不查 */
+  pluginCheck(input?: z.input<InstanceType<typeof PluginCheckAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginCheckAction>['run']>>>;
 /** 取当前 topic 的完整上下文（插件缺东西时自行请求） */
   context(input?: z.input<InstanceType<typeof PluginContextAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginContextAction>['run']>>>;
 /** 列出当前主题可见的 pretask 入口（按插件分组；all=true 含隐藏项） */
@@ -392,6 +397,8 @@ export interface ApiClient {
   gettask(input?: z.input<InstanceType<typeof PluginGetTaskAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginGetTaskAction>['run']>>>;
 /** 列出插件（内置 + 外部登记；全局开关、入口数、client/style URL、加载错误） */
   pluginList(): Promise<Awaited<ReturnType<InstanceType<typeof PluginListAction>['run']>>>;
+/** 卸载外部插件登记（--purge 同时删除安装目录；--safe 根外只注销）；内置插件不受影响 */
+  pluginRemove(input: z.input<InstanceType<typeof PluginRemoveAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginRemoveAction>['run']>>>;
 /** 调用插件自有 RPC（插件管理页用；例如 task-template 的模板 CRUD） */
   rpc(input: z.input<InstanceType<typeof PluginRpcAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginRpcAction>['run']>>>;
 /** 设某个 scope 的「新建页」默认入口（空 entryId = 不指定，主按钮落空白任务页） */
@@ -406,6 +413,8 @@ export interface ApiClient {
   toolbar(input?: z.input<InstanceType<typeof PluginToolbarAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginToolbarAction>['run']>>>;
 /** 列出已登记仓库的目录（插件页用） */
   tree(input: z.input<InstanceType<typeof PluginTreeAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginTreeAction>['run']>>>;
+/** 从 npm 更新一个已登记的外部插件到最新版（包名取登记里的 npm 来源） */
+  pluginUpdate(input: z.input<InstanceType<typeof PluginUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginUpdateAction>['run']>>>;
 /** 读某个 scope 的入口可见性 / 顺序 / 默认入口（管理页用） */
   visibility(input: z.input<InstanceType<typeof PluginVisibilityAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginVisibilityAction>['run']>>>;
 /** 按 pretask 入口生成 task 编辑页草稿（只生成正文，不落队列） */
@@ -1278,6 +1287,13 @@ export function createApiClient(transport: Transport): ApiClient {
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof PluginCandidatesAction>['run']>>;
     },
+    // action: plugin.check
+    async pluginCheck(input?: z.input<InstanceType<typeof PluginCheckAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginCheckAction>['_input']>);
+      const path = `/api/plugins/check`;
+      const body = { "force": inp["force"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginCheckAction>['run']>>;
+    },
     // action: plugin.context
     async context(input?: z.input<InstanceType<typeof PluginContextAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof PluginContextAction>['_input']>);
@@ -1333,6 +1349,13 @@ export function createApiClient(transport: Transport): ApiClient {
     async pluginList() {
       const path = `/api/plugins`;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof PluginListAction>['run']>>;
+    },
+    // action: plugin.remove
+    async pluginRemove(input: z.input<InstanceType<typeof PluginRemoveAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginRemoveAction>['_input']>);
+      const path = `/api/plugins/remove`;
+      const body = { "id": inp["id"], "purge": inp["purge"], "safe": inp["safe"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginRemoveAction>['run']>>;
     },
     // action: plugin.rpc
     async rpc(input: z.input<InstanceType<typeof PluginRpcAction>['_input']>) {
@@ -1392,6 +1415,13 @@ export function createApiClient(transport: Transport): ApiClient {
       const query = q.toString();
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof PluginTreeAction>['run']>>;
+    },
+    // action: plugin.update
+    async pluginUpdate(input: z.input<InstanceType<typeof PluginUpdateAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginUpdateAction>['_input']>);
+      const path = `/api/plugins/update`;
+      const body = { "id": inp["id"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginUpdateAction>['run']>>;
     },
     // action: plugin.visibility
     async visibility(input: z.input<InstanceType<typeof PluginVisibilityAction>['_input']>) {

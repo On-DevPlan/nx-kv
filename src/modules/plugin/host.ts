@@ -21,6 +21,7 @@ import {
 import { deleteLegacy, getLegacy, legacyKinds } from './repo/legacy.js';
 import { setVersion, versionOf } from './repo/migrations.js';
 import { loadPlugins, type LoadedPlugin } from './registry.js';
+import { externalStatusOf, type RemoteState } from './npm.js';
 import { resolvePluginContext } from './context.js';
 
 export interface PluginSummary {
@@ -41,6 +42,17 @@ export interface PluginSummary {
   external?: boolean;
   /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
   source?: string;
+  /** 登记的 npm 来源包名（外部插件；未登记 = 空串）。 */
+  npmPackage?: string;
+  /** npm 上的最新版本（未登记 / 未检查 = 空串）。 */
+  remoteVersion?: string;
+  /** 本地版本 vs 远端版本：aligned / outdated / ahead / unknown。 */
+  remoteState?: RemoteState;
+  /** 来源前缀（builtin / dir / npm / git / env / home）。 */
+  sourceKind?: string;
+  /** 面板可点的「更新」/「卸载」。 */
+  canUpdate?: boolean;
+  canRemove?: boolean;
 }
 
 export interface HostEntry extends EntryView {
@@ -202,7 +214,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         id: l.info.packageName,
         name: l.info.manifest?.name || l.info.packageName,
         description: l.info.manifest?.description || '',
-        version: '',
+        version: l.info.pkgVersion,
         api: l.info.api,
         icon: '', // 加载失败时没有 plugin.id，静态路由也解析不到——不给死链
         order: l.info.manifest?.order ?? 1000,
@@ -213,6 +225,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         error: l.error,
         external: l.info.external,
         source: l.info.source,
+        ...externalStatusOf(l.info, l.info.pkgVersion),
       });
       continue;
     }
@@ -235,7 +248,9 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       id: plugin.id,
       name: plugin.name,
       description: plugin.description || '',
-      version: plugin.version,
+      // 外部插件展示 package.json 的版本：它才是 npm 装 / 更新的那个版本，
+      // 和下面的远端对齐判定同源（进程内缓存的旧模块声明的 version 会滞后）。
+      version: l.info.external ? l.info.pkgVersion || plugin.version : plugin.version,
       api: plugin.api,
       icon: pluginIconUrl(plugin.id, l.info),
       order: Number(plugin.order) || 100,
@@ -246,6 +261,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       error,
       external: l.info.external,
       source: l.info.source,
+      // 版本对齐以 package.json 的版本为本地基线（插件自己声明的 version 可能滞后）。
+      ...externalStatusOf(l.info, l.info.pkgVersion || plugin.version),
     });
   }
   out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));

@@ -15,6 +15,14 @@ import { db } from './repo/db.js';
 /** settings 表里的注册表键（数组，元素见 ExternalPluginRecord）。 */
 export const EXTERNAL_PLUGINS_KEY = 'app.externalPlugins';
 
+/** 登记的 npm 来源（plugin check 写入）：包名 + 最近一次查到的远端版本。 */
+export interface NpmOrigin {
+  package: string;
+  version: string;
+  /** 检查时间（ISO）。 */
+  checkedAt: string;
+}
+
 /** 一条外部插件登记（plugin add 写入）。 */
 export interface ExternalPluginRecord {
   /** npm 包名（展示 / 去重；目录来源取 package.json 的 name）。 */
@@ -25,6 +33,8 @@ export interface ExternalPluginRecord {
   source: string;
   /** 登记时间（ISO）。 */
   addedAt: string;
+  /** npm 来源（plugin check 探测后登记；没在 npm 上 / 未检查时缺省）。 */
+  npm?: NpmOrigin;
 }
 
 /** 发现结果：交给 registry 读取 package.json 的一行。 */
@@ -58,11 +68,17 @@ export function readExternalRecords(): ExternalPluginRecord[] {
     const row = item as Record<string, unknown>;
     const dir = String(row.dir || '').trim();
     if (!dir) continue;
+    const npmRaw = row.npm as Record<string, unknown> | undefined;
+    const npmPkg = String(npmRaw?.package || '').trim();
+    const npmVer = String(npmRaw?.version || '').trim();
     out.push({
       package: String(row.package || ''),
       dir,
       source: String(row.source || ''),
       addedAt: String(row.addedAt || ''),
+      ...(npmPkg && npmVer
+        ? { npm: { package: npmPkg, version: npmVer, checkedAt: String(npmRaw?.checkedAt || '') } }
+        : {}),
     });
   }
   return out;

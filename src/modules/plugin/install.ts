@@ -1,10 +1,11 @@
-// 外部插件安装 / 卸载：`nx-kv plugin add <目录|npm 包|GitHub 地址>`。
+// 外部插件安装 / 卸载 / 更新：`nx-kv plugin add <目录|npm 包|GitHub 地址>`。
 //
 // 这里只负责「把插件包放到本机并登记」：目录直接用；npm 装到 $NX_KV_HOME/plugins；
 // git 浅克隆到 $NX_KV_HOME/plugins/repos/<name>。
 //
-// 安全边界：只允许 CLI 调用（action http:null）；安装/构建第三方代码属于本机可信操作。
-// 加载器不关心来源，只读登记表里的绝对目录（见 external.ts）。
+// 安全边界：安装任意来源（add）只允许 CLI 调用（action http:null）——装的是第三方代码。
+// 面板能点的 update / remove 只作用于**已登记**的插件：包名取登记里的 npm 来源，不接受
+// 调用方传包名；删除目录也只在 $NX_KV_HOME/plugins 之内。
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -19,6 +20,7 @@ import {
   type ExternalPluginRecord,
 } from './external.js';
 import { loadPlugins, resetPluginCache } from './registry.js';
+import { clearNpmCache } from './npm.js';
 
 export type PluginSourceKind = 'dir' | 'npm' | 'git';
 
@@ -210,8 +212,8 @@ export async function addExternalPlugin(raw: string, opts: { noBuild?: boolean; 
   return { package: record.package, dir: record.dir, source: record.source, id, error };
 }
 
-/** 卸载登记；`--purge` 只删 $NX_KV_HOME/plugins 下的安装目录。 */
-export async function removeExternalPlugin(raw: string, opts: { purge?: boolean } = {}): Promise<{ removed: ExternalPluginRecord[]; purged: string[] }> {
+/** 卸载登记；`--purge` 只删 $NX_KV_HOME/plugins 下的安装目录（'auto' = 根内才删，根外只注销）。 */
+export async function removeExternalPlugin(raw: string, opts: { purge?: boolean | 'auto' } = {}): Promise<{ removed: ExternalPluginRecord[]; purged: string[] }> {
   const target = String(raw || '').trim();
   if (!target) throw badInput('用法：nx-kv plugin remove <插件 id | 包名 | 目录>');
   const records = readExternalRecords();
@@ -234,6 +236,7 @@ export async function removeExternalPlugin(raw: string, opts: { purge?: boolean 
   if (opts.purge) {
     for (const hit of hits) {
       if (!isUnderExternalRoot(hit.dir)) {
+        if (opts.purge === 'auto') continue; // 面板卸载：根外的目录只注销，不删
         throw badInput(`拒绝删除安装根之外的目录：${hit.dir}（只移除了登记）`);
       }
       rmSync(hit.dir, { recursive: true, force: true });
@@ -242,4 +245,67 @@ export async function removeExternalPlugin(raw: string, opts: { purge?: boolean 
   }
   resetPluginCache();
   return { removed: hits, purged };
+}
+
+export interface UpdateExternalResult {
+  id: string;
+  package: string;
+  dir: string;
+  /** 更新前 / 后的 package.json 版本。 */
+  from: string;
+  to: string;
+  /** 进程内 ESM 缓存不会重载新产物：面板 / CLI 都要提示重启 serve 才真正生效。 */
+  restartRequired: true;
+}
+
+/**
+ * 从 npm 更新一个已登记的外部插件（只认 npm: 来源；包名取登记里的 npm 来源，不接受调用方传包名）。
+ * 更新后清探测缓存并重读清单版本；产物要重启 serve 才会被 import 到。
+ */
+export async function updateExternalPlugin(raw: string): Promise<UpdateExternalResult> {
+  const target = String(raw || '').trim();
+  if (!target) throw badInput('用法：nx-kv plugin update <插件 id | 包名 | 目录>');
+  const records = readExternalRecords();
+  const targetAbs = resolve(process.cwd(), target);
+  let rec = records.find(
+    (r) => r.package === target || resolve(r.dir) === targetAbs || r.dir === target || r.source === target,
+  );
+  if (!rec) {
+    const loaded = await loadPlugins();
+    const byId = loaded.find((l) => l.plugin?.id === target && l.info.external);
+    rec = byId ? records.find((r) => resolve(r.dir) === resolve(byId.info.dir)) : undefined;
+  }
+  if (!rec) throw badInput(`没有登记为「${target}」的外部插件（nx-kv plugin list 查看）`);
+  if (!rec.source.startsWith('npm:')) {
+    throw badInput(`插件「${rec.package || rec.dir}」不是 npm 安装的（来源 ${rec.source}），请用 nx-kv plugin add 重新安装`);
+  }
+  const pkg = rec.npm?.package || packageNameOfSpec(rec.source.slice(4));
+  const root = externalRoot();
+  const readVersion = (): string => {
+    try {
+      return String(JSON.parse(readFileSync(join(rec.dir, 'package.json'), 'utf8')).version || '');
+    } catch {
+      return '';
+    }
+  };
+  const from = readVersion();
+  mkdirSync(root, { recursive: true });
+  run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', `${pkg}@latest`], root, 'npm 更新插件');
+  const dir = findInstalledDir(root, pkg);
+  const manifest = readPluginManifest(dir);
+  if (!manifest) throw badInput(`更新后插件清单无效（package.json 缺少 nxkv.api / nxkv.server）：${dir}`);
+  rec.dir = dir;
+  rec.package = manifest.name;
+  if (rec.npm) rec.npm = { ...rec.npm, package: manifest.name };
+  upsertExternalRecord(rec);
+  clearNpmCache();
+  resetPluginCache();
+  let id = '';
+  try {
+    const loaded = await loadPlugins();
+    id = loaded.find((l) => resolve(l.info.dir) === resolve(dir))?.plugin?.id || '';
+  } catch {
+    id = '';
+  }
+  return { id, package: rec.package, dir, from, to: readVersion(), restartRequired: true };
 }

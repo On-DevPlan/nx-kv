@@ -1827,6 +1827,21 @@
           "children": []
         },
         {
+          "name": "check",
+          "path": [
+            "plugin",
+            "check"
+          ],
+          "action": {
+            "id": "plugin.check",
+            "module": "plugin",
+            "summary": "检查外部插件的 npm 来源并登记（包名 + 远端版本）；内置插件不查",
+            "usage": "plugin check",
+            "http": "POST /api/plugins/check"
+          },
+          "children": []
+        },
+        {
           "name": "context",
           "path": [
             "plugin",
@@ -1925,9 +1940,9 @@
           "action": {
             "id": "plugin.remove",
             "module": "plugin",
-            "summary": "卸载外部插件登记（--purge 同时删除安装目录）；内置插件不受影响",
+            "summary": "卸载外部插件登记（--purge 同时删除安装目录；--safe 根外只注销）；内置插件不受影响",
             "usage": "plugin remove",
-            "http": null
+            "http": "POST /api/plugins/remove"
           },
           "children": []
         },
@@ -2033,6 +2048,21 @@
             "summary": "列出已登记仓库的目录（插件页用）",
             "usage": "plugin tree",
             "http": "GET /api/plugins/tree"
+          },
+          "children": []
+        },
+        {
+          "name": "update",
+          "path": [
+            "plugin",
+            "update"
+          ],
+          "action": {
+            "id": "plugin.update",
+            "module": "plugin",
+            "summary": "从 npm 更新一个已登记的外部插件到最新版（包名取登记里的 npm 来源）",
+            "usage": "plugin update",
+            "http": "POST /api/plugins/update"
           },
           "children": []
         },

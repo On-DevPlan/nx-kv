@@ -21,6 +21,21 @@ export interface HostPluginSummary {
   clientUrl: string;
   styleUrl: string;
   error: string;
+  /** 外部插件（plugin add / 环境变量登记）；false = 内置。 */
+  external?: boolean;
+  /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
+  source?: string;
+  /** 来源前缀（builtin / dir / npm / git / env / home）。 */
+  sourceKind?: string;
+  /** 登记的 npm 来源包名（外部插件；未登记 = 空串）。 */
+  npmPackage?: string;
+  /** npm 上的最新版本（未登记 / 未检查 = 空串）。 */
+  remoteVersion?: string;
+  /** 本地版本 vs 远端版本：aligned / outdated / ahead / unknown。 */
+  remoteState?: 'aligned' | 'outdated' | 'ahead' | 'unknown';
+  /** 面板可点的「更新」（npm 安装且本地落后）/「卸载」（已登记）。 */
+  canUpdate?: boolean;
+  canRemove?: boolean;
 }
 
 const loaded = new Set<string>();

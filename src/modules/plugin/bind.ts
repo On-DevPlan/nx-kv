@@ -52,8 +52,19 @@ export async function bindExternalPluginSource(raw: string): Promise<BindExterna
   if (!url) {
     throw badInput(`插件「${name}」没有可绑定的 git 地址（package.json 未声明 repository）：用 nx-kv plugin add <GitHub 地址> 手动安装`);
   }
-  if (classifySource(url).kind !== 'git') {
-    throw badInput(`声明的仓库不是可克隆的 git 地址：${url}`);
+  // classifySource 对 npm 简写这类值会抛「无法识别来源」——那是 add 入口的语境，
+  // 绑定这里换成指路完整地址的说法（#373：提示不友好）。
+  let sourceKind = '';
+  try {
+    sourceKind = classifySource(url).kind;
+  } catch {
+    /* 分类不出来就按非 git 地址处理 */
+  }
+  if (sourceKind !== 'git') {
+    throw badInput(
+      `插件「${name}」声明的仓库不是可克隆的 git 地址：${url}\n` +
+        '→ 把 package.json 的 repository 改写成完整地址（如 https://github.com/<user>/<repo>.git）再绑定',
+    );
   }
   const added = await addExternalPlugin(url);
   if (resolve(added.dir) !== resolve(hit.dir)) removeExternalRecord({ dir: hit.dir });

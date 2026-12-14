@@ -147,6 +147,44 @@ export function repoNameOfUrl(url: string): string {
   return basename(clean).replace(/\.git$/i, '') || 'plugin';
 }
 
+const GIT_FETCH_TIMEOUT = 15 * 60 * 1000;
+
+/** git 克隆 / 拉取失败的常见原因，翻译成下一步能照做的人话（原始 stderr 仍附在错误里）。 */
+function gitFailureHint(err: string): string {
+  // GitHub 缺仓报 "Repository not found"，本地路径缺仓报 "does not appear to be a git repository"。
+  if (/repository .* not found|does not (?:exist|appear to be a git repository)/i.test(err)) {
+    return '远端仓库不存在或不可访问：插件代码推送到该地址了吗（本机开发的插件要先 git push 上去）、地址写对了吗？私有仓还要配好凭据';
+  }
+  if (/could not read (username|password)|authentication failed|permission denied|publickey/i.test(err)) {
+    return 'git 凭据不可用：私有仓要先在本机配好这个远端的访问凭据';
+  }
+  if (/could not resolve host|timed out|unable to access|connection/i.test(err)) {
+    return '连不上 git 远端：网络 / DNS / 代理问题';
+  }
+  return '';
+}
+
+/** git 取仓失败统一报错：原始 stderr 尾部 + 一句诊断。 */
+function gitFetchFailure(label: string, res: { out: string; err: string }): never {
+  const text = `${res.err || ''}\n${res.out || ''}`;
+  const tail = text.trim().split(/\r?\n/).slice(-6).join('\n');
+  const hint = gitFailureHint(text);
+  throw badInput(`${label}失败：\n${tail}${hint ? `\n→ ${hint}` : ''}`);
+}
+
+/** 两种写法是不是同一个仓库（剥 git+ / 协议 / git@ / .git，冒号折成斜杠再比）。 */
+function sameGitUrl(a: string, b: string): boolean {
+  const norm = (u: string) =>
+    String(u || '').trim()
+      .replace(/^git\+/i, '')
+      .replace(/^(?:https?|ssh|git):\/\//i, '')
+      .replace(/^git@/i, '')
+      .replace(/\.git$/i, '')
+      .replace(/:/g, '/')
+      .toLowerCase();
+  return norm(a) === norm(b);
+}
+
 function quoteArg(value: string): string {
   return /[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
 }
@@ -258,10 +296,42 @@ export async function addExternalPlugin(raw: string, opts: { noBuild?: boolean; 
     mkdirSync(root, { recursive: true });
     const name = repoNameOfUrl(src.value);
     const target = join(root, name);
-    if (existsSync(target)) {
-      run('git', ['-C', target, 'pull', '--ff-only'], target, '更新插件仓库');
+    const fresh = !existsSync(target);
+    let fetched: { ok: boolean; out: string; err: string };
+    if (fresh) {
+      fetched = gitRun(root, ['clone', '--depth', '1', src.value, name], GIT_FETCH_TIMEOUT);
+      if (!fetched.ok) throw gitFetchFailure('克隆插件仓库', fetched);
     } else {
-      run('git', ['clone', '--depth', '1', src.value, target], root, '克隆插件仓库');
+      // 复用已有目录只对「同一个仓库的克隆」安全：对着别的仓库 pull 会装错代码，
+      // 对着非克隆目录 pull 只会报一堆 git 天书（#373：add 复用目录的 pull 失败）。
+      const facts = gitFacts(target, { force: true });
+      if (!facts) {
+        throw badInput(
+          `插件仓库目录已存在但不是可更新的 git 克隆（不是仓库根 / 没有远端 / 没有任何提交）：${target}\n` +
+            `→ 删除该目录后重新 nx-kv plugin add ${src.value}`,
+        );
+      }
+      if (!sameGitUrl(facts.url, src.value)) {
+        throw badInput(
+          `插件仓库目录 ${target} 已是另一个仓库的克隆（origin = ${facts.url}）\n` +
+            `→ 要安装 ${src.value} 请先删除该目录`,
+        );
+      }
+      fetched = gitRun(target, ['pull', '--ff-only'], GIT_FETCH_TIMEOUT);
+      if (!fetched.ok) throw gitFetchFailure('更新插件仓库', fetched);
+    }
+    // 克隆成功但根上不是插件包：新鲜的克隆是这次失败安装留下的垃圾，删掉再报错——
+    // 否则残留目录会让下一次 add 走 pull 路径，报出更难懂的错。
+    if (!readPluginManifest(target)) {
+      if (fresh) {
+        rmSync(target, { recursive: true, force: true });
+        throw badInput(
+          /\bempty repository\b/i.test(fetched.err)
+            ? '远端仓库是空的：先把插件代码推送上去（nx-kv 插件包在仓库根），再重新安装'
+            : '克隆成功，但仓库根不是 nx-kv 插件包（package.json 缺 nxkv.api / nxkv.server），已删除这次克隆',
+        );
+      }
+      throw badInput(`拉取完成，但 ${target} 不是 nx-kv 插件包（package.json 缺 nxkv.api / nxkv.server）`);
     }
     record.dir = target;
     ensureBuilt(target, !!opts.noBuild);
@@ -422,10 +492,11 @@ async function updateGitPlugin(dir: string, git: GitFacts, packageName: string):
     throw badInput(`插件目录有未提交的改动，先提交或 stash 再更新：\n${files}`);
   }
   // --no-rebase：用户全局 pull.rebase=true 时 --ff-only 会直接报错，这里只接受快进。
-  const pull = gitRun(dir, ['pull', '--ff-only', '--no-rebase'], 15 * 60 * 1000);
+  const pull = gitRun(dir, ['pull', '--ff-only', '--no-rebase'], GIT_FETCH_TIMEOUT);
   if (!pull.ok) {
     const tail = (pull.err || pull.out).trim().split(/\r?\n/).slice(-6).join('\n');
-    throw badInput(`git 拉取插件仓库失败${tail ? `：\n${tail}` : ''}`);
+    const hint = gitFailureHint(`${pull.err || ''}\n${pull.out || ''}`);
+    throw badInput(`git 拉取插件仓库失败${tail ? `：\n${tail}` : ''}${hint ? `\n→ ${hint}` : ''}`);
   }
   const after = gitFacts(dir, { force: true })?.head || git.head;
   if (after !== git.head) {

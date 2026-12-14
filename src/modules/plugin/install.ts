@@ -153,15 +153,14 @@ function quoteArg(value: string): string {
 
 /** 执行一条本机命令；失败抛 badInput（带 stderr 摘要）。 */
 function run(cmd: string, args: string[], cwd: string, label: string, timeout = 15 * 60 * 1000): void {
-  const bin = process.platform === 'win32' && cmd === 'npm' ? 'npm.cmd' : cmd;
-  const line = [bin, ...args].map(quoteArg).join(' ');
-  const res = spawnSync(line, {
-    cwd,
-    shell: process.platform === 'win32',
-    encoding: 'utf8',
-    timeout,
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const win = process.platform === 'win32';
+  const bin = win && cmd === 'npm' ? 'npm.cmd' : cmd;
+  // Windows 上 .cmd 只能经 shell 启动，args 预拼成引号好的整行；POSIX 必须按 argv 数组 exec——
+  // 整行字符串 + shell:false 会被当成带空格的可执行文件名查找（CI 上的 ENOENT 就是这么来的）。
+  const opts = { cwd, encoding: 'utf8' as const, timeout, maxBuffer: 16 * 1024 * 1024 };
+  const res = win
+    ? spawnSync([bin, ...args].map(quoteArg).join(' '), { ...opts, shell: true })
+    : spawnSync(bin, args, opts);
   if (res.error) throw badInput(`${label}失败：${res.error.message}`);
   if (res.status !== 0) {
     const tail = String(res.stderr || res.stdout || '').trim().split(/\r?\n/).slice(-6).join('\n');

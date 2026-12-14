@@ -160,8 +160,27 @@ export default function CrepeEditor({
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: '输入正文，“/” 唤起菜单' },
         // 斜杠菜单 portal 到 body 级宿主：root 是 crepe→SlashProvider 的透传口（#342）；
-        // buildMenu 在默认分组后追加提示框插入组（> [!NOTE]，见 crepe-ext/callout.ts）
-        [Crepe.Feature.BlockEdit]: { slashMenu: { root: ensureFloatHost() }, buildMenu: addCalloutMenu },
+        // buildMenu 在默认分组后追加提示框插入组（> [!NOTE]，见 crepe-ext/callout.ts）。
+        // 分组名/条目名改中文：默认英文与面板其余中文界面混排（#266）
+        [Crepe.Feature.BlockEdit]: {
+          slashMenu: { root: ensureFloatHost() },
+          buildMenu: addCalloutMenu,
+          textGroup: {
+            label: '文本',
+            text: { label: '正文' },
+            h1: { label: '标题 1' }, h2: { label: '标题 2' }, h3: { label: '标题 3' },
+            h4: { label: '标题 4' }, h5: { label: '标题 5' }, h6: { label: '标题 6' },
+            quote: { label: '引用' }, divider: { label: '分隔线' },
+          },
+          listGroup: {
+            label: '列表',
+            bulletList: { label: '无序列表' }, orderedList: { label: '有序列表' }, taskList: { label: '任务列表' },
+          },
+          advancedGroup: {
+            label: '高级',
+            image: { label: '图片' }, codeBlock: { label: '代码块' }, table: { label: '表格' }, math: { label: '公式' },
+          },
+        },
         // 附件图：正文里 src 是裸 fileId（nx-kv 约定），展示层映射成取文件接口，
         // attrs.src 仍是 fileId——序列化字节不动
         [Crepe.Feature.ImageBlock]: {
@@ -312,17 +331,27 @@ export default function CrepeEditor({
     // 行首手柄（+ / 拖拽点）只在鼠标**在编辑区或手柄上**时可见。上游 BlockProvider 只
     // 在 pointermove 命中块时 show，鼠标移出编辑区时不会主动 hide——手柄会一直挂在页面上
     // （#252：鼠标移出去后按钮还留着）。
+    // 手柄浮在编辑区左侧、中间隔着 getOffset 的 16px 空隙：判「离开」必须把两者连同空隙
+    // 连成一条走廊。否则从正文划向手柄时，指针一进空隙就被判离开、手柄淡出且 pointer-events
+    // 变 none——两个按钮根本点不到（#266）。
     const onPointerMove = (e: PointerEvent) => {
       const handle = host.querySelector<HTMLElement>('.milkdown-block-handle');
       if (!handle || handle.dataset.show !== 'true') return;
       const hr = host.getBoundingClientRect();
-      const inHost = e.clientX >= hr.left && e.clientX <= hr.right && e.clientY >= hr.top && e.clientY <= hr.bottom;
-      if (inHost) return;
       const br = handle.getBoundingClientRect();
-      const inHandle = e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom;
-      if (!inHandle) handle.dataset.show = 'false';
+      const pad = 4;
+      const inRect = (r: DOMRect) =>
+        e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+      const inBridge = e.clientX >= br.right - pad && e.clientX <= hr.left + pad
+        && e.clientY >= br.top - pad && e.clientY <= br.bottom + pad;
+      if (inRect(hr) || inRect(br) || inBridge) return;
+      handle.dataset.show = 'false';
     };
-    const onPointerLeave = () => {
+    const onPointerLeave = (e: PointerEvent) => {
+      // pointerleave 不冒泡但捕获阶段会逐层派发：从编辑区划到手柄（或划出编辑区）时，
+      // host 上也会冒出一条 pointerleave。只有真正离开窗口（relatedTarget 为空）才算离开，
+      // 其余交给上面的 pointermove 走廊守卫判定（#266）
+      if (e.relatedTarget) return;
       const handle = host.querySelector<HTMLElement>('.milkdown-block-handle');
       if (handle) handle.dataset.show = 'false';
     };

@@ -61,7 +61,16 @@
    两个按钮间隙 2→0。主题写在 node_modules/@milkdown/crepe theme/common/block-edit.css，这里覆盖 */
 .mdw-crepe .milkdown .milkdown-block-handle{gap:0}
 .mdw-crepe .milkdown .milkdown-block-handle .operation-item{width:24px;height:24px;padding:3px}
-.mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px}
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px;fill:var(--mid,#838A93)}
+/* hover / 按下底色与图标色对齐面板（#266）：主题给的是灰底 #e0e0e0 + 灰图标，
+   和面板的绿色强调体系不搭 */
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item:hover{
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item:hover svg{fill:var(--mdw-accent,#2F6F5E)}
+.mdw-crepe .milkdown .milkdown-block-handle .operation-item.active{
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
 /* 反馈：手柄换行时上下飘——主题 transition:all 把 floating-ui 的 top/left 也一起补间了，
    从上一行滑到下一行。这里只补 opacity，位置瞬时落位、原地渐显；
    时长第 2 轮反馈定 .3s（.2s 太快，渐显发「闪」） */
@@ -74,6 +83,50 @@
 .mdw-float-host .milkdown-link-edit{z-index:110}
 /* 斜杠菜单是长列表：限高内部滚动，向上翻转不再顶出视口（曾把首项顶到 -164px，#342） */
 .mdw-float-host .milkdown-slash-menu{max-height:min(420px,60vh);overflow:auto}
+/* 斜杠菜单观感对齐面板（#266）：主题给的是「灰底大圆角 + Noto/Arial + 24px 图标 + 14px 行高」
+   ——与面板的白纸面 / 细线 / 绿色强调 / 12px 字号混在一起像外挂件。这里整套改回面板口径：
+   白面 + --line 细线 + 面板阴影，字体继承 body，图标 18px，行距收紧，hover/选中用强调浅底 */
+.mdw-float-host .milkdown-slash-menu{
+  border:1px solid var(--line,#E4E2DC);border-radius:var(--radius,10px);
+  background:var(--paper,#fff);box-shadow:var(--shadow,0 8px 24px rgba(20,22,26,.12));
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink,#16181C);
+}
+.mdw-float-host .milkdown-slash-menu .tab-group{
+  padding:6px 6px 0;border-bottom:1px solid var(--line,#E4E2DC);
+}
+.mdw-float-host .milkdown-slash-menu .tab-group ul{padding:0;gap:2px}
+.mdw-float-host .milkdown-slash-menu .tab-group ul li{
+  padding:5px 9px;border-radius:6px;font-size:12px;font-weight:600;line-height:18px;
+  color:var(--ink-2,#4B515A);
+}
+.mdw-float-host .milkdown-slash-menu .tab-group ul li:hover{background:var(--soft,#F1F0EC)}
+.mdw-float-host .milkdown-slash-menu .tab-group ul li.selected{
+  background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-accent,#2F6F5E);
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups{padding:4px 6px 6px}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group h6{
+  padding:9px 8px 4px;font-size:10.5px;line-height:16px;letter-spacing:.06em;
+  color:var(--faint,#A9AEB4);text-transform:none;
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li{
+  min-width:200px;gap:10px;padding:6px 8px;border-radius:6px;
+  color:var(--ink,#16181C);
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li:hover{background:var(--soft,#F1F0EC)}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li.hover{background:var(--soft,#F1F0EC)}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li.active{
+  background:var(--mdw-accent-soft,#E8F2EE);
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li svg{
+  width:18px;height:18px;color:var(--mid,#838A93);fill:var(--mid,#838A93);flex:none;
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group li > span{
+  font-size:12px;font-weight:500;line-height:18px;
+}
+.mdw-float-host .milkdown-slash-menu .menu-groups .menu-group + .menu-group::before{
+  margin:4px 8px;background:var(--line,#E4E2DC);
+}
 /* 宿主本体不可见不可点；菜单是绝对定位子元素，照常收事件与定位 */
 .mdw-float-host{pointer-events:none}
 .mdw-float-host > *{pointer-events:auto}

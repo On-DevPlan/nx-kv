@@ -1835,7 +1835,7 @@
           "action": {
             "id": "plugin.check",
             "module": "plugin",
-            "summary": "检查外部插件的 npm 来源并登记（包名 + 远端版本）；内置插件不查",
+            "summary": "检查外部插件的更新来源：npm 通道查 npm 并登记，git 通道比对远端分支，来源不明的只读探测；内置插件不查",
             "usage": "plugin check",
             "http": "POST /api/plugins/check"
           },
@@ -2060,7 +2060,7 @@
           "action": {
             "id": "plugin.update",
             "module": "plugin",
-            "summary": "从 npm 更新一个已登记的外部插件到最新版（包名取登记里的 npm 来源）",
+            "summary": "把一个外部插件更新到最新（npm 通道重装最新版；git 通道 pull --ff-only 并重建；来源不明的拒绝）",
             "usage": "plugin update",
             "http": "POST /api/plugins/update"
           },

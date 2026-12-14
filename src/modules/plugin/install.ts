@@ -4,9 +4,10 @@
 // git 浅克隆到 $NX_KV_HOME/plugins/repos/<name>。
 //
 // 安全边界：安装任意来源（add）只允许 CLI 调用（action http:null）——装的是第三方代码。
-// 面板能点的 update / remove 只作用于**已登记**的插件：包名取登记里的 npm 来源，不接受
-// 调用方传包名；删除目录也只在 $NX_KV_HOME/plugins 之内。
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+// 面板能点的 update / remove 只作用于已安装的插件：包名取登记 / 插件自己的清单，不接受
+// 调用方传包名；删除目录也只在 $NX_KV_HOME/plugins 之内。update 按更新通道分流
+// （origin.ts）：npm 走 npm install，git 走 pull --ff-only + 重建，来源不明的拒绝并给下一步。
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { badInput } from '../../core/errors.js';
@@ -19,8 +20,80 @@ import {
   upsertExternalRecord,
   type ExternalPluginRecord,
 } from './external.js';
+import {
+  gitFacts,
+  gitRun,
+  originOf,
+  packageNameOfSpec,
+  rememberGitProbe,
+  shortSha,
+  type GitFacts,
+} from './origin.js';
 import { loadPlugins, resetPluginCache } from './registry.js';
-import { clearNpmCache } from './npm.js';
+import { rememberNpmProbe } from './npm.js';
+
+export { packageNameOfSpec } from './origin.js';
+
+/**
+ * npm 按 root package.json 重装会把「手放在安装根里」的插件包一并 prune 掉
+ * （实测 `npm install --prefix root pkg` 连 `--no-save` 都清 extraneous）。
+ * 更新 / 安装前把 node_modules 下的其他插件包备份，装完原样放回——只保插件包，
+ * 不保普通依赖（它们按 lock 重装，本来就不该手工放）。
+ */
+function backupOtherPlugins(root: string, keepPkg: string): { restore: () => void } {
+  const nm = join(root, 'node_modules');
+  const dirs: Array<{ src: string; name: string }> = [];
+  try {
+    for (const entry of readdirSync(nm, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith('@')) {
+        for (const child of readdirSync(join(nm, entry.name), { withFileTypes: true })) {
+          if (!child.isDirectory()) continue;
+          const dir = join(nm, entry.name, child.name);
+          const name = readPluginManifest(dir)?.name;
+          if (name && name !== keepPkg) dirs.push({ src: dir, name: `${entry.name}__${child.name}` });
+        }
+        continue;
+      }
+      const name = readPluginManifest(join(nm, entry.name))?.name;
+      if (name && name !== keepPkg) dirs.push({ src: join(nm, entry.name), name: entry.name });
+    }
+  } catch {
+    return { restore: () => {} }; // 没有 node_modules：无需备份
+  }
+  if (!dirs.length) return { restore: () => {} };
+  const bak = join(root, `.nxkv-plugin-backup-${process.pid}`);
+  rmSync(bak, { recursive: true, force: true });
+  mkdirSync(bak, { recursive: true });
+  const kept: Array<{ from: string; to: string }> = [];
+  for (const d of dirs) {
+    const to = join(bak, d.name);
+    try {
+      cpSync(d.src, to, { recursive: true });
+      kept.push({ from: to, to: d.src });
+    } catch {
+      /* 备份失败的包装完丢失也只是回到改动前的 npm 行为 */
+    }
+  }
+  return {
+    restore: () => {
+      for (const r of kept) {
+        if (!existsSync(r.to)) {
+          try {
+            cpSync(r.from, r.to, { recursive: true });
+          } catch {
+            /* 放不回去：目录已不在，装完的插件清单会如实显示 */
+          }
+        }
+      }
+      try {
+        rmSync(bak, { recursive: true, force: true });
+      } catch {
+        /* 残留目录无害 */
+      }
+    },
+  };
+}
 
 export type PluginSourceKind = 'dir' | 'npm' | 'git';
 
@@ -68,13 +141,6 @@ export function classifySource(raw: string, cwd: string = process.cwd()): Classi
   throw badInput(`无法识别来源「${text}」：传已存在的插件目录 / npm 包名（如 nx-kv-db）/ GitHub 地址`);
 }
 
-/** 从 npm spec 里取包名（兼容 @scope/name@version）。 */
-export function packageNameOfSpec(spec: string): string {
-  const text = spec.replace(/^npm:/i, '');
-  const at = text.indexOf('@', text.startsWith('@') ? 1 : 0);
-  return at > 0 ? text.slice(0, at) : text;
-}
-
 /** 从 git URL 里取仓库名（用于安装目录名）。 */
 export function repoNameOfUrl(url: string): string {
   const clean = url.replace(/[#?].*$/, '').replace(/\/+$/, '');
@@ -114,18 +180,22 @@ function nxkvOf(dir: string): Record<string, any> | null {
   }
 }
 
-/** dist 缺失时按 npm 项目自带的 build 脚本构建（目录 / git 来源用）。 */
-function ensureBuilt(dir: string, noBuild: boolean): void {
+/**
+ * dist 缺失时按 npm 项目自带的 build 脚本构建（目录 / git 来源用）。
+ * force = 产物在但可能已过期（git 拉了新提交），也要重跑 build；depsChanged = 依赖清单变了要重装。
+ */
+function ensureBuilt(dir: string, noBuild: boolean, opts: { force?: boolean; depsChanged?: boolean } = {}): void {
   const nxkv = nxkvOf(dir);
   if (!nxkv || !nxkv.server) throw badInput(`不是 nx-kv 插件包（package.json 缺少 nxkv.server）：${dir}`);
   const server = resolve(dir, String(nxkv.server));
-  if (existsSync(server)) return;
+  if (!opts.force && existsSync(server)) return;
   if (noBuild) throw badInput(`插件产物不存在：${server}（去掉 --no-build 让插件自行构建，或先手动 build）`);
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, any>;
   if (!pkg?.scripts?.build) {
+    if (existsSync(server)) return; // 没有 build 脚本但产物在：随仓库提交的产物，拉完即最新
     throw badInput(`插件产物不存在且没有 build 脚本：${server}`);
   }
-  if (!existsSync(join(dir, 'node_modules'))) {
+  if (opts.depsChanged || !existsSync(join(dir, 'node_modules'))) {
     run('npm', ['install', '--no-audit', '--no-fund'], dir, '安装插件依赖');
   }
   run('npm', ['run', 'build'], dir, '构建插件');
@@ -177,7 +247,12 @@ export async function addExternalPlugin(raw: string, opts: { noBuild?: boolean; 
   } else if (src.kind === 'npm') {
     const root = externalRoot();
     mkdirSync(root, { recursive: true });
-    run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', src.value], root, 'npm 安装插件');
+    const backup = backupOtherPlugins(root, packageNameOfSpec(src.value));
+    try {
+      run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', src.value], root, 'npm 安装插件');
+    } finally {
+      backup.restore();
+    }
     record.dir = findInstalledDir(root, packageNameOfSpec(src.value));
   } else {
     const root = join(externalRoot(), 'repos');
@@ -251,61 +326,132 @@ export interface UpdateExternalResult {
   id: string;
   package: string;
   dir: string;
-  /** 更新前 / 后的 package.json 版本。 */
+  /** 走的更新通道。 */
+  channel: 'npm' | 'git';
+  /** npm：更新前 / 后的 package.json 版本；git：更新前 / 后的 HEAD 短 sha。 */
   from: string;
   to: string;
   /** 进程内 ESM 缓存不会重载新产物：面板 / CLI 都要提示重启 serve 才真正生效。 */
   restartRequired: true;
 }
 
+function readVersion(dir: string): string {
+  try {
+    return String(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version || '');
+  } catch {
+    return '';
+  }
+}
+
+async function loadedIdOf(dir: string): Promise<string> {
+  try {
+    const loaded = await loadPlugins();
+    return loaded.find((l) => resolve(l.info.dir) === resolve(dir))?.plugin?.id || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
- * 从 npm 更新一个已登记的外部插件（只认 npm: 来源；包名取登记里的 npm 来源，不接受调用方传包名）。
- * 更新后清探测缓存并重读清单版本；产物要重启 serve 才会被 import 到。
+ * 更新一个外部插件到最新：按更新通道分流（origin.ts）。
+ * npm 通道装到安装根（包名取登记的 npm 来源 / 插件自己的清单，不接受调用方传包名）；
+ * git 通道在工作区干净时 pull --ff-only 并重建产物；来源不明的拒绝并给下一步。
+ * 更新后清探测缓存；产物要重启 serve 才会被 import 到。
  */
 export async function updateExternalPlugin(raw: string): Promise<UpdateExternalResult> {
   const target = String(raw || '').trim();
   if (!target) throw badInput('用法：nx-kv plugin update <插件 id | 包名 | 目录>');
-  const records = readExternalRecords();
   const targetAbs = resolve(process.cwd(), target);
-  let rec = records.find(
+  const rec = readExternalRecords().find(
     (r) => r.package === target || resolve(r.dir) === targetAbs || r.dir === target || r.source === target,
   );
+  let dir = rec?.dir || '';
+  let source = rec?.source || '';
+  let packageName = rec?.package || '';
   if (!rec) {
+    // 没登记的（安装根扫描 / env 发现）：按加载结果找目录，来源仍只看插件自己。
     const loaded = await loadPlugins();
-    const byId = loaded.find((l) => l.plugin?.id === target && l.info.external);
-    rec = byId ? records.find((r) => resolve(r.dir) === resolve(byId.info.dir)) : undefined;
-  }
-  if (!rec) throw badInput(`没有登记为「${target}」的外部插件（nx-kv plugin list 查看）`);
-  if (!rec.source.startsWith('npm:')) {
-    throw badInput(`插件「${rec.package || rec.dir}」不是 npm 安装的（来源 ${rec.source}），请用 nx-kv plugin add 重新安装`);
-  }
-  const pkg = rec.npm?.package || packageNameOfSpec(rec.source.slice(4));
-  const root = externalRoot();
-  const readVersion = (): string => {
-    try {
-      return String(JSON.parse(readFileSync(join(rec.dir, 'package.json'), 'utf8')).version || '');
-    } catch {
-      return '';
+    const hit = loaded.find(
+      (l) =>
+        l.info.external &&
+        (l.plugin?.id === target || l.info.packageName === target || resolve(l.info.dir) === targetAbs),
+    );
+    if (hit) {
+      dir = hit.info.dir;
+      source = hit.info.source;
+      packageName = hit.info.packageName;
     }
-  };
-  const from = readVersion();
-  mkdirSync(root, { recursive: true });
-  run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', `${pkg}@latest`], root, 'npm 更新插件');
-  const dir = findInstalledDir(root, pkg);
-  const manifest = readPluginManifest(dir);
-  if (!manifest) throw badInput(`更新后插件清单无效（package.json 缺少 nxkv.api / nxkv.server）：${dir}`);
-  rec.dir = dir;
-  rec.package = manifest.name;
-  if (rec.npm) rec.npm = { ...rec.npm, package: manifest.name };
-  upsertExternalRecord(rec);
-  clearNpmCache();
-  resetPluginCache();
-  let id = '';
-  try {
-    const loaded = await loadPlugins();
-    id = loaded.find((l) => resolve(l.info.dir) === resolve(dir))?.plugin?.id || '';
-  } catch {
-    id = '';
   }
-  return { id, package: rec.package, dir, from, to: readVersion(), restartRequired: true };
+  if (!dir) throw badInput(`没有登记为「${target}」的外部插件（nx-kv plugin list 查看）`);
+  const origin = originOf(dir, source, packageName);
+  if (origin.channel === 'git' && origin.git) return updateGitPlugin(dir, origin.git, packageName);
+  if (origin.channel !== 'npm') {
+    throw badInput(`插件「${packageName || dir}」来源不明，无法自动更新：${origin.reason}。${origin.hint}`);
+  }
+
+  const pkg = rec?.npm?.package || origin.ref;
+  const root = externalRoot();
+  const from = readVersion(dir);
+  mkdirSync(root, { recursive: true });
+  const backup = backupOtherPlugins(root, pkg);
+  try {
+    run('npm', ['install', '--prefix', root, '--no-audit', '--no-fund', `${pkg}@latest`], root, 'npm 更新插件');
+  } finally {
+    backup.restore();
+  }
+  const installed = findInstalledDir(root, pkg);
+  const manifest = readPluginManifest(installed);
+  if (!manifest) throw badInput(`更新后插件清单无效（package.json 缺少 nxkv.api / nxkv.server）：${installed}`);
+  const to = readVersion(installed);
+  if (rec) {
+    rec.dir = installed;
+    rec.package = manifest.name;
+    if (rec.npm) rec.npm = { ...rec.npm, package: manifest.name, version: to, checkedAt: new Date().toISOString() };
+    upsertExternalRecord(rec);
+  }
+  resetPluginCache();
+  rememberNpmProbe(pkg, to);
+  return { id: await loadedIdOf(installed), package: manifest.name, dir: installed, channel: 'npm', from, to, restartRequired: true };
+}
+
+/** git 通道更新：工作区（已跟踪文件）干净才 pull --ff-only；拉到新提交后让产物跟上源码。 */
+async function updateGitPlugin(dir: string, git: GitFacts, packageName: string): Promise<UpdateExternalResult> {
+  const dirty = gitRun(dir, ['status', '--porcelain', '--untracked-files=no']).out.trim();
+  if (dirty) {
+    const files = dirty.split(/\r?\n/).slice(0, 5).join('\n');
+    throw badInput(`插件目录有未提交的改动，先提交或 stash 再更新：\n${files}`);
+  }
+  // --no-rebase：用户全局 pull.rebase=true 时 --ff-only 会直接报错，这里只接受快进。
+  const pull = gitRun(dir, ['pull', '--ff-only', '--no-rebase'], 15 * 60 * 1000);
+  if (!pull.ok) {
+    const tail = (pull.err || pull.out).trim().split(/\r?\n/).slice(-6).join('\n');
+    throw badInput(`git 拉取插件仓库失败${tail ? `：\n${tail}` : ''}`);
+  }
+  const after = gitFacts(dir, { force: true })?.head || git.head;
+  if (after !== git.head) {
+    const server = String(nxkvOf(dir)?.server || '');
+    // 产物被 git 跟踪 = 随仓库提交，拉完即最新；没被跟踪 = 现构建的，必须重建。
+    const tracked = !!server && gitRun(dir, ['ls-files', '--error-unmatch', '--', server.replace(/\\/g, '/')]).ok;
+    const depsChanged = !!gitRun(
+      dir,
+      ['diff', '--name-only', git.head, after, '--', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'],
+    ).out.trim();
+    try {
+      ensureBuilt(dir, false, { force: !tracked, depsChanged });
+    } catch (e) {
+      throw badInput(`已拉到 ${shortSha(after)}，但重建产物失败（源码已是新版）：${String((e as Error)?.message || e)}`);
+    }
+  }
+  resetPluginCache();
+  const facts = gitFacts(dir, { force: true });
+  if (facts) rememberGitProbe(facts);
+  return {
+    id: await loadedIdOf(dir),
+    package: readPluginManifest(dir)?.name || packageName,
+    dir,
+    channel: 'git',
+    from: shortSha(git.head),
+    to: shortSha(after),
+    restartRequired: true,
+  };
 }

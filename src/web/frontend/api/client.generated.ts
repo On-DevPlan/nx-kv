@@ -385,7 +385,7 @@ export interface ApiClient {
   preview(input?: z.input<InstanceType<typeof LocaltaskPreviewAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPreviewAction>['run']>>>;
 /** 插件候选条目标准接口（面板列表 / 正文搜索与引用；按插件启用状态聚合） */
   candidates(input?: z.input<InstanceType<typeof PluginCandidatesAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginCandidatesAction>['run']>>>;
-/** 检查外部插件的 npm 来源并登记（包名 + 远端版本）；内置插件不查 */
+/** 检查外部插件的更新来源：npm 通道查 npm 并登记，git 通道比对远端分支，来源不明的只读探测；内置插件不查 */
   pluginCheck(input?: z.input<InstanceType<typeof PluginCheckAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginCheckAction>['run']>>>;
 /** 取当前 topic 的完整上下文（插件缺东西时自行请求） */
   context(input?: z.input<InstanceType<typeof PluginContextAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginContextAction>['run']>>>;
@@ -413,7 +413,7 @@ export interface ApiClient {
   toolbar(input?: z.input<InstanceType<typeof PluginToolbarAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginToolbarAction>['run']>>>;
 /** 列出已登记仓库的目录（插件页用） */
   tree(input: z.input<InstanceType<typeof PluginTreeAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginTreeAction>['run']>>>;
-/** 从 npm 更新一个已登记的外部插件到最新版（包名取登记里的 npm 来源） */
+/** 把一个外部插件更新到最新（npm 通道重装最新版；git 通道 pull --ff-only 并重建；来源不明的拒绝） */
   pluginUpdate(input: z.input<InstanceType<typeof PluginUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginUpdateAction>['run']>>>;
 /** 读某个 scope 的入口可见性 / 顺序 / 默认入口（管理页用） */
   visibility(input: z.input<InstanceType<typeof PluginVisibilityAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginVisibilityAction>['run']>>>;

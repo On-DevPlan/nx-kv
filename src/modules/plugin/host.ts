@@ -22,6 +22,7 @@ import { deleteLegacy, getLegacy, legacyKinds } from './repo/legacy.js';
 import { setVersion, versionOf } from './repo/migrations.js';
 import { loadPlugins, type LoadedPlugin } from './registry.js';
 import { externalStatusOf, type RemoteState } from './npm.js';
+import type { UpdateChannel } from './origin.js';
 import { resolvePluginContext } from './context.js';
 
 export interface PluginSummary {
@@ -40,15 +41,24 @@ export interface PluginSummary {
   error: string;
   /** 外部插件（plugin add / 环境变量登记）；设置页可标注来源。 */
   external?: boolean;
-  /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
+  /** 发现来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
   source?: string;
-  /** 登记的 npm 来源包名（外部插件；未登记 = 空串）。 */
+  /** 更新通道：npm / git / unknown（来源不明，无法自动更新）。 */
+  channel?: UpdateChannel;
+  /** 登记的 npm 来源包名（npm 通道；其余为空串）。 */
   npmPackage?: string;
   /** npm 上的最新版本（未登记 / 未检查 = 空串）。 */
   remoteVersion?: string;
   /** 本地版本 vs 远端版本：aligned / outdated / ahead / unknown。 */
   remoteState?: RemoteState;
-  /** 来源前缀（builtin / dir / npm / git / env / home）。 */
+  /** git 通道：远端 URL / 当前分支 / 本机与远端的短 sha。 */
+  gitUrl?: string;
+  gitBranch?: string;
+  localRev?: string;
+  remoteRev?: string;
+  /** unknown 通道：原因 + 下一步。 */
+  originHint?: string;
+  /** 发现来源前缀（builtin / dir / npm / git / env / home）。 */
   sourceKind?: string;
   /** 面板可点的「更新」/「卸载」。 */
   canUpdate?: boolean;

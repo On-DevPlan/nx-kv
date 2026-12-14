@@ -15,8 +15,9 @@
   color:var(--mid,#8A8578);background:var(--soft,#F1F0EC);
 }
 .plugin-set-tag.is-ext{color:var(--mdw-accent,#2F6F5E);background:transparent;border:1px solid var(--mdw-accent-line,#CFE0DA)}
-/* 外部插件的 npm 来源行 + 版本对齐状态 */
+/* 外部插件的更新来源行（npm / git / 来源不明）+ 对齐状态 */
 .plugin-set-remote{font-size:11px;color:var(--mid,#8A8578);margin-top:4px;line-height:1.6}
+.plugin-set-remote.is-unknown{color:var(--ink-2,#4B515A)}
 .plugin-set-state{margin-left:6px;padding:0 5px;border-radius:4px;background:var(--soft,#F1F0EC)}
 .plugin-set-state.is-aligned{color:var(--mdw-accent,#2F6F5E)}
 .plugin-set-state.is-outdated{color:var(--danger,#B42318);background:transparent;border:1px solid var(--danger,#B42318)}

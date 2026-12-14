@@ -23,17 +23,25 @@ export interface HostPluginSummary {
   error: string;
   /** 外部插件（plugin add / 环境变量登记）；false = 内置。 */
   external?: boolean;
-  /** 来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
+  /** 发现来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
   source?: string;
-  /** 来源前缀（builtin / dir / npm / git / env / home）。 */
+  /** 发现来源前缀（builtin / dir / npm / git / env / home）。 */
   sourceKind?: string;
-  /** 登记的 npm 来源包名（外部插件；未登记 = 空串）。 */
+  /** 更新通道：npm / git / unknown（来源不明，无法自动更新）。 */
+  channel?: 'npm' | 'git' | 'unknown';
+  /** npm 通道：包名与 npm 上的最新版本（未检查 = 空串）。 */
   npmPackage?: string;
-  /** npm 上的最新版本（未登记 / 未检查 = 空串）。 */
   remoteVersion?: string;
-  /** 本地版本 vs 远端版本：aligned / outdated / ahead / unknown。 */
+  /** 本地版本 vs 远端：aligned / outdated / ahead / unknown。 */
   remoteState?: 'aligned' | 'outdated' | 'ahead' | 'unknown';
-  /** 面板可点的「更新」（npm 安装且本地落后）/「卸载」（已登记）。 */
+  /** git 通道：远端 URL / 当前分支 / 本机与远端的短 sha。 */
+  gitUrl?: string;
+  gitBranch?: string;
+  localRev?: string;
+  remoteRev?: string;
+  /** unknown 通道：原因 + 下一步。 */
+  originHint?: string;
+  /** 面板可点的「更新」（npm 落后 / git 与远端不一致）/「卸载」（已登记）。 */
   canUpdate?: boolean;
   canRemove?: boolean;
 }

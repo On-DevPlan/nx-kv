@@ -3,6 +3,9 @@
 // 「登记 npm 来源」= 往 settings 注册表的对应行写 npm 字段（包名 + 最近一次查到的远端版本）；
 // 没登记过的外部插件（env / home 发现）只进内存缓存，不落盘。
 //
+// 只对 npm 通道（npm: 登记 / 安装根 node_modules 下的包）登记；git 通道比 git 远端，
+// 来源不明的只读探测 npm（给用户一句「npm 上有没有同名包」），不登记——见 origin.ts。
+//
 // 探测走本机 `npm view`（遵循用户 .npmrc 的 registry，不硬编码 registry.npmjs.org）。
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -13,7 +16,19 @@ import {
   type ExternalPluginRecord,
   type NpmOrigin,
 } from './external.js';
+import {
+  cachedGitProbe,
+  originOf,
+  probeGit,
+  shortSha,
+  sourceKindOf,
+  type GitProbe,
+  type Origin,
+  type UpdateChannel,
+} from './origin.js';
 import { loadPlugins, type PluginPackageInfo } from './registry.js';
+
+export { sourceKindOf } from './origin.js';
 
 export interface NpmProbe {
   package: string;
@@ -41,6 +56,12 @@ export function setNpmProbeForTest(fn: NpmProbeFn | null): void {
 
 export function clearNpmCache(): void {
   cache.clear();
+}
+
+/** 更新后回填：刚装上的版本就是刚查到的远端版本，省得面板刷新后又显示「未检查」。 */
+export function rememberNpmProbe(pkg: string, version: string): void {
+  if (!pkg || !version) return;
+  cache.set(pkg, { at: Date.now(), hit: { package: pkg, version, error: '', notFound: false } });
 }
 
 function tail(text: string, lines = 4): string {
@@ -121,11 +142,6 @@ export async function probeNpm(pkg: string, opts: { force?: boolean } = {}): Pro
   return hit;
 }
 
-/** 来源前缀（builtin / dir / npm / git / env / home）。 */
-export function sourceKindOf(source: string): string {
-  return String(source || '').split(':')[0] || '';
-}
-
 export type RemoteState = 'aligned' | 'outdated' | 'ahead' | 'unknown';
 
 /** 本地版本与远端版本的对齐状态；任一侧未知 = unknown。 */
@@ -143,15 +159,24 @@ function recordOf(info: PluginPackageInfo): ExternalPluginRecord | undefined {
 
 /** 设置页 / plugin list 用的外部插件状态（纯读，不触网）。 */
 export interface ExternalStatus {
-  /** 登记的 npm 来源包名（未登记 = 空串）。 */
+  /** 更新通道：npm / git / unknown（来源不明，无法自动更新）。 */
+  channel: UpdateChannel;
+  /** 登记的 npm 来源包名（npm 通道；其余为空串）。 */
   npmPackage: string;
   /** npm 上的最新版本（未登记 / 未检查 = 空串）。 */
   remoteVersion: string;
   /** 本地版本与远端版本是否对齐：aligned / outdated / ahead / unknown。 */
   remoteState: RemoteState;
-  /** 来源前缀（builtin / dir / npm / git / env / home）。 */
+  /** 发现来源前缀（builtin / dir / npm / git / env / home）。 */
   sourceKind: string;
-  /** 面板可点的「更新」：npm 安装且本地落后于远端。 */
+  /** git 通道：远端 URL / 当前分支 / 本机与远端的短 sha。 */
+  gitUrl: string;
+  gitBranch: string;
+  localRev: string;
+  remoteRev: string;
+  /** unknown 通道：原因 + 下一步（一句给用户的话）。 */
+  originHint: string;
+  /** 面板可点的「更新」：npm 通道本地落后于远端 / git 通道本机 HEAD 与远端分支不一致。 */
   canUpdate: boolean;
   /** 面板可点的「卸载」：在注册表里有登记。 */
   canRemove: boolean;
@@ -159,19 +184,53 @@ export interface ExternalStatus {
 
 export function externalStatusOf(info: PluginPackageInfo, localVersion: string): ExternalStatus {
   const rec = recordOf(info);
-  const kind = sourceKindOf(info.source);
-  const pkg = rec?.npm?.package || '';
-  const cached = !pkg && info.external ? cache.get(info.packageName)?.hit : undefined;
-  const remote = rec?.npm?.version || cached?.version || '';
-  const remoteState = remoteStateOf(localVersion, remote);
-  return {
-    npmPackage: pkg || (cached?.version ? info.packageName : ''),
-    remoteVersion: remote,
-    remoteState,
-    sourceKind: kind,
-    canUpdate: !!rec && kind === 'npm' && remoteState === 'outdated',
+  const base = {
+    channel: 'unknown' as UpdateChannel,
+    npmPackage: '',
+    remoteVersion: '',
+    remoteState: 'unknown' as RemoteState,
+    sourceKind: sourceKindOf(info.source),
+    gitUrl: '',
+    gitBranch: '',
+    localRev: '',
+    remoteRev: '',
+    originHint: '',
+    canUpdate: false,
     canRemove: !!rec,
   };
+  if (!info.external) return base; // 内置插件随 nx-kv 一起更新，没有自己的通道
+  const origin = originOf(info.dir, info.source, info.packageName);
+  const channel = origin.channel;
+  if (channel === 'npm') {
+    const pkg = rec?.npm?.package || origin.ref;
+    const remote = rec?.npm?.version || cache.get(pkg)?.hit.version || '';
+    const remoteState = remoteStateOf(localVersion, remote);
+    return { ...base, channel, npmPackage: pkg, remoteVersion: remote, remoteState, canUpdate: remoteState === 'outdated' };
+  }
+  if (channel === 'git' && origin.git) {
+    const hit = cachedGitProbe(info.dir);
+    const remoteHead = hit?.remoteHead || '';
+    const remoteState: RemoteState = !remoteHead ? 'unknown' : remoteHead === origin.git.head ? 'aligned' : 'outdated';
+    return {
+      ...base,
+      channel,
+      remoteState,
+      gitUrl: origin.git.url,
+      gitBranch: origin.git.branch,
+      localRev: shortSha(origin.git.head),
+      remoteRev: shortSha(remoteHead),
+      canUpdate: remoteState === 'outdated',
+    };
+  }
+  // 来源不明：npm 探测结果只用来把「下一步」说具体，不改变通道。
+  const hit = cache.get(info.packageName)?.hit;
+  let next = `点「检查更新」确认 npm 上有没有同名包。${origin.hint}`;
+  if (hit?.version) {
+    next = `npm 上有 ${info.packageName} v${hit.version}，改从 npm 安装：nx-kv plugin add ${info.packageName}`;
+  } else if (hit) {
+    next = `${hit.error}。${origin.hint}`;
+  }
+  return { ...base, originHint: `${origin.reason}。${next}` };
 }
 
 export interface CheckRow {
@@ -180,8 +239,12 @@ export interface CheckRow {
   package: string;
   dir: string;
   source: string;
-  /** 探测结果；登记成功时 npm 非空。 */
+  /** 更新通道。 */
+  channel: UpdateChannel;
+  /** npm 探测结果；登记成功时 npm 非空。 */
   npm: NpmOrigin | null;
+  /** git 远端探测结果（git 通道）。 */
+  git: GitProbe | null;
   /** 探测失败 / 包不存在的原因。 */
   error: string;
   /** 本次结果是否已写进注册表。 */
@@ -189,8 +252,8 @@ export interface CheckRow {
 }
 
 /**
- * 检查全部外部插件的 npm 来源：查到就登记（包名 + 远端版本 + 检查时间），
- * 404 就注销已登记的来源，网络类失败保留原登记不动。
+ * 按更新通道检查全部外部插件：npm 通道查 npm 并登记（包名 + 远端版本 + 检查时间，
+ * 404 注销、网络类失败保留原登记）；git 通道比对远端分支 tip；来源不明的只读探测 npm。
  */
 export async function checkExternalPlugins(opts: { force?: boolean } = {}): Promise<CheckRow[]> {
   const loaded = await loadPlugins();
@@ -199,34 +262,52 @@ export async function checkExternalPlugins(opts: { force?: boolean } = {}): Prom
   const hits = await Promise.all(
     loaded
       .filter((l) => l.info.external)
-      .map(async (l) => {
+      .map(async (l): Promise<{ l: (typeof loaded)[number]; rec?: ExternalPluginRecord; origin: Origin; pkg: string; npm: NpmProbe | null; git: GitProbe | null }> => {
         const rec = records.find((r) => resolve(r.dir) === resolve(l.info.dir));
-        const pkg = rec?.npm?.package || rec?.package || l.info.packageName;
-        return { l, rec, pkg, hit: await probeNpm(pkg, opts) };
+        const origin = originOf(l.info.dir, l.info.source, l.info.packageName);
+        if (origin.channel === 'git') {
+          return { l, rec, origin, pkg: l.info.packageName, npm: null, git: await probeGit(l.info.dir, opts) };
+        }
+        const pkg = origin.channel === 'npm' ? rec?.npm?.package || origin.ref : l.info.packageName;
+        return { l, rec, origin, pkg, npm: await probeNpm(pkg, opts), git: null };
       }),
   );
   const now = new Date().toISOString();
   let dirty = false;
-  for (const { l, rec, pkg, hit } of hits) {
+  for (const { l, rec, origin, pkg, npm: hit, git } of hits) {
     const base = {
       id: l.plugin?.id || '',
       package: pkg,
       dir: l.info.dir,
       source: l.info.source,
+      channel: origin.channel,
     };
+    if (origin.channel === 'git') {
+      const error = git ? git.error : '目录不是 git 仓库根或没有远端';
+      rows.push({ ...base, npm: null, git, error, registered: false });
+      continue;
+    }
+    if (!hit) continue;
+    const registrable = origin.channel === 'npm' && !!rec;
     if (hit.version) {
-      if (rec) {
+      if (rec && registrable) {
         rec.npm = { package: pkg, version: hit.version, checkedAt: now };
         dirty = true;
       }
-      rows.push({ ...base, npm: { package: pkg, version: hit.version, checkedAt: now }, error: '', registered: !!rec });
+      rows.push({ ...base, npm: { package: pkg, version: hit.version, checkedAt: now }, git: null, error: '', registered: registrable });
       continue;
     }
-    if (hit.notFound && rec?.npm) {
+    if (hit.notFound && origin.channel === 'npm' && rec?.npm) {
       delete rec.npm;
       dirty = true;
     }
-    rows.push({ ...base, npm: rec?.npm || null, error: hit.error, registered: false });
+    rows.push({
+      ...base,
+      npm: origin.channel === 'npm' ? rec?.npm || null : null,
+      git: null,
+      error: hit.error,
+      registered: false,
+    });
   }
   if (dirty) writeExternalRecords(records);
   return rows;

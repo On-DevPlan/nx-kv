@@ -1,4 +1,4 @@
-// 设置 → 插件：内置 / 外部清单 + 全局开关 + npm 来源检查 / 更新 / 卸载 + 打开插件自管理页。
+// 设置 → 插件：内置 / 外部清单 + 全局开关 + 更新来源检查 / 更新 / 卸载 + 打开插件自管理页。
 // 插件自管理页由插件 client bundle 注册在左下角 sfoot，这里只做导航。
 import { useApp } from '../../app-context.jsx';
 import { Button } from '../../components/button/index.jsx';
@@ -12,13 +12,14 @@ import { refreshPluginUi, type HostPluginSummary } from '../../plugin-host/loade
 import { checkPlugins, removePlugin, updatePlugin } from './api.js';
 import '../../plugin-host/style.css';
 
-/** 来源前缀 → 标签文案（外部插件标「外部 · <来源>」，内置标「内置」）。 */
-const SOURCE_LABEL: Record<string, string> = {
-  dir: '目录',
+/**
+ * 更新通道 → 标签文案。外部插件只按「它跟随什么更新」标：npm / git；
+ * 两者都确定不了的如实标「来源不明」（具体发现来源在标签的 title 里）。
+ */
+const CHANNEL_LABEL: Record<string, string> = {
   npm: 'npm',
   git: 'git',
-  env: '环境变量',
-  home: '安装根',
+  unknown: '来源不明',
 };
 
 /** 本地版本 vs 远端版本的对齐文案（判定在后端，前端只渲染）。 */
@@ -29,8 +30,19 @@ const REMOTE_LABEL: Record<string, string> = {
   unknown: '未检查',
 };
 
+/** git 通道没有版本可比：本机 HEAD 与远端分支 tip 不一致只说明「不一样」，方向要 pull 才知道。 */
+const GIT_STATE_LABEL: Record<string, string> = {
+  aligned: '已对齐',
+  outdated: '与远端不一致',
+  unknown: '未检查',
+};
+
 function msgOf(e: unknown): string {
   return String((e as Error)?.message || e);
+}
+
+function shortUrl(url: string): string {
+  return String(url || '').replace(/^https?:\/\//, '').replace(/\.git$/i, '');
 }
 
 /** 插件自带图标：<img> 直出包内 SVG；加载失败落回通用「编排」图标。 */
@@ -49,12 +61,31 @@ function PluginIcon({ url }: { url?: string }): ReactNode {
   );
 }
 
-/** 外部插件的 npm 来源行：包名 + 远端版本 + 是否对齐。 */
+/** 外部插件的更新来源行：按通道渲染 npm 版本对齐 / git 提交对齐 / 来源不明的下一步。 */
 function RemoteLine({ plugin }: { plugin: HostPluginSummary }): ReactNode {
+  const channel = plugin.channel || 'unknown';
+  if (channel === 'unknown') {
+    return (
+      <div className="plugin-set-remote is-unknown">
+        来源不明，无法自动更新{plugin.originHint ? `：${plugin.originHint}` : ''}
+      </div>
+    );
+  }
+  const state = plugin.remoteState || 'unknown';
+  if (channel === 'git') {
+    return (
+      <div className="plugin-set-remote" title={plugin.gitUrl || ''}>
+        git: {shortUrl(plugin.gitUrl || '')}
+        {plugin.gitBranch ? ` · ${plugin.gitBranch}` : ''}
+        {` · 本机 ${plugin.localRev || '?'}`}
+        {plugin.remoteRev ? ` · 远端 ${plugin.remoteRev}` : ''}
+        <span className={`plugin-set-state is-${state}`}>{GIT_STATE_LABEL[state] || state}</span>
+      </div>
+    );
+  }
   if (!plugin.npmPackage) {
     return <div className="plugin-set-remote">未登记 npm 来源（点「检查更新」查 npm）</div>;
   }
-  const state = plugin.remoteState || 'unknown';
   return (
     <div className="plugin-set-remote">
       npm: {plugin.npmPackage}
@@ -89,10 +120,13 @@ export default function PluginsSection() {
       const rows = await checkPlugins(force);
       await refetch();
       const failed = rows.filter((r) => r.error).length;
+      const unknown = rows.filter((r) => r.channel === 'unknown').length;
       toast(
         failed
-          ? `已检查 ${rows.length} 个外部插件，${failed} 个没查到 npm 来源`
-          : `已检查并登记 ${rows.length} 个外部插件的 npm 来源`,
+          ? `已检查 ${rows.length} 个外部插件，${failed} 个没查到来源`
+          : unknown
+            ? `已检查 ${rows.length} 个外部插件，其中 ${unknown} 个来源不明、无法自动更新`
+            : `已检查 ${rows.length} 个外部插件的 npm / git 来源`,
       );
     } catch (e) {
       toast(`检查失败：${msgOf(e)}`);
@@ -101,7 +135,7 @@ export default function PluginsSection() {
     }
   }, [refetch, toast]);
 
-  // 首次进来且有外部插件：自动查一次 npm（吃后端 5 分钟缓存），否则远端版本永远停在「未检查」。
+  // 首次进来且有外部插件：自动查一次来源（吃后端 5 分钟缓存），否则远端状态永远停在「未检查」。
   useEffect(() => {
     if (loading || autoChecked.current || !hasExternal) return;
     autoChecked.current = true;
@@ -119,9 +153,12 @@ export default function PluginsSection() {
 
   const onUpdate = (plugin: HostPluginSummary) =>
     guard(async () => {
+      const isGit = plugin.channel === 'git';
       const ok = await dialog({
         title: `更新「${plugin.name}」`,
-        message: `从 npm 拉取 ${plugin.npmPackage} 的最新版（本机 v${plugin.version || '?'} → 远端 v${plugin.remoteVersion || '?'}）重装？更新后要重启 nx-kv serve 才生效。`,
+        message: isGit
+          ? `从 git 远端 ${plugin.gitUrl || ''} 拉取 ${plugin.gitBranch || '当前分支'} 的最新提交（本机 ${plugin.localRev || '?'} → 远端 ${plugin.remoteRev || '?'}）并重新构建？目录里有未提交的改动时会拒绝。更新后要重启 nx-kv serve 才生效。`
+          : `从 npm 拉取 ${plugin.npmPackage} 的最新版（本机 v${plugin.version || '?'} → 远端 v${plugin.remoteVersion || '?'}）重装？更新后要重启 nx-kv serve 才生效。`,
         okText: '更新',
       });
       if (!ok) return;
@@ -129,7 +166,11 @@ export default function PluginsSection() {
       try {
         const r = await updatePlugin(plugin.id);
         await refetch();
-        toast(`已更新到 v${r?.to || '?'}，重启 nx-kv serve 后生效`);
+        toast(
+          r?.channel === 'git'
+            ? `已更新到 ${r?.to || '?'}（git），重启 nx-kv serve 后生效`
+            : `已更新到 v${r?.to || '?'}，重启 nx-kv serve 后生效`,
+        );
       } catch (e) {
         toast(`更新失败：${msgOf(e)}`);
       } finally {
@@ -170,7 +211,7 @@ export default function PluginsSection() {
       </div>
       {hasExternal ? (
         <div className="plugin-set-bar">
-          <span className="muted">外部插件的 npm 来源与远端版本由本机 npm 查询后登记。</span>
+          <span className="muted">外部插件跟随它的 npm 包或 git 仓库更新；来源不明的无法自动更新。</span>
           <Button
             variant="secondary"
             small
@@ -186,7 +227,7 @@ export default function PluginsSection() {
       <div className="plugin-set-list">
         {plugins.map((plugin) => {
           const hasManage = !!pluginUiOf(plugin.id)?.sidebar?.length;
-          const kind = plugin.sourceKind || '';
+          const channel = plugin.channel || 'unknown';
           return (
             <div className="plugin-set-row" key={plugin.id}>
               <div className="plugin-set-main">
@@ -201,7 +242,7 @@ export default function PluginsSection() {
                     className={'plugin-set-tag' + (plugin.external ? ' is-ext' : '')}
                     title={plugin.source || ''}
                   >
-                    {plugin.external ? `外部 · ${SOURCE_LABEL[kind] || kind || '未知来源'}` : '内置'}
+                    {plugin.external ? `外部 · ${CHANNEL_LABEL[channel] || channel}` : '内置'}
                   </span>
                 </div>
                 <div className="plugin-set-desc">

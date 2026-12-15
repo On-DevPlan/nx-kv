@@ -8,11 +8,12 @@ import type { Prefs } from '../../types.js';
 import type { DialogFn, PopMenuItem } from '../popup/index.js';
 import type { SideRow } from './model.js';
 import { ensureQueueAndGo } from './queue-nav.js';
-import { pinPatch } from './pin.js';
+import { isPinned, pinPatch, unpinPatch } from './pin.js';
 
 /** rowMenuItems 的入参（菜单内容按行类型装配）。 */
 export interface RowMenuArgs {
   row: SideRow;
+  prefs?: Partial<Prefs>;
   patchPrefs?: (patch: Partial<Prefs> | ((prev: Prefs) => Partial<Prefs>)) => void;
   onNavigate?: (hash: string) => void;
   onDataChanged?: () => void;
@@ -21,13 +22,33 @@ export interface RowMenuArgs {
   dialog: DialogFn;
 }
 
+async function openInExplorer(row: SideRow, toast: (msg: string) => void): Promise<void> {
+  const id = String(row.repoId || row.key || '');
+  if (!id) {
+    toast('这个仓库没有可打开的目录');
+    return;
+  }
+  try {
+    await api('/api/repos/open', { method: 'POST', body: { id } });
+  } catch (err) {
+    toast('打开目录失败: ' + (err as Error).message);
+  }
+}
+
 /** 仓库行 / 看板行的菜单项 */
-export function rowMenuItems({ row, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog }: RowMenuArgs): PopMenuItem[] {
+export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog }: RowMenuArgs): PopMenuItem[] {
   if (row.type === 'repo') {
+    const pinned = isPinned(prefs, row);
     return [
       // 没队列的仓库也能进详情：先建队列再跳（幂等，见 queue-nav.js）
       { label: '打开详情', icon: 'folder', onClick: () => ensureQueueAndGo({ row, onNavigate, refreshLocal, toast }) },
-      { label: '置顶', icon: 'pin', onClick: () => patchPrefs?.((prev) => pinPatch(prev, row)) },
+      { label: '在文件资源管理器中打开', icon: 'open', onClick: () => void openInExplorer(row, toast) },
+      'sep',
+      {
+        label: pinned ? '取消置顶' : '置顶',
+        icon: pinned ? 'pin-filled' : 'pin',
+        onClick: () => patchPrefs?.((prev) => (pinned ? unpinPatch(prev, row) : pinPatch(prev, row))),
+      },
     ];
   }
 

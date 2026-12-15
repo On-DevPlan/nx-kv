@@ -1,13 +1,21 @@
 // #271：行菜单去掉「归入看板 / 移入分区」，置顶补丁在命名空间聚焦时写 ns.items、其余视图写 order。
+// #272：置顶可取消（还原原位），仓库行可直接在文件资源管理器中打开。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pinPatch } from '../../src/web/frontend/components/sidebar/pin.js';
+import { isPinned, pinPatch, unpinPatch } from '../../src/web/frontend/components/sidebar/pin.js';
 import { rowMenuItems } from '../../src/web/frontend/components/sidebar/row-menu.jsx';
 
 const NS = [
   { id: 'ns_data', name: '数据', items: ['k/alpha', 'k/beta', 'board:b1'] },
   { id: 'ns_misc', name: '杂项', items: ['k/alpha', 'k/gamma'] },
 ];
+
+const repoRow = (key) => ({ type: 'repo', key, name: key, pending: 0, claimed: 0, waiting: false });
+
+/** 应用一层 Partial<Prefs> 补丁（与 updatePrefs 的浅合并同口径） */
+function apply(prefs, patch) {
+  return { ...prefs, ...patch };
+}
 
 test('#271 pinPatch：命名空间聚焦时把条目提到当前分区首位，其它分区不动', () => {
   const patch = pinPatch({ order: [], namespaces: NS, focusNs: 'ns_data' }, { type: 'repo', key: 'k/beta' });
@@ -47,16 +55,91 @@ test('#271 pinPatch：聚焦分区不含该条目时只写 order', () => {
   assert.equal(patch.namespaces, undefined);
 });
 
-test('#271 仓库行菜单只留「打开详情 / 置顶」，不再有归入与移入分区', () => {
+test('#272 分区视图：置顶后菜单变「取消置顶」，取消后回到原位', () => {
+  const row = repoRow('k/beta');
+  const base = { order: ['k/gamma', 'k/beta'], namespaces: NS, focusNs: 'ns_data' };
+  assert.equal(isPinned(base, row), false);
+
+  const pinned = apply(base, pinPatch(base, row));
+  assert.equal(isPinned(pinned, row), true);
+  assert.deepEqual(pinned.namespaces[0].items, ['k/beta', 'k/alpha', 'board:b1']);
+  assert.deepEqual(pinned.order, ['k/beta', 'k/gamma']);
+
+  const unpinned = apply(pinned, unpinPatch(pinned, row));
+  assert.equal(isPinned(unpinned, row), false);
+  assert.deepEqual(unpinned.namespaces[0].items, ['k/alpha', 'k/beta', 'board:b1'], '分区内还原到原下标');
+  assert.deepEqual(unpinned.order, ['k/gamma', 'k/beta'], 'order 还原到原下标');
+  assert.equal(unpinned.pinPrev && unpinned.pinPrev['k/beta'], undefined, '记档清掉');
+});
+
+test('#272 平铺 / 运行中视图：置顶后取消，order 还原', () => {
+  const row = repoRow('k/delta');
+  const base = { order: ['k/alpha', 'k/gamma'] };
+  const pinned = apply(base, pinPatch(base, row));
+  assert.equal(isPinned(pinned, row), true, 'order 首位 = 已置顶');
+  assert.deepEqual(pinned.order, ['k/delta', 'k/alpha', 'k/gamma']);
+  const unpinned = apply(pinned, unpinPatch(pinned, row));
+  assert.equal(isPinned(unpinned, row), false);
+  assert.deepEqual(unpinned.order, ['k/alpha', 'k/gamma']);
+});
+
+test('#272 旧存盘没有 pinPrev：取消置顶也能把条目从首位挪走', () => {
+  const row = repoRow('k/beta');
+  const legacy = { order: ['k/beta', 'k/alpha'], namespaces: [{ id: 'ns_data', name: '数据', items: ['k/beta', 'k/alpha'] }], focusNs: 'ns_data' };
+  assert.equal(isPinned(legacy, row), true);
+  const unpinned = apply(legacy, unpinPatch(legacy, row));
+  assert.equal(isPinned(unpinned, row), false);
+  assert.deepEqual(unpinned.namespaces[0].items, ['k/alpha', 'k/beta']);
+});
+
+test('#272 仓库行菜单：打开详情 / 文件资源管理器 / 置顶（或取消置顶）', () => {
   const noop = () => {};
-  const items = rowMenuItems({
-    row: { type: 'repo', key: 'k/alpha', name: 'alpha', pending: 0, claimed: 0, waiting: false },
-    toast: noop,
-    dialog: async () => null,
-  });
-  const labels = items.filter((x) => typeof x === 'object').map((x) => x.label);
-  assert.deepEqual(labels, ['打开详情', '置顶']);
+  const plain = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: [] }, toast: noop, dialog: async () => null });
+  const labels = plain.filter((x) => typeof x === 'object').map((x) => x.label);
+  assert.deepEqual(labels, ['打开详情', '在文件资源管理器中打开', '置顶']);
   assert.ok(!labels.some((l) => l.includes('归入') || l.includes('移入') || l.includes('移出')));
+
+  const pinned = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: ['k/alpha'] }, toast: noop, dialog: async () => null });
+  const pinnedLabels = pinned.filter((x) => typeof x === 'object').map((x) => x.label);
+  assert.ok(pinnedLabels.includes('取消置顶'), JSON.stringify(pinnedLabels));
+  assert.ok(!pinnedLabels.includes('置顶'), JSON.stringify(pinnedLabels));
+});
+
+test('#272 文件资源管理器项：按 repoId 调 repo.open；失败走 toast', async () => {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (path, init) => {
+    calls.push({ path, init });
+    return { json: async () => ({ ok: true, data: { opened: 'D:/x' } }) };
+  };
+  try {
+    const items = rowMenuItems({
+      row: { ...repoRow('k/alpha'), repoId: 'repo_1' },
+      prefs: {},
+      toast: () => {},
+      dialog: async () => null,
+    });
+    const item = items.find((x) => typeof x === 'object' && x.label === '在文件资源管理器中打开');
+    assert.ok(item, '菜单项存在');
+    await item.onClick();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].path, '/api/repos/open');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[0].init.body), { id: 'repo_1' });
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  const toasts = [];
+  globalThis.fetch = async () => ({ json: async () => ({ ok: false, error: 'repo 不存在' }) });
+  try {
+    const items = rowMenuItems({ row: { ...repoRow('k/alpha'), repoId: 'bad' }, prefs: {}, toast: (m) => toasts.push(m), dialog: async () => null });
+    await items.find((x) => typeof x === 'object' && x.label === '在文件资源管理器中打开').onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(toasts[0] && toasts[0].includes('打开目录失败'), JSON.stringify(toasts));
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('#271 看板行菜单不再有移入/移出分区', () => {

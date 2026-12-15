@@ -299,7 +299,7 @@ export default function Sidebar({
       x: e.clientX,
       y: e.clientY,
       items: rowMenuItems({
-        row, patchPrefs, onNavigate,
+        row, prefs, patchPrefs, onNavigate,
         onDataChanged: refreshRepos, refreshLocal, toast, dialog,
       }),
     });

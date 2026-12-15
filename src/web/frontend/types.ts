@@ -150,6 +150,8 @@ export interface Prefs {
   footTabs?: string[];
   /** #328：已「移入更多」的条目 id——从 sfoot 隐藏，经 sfoot 底部「…」面板访问；空 = 不显示「…」 */
   footMore?: string[];
+  /** #272：置顶前的原位（取消置顶时还原 order 与分区 items）；键形同 order */
+  pinPrev?: Record<string, { orderIdx: number; nsId?: string; nsIdx?: number }>;
   /** #379：自定义快捷键（命令 id → 规范键位，如 Mod+S）；缺省项回默认表 */
   keymap?: Record<string, string>;
   /** #379：是否允许 Ctrl+滚轮（及 Ctrl +/-/0）缩放页面；默认 true */

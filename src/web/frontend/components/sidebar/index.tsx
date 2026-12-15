@@ -418,9 +418,13 @@ export default function Sidebar({
                 {row.claimed > 0 && (
                   <span className="cnt doing" title={`本组正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
                 )}
-                <span className="cnt" title={`待领取 ${row.pending} · 成员 ${row.count} 个`}>
-                  {row.pending > 0 ? row.pending : row.count}
-                </span>
+                {/* 尾徽标：有待领取就报待领取，否则报成员数——但紧跟在「跑 N」后面时
+                    成员数会被读成待领取数，那时干脆不显示（#269） */}
+                {(row.pending > 0 || row.claimed === 0) && (
+                  <span className="cnt" title={`待领取 ${row.pending} · 成员 ${row.count} 个`}>
+                    {row.pending > 0 ? row.pending : row.count}
+                  </span>
+                )}
                 <span className="more" role="button" tabIndex={-1} aria-label="看板菜单"
                   onClick={(e) => openRowMenu(e, row)}>
                   <Icon name="dots" size={13} />

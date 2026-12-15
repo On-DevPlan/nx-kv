@@ -93,6 +93,11 @@
 
 .setp-note { font-size: 11px; color: var(--faint); line-height: 1.65; }
 
+/* 快捷键行（#378）：键帽沿用全局 kbd 样式，只排两两一组的节奏 */
+.setp-keys { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.setp-keys-what { margin: 0 10px 0 3px; font-size: 11px; color: var(--faint); }
+.setp-keys-what:last-child { margin-right: 0; }
+
 /* 文档清理：孤儿清单（失绑时间 / 剩余天数 / 空壳或有正文） */
 .setp-gc-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .setp-gc-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

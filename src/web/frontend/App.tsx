@@ -36,6 +36,7 @@ import { usePluginUiLoader } from './plugin-host/loader.js';
 import { findGroupTask } from './modules/board/board-view.js';
 import { installAttachmentPreview } from './modules/md/lightbox.js';
 import { installSaveShortcut } from './modules/save-shortcut.js';
+import { installSettingsShortcut } from './modules/settings-shortcut.js';
 // 统一滚动条（components/scroll/）：应用级装一次 → 全站滚动容器「滚动时才渐显」，
 // 不需要给每个容器补样式、也不需要在业务面板里各写一份监听。
 import { installScrollbarFade } from './components/scroll/index.js';
@@ -494,6 +495,10 @@ export default function App() {
     }),
     [resetLayout, model]
   );
+
+  // Ctrl/⌘+,：打开/聚焦设置浮窗（settings-shortcut.ts）。监听只装一次，model 走 ref 现读——
+  // 跟着 model 重装监听，会在按键那一拍漏掉事件。
+  useEffect(() => installSettingsShortcut(() => openSettingsPanel(modelRef.current)), []);
 
   const appValue = useMemo<AppValue>(
     () => ({

@@ -173,6 +173,9 @@ export default function SettingsPanel() {
             {prefs?.defaultFolded ? '开' : '关'}
           </button>
         </div>
+        <div className="setp-note">
+          只影响下次打开面板时的初始状态；当前侧栏的收起/展开随时可点侧栏头部按钮切换，不受此开关影响。
+        </div>
         <div className="setp-row">
           <span>布局</span>
           <Button
@@ -189,6 +192,21 @@ export default function SettingsPanel() {
           >
             重置为初始两栏
           </Button>
+        </div>
+        <div className="setp-row">
+          <span>快捷键</span>
+          <span className="setp-keys">
+            <kbd>Ctrl/⌘</kbd>
+            <kbd>,</kbd>
+            <span className="setp-keys-what">打开或聚焦本设置</span>
+            <kbd>Ctrl/⌘</kbd>
+            <kbd>S</kbd>
+            <span className="setp-keys-what">保存当前面板</span>
+          </span>
+        </div>
+        <div className="setp-row">
+          <span>界面缩放</span>
+          <span className="setp-note">用浏览器缩放（Ctrl+滚轮，或 Ctrl+加号/减号）整体放大，面板按视口自适应</span>
         </div>
       </>
     ),

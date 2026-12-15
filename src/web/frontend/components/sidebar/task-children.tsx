@@ -228,7 +228,7 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
           <button
             key={`${row.topicKey || row.key}:t:${t.id}`}
             type="button"
-            className={'trow child task-child' + (isCurrent ? ' is-current' : '')}
+            className={'trow child task-child' + (isCurrent ? ' is-current' : '') + (activeOnly && t.status === 'pending' ? ' is-pending' : '')}
             aria-current={isCurrent ? 'true' : undefined}
             title={isCurrent ? '中间页正在编辑这条任务' : undefined}
             onMouseEnter={(e) => hp.open('task:' + String(t.id), e.currentTarget)}

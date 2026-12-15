@@ -42,6 +42,11 @@ function rowIcon(row: SideRow): string {
   return row.repoType === 'ref' ? 'repo-ref' : 'repo';
 }
 
+/** 计数徽标文案：同一行同时有「跑 N」时补「等」字头——两个数字并排才不会被读混（#269） */
+function pendingCount(n: number, alongsideRunning: boolean): string {
+  return alongsideRunning ? `等 ${n}` : String(n);
+}
+
 /** Sidebar 入参（壳层唯一的数据入口）。 */
 interface SidebarProps {
   /** 开发仓库（type != ref） */
@@ -418,13 +423,15 @@ export default function Sidebar({
                 {row.claimed > 0 && (
                   <span className="cnt doing" title={`本组正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
                 )}
-                {/* 尾徽标：有待领取就报待领取，否则报成员数——但紧跟在「跑 N」后面时
-                    成员数会被读成待领取数，那时干脆不显示（#269） */}
-                {(row.pending > 0 || row.claimed === 0) && (
+                {/* 尾徽标：运行中视图只报待领取（为 0 就不显示成员数，免得被读成待领取）；
+                    其它视图维持原口径「有待领取报待领取，否则报成员数」 */}
+                {row.pending > 0 ? (
                   <span className="cnt" title={`待领取 ${row.pending} · 成员 ${row.count} 个`}>
-                    {row.pending > 0 ? row.pending : row.count}
+                    {pendingCount(row.pending, row.claimed > 0)}
                   </span>
-                )}
+                ) : !activeView ? (
+                  <span className="cnt" title={`待领取 ${row.pending} · 成员 ${row.count} 个`}>{row.count}</span>
+                ) : null}
                 <span className="more" role="button" tabIndex={-1} aria-label="看板菜单"
                   onClick={(e) => openRowMenu(e, row)}>
                   <Icon name="dots" size={13} />
@@ -470,7 +477,9 @@ export default function Sidebar({
                 {row.claimed > 0 && (
                   <span className="cnt doing" title={`正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
                 )}
-                {row.pending > 0 && <span className="cnt" title={`待领取 ${row.pending}`}>{row.pending}</span>}
+                {row.pending > 0 && (
+                  <span className="cnt" title={`待领取 ${row.pending}`}>{pendingCount(row.pending, row.claimed > 0)}</span>
+                )}
                 {waitTag(row, 'agent 等待回填中')}
                 <span
                   className="more" role="button" tabIndex={-1} aria-label="行菜单"

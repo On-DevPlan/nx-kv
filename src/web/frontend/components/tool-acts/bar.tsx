@@ -20,6 +20,9 @@ export interface ToolActsBarProps {
   disabled?: Record<string, boolean | undefined>;
   /** 覆盖模块表 label（如「更多 (3)」） */
   labels?: Record<string, string | undefined>;
+  /** 按实例隐藏的模块项：动作依赖运行时上下文（如 #375「移出本组」只在分组视图有意义），
+   *  编排存储不受影响——别的实例 / 换了上下文照样渲染。 */
+  hide?: Record<string, boolean | undefined>;
   /** 插件动作点击时传给插件的页面上下文（主题定位）。 */
   pluginCtx?: PretaskContext;
   className?: string;
@@ -42,6 +45,7 @@ export default function ToolActsBar({
   titles = {},
   disabled = {},
   labels = {},
+  hide = {},
   pluginCtx,
   className = '',
 }: ToolActsBarProps) {
@@ -72,8 +76,8 @@ export default function ToolActsBar({
     };
   }, [moreOpen]);
 
-  const barItems = layout.filter((x) => onBarOf(kind, x));
-  const moreItems = layout.filter((x) => inMoreOf(kind, x));
+  const barItems = layout.filter((x) => !hide[x.id] && onBarOf(kind, x));
+  const moreItems = layout.filter((x) => !hide[x.id] && inMoreOf(kind, x));
 
   const labelOf = (id: string) => labels[id] || metaOf(kind, id).label || id;
   /** 插件贡献的动作（模块项带 pluginId）。 */

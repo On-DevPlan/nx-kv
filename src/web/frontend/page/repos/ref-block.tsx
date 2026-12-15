@@ -10,7 +10,7 @@ import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import Pager, { usePager } from '../../components/pager.jsx';
 import { DocsEntry } from './repo-table.js';
 import type { BoardRecord, RefBackLink, RefCheckMap, RepoActs, RepoRecord } from './repo-table.js';
-import { IconEdit, IconOpen, IconSync, IconTrash, IconUnlink } from './icons.jsx';
+import { IconEdit, IconOpen, IconSync, IconTrash } from './icons.jsx';
 import { scrollPageTo } from './scroll-row.js';
 
 /** #219：参考仓库表一页多少个（每行都带工具区与绑定 chips，别一次全挂上） */
@@ -162,6 +162,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                 <td className="rp-acts rp-acts-wrap">
                   {/* #216：参考仓库行与开发仓库行同一套工具区（kind=repos-row-ref）——
                       高频动作上栏、「绑定…」收进「更多」，配置与开发仓库行共享一份。 */}
+                  {/* #375：分组视图的「移出本组」同样收进「更多」；非分组视图按实例隐藏。 */}
                   <ToolActsBar
                     kind="repos-row-ref"
                     renderers={{
@@ -176,19 +177,17 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                       open: () => acts.open(r),
                       del: () => acts.del(r),
                       bind: () => onBind(r),
+                      unbind: isGroup && group ? () => onUnbindGroup(r, group.id) : undefined,
                     }}
                     titles={{
                       sync: '拉取最新（git fetch / pull）',
                       open: '在文件管理器中打开',
                       bind: '管理它绑在哪些组 / 仓库',
                       del: '删除参考仓库登记（磁盘文件不受影响）',
+                      unbind: '只从这个分组摘除（不影响其它分组）',
                     }}
+                    hide={{ unbind: !(isGroup && group) }}
                   />
-                  {isGroup && group ? (
-                    <Button small danger title="只从这个分组摘除（不影响其它分组）" onClick={() => onUnbindGroup(r, group.id)}>
-                      <span className="rp-btn-ico"><IconUnlink size={12} /></span>移出本组
-                    </Button>
-                  ) : null}
                 </td>
               </tr>
             );

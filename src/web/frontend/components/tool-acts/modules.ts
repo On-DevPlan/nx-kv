@@ -116,6 +116,8 @@ export const REPOS_MODULES: ToolModule[] = [
 // 仓库表**行内**动作（#148）：开发仓库（repos-row）与参考仓库（repos-row-ref）共用一份布局。
 // #216：同步/打开/编辑/删除上栏，绑定… 收进「更多」；「对齐 remote」是开发仓库专有（only），
 // 参考仓库侧不渲染。
+// #375：组视图的「移出本组」也收进「更多」——只在分组视图有意义，页面侧按实例 hide，
+// 编排里仍是普通模块项（可拖上栏）。
 export const REPOS_ROW_MODULES: ToolModule[] = [
   { id: 'sync', label: '同步', icon: 'refresh', section: 'bar', only: ['repos-row-ref'] },
   { id: 'edit', label: '编辑', icon: 'edit', section: 'bar' },
@@ -124,6 +126,7 @@ export const REPOS_ROW_MODULES: ToolModule[] = [
   { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
   { id: 'remote', label: '对齐 remote', icon: 'remote', section: 'more', menuGroup: 'repo', only: ['repos-row'] },
   { id: 'bind', label: '绑定…', icon: 'link', section: 'more', menuGroup: 'repo', only: ['repos-row-ref'] },
+  { id: 'unbind', label: '移出本组', icon: 'unlink', section: 'more', menuGroup: 'repo' },
 ];
 
 /** 布局作用域：#216 同作用域 = 同一份 localStorage 配置。 */

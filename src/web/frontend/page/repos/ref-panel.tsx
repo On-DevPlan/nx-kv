@@ -282,7 +282,8 @@ export default function RefPanel({
                   </td>
                   <td className="rp-acts rp-acts-wrap">
                     {/* #216：与开发仓库行 / 参考仓库区块同一套工具区（kind=repos-row-ref），
-                        配置共享：同步/编辑/打开/删除上栏，「绑定…」收进「更多」。 */}
+                        配置共享：同步/编辑/打开/删除上栏，「绑定…」收进「更多」。
+                        #375 的「移出本组」在面板里没有「本组」上下文（摘除走绑定 chips），整列隐藏。 */}
                     <ToolActsBar
                       kind="repos-row-ref"
                       renderers={{
@@ -304,6 +305,7 @@ export default function RefPanel({
                         bind: '管理它绑在哪些组 / 仓库',
                         del: '删除参考仓库登记（磁盘文件不受影响）',
                       }}
+                      hide={{ unbind: true }}
                     />
                   </td>
                 </tr>

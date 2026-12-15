@@ -102,3 +102,38 @@ describe('插件工具区动作', () => {
     expect(await screen.findByText('插件炸了')).toBeInTheDocument();
   });
 });
+
+describe('按实例隐藏（hide）', () => {
+  beforeEach(() => {
+    stubFetch();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // #375：「移出本组」默认在 repos-row 的「更多」里；hide 后本实例不再出现（其他实例不受影响）
+  it('hide 的项不进「更多」菜单，未隐藏的同菜单项照常出现', async () => {
+    render(
+      <ToastProvider>
+        <ToolActsBar kind="repos-row" hide={{ unbind: true }} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /更多/ }));
+    expect(await screen.findByText('对齐 remote')).toBeInTheDocument();
+    expect(screen.queryByText('移出本组')).not.toBeInTheDocument();
+  });
+
+  it('不传 hide 时，默认收纳项照常出现在「更多」里', async () => {
+    render(
+      <ToastProvider>
+        <ToolActsBar kind="repos-row" />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /更多/ }));
+    expect(await screen.findByText('移出本组')).toBeInTheDocument();
+  });
+});

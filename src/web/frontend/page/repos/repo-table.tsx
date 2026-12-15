@@ -13,7 +13,7 @@ import { BindTags, type BindTagItem } from '../../components/bindings/bind-tags.
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import Pager, { usePager } from '../../components/pager.jsx';
 import type { RepoRow, BoardRow } from '../../types.js';
-import { IconEdit, IconOpen, IconTrash, IconUnlink } from './icons.jsx';
+import { IconEdit, IconOpen, IconTrash } from './icons.jsx';
 import { scrollPageTo } from './scroll-row.js';
 
 /** #219：仓库表一页多少个（行里有文档 chips / 参考 chips，整页只挂这么多行） */
@@ -337,7 +337,8 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
       )}
       <td className={'rp-acts' + (mode === 'group' ? ' rp-acts-wrap' : '')}>
         {/* #148：行内动作编排化（kind=repos-row，同一套工具区组件）。
-            分组视图多一枚「移出本组」——只摘这一组的归属，仓库本体与其它分组不受影响。 */}
+            #375：分组视图的「移出本组」收进行内「更多」——只摘这一组的归属，
+            仓库本体与其它分组不受影响；非分组视图没有「本组」可言，按实例隐藏。 */}
         <ToolActsBar
           kind="repos-row"
           renderers={{
@@ -351,18 +352,15 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
             open: () => acts.open(r),
             del: () => acts.del(r),
             remote: () => acts.remote(r),
+            unbind: mode === 'group' && filterBoard ? () => acts.unbindBoard?.(r, filterBoard.id) : undefined,
           }}
           titles={{
             remote: 'key 与远程 git 地址对齐',
             del: '删除仓库登记（磁盘文件不受影响）',
+            unbind: '只从这个分组摘除（不影响仓库本体与其它分组）',
           }}
+          hide={{ unbind: !(mode === 'group' && filterBoard) }}
         />
-        {mode === 'group' && filterBoard ? (
-          <Button small danger title="只从这个分组摘除（不影响仓库本体与其它分组）"
-            onClick={() => acts.unbindBoard?.(r, filterBoard.id)}>
-            <span className="rp-btn-ico"><IconUnlink size={12} /></span>移出本组
-          </Button>
-        ) : null}
       </td>
     </tr>
   );

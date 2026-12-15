@@ -192,7 +192,7 @@ export default function SidebarFoot({
           </button>
         ))}
       </div>
-      {/* 左下角「更多」栏目（#254）：整行入口 + 拖拽落点 + 已收起计数；#360 设置入口在其右端。 */}
+      {/* 左下角「更多」栏目（#254）：整行入口 + 拖拽落点；#360 设置入口在其右端。 */}
       <div className="sfoot-bar">
         <button
           type="button"
@@ -207,7 +207,6 @@ export default function SidebarFoot({
         >
           <span className="gico"><Icon name="dots" size={14} /></span>
           <span className="nm">更多</span>
-          {more.length ? <span className="cnt" title={`已收起 ${more.length} 项`}>{more.length}</span> : null}
         </button>
         {onSettings && (
           <button type="button" className="iconbtn" title="设置（浮动面板）" aria-label="设置" onClick={onSettings}>

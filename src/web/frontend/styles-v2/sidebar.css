@@ -330,13 +330,7 @@
 }
 .sfoot-more:hover { background: var(--soft); color: var(--ink); }
 .sfoot-more .gico { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--mid, #8A8F98); }
-/* #360 美观评审修正：nm 不再整行拉伸——「已收起 N」徽标贴回「更多」标签旁，
-   不再悬在标签与齿轮之间两不管 */
 .sfoot-more .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sfoot-more .cnt {
-  flex: none; font-size: 10.5px; line-height: 16px; padding: 0 6px; border-radius: 8px;
-  color: var(--ink-2); background: var(--soft-2);
-}
 /* #330/#254：拖条目到「更多」栏目 = 收起——整行淡青绿底 + 描边，提示「松手就收进来」 */
 .sfoot-more[data-drop="into"] {
   color: var(--mdw-accent, #2F6F5E); border-color: color-mix(in srgb, var(--mdw-accent, #2F6F5E) 45%, transparent);

@@ -4,7 +4,7 @@
 // 本文件是**纯前端视图模型**，没有任何后端消费方。
 
 // 任务状态词表与谓词：前后端共用同一份实现（src/shared/task-status.js）。
-import { isPending } from '../../../../shared/task-status.js';
+import { isPending, isClaimed } from '../../../../shared/task-status.js';
 import type { BoardRow, LocalTask, LocalTopic } from '../../types.js';
 
 
@@ -137,6 +137,26 @@ export function projectTasks(tasks: LocalTask[] = []): LocalTask[] {
 /** 项目走向的待领取数 */
 export function projectPending(tasks: LocalTask[] = []): number {
   return projectTasks(tasks).filter(isPendingRow).length;
+}
+
+/** 服务端 isClaimed（shared/task-status.js）的前端同款——「正在跑」 */
+export function isClaimedRow(t: LocalTask): boolean {
+  return isClaimed(t);
+}
+
+/** 项目走向的进行中数（组任务剔除，与 projectPending 同口径） */
+export function projectClaimed(tasks: LocalTask[] = []): number {
+  return projectTasks(tasks).filter(isClaimedRow).length;
+}
+
+/**
+ * 在飞任务（待领取 + 已领取）：运行中视图的列表基底。
+ * 已领取在前（新的在上，正在跑的才是主角），待领取保持队列原序（= 领取优先级）。
+ * **不做走向过滤**——项目/组两种口径由调用方先分好（projectTasks / boardTasks）。
+ */
+export function inFlightTasks(tasks: LocalTask[] = []): LocalTask[] {
+  const live = (Array.isArray(tasks) ? tasks : []).filter((t) => !t.deletedAt && !t.migratedTo);
+  return [...live.filter(isClaimedRow).reverse(), ...live.filter(isPendingRow)];
 }
 
 /** 组的三种身份（id / key / name 都认——面板创建写 id，手写 frontmatter 可能给 key/name） */

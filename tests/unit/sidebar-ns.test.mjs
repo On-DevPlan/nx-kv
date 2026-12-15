@@ -53,6 +53,43 @@ test('#174 运行中视图：只显示有任务（待领取/等待中）的仓�
   assert.ok(!list.includes('three'), '没任务的不出现');
 });
 
+// ─── #269 运行中视图要覆盖「正在跑」────────────────────────────────
+//
+// 只数待领取时，任务一被领走（pending=0、claimed=1）整个仓库就从视图里消失，
+// 用户看不到谁在跑什么。claimed 必须并入过滤，且与 pending 同走向口径。
+test('#269 运行中视图：只有已领取（在跑）任务的仓库也在', () => {
+  const topicsRunning = [
+    { key: 'tk2', repo: { id: 'r2' }, pending: 0, claimed: 1, waiting: false, tasks: [{ id: 9, status: 'claimed' }] },
+    { key: 'tk3', repo: { id: 'r3' }, pending: 0, claimed: 0, waiting: false, tasks: [{ id: 10, status: 'done' }] },
+  ];
+  const t = buildTree(repos, boards, topicsRunning, { focusNs: ACTIVE_KEY }, '');
+  const list = names(t);
+  assert.ok(list.includes('two'), '有在跑任务的仓库在');
+  assert.ok(!list.includes('three'), '只有历史任务的仓库不出现');
+});
+
+test('#269 在跑计数按走向分流：组任务的 claimed 记组行，不记项目行', () => {
+  const topicsRunning = [
+    {
+      key: 'tk1',
+      repo: { id: 'r1' },
+      pending: 0,
+      claimed: 1,
+      waiting: false,
+      tasks: [
+        { id: 11, status: 'claimed' }, // 纯项目任务
+        { id: 12, status: 'claimed', boardMark: 'b1' }, // 本组的组任务
+      ],
+    },
+  ];
+  const t = buildTree(repos, boards, topicsRunning, { focusNs: ACTIVE_KEY }, '');
+  const repoRow = t.rows.find((r) => r.type === 'repo' && r.name === 'one');
+  const boardRow = t.rows.find((r) => r.type === 'board');
+  assert.equal(repoRow.claimed, 1, '项目行只数纯项目任务');
+  assert.equal(boardRow.claimed, 1, '组行只数指向本组的组任务');
+  assert.ok(names(t).includes('组一'), '组里有在跑任务 → 组行出现在运行中视图');
+});
+
 test('#178 概览：脏 items（分区 id / 未分组标记 / 不存在的 key）渲染时被忽略', () => {
   const prefs = {
     namespaces: [

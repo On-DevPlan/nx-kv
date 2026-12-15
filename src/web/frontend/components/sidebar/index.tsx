@@ -18,7 +18,7 @@ import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
 import { api } from '../../api/client.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey } from './model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, ACTIVE_KEY } from './model.js';
 import type { SideRow, SideTree } from './model.js';
 import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
@@ -108,6 +108,10 @@ export default function Sidebar({
   // sfoot 条目清单（#351：常态即可拖拽排序，编辑态已下线）
   const footItems = useFootItems(prefs);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
+  // #269：运行中视图默认全展开（要看的是「谁在跑什么」），单行收起记在这里，不动常态的 expanded
+  const [activeCollapsed, setActiveCollapsed] = useState<Set<string>>(() => new Set());
+  // 搜索时模型会平铺（不按视图过滤），这里也就别套运行中的展开/裁剪口径
+  const activeView = String(prefs.focusNs || '') === ACTIVE_KEY && !kw.trim();
   const treeRef = useRef<HTMLDivElement | null>(null);
 
   // 树模型：算崩了也**不能**让侧栏整块变空白（#194）——退回上一版成功的行，
@@ -209,6 +213,24 @@ export default function Sidebar({
     });
   }, []);
 
+  /** 行当前是否展开：运行中视图默认全展开，只认「被单行收起」的集合（常态 expanded 原样保留） */
+  const isRowOpen = (key: string) => (activeView ? !activeCollapsed.has(key) : expanded.has(key));
+  const toggleRowOpen = useCallback(
+    (key: string) => {
+      if (!activeView) {
+        toggleExpanded(key);
+        return;
+      }
+      setActiveCollapsed((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+    },
+    [activeView, toggleExpanded]
+  );
+
   // #178：分区装配（操作 + 成员选择弹窗 + 候选）全部收在 use-sidebar-ns（纯显示态）
   const nsOps = useSidebarNs({ patchPrefs, toast, dialog, setMenu, repos, boards, namespaces: prefs.namespaces });
   const { nsForm, setNsForm, addFor, setAddFor, candidatesFor, manageOpen, setManageOpen, observeOpen, setObserveOpen, labelOf, setFocusNs, reorderNs, removeNs, renameNs, newNsAndMove, addToNs, removeItemFromNs, dropToCurrent, openNsMenu, toggleNsCollapse, moveToNs, removeFromNs } = nsOps;
@@ -234,11 +256,11 @@ export default function Sidebar({
   const toggleRow = useCallback(
     (row: SideRow) => {
       // #251：仓库行 / 组行都可展开（按 topicKey / board id 记）
-      toggleExpanded(
+      toggleRowOpen(
         row.type === 'board' ? 'board:' + String(row.id || row.key) : (row.topicKey || row.key)
       );
     },
-    [onNavigate, toggleExpanded]
+    [onNavigate, toggleRowOpen]
   );
 
   // ─── 键盘导航：↑↓ 在可见行间移动（序 = 渲染序），Enter 打开，Esc 退出 ───
@@ -352,7 +374,7 @@ export default function Sidebar({
           const rowKey = row.type === 'board' ? 'board:' + String(row.id) : row.key;
           if ((row.type === 'repo' || row.type === 'board') && hiddenByNs.has(rowKey)) return null;
           // 组行也可展开（与仓库行同构）：expanded 里用 `board:<id>` 前缀，不与 topicKey 混
-          const boardOpen = row.type === 'board' && expanded.has('board:' + String(row.id || row.key));
+          const boardOpen = row.type === 'board' && isRowOpen('board:' + String(row.id || row.key));
           return (
           row.type === 'ns' ? (
             <NsHeadRow
@@ -393,6 +415,9 @@ export default function Sidebar({
                 <span className="gico"><Icon name="board" /></span>
                 <span className="nm">{row.name}</span>
                 {waitTag(row, '组内有 agent 等待回填')}
+                {row.claimed > 0 && (
+                  <span className="cnt doing" title={`本组正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
+                )}
                 <span className="cnt" title={`待领取 ${row.pending} · 成员 ${row.count} 个`}>
                   {row.pending > 0 ? row.pending : row.count}
                 </span>
@@ -402,7 +427,7 @@ export default function Sidebar({
                 </span>
               </button>
               {boardOpen && (
-                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} />
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} activeOnly={activeView} />
               )}
             </div>
           ) : (
@@ -410,7 +435,7 @@ export default function Sidebar({
               <button
                 className={
                   'trow' + (row.type === 'repo' && row.groupId ? ' child' : '') +
-                  (row.type === 'repo' && expanded.has(row.topicKey ?? '') ? ' open' : '') +
+                  (row.type === 'repo' && isRowOpen(row.topicKey || row.key) ? ' open' : '') +
                   (isActive(row) ? ' active' : '') +
                   (row.pending > 0 ? ' pinned' : '') +
                   (kbIndex === i ? ' kb-focus' : '')
@@ -438,7 +463,10 @@ export default function Sidebar({
                 <span className="nm">
                   {row.name}
                 </span>
-                {row.pending > 0 && <span className="cnt">{row.pending}</span>}
+                {row.claimed > 0 && (
+                  <span className="cnt doing" title={`正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
+                )}
+                {row.pending > 0 && <span className="cnt" title={`待领取 ${row.pending}`}>{row.pending}</span>}
                 {waitTag(row, 'agent 等待回填中')}
                 <span
                   className="more" role="button" tabIndex={-1} aria-label="行菜单"
@@ -448,8 +476,8 @@ export default function Sidebar({
                 </span>
               </button>
               {/* 展开键与 openRow 同源（topicKey，空则退仓库 key）——否则无队列仓库永远展不开 */}
-              {expanded.has(row.topicKey || row.key) && (
-                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} />
+              {isRowOpen(row.topicKey || row.key) && (
+                <TaskChildren row={row} route={route} onNavigate={onNavigate} refreshLocal={refreshLocal} taskScopeOf={taskScopeOf} activeOnly={activeView} />
               )}
             </div>
           )
@@ -467,7 +495,8 @@ export default function Sidebar({
                 </button>
               ) : (
                 // #174：有数据但一行都出不来 = 当前视图（分区 / 运行中）里没有条目，给出路
-                '当前视图没有条目'
+                // #269：运行中空着是有意义的信息（全都跑完了），别让人以为是没数据
+                activeView ? '没有正在跑或待领取的任务' : '当前视图没有条目'
               )}
           </div>
         )}

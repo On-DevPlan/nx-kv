@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree, fmtWaitLeft, fmtDeadlineClock } from '../../src/web/frontend/components/sidebar/model.js';
+import { inFlightTasks } from '../../src/web/frontend/modules/board/board-view.js';
 
 const REPOS = [
   { id: 'r1', key: 'github.com/me/ra', name: 'ra', path: 'D:/w/ra' },
@@ -155,4 +156,19 @@ test('fmtWaitLeft：跨小时带时分秒，过点显示已超时（向上取整
   assert.equal(fmtWaitLeft(NOW + 3_723_000, NOW), '剩 1:02:03');
   assert.equal(fmtWaitLeft(NOW + 500, NOW), '剩 0:01', '不足 1 秒按 1 秒算');
   assert.equal(fmtWaitLeft(NOW - 1, NOW), '已超时');
+});
+
+// #269 运行中视图的任务基底：只留在飞任务（待领取 + 已领取），已领取在前。
+test('#269 inFlightTasks：已领取在前、待领取其次，终态/软删/迁出都不进', () => {
+  const list = [
+    { id: 1, status: 'pending' },
+    { id: 2, status: 'claimed' },
+    { id: 3, status: 'done' },
+    { id: 4, status: 'pending', deletedAt: '2026-12-01 10:00:00' },
+    { id: 5, status: 'pending', migratedTo: 'tk2:9' },
+    { id: 6, status: 'claimed' },
+    { id: 7, status: 'cancelled' },
+  ];
+  assert.deepEqual(inFlightTasks(list).map((t) => t.id), [6, 2, 1], '在跑的最前（新的在上），待领取保持队列原序');
+  assert.deepEqual(inFlightTasks([]), []);
 });

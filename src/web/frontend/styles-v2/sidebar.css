@@ -255,6 +255,8 @@
   color: var(--ink);
 }
 .trow.active .cnt { background: color-mix(in srgb, #2F6F5E 16%, transparent); color: #2F6F5E; }
+/* #269：行级「正在跑」徽标——与任务子行同一套 doing 蓝（写着「跑 N」，和纯数字的待领取区分） */
+.trow .cnt.doing { background: var(--doing-bg); color: var(--doing); font-variant-numeric: tabular-nums; }
 .trow.active .gico, .trow.active .tw, .trow.active .more { color: #2F6F5E; opacity: 0.85; }
 .trow.child { padding-left: 26px; }
 .trow.child.task-child {

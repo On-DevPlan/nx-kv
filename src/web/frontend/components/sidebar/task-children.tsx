@@ -24,7 +24,7 @@ import { createTaskAndOpen } from '../../modules/task/create.js';
 import { useApp } from '../../app-context.jsx';
 import { readGroupProject } from '../../page/group/group-project-memo.js';
 import { statusTone, statusShort } from '../status-tag/model.js';
-import { sortTasksForDisplay, isGroupTask } from '../../modules/board/board-view.js';
+import { sortTasksForDisplay, inFlightTasks, isGroupTask } from '../../modules/board/board-view.js';
 import TaskHoverCard, { useTaskHoverPreview } from '../layout/task-hover-card.jsx';
 import { taskPreviewOf } from '../layout/task-preview.js';
 import type { AppRoute, LocalTask } from '../../types.js';
@@ -36,6 +36,7 @@ import type { AppRoute, LocalTask } from '../../types.js';
 // 兄弟模块类型桥：board-view 尚未类型化（`tasks = []` 默认值把形参推成 never[]），
 // 这里按实际契约声明一次——它毕业成强类型后此桥退化为恒等。
 const sortTasksForDisplayBridge = sortTasksForDisplay as unknown as (tasks: LocalTask[]) => LocalTask[];
+const inFlightTasksBridge = inFlightTasks as unknown as (tasks: LocalTask[]) => LocalTask[];
 
 /** 侧栏默认铺开的任务子行条数。 */
 const SIDE_TASK_LIMIT = 8;
@@ -54,9 +55,11 @@ export interface TaskChildrenProps {
    * 不能拿组行自己的 key 当 scope；定位不到就退回仓库行的 cwd。
    */
   taskScopeOf?: (task: LocalTask) => TaskScope | null;
+  /** #269：运行中视图——只铺在飞任务（已领取在前、待领取其次），不铺历史与新建立口 */
+  activeOnly?: boolean;
 }
 
-export default function TaskChildren({ row, route, onNavigate, refreshLocal, taskScopeOf }: TaskChildrenProps) {
+export default function TaskChildren({ row, route, onNavigate, refreshLocal, taskScopeOf, activeOnly = false }: TaskChildrenProps) {
   const app = useApp();
   const toast = useToast();
   const undoDel = useUndoDelete();
@@ -66,8 +69,8 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
     const list: LocalTask[] = row.type === 'board'
       ? (row.tasks || [])
       : (row.topics || []).flatMap((t) => (t.tasks || []).filter((x) => !x.deletedAt && !isGroupTask(x)));
-    return sortTasksForDisplayBridge(list);
-  }, [row]);
+    return activeOnly ? inFlightTasksBridge(list) : sortTasksForDisplayBridge(list);
+  }, [row, activeOnly]);
   // 导航基址：组 = 组页（#/group/<id>，任务详情带 ?task=）；仓库 = 工作台，
   // 用 **topicKey**（工作台按它找队列），不是仓库 key
   const isBoard = row.type === 'board';
@@ -279,7 +282,8 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
           <span className="nm">收起</span>
         </button>
       )}
-      {isBoard ? (
+      {/* 运行中视图是「看全局」的读态：不给每个主题再挂一条新建入口（把版面留给在飞任务） */}
+      {!activeOnly && (isBoard ? (
         // 直接落一条带本组语义的 plan 任务并打开编辑页；归属项目在编辑页工具区仍可改。
         <button
           type="button"
@@ -305,7 +309,7 @@ export default function TaskChildren({ row, route, onNavigate, refreshLocal, tas
           <span className="gico"><Icon name="plus" size={12} /></span>
           <span className="nm">新建页</span>
         </button>
-      )}
+      ))}
       {taskMenu ? (
         <PopMenu
           x={taskMenu.x}

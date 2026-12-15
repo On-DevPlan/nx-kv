@@ -6,13 +6,13 @@
 // 归属关系就是看板的成员表；侧边栏只保留**纯 UI 偏好**：排序、隐藏、折叠（显示态，非数据）。
 //
 // 「可见序 = 渲染序」是键盘导航的前提：↑↓ 走的就是这份扁平序。
-import { projectPending, isPendingRow, taskInBoard } from '../../modules/board/board-view.js';
+import { projectPending, projectClaimed, isPendingRow, isClaimedRow, taskInBoard } from '../../modules/board/board-view.js';
 import type { BoardRow, LocalTask, LocalTopic, Prefs, RepoRow } from '../../types.js';
 
 /** 「未分组」区的头行 key（不在 namespaces.items 里的条目落这里；不可重命名/删除） */
 export const UNGROUPED_KEY = '__UNGROUPED__';
-/** #174：内置 dynamic 视图「运行中」——只显示有任务（待领取 / 等待中）的仓库与看板。
- *  不是落盘分区（不进 namespaces），由下拉框聚焦。 */
+/** #174/#269：内置 dynamic 视图「运行中」——只显示有任务（待领取 / 正在跑 / 等待中）的
+ *  仓库与看板，并默认展开它们的在飞任务。不是落盘分区（不进 namespaces），由下拉框聚焦。 */
 export const ACTIVE_KEY = '__ACTIVE__';
 /** #179：「全部分区」概览视图（分区头 + 成员平铺，拖动/管理的唯一场所）。默认不是它。 */
 export const ALL_KEY = '__ALL__';
@@ -42,6 +42,8 @@ export interface SideRow {
   summary?: string;
   /** 待领取数（按走向重数；每行都有） */
   pending: number;
+  /** 正在跑的数（status=claimed，按走向重数；每行都有） */
+  claimed: number;
   /** 有 agent 等待回填（每行都有） */
   waiting: boolean;
   /**
@@ -84,6 +86,8 @@ function asList<T>(v: unknown): T[] {
 // 兄弟模块类型桥：board-view 尚未类型化（`tasks = []` 默认值把形参推成 never[]），
 // 这里按实际契约声明一次——它毕业成强类型后此桥退化为恒等。
 const projectPendingBridge = projectPending as unknown as (tasks: LocalTask[] | undefined) => number;
+const projectClaimedBridge = projectClaimed as unknown as (tasks: LocalTask[] | undefined) => number;
+const isClaimedBridge = isClaimedRow as unknown as (t: LocalTask) => boolean;
 
 // ─── 等待窗口（#182：侧栏等待标记要显示时间）─────────────────────────
 //
@@ -203,6 +207,8 @@ export function buildTree(
         // 仓库行徽标 = **项目走向**的待领取之和（#85：组任务走组页，不在项目侧
         // 计数。服务端 topic.pending 是队列真相、含组任务——面板侧按走向重数）
         pending: ts.reduce((n, t) => n + projectPendingBridge(t.tasks), 0),
+        // 同口径数「正在跑」——服务端的 topic.claimed 含组任务，直接用会和 #85 的项目侧徽标分叉
+        claimed: ts.reduce((n, t) => n + projectClaimedBridge(t.tasks), 0),
         waiting: ts.some((t) => t.waiting),
         // 等待标记的倒计时用它（多队列取最早结束的那个窗口）
         waitingDeadlineMs: earliestDeadline(ts.map(topicDeadlineMs)),
@@ -254,6 +260,7 @@ export function buildTree(
       desc: b.desc || '',
       count: memberRepos.length,
       pending: boardTasks.filter(isPendingRow).length,
+      claimed: boardTasks.filter(isClaimedBridge).length,
       waiting: members.some((m) => m.waiting),
       // 组行的等待标记看成员的窗口（取最早结束的那个）
       waitingDeadlineMs: earliestDeadline(members.map((m) => m.waitingDeadlineMs)),
@@ -317,8 +324,15 @@ export function buildTree(
   // #180：旧数据里的 '__ALL__'（已删除的概览）按「未设置」回退到第一个 ns——不再重复显示
   const effective = (focus && focus !== ALL_KEY ? focus : '') || (nsList.length ? nsList[0]!.id : '');
   if (effective === ACTIVE_KEY && !q) {
-    // dynamic「运行中」：有任务（待领取或等待回填）的仓库/看板——替代全部目录总览的用途
-    out.push(...sorted.filter((r) => (r.type === 'repo' || r.type === 'board') && ((r.pending || 0) > 0 || r.waiting)));
+    // dynamic「运行中」：有待领取 / 正在跑 / 等待回填的仓库/看板——替代全部目录总览的用途。
+    // #269：只数待领取会让「领了正在干」的仓库整个消失（领完 pending=0），必须并上 claimed。
+    out.push(
+      ...sorted.filter(
+        (r) =>
+          (r.type === 'repo' || r.type === 'board') &&
+          ((r.pending || 0) > 0 || (r.claimed || 0) > 0 || r.waiting)
+      )
+    );
     return { rows: out, matchCount: 0 };
   }
   // 「全部 topic」视图：所有仓库/分组各一次（不按 ns 分组、不重复）——无分区头
@@ -367,6 +381,7 @@ export function buildTree(
       name: ns.name,
       count: members.length,
       pending: members.reduce((n, m) => n + (m.pending || 0), 0),
+      claimed: members.reduce((n, m) => n + (m.claimed || 0), 0),
       waiting: members.some((m) => m.waiting),
       waitingDeadlineMs: earliestDeadline(members.map((m) => m.waitingDeadlineMs)),
       collapsed: !!ns.collapsed,

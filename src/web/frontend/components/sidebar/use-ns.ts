@@ -30,9 +30,6 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     [patchPrefs]
   );
 
-  const rowKeyOf = (row: SideRow): string =>
-    row.type === 'board' ? 'board:' + String(row.id) : String(row.key || '');
-
   const toggleNsCollapse = useCallback(
     (nsId: string) => {
       // #174：「未分组」不是真分区——折叠态走 prefs.nsUngroupedOpen（默认折叠）
@@ -72,19 +69,6 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     (nsId: string) => withNs((list) => list.filter((n) => n.id !== nsId)),
     [withNs]
   );
-  const moveToNs = useCallback(
-    (row: SideRow, nsId: string) => {
-      const k = rowKeyOf(row);
-      if (!k) return;
-      withNs((list) => {
-        const arr = list.map((n) => ({ ...n, items: n.items.filter((x) => x !== k) }));
-        const t = arr.find((n) => n.id === nsId);
-        if (t) t.items.push(k);
-        return arr;
-      });
-    },
-    [withNs]
-  );
   /** #180：把条目加入命名空间——**允许多归属**（同一 topic 可同时在多个 ns 里），
    *  只做本 ns 内去重，不从其它 ns 挪走。 */
   const addToNs = useCallback(
@@ -102,19 +86,6 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     [withNs]
   );
 
-  const removeFromNs = useCallback(
-    (row: SideRow) => {
-      const k = rowKeyOf(row);
-      if (!k) return;
-      // #180：多归属——只从当前这份（nsId）spaces 移除，其它命名空间不受影响
-      const nsId = (row as SideRow & { nsId?: string }).nsId;
-      withNs((list) => list.map((n) => {
-        if (nsId && n.id !== nsId) return n;
-        return n.items.includes(k) ? { ...n, items: n.items.filter((x) => x !== k) } : n;
-      }));
-    },
-    [withNs]
-  );
   /** #256：管理弹窗里按**条目键**移除（无需 SideRow——键形与 items 一致：'board:<id>' | '<仓库key>'）。
       只从指定分区移除，登记与其它分区不受影响。 */
   const removeItemFromNs = useCallback(
@@ -182,5 +153,5 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     [dialog, removeNs, toggleNsCollapse, toggleNsPinned]
   );
 
-  return { nsForm, setNsForm, toggleNsCollapse, moveToNs, addToNs, removeFromNs, removeItemFromNs, newNsAndMove, renameNs, openNsMenu, setFocusNs, reorderNs, removeNs };
+  return { nsForm, setNsForm, toggleNsCollapse, addToNs, removeItemFromNs, newNsAndMove, renameNs, openNsMenu, setFocusNs, reorderNs, removeNs };
 }

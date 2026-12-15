@@ -3,89 +3,31 @@
 //
 // 只回答「菜单里有什么」——怎么弹、怎么关、键盘怎么走，在 components/popup 的 PopMenu；
 // 菜单项点了之后改什么，由调用方传进来的回调决定。
-//
-// **菜单操作的是真实数据**：看板归属走 board assign（仓库页的那套看板），
-// 「＋」菜单是登记仓库 / 新建看板——不再有「本地分组」这种只活在浏览器里的东西。
 import { api } from '../../api/client.js';
-import type { BoardRow, Prefs, SidebarNs } from '../../types.js';
+import type { Prefs } from '../../types.js';
 import type { DialogFn, PopMenuItem } from '../popup/index.js';
 import type { SideRow } from './model.js';
 import { ensureQueueAndGo } from './queue-nav.js';
+import { pinPatch } from './pin.js';
 
 /** rowMenuItems 的入参（菜单内容按行类型装配）。 */
 export interface RowMenuArgs {
   row: SideRow;
-  prefs: Partial<Prefs>;
   patchPrefs?: (patch: Partial<Prefs> | ((prev: Prefs) => Partial<Prefs>)) => void;
   onNavigate?: (hash: string) => void;
-  boards?: BoardRow[] | null;
   onDataChanged?: () => void;
   refreshLocal?: () => Promise<void>;
   toast: (msg: string) => void;
   dialog: DialogFn;
-  /** #167：namespace 分区清单与归属操作（条目菜单的「移入/移出分区」） */
-  namespaces?: SidebarNs[];
-  onMoveToNs?: (row: SideRow, nsId: string, nsName: string) => void;
-  onRemoveFromNs?: (row: SideRow) => void;
-  onNewNsFor?: (row: SideRow) => void;
 }
 
-/** 仓库行 / 看板行 / 全局池行的菜单项 */
-export function rowMenuItems({ row, prefs, patchPrefs, onNavigate, boards, onDataChanged, refreshLocal, toast, dialog, namespaces, onMoveToNs, onRemoveFromNs, onNewNsFor }: RowMenuArgs): PopMenuItem[] {
-  // #167：分区归属操作（repo / board 行通用）。当前所在分区由 items 反查。
-  const nsList = Array.isArray(namespaces) ? namespaces : [];
-  const rowKey = row.type === 'board' ? 'board:' + String(row.id) : String(row.key || '');
-  // #180：概览里成员行带 nsId（同一 topic 可在多个 ns）——「从本空间移出」只移除当前这份
-  const currentNs = (row.nsId && nsList.find((n) => n.id === row.nsId))
-    || nsList.find((n) => n.items.includes(rowKey));
-  const nsSection: PopMenuItem[] = nsList.length || currentNs ? [
-    'sep',
-    // 移入分区（排除当前所在）
-    ...nsList
-      .filter((n) => n.id !== currentNs?.id)
-      .map((n) => ({
-        label: `移入分区「${n.name}」`,
-        icon: 'flow',
-        onClick: () => onMoveToNs?.(row, n.id, n.name),
-      })),
-    ...(onNewNsFor
-      ? [{ label: '新建分区并移入…', icon: 'plus', onClick: () => onNewNsFor?.(row) }]
-      : []),
-    ...(currentNs && onRemoveFromNs
-      ? [{ label: `从「${currentNs.name}」移出`, icon: 'x', onClick: () => onRemoveFromNs?.(row) }]
-      : []),
-  ] : [];
-
+/** 仓库行 / 看板行的菜单项 */
+export function rowMenuItems({ row, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog }: RowMenuArgs): PopMenuItem[] {
   if (row.type === 'repo') {
-    const boardList = boards || [];
-    // 归属看板上带 key（看板的成员按 key 存）
-    const inBoard = (b: BoardRow) => (row.boards || []).some((x) => x.key === b.key || x.id === b.id);
-    const assign = async (b: BoardRow, remove: boolean) => {
-      try {
-        await api('/api/boards/assign', {
-          method: 'POST',
-          body: remove
-            ? { key: row.key, board: b.key || b.id, remove: true }
-            : { key: row.key, board: b.key || b.id },
-        });
-        if (onDataChanged) onDataChanged();
-      } catch (err) {
-        // catch 变量是 unknown：只取 message
-        toast('归属变更失败: ' + (err as Error).message);
-      }
-    };
     return [
       // 没队列的仓库也能进详情：先建队列再跳（幂等，见 queue-nav.js）
       { label: '打开详情', icon: 'folder', onClick: () => ensureQueueAndGo({ row, onNavigate, refreshLocal, toast }) },
-      { label: '置顶', icon: 'pin', onClick: () => patchPrefs?.({ order: [row.key, ...(prefs.order || []).filter((k) => k !== row.key)] }) },
-      'sep',
-      ...boardList.map((b) => ({
-        label: (inBoard(b) ? '✓ ' : '') + (inBoard(b) ? '移出「' : '归入「') + b.name + '」',
-        icon: 'folder',
-        onClick: () => assign(b, inBoard(b)),
-      })),
-      'sep',
-      ...nsSection,
+      { label: '置顶', icon: 'pin', onClick: () => patchPrefs?.((prev) => pinPatch(prev, row)) },
     ];
   }
 
@@ -93,7 +35,6 @@ export function rowMenuItems({ row, prefs, patchPrefs, onNavigate, boards, onDat
     return [
       { label: '在仓库页打开该看板', icon: 'repo', onClick: () => onNavigate?.('#/repos') },
       'sep',
-      ...nsSection,
       {
         label: '删除看板（成员仓库回到未分组）', icon: 'trash', danger: true, onClick: async () => {
           const ok = await dialog({

@@ -25,9 +25,10 @@ interface SettingsSection {
   icon: string;
 }
 
+// 偏好与工作区合并（#376）：两栏各只剩一条目，分开只多一次导航——
+// 「怎么显示面板」（侧栏默认收起）与「回到初始布局」同属面板外观与行为，归进一个分区。
 const SECTIONS: SettingsSection[] = [
-  { id: 'pref', label: '偏好', icon: 'flow' },
-  { id: 'work', label: '工作区', icon: 'sidebar' },
+  { id: 'pref', label: '偏好', icon: 'sidebar' },
   { id: 'storage', label: '本机存储', icon: 'archive' },
   { id: 'docsCleanup', label: '文档清理', icon: 'archive' },
   { id: 'prompts', label: '提示词模板', icon: 'flow' },
@@ -172,13 +173,6 @@ export default function SettingsPanel() {
             {prefs?.defaultFolded ? '开' : '关'}
           </button>
         </div>
-        {/* #302：面包屑复制已改为两路固定分工（路径钮 = 地址 + 任务号；复制钮 = 访问提示词，
-            队首待领任务自动省 show）——不再有「路径复制偏好」开关。 */}
-      </>
-    ),
-
-    work: (
-      <>
         <div className="setp-row">
           <span>布局</span>
           <Button

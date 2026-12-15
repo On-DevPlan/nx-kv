@@ -23,24 +23,6 @@ export function purgeOrphans(patch: { apply?: boolean; ttlDays?: number } = {}):
   return api('/api/docs/orphans/purge', { method: 'POST', body: patch });
 }
 
-/** 读 localtask 全量（GET /api/localtasks；settings 段带提示词模板与追加模式）。 */
-export function getLocaltaskSettings(): Promise<any> {
-  return api('/api/localtasks');
-}
-
-/** localtask 设置的 patch 形状（驼峰；与 PATCH /api/localtasks/setting 的契约一致）。
-    收窄成具体字段而不是 Record<string,unknown>：#104 的 bug 就是调用方把
-    { method:'PATCH', body:{…} } 整个当 patch 传进来，宽类型查不出来。
-    #152 起提示词模板不可写（正文在插件类里），只剩超时与追加模式两个键。 */
-export interface LocaltaskSettingPatch {
-  timeoutSec?: number;
-}
-
-/** 改 localtask 设置（PATCH /api/localtasks/setting；只剩 timeoutSec——#186 追加模式固定 XML）。 */
-export function saveLocaltaskSettings(patch: LocaltaskSettingPatch): Promise<any> {
-  return api('/api/localtasks/setting', { method: 'PATCH', body: patch });
-}
-
 /**
  * 提示词插件注册表（GET /api/prompt/registry）：
  * `{ groups: { get, check, done }, plugins: [...] }`——时机链 + 每段内置模板正文 +

@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installSettingsShortcut } from '../../src/web/frontend/modules/settings-shortcut.js';
 import { docComboOf } from '../../src/web/frontend/modules/md/doc-keys.js';
+import { setKeyCapture } from '../../src/web/frontend/modules/keymap.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf-8');
@@ -101,9 +102,32 @@ test('卸载后不再响应', () => {
   assert.equal(opened, 0);
 });
 
-test('结构钉：全局入口只认 Ctrl/⌘+,，吞默认行为，弹层里不响应，卸载时摘监听', () => {
+test('可配置键位：换成 Ctrl+K 后只认新键位，旧键位不再触发', () => {
+  let opened = 0;
+  installSettingsShortcut(() => { opened += 1; }, () => 'Mod+K');
+  assert.equal(press({ key: 'k', keyCode: 75 }).prevented, 1);
+  assert.equal(opened, 1);
+  assert.equal(press().prevented, 0, '旧键位 Ctrl+, 不再被吞');
+  assert.equal(opened, 1);
+});
+
+test('录键期间全局快捷键让路（捕获新键位不触发动作）', () => {
+  let opened = 0;
+  installSettingsShortcut(() => { opened += 1; });
+  setKeyCapture(true);
+  try {
+    const e = press();
+    assert.equal(opened, 0);
+    assert.equal(e.prevented, 0);
+  } finally {
+    setKeyCapture(false);
+  }
+});
+
+test('结构钉：全局入口键位走 keymap（默认 Mod+,），吞默认行为，弹层里不响应，卸载时摘监听', () => {
   const src = read('src/web/frontend/modules/settings-shortcut.ts');
-  assert.match(src, /docComboOf\(e\) !== ','/, '只认 Ctrl/⌘+,');
+  assert.match(src, /activeBinding\('settings\.open'\)/, '默认键位来自 keymap');
+  assert.match(src, /matchesBinding\(e, getBinding\(\)\)/, '判定走 keymap 的匹配函数');
   assert.match(src, /e\.preventDefault\(\)/, '浏览器默认行为被拦下');
   assert.match(src, /closest\(SKIP\)/, '弹层里按下不打开设置');
   assert.match(src, /gate\('settings'/, '走节流闸门，连按不叠加');

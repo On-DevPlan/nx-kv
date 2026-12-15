@@ -18,6 +18,8 @@ const DEFAULTS: Prefs = {
   folded: false,    // 侧边栏当前收起态
   defaultFolded: false,  // 进入面板时默认收起侧边栏
   namespaces: [],   // #167 namespace 分区（归属/排序/置顶/折叠——纯显示组织，见 types.SidebarNs）
+  keymap: {},       // #379 自定义快捷键（命令 id → 键位；缺省走 keymap.ts 默认表）
+  wheelZoom: true,  // #379 是否允许 Ctrl+滚轮缩放页面（关 = 拦掉浏览器缩放手势）
 };
 
 // 旧结构里的 groups / dirGroups —— 它们是**独立的假数据**，不迁移、直接丢弃。

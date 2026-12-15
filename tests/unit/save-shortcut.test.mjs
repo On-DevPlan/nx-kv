@@ -34,7 +34,8 @@ test('多页签并排且都没聚焦过 → 宁可不存，也不猜着存', () 
 
 test('结构钉：全局入口在每个页面吞掉默认行为，并把保存转给面板', () => {
   const src = read('src/web/frontend/modules/save-shortcut.ts');
-  assert.match(src, /docComboOf\(e\) !== 's'/, '只认 Ctrl/⌘+S');
+  assert.match(src, /activeBinding\('panel\.save'\)/, '默认键位来自 keymap');
+  assert.match(src, /parseBinding\(getBinding\(\)\)/, '按 keymap 解析保存键位');
   assert.match(src, /e\.preventDefault\(\)/, '浏览器「保存网页」被拦下');
   assert.match(src, /e\.stopPropagation\(\)/, '同一份保存只走一条路（不叠加编辑器 keymap）');
   assert.match(src, /e\.shiftKey.*return/, '「另存为」只吞不存');

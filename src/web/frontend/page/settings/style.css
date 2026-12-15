@@ -93,10 +93,28 @@
 
 .setp-note { font-size: 11px; color: var(--faint); line-height: 1.65; }
 
-/* 快捷键行（#378）：键帽沿用全局 kbd 样式，只排两两一组的节奏 */
-.setp-keys { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-.setp-keys-what { margin: 0 10px 0 3px; font-size: 11px; color: var(--faint); }
-.setp-keys-what:last-child { margin-right: 0; }
+/* 快捷键配置（#379）：标签在左，键帽按钮 + 恢复默认在右 */
+.setp-km-list { display: flex; flex-direction: column; }
+.setp-km-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 0;
+}
+.setp-km-row + .setp-km-row { border-top: 1px solid var(--line); }
+.setp-km-label { color: var(--ink-2); }
+.setp-km-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.setp-km-keys {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper);
+  cursor: pointer;
+}
+.setp-km-keys:hover { border-color: var(--mid); background: var(--soft); }
+.setp-km-hint { font-size: 11.5px; color: var(--mdw-accent, #2F6F5E); }
+.setp-km-reset {
+  border: 0; background: none; padding: 2px 4px; cursor: pointer;
+  font-size: 11px; color: var(--faint);
+}
+.setp-km-reset:hover { color: var(--ink); }
+.setp-km-foot { display: flex; justify-content: flex-end; padding-top: 4px; }
 
 /* 文档清理：孤儿清单（失绑时间 / 剩余天数 / 空壳或有正文） */
 .setp-gc-actions { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -196,7 +214,6 @@
   background:var(--mdw-accent-soft,#E8F2EE);
 }
 .ppt-pill.is-on{color:var(--mdw-accent,#2F6F5E);border-color:var(--mdw-accent-line,#B7D4C8)}
-.ppt-ed-sub{flex:1 1 100%;font-size:11px;color:var(--faint,#8A8578)}
 
 /* 只读说明条（#152：模板正文在插件类里，本页不可编辑） */
 .ppt-ro-note{

@@ -16,6 +16,7 @@ import { Icon } from '../../components/icons.jsx';
 import { Button } from '../../components/button/index.jsx';
 import PromptTemplatesSection from './prompt-templates-section.jsx';
 import PluginsSection from './plugins-section.jsx';
+import ShortcutsSection from './shortcuts-section.jsx';
 import './style.css';
 
 /** 一个设置分区 = 左侧导航的一项 = tab。 */
@@ -29,6 +30,7 @@ interface SettingsSection {
 // 「怎么显示面板」（侧栏默认收起）与「回到初始布局」同属面板外观与行为，归进一个分区。
 const SECTIONS: SettingsSection[] = [
   { id: 'pref', label: '偏好', icon: 'sidebar' },
+  { id: 'keys', label: '快捷键', icon: 'keyboard' },
   { id: 'storage', label: '本机存储', icon: 'archive' },
   { id: 'docsCleanup', label: '文档清理', icon: 'archive' },
   { id: 'prompts', label: '提示词模板', icon: 'flow' },
@@ -173,9 +175,6 @@ export default function SettingsPanel() {
             {prefs?.defaultFolded ? '开' : '关'}
           </button>
         </div>
-        <div className="setp-note">
-          只影响下次打开面板时的初始状态；当前侧栏的收起/展开随时可点侧栏头部按钮切换，不受此开关影响。
-        </div>
         <div className="setp-row">
           <span>布局</span>
           <Button
@@ -194,21 +193,20 @@ export default function SettingsPanel() {
           </Button>
         </div>
         <div className="setp-row">
-          <span>快捷键</span>
-          <span className="setp-keys">
-            <kbd>Ctrl/⌘</kbd>
-            <kbd>,</kbd>
-            <span className="setp-keys-what">打开或聚焦本设置</span>
-            <kbd>Ctrl/⌘</kbd>
-            <kbd>S</kbd>
-            <span className="setp-keys-what">保存当前面板</span>
-          </span>
-        </div>
-        <div className="setp-row">
-          <span>界面缩放</span>
-          <span className="setp-note">用浏览器缩放（Ctrl+滚轮，或 Ctrl+加号/减号）整体放大，面板按视口自适应</span>
+          <span>Ctrl+滚轮缩放</span>
+          <button
+            className={'toggle' + (prefs?.wheelZoom !== false ? ' on' : '')}
+            onClick={() => patchPrefs({ wheelZoom: prefs?.wheelZoom === false })}
+          >
+            <span className="dot" />
+            {prefs?.wheelZoom !== false ? '开' : '关'}
+          </button>
         </div>
       </>
+    ),
+
+    keys: (
+      <ShortcutsSection />
     ),
 
     storage: (
@@ -265,9 +263,7 @@ export default function SettingsPanel() {
             </Button>
           </span>
         </div>
-        <div className="setp-note">
-          孤儿 = 没有任何 ref_bindings 归属的 ref。到期后软删（ref_bodies 保留）；有正文的到期孤儿不自动删，需人工处置。
-        </div>
+        <div className="setp-note">到期空壳软删；有正文不自动删。</div>
         <div className="setp-row">
           <span>
             {orphans

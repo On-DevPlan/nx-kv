@@ -232,14 +232,8 @@ export default function PluginsSection() {
 
   return (
     <>
-      <div className="setp-note">
-        插件开关是全局的；每个主题具体显示哪些入口、点「＋ 新建页」默认触发哪一项，在新建任务下拉的「配置新建页行为…」里编辑。
-      </div>
       {hasExternal ? (
         <div className="plugin-set-bar">
-          <span className="muted">
-            外部插件跟随它的 npm 包或 git 仓库更新；来源不明的无法自动更新，可绑定到它声明的 git 仓库。
-          </span>
           <Button
             variant="secondary"
             small

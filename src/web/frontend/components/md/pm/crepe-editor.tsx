@@ -38,6 +38,7 @@ import AttachPicker, { useAttachPicker } from '../attachments/attach-picker.jsx'
 import type { AttachHost } from '../attachments/attach-picker.jsx';
 import type { Attachment } from '../attachments/attach-common.js';
 import { openAttachmentPreview } from '../../../modules/md/lightbox.js';
+import { activeBinding, isKeyCapture, matchesBinding } from '../../../modules/keymap.js';
 import { EditorFindBar } from '../shell/find-bar.jsx';
 import './crepe.css';
 
@@ -189,18 +190,18 @@ export default function CrepeEditor({
       },
     });
     crepeRef.current = crepe;
-    // Mod-s / Mod-f：与旧栈一致由编辑器吃掉（preventDefault 后全局 save-shortcut 不再重复触发）
+    // 保存 / 查找键位走 keymap（默认 Mod-s / Mod-f）：与旧栈一致由编辑器吃掉，
+    // preventDefault 后全局 save-shortcut 不再重复触发。
     const savePlugin = $prose(() => new Plugin({
       props: {
         handleKeyDown: (_view, event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return false;
-          const key = event.key.toLowerCase();
-          if (key === 'f') {
+          if (isKeyCapture()) return false;
+          if (matchesBinding(event, activeBinding('editor.find'))) {
             event.preventDefault();
             openFindRef.current?.();
             return true;
           }
-          if (key !== 's') return false;
+          if (!matchesBinding(event, activeBinding('panel.save'))) return false;
           const save = onSaveRef.current;
           if (!save) return false;
           event.preventDefault();

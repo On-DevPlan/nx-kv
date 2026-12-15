@@ -210,11 +210,6 @@ export default function PromptTemplatesSection() {
             onChanged={() => loadRegistry(() => undefined)}
           />
 
-          {/* #185：切换模板 / 启用按钮在上，说明描述在下——先操作再看解释 */}
-          <div className='ppt-ed-desc'>
-            <span className='ppt-ed-sub'>{GROUP_HINT[selected.group] || ''}</span>
-          </div>
-
           {selected.fields.length > 0 && (
             <div className='ppt-vars' aria-label='该段可用变量'>
               <div className='ppt-vars-head'>

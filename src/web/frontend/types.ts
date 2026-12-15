@@ -150,6 +150,10 @@ export interface Prefs {
   footTabs?: string[];
   /** #328：已「移入更多」的条目 id——从 sfoot 隐藏，经 sfoot 底部「…」面板访问；空 = 不显示「…」 */
   footMore?: string[];
+  /** #379：自定义快捷键（命令 id → 规范键位，如 Mod+S）；缺省项回默认表 */
+  keymap?: Record<string, string>;
+  /** #379：是否允许 Ctrl+滚轮（及 Ctrl +/-/0）缩放页面；默认 true */
+  wheelZoom?: boolean;
   // #302：copyPathStyle 偏好已删——面包屑复制改为两路固定分工（路径钮 = 地址 + 任务号；
   // 复制钮 = 访问提示词）。旧存盘 prefs 里残留的该键无人读，无害。
   [k: string]: any;

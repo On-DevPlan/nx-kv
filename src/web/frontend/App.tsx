@@ -37,6 +37,8 @@ import { findGroupTask } from './modules/board/board-view.js';
 import { installAttachmentPreview } from './modules/md/lightbox.js';
 import { installSaveShortcut } from './modules/save-shortcut.js';
 import { installSettingsShortcut } from './modules/settings-shortcut.js';
+import { installPageZoomGuard } from './modules/page-zoom.js';
+import { setActiveKeymap } from './modules/keymap.js';
 // 统一滚动条（components/scroll/）：应用级装一次 → 全站滚动容器「滚动时才渐显」，
 // 不需要给每个容器补样式、也不需要在业务面板里各写一份监听。
 import { installScrollbarFade } from './components/scroll/index.js';
@@ -145,7 +147,11 @@ export default function App() {
   const { boot } = useStore();
   const toast = useToast();
   const [route, setRoute] = useState<AppRoute>(routeFromHash);
-  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const [prefs, setPrefs] = useState<Prefs>(() => {
+    const p = loadPrefs();
+    setActiveKeymap(p.keymap);
+    return p;
+  });
   // 等待回填数：只为捕捉 0→n 跳变弹 toast（值本身不上屏）
   const [, setWaitingCount] = useState<number>(0);
   const [localData, setLocalData] = useState<LocaltasksData | null>(null); // /api/localtasks 结果
@@ -186,6 +192,17 @@ export default function App() {
 
   // Ctrl/⌘+S：任何页面都不许弹浏览器「保存网页」，改由当前编辑面板各自认领（save-shortcut.ts）。
   useEffect(() => installSaveShortcut(), []);
+
+  // #379：keymap 存 prefs；同步到运行时，各快捷键入口按键时现读（改键即时生效）。
+  useEffect(() => {
+    setActiveKeymap(prefs.keymap);
+  }, [prefs.keymap]);
+
+  // #379：Ctrl+滚轮缩放关掉时拦住浏览器缩放手势；开着时交给浏览器原生缩放。
+  useEffect(() => {
+    if (prefs.wheelZoom === false) return installPageZoomGuard();
+    return undefined;
+  }, [prefs.wheelZoom]);
 
   // 统一滚动条：文档级委托收 scroll（捕获阶段），滚动那一刻给容器挂 data-sb="active"，
   // 停手 0.7s 后摘掉 → scrollbar.css 里由 background-color 过渡做渐显/淡出。

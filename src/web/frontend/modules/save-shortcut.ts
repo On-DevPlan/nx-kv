@@ -1,9 +1,10 @@
-// Ctrl/⌘+S 的全局出口。
+// Ctrl/⌘+S 的全局出口（键位来自 keymap.ts，默认 Mod+S）。
 //
 // 浏览器把它当「保存网页」：任何页面按下去都会弹原生保存框，还可能顺手存下一份 HTML。
 // 这里在 window 捕获阶段统一吞掉默认行为，再把「该存什么」按**焦点所在面板**分发——
 // 哪个面板注册了保存职责就存哪个（registerSaveScope），多页签并排时不会存错页。
-import { createComboGate, docComboOf } from './md/doc-keys.js';
+import { createComboGate } from './md/doc-keys.js';
+import { activeBinding, isKeyCapture, parseBinding } from './keymap.js';
 
 export interface SaveScope {
   /** 面板根节点：用来判断这次按键的焦点属于谁。 */
@@ -40,16 +41,23 @@ export function registerSaveScope(scope: SaveScope): () => void {
   };
 }
 
-export function installSaveShortcut(): () => void {
+export function installSaveShortcut(
+  getBinding: () => string = () => activeBinding('panel.save'),
+): () => void {
   const remember = (e: Event) => {
     const hit = pickSaveScope([...scopes], e.target, null);
     if (hit) active = hit;
   };
   const onKey = (e: KeyboardEvent) => {
-    if (docComboOf(e) !== 's') return;
+    if (isKeyCapture()) return;
+    const p = parseBinding(getBinding());
+    if (!p) return;
+    if (!(e.ctrlKey || e.metaKey) || e.repeat || e.isComposing || e.keyCode === 229) return;
+    if (!!e.altKey !== p.alt) return;
+    if (String(e.key || '').toLowerCase() !== p.key) return;
     e.preventDefault();      // 浏览器「保存网页」永不触发，任何页面都一样
     e.stopPropagation();     // 一份保存只走这一条路，别让编辑器 keymap 再存一次
-    if (e.shiftKey) return;  // 「另存为」同样不弹，但不保存
+    if (!!e.shiftKey !== p.shift) return;  // 另存为 / 非绑定组合同样不弹，但不保存
     if (e.target instanceof Element && e.target.closest(SKIP)) return;
     const hit = pickSaveScope([...scopes], e.target, active);
     if (!hit || !gate('save', Date.now())) return;

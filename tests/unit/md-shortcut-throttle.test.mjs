@@ -50,8 +50,8 @@ test('节流闸门：窗口内只放行第一次，窗口外放行，按键之�
 
 test('结构钉：crepe 快捷键接管保存/查找（编辑器内吞掉，全局不重复触发）', () => {
   const src = read('src/web/frontend/components/md/pm/crepe-editor.tsx');
-  assert.match(src, /key === 'f'/, 'crepe 接管 Mod-f 查找');
-  assert.match(src, /if \(key !== 's'\) return false;/, 'crepe 接管 Ctrl+S');
+  assert.match(src, /activeBinding\('editor\.find'\)/, 'crepe 查找键位走 keymap（默认 Mod-f）');
+  assert.match(src, /activeBinding\('panel\.save'\)/, 'crepe 保存键位走 keymap（默认 Mod-s）');
   assert.match(src, /event\.preventDefault\(\);\n\s*save\(\);/, '保存前 preventDefault');
 });
 

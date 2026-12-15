@@ -17,6 +17,7 @@ import PmEditorHost from '../../components/md/pm/pm-editor-host.jsx';
 import SelMenu from '../../components/md/menus/sel-menu.jsx';
 import { openComposer } from '../../components/md/composer/composer-launch.js';
 import ShortcutSheet from '../../components/md/shell/shortcut-sheet.jsx';
+import { activeBinding, isKeyCapture, matchesBinding } from '../../modules/keymap.js';
 import { useApp } from '../../app-context.jsx';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import type { AttachAreaHandle } from '../../components/md/attachments/attach-area.jsx';
@@ -332,12 +333,12 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     fileAttRef.current?.click();
   };
 
-  // Ctrl/⌘ ⇧ O：评论任务并排打开原文（#37）——编辑态也放行，不与常见编辑快捷键冲突
+  // 评论任务并排打开原文（#37，默认 Ctrl/⌘ ⇧ O，键位可配）——编辑态也放行
   useEffect(() => {
     if (!parentRef || beside) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
-      if (String(e.key || '').toLowerCase() !== 'o') return;
+      if (isKeyCapture()) return;
+      if (!matchesBinding(e, activeBinding('task.openParent'))) return;
       e.preventDefault();
       openParentBeside();
     };

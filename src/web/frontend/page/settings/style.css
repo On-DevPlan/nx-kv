@@ -119,129 +119,19 @@
 .setp-gc-log { font-size: 11px; color: var(--ink-2); line-height: 1.6; }
 .setp-gc-log code { font: 400 10.5px ui-monospace, Consolas, monospace; color: var(--mid); }
 
-/* （#145：「项目级设置」tab 删除——项目卡 / 持续 get 内嵌编辑器的样式
-   （setp-proj / setp-gl-off / setp-loop / setp-icon / setp-min / setp-oneline）
-   一并移除；配置入口统一收进仓库管理页。）
-   仍被提示词 / 任务模板分区共用的 setp-badge 与 setp-proj-a 留在这里。 */
+/* 只被已下线的分区（项目级设置 / 任务模板 / 可见范围 / 变量字典等）引用的样式
+   已随 #376 清理；此处仅保留仍被文档清理与提示词分区使用的 setp-badge。 */
 .setp-badge {
   display: inline-flex; align-items: center;
   font-size: 10px; padding: 0 6px; border-radius: 8px; line-height: 1.6;
   color: var(--mid); background: var(--soft);
 }
 .setp-badge.soft { color: var(--faint, #8A8578); background: transparent; border: 1px solid var(--line); }
-/* 操作条：左侧主增，右侧存/关/撤——一条线分开，别挤成一排同权重按钮 */
-.setp-proj-a {
-  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
-  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line,#E4E2DC);
-}
-.setp-proj-a .spacer { flex: 1 1 auto; }
-
-/* 回调提示词（收尾指令，可多条）编辑器 */
-.setp-suffix { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-.setp-suffix-item { display: flex; align-items: flex-start; gap: 6px; }
-.setp-suffix-item .setp-suffix-no {
-  flex: none; margin-top: 8px; font-size: 10.5px; color: var(--faint);
-  font-family: ui-monospace, Consolas, monospace; min-width: 16px; text-align: right;
-}
-.setp-suffix-item .setp-suffix-ta { min-height: 64px; }
-.setp-suffix-item .btn { flex: none; margin-top: 6px; }
-.setp-suffix-ta {
-  width: 100%; min-height: 110px; padding: 8px 10px; resize: vertical;
-  border: 1px solid var(--line); border-radius: 8px;
-  background: var(--paper); color: var(--ink);
-  font: 400 11.5px/1.7 ui-monospace, Consolas, monospace;
-}
-.setp-suffix-ta:focus { outline: 2px solid var(--soft-2); outline-offset: -1px; }
-.setp-suffix .mono {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 10.5px; background: var(--soft); border-radius: 4px; padding: 0 4px;
-}
-
-/* 「提示词 / 模板」一栏：顶部一排分类 + 下方内容（#41 反馈「ui 太丑」：
-   原来左侧一条 112px 的竖排 tab 侧栏，只放三个短标签，右边留下大片空白——
-   改成横向药丸带，内容限宽，不再通栏。） */
-.setp-prompts{
-  display:flex;flex-direction:column;gap:0;min-height:0;margin-top:2px;
-  /* 不再套一张卡：设置面板本身就是卡，盒中盒显脏 */
-  border:0;border-radius:0;background:transparent;
-}
-.setp-prompts-nav{
-  flex:none;display:flex;gap:4px;align-items:center;
-  padding:2px 0 8px;border-bottom:1px solid var(--line,#E4E2DC);background:transparent;
-}
-.setp-prompts-tab{
-  border:0;border-radius:999px;padding:4px 12px;cursor:pointer;
-  background:transparent;color:var(--ink-2,#4B515A);font:600 12px inherit;
-}
-.setp-prompts-tab:hover{background:var(--soft,#F1F0EC);color:var(--ink,#16181C)}
-.setp-prompts-tab.is-on{background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-accent,#2F6F5E)}
-.setp-prompts-pane{flex:1;min-width:0;padding:12px 14px 14px;overflow:auto}
-/* 内容限宽：不再横跨整个浮窗 */
-.setp-prompts-pane > *{max-width:720px}
-
-/* 任务模板设置（#135）：卡片列表；右下角 可见绑定 / 编辑 / 设默认 */
-.setp-tpl{display:flex;flex-direction:column;gap:10px;min-width:0}
-.setp-tpl-cards{display:flex;flex-direction:column;gap:10px}
-.setp-tpl-card{
-  display:flex;flex-direction:column;gap:8px;min-width:0;
-  padding:12px 12px 10px;border:1px solid var(--line,#E4E2DC);border-radius:10px;
-  background:var(--paper,#fff);
-}
-.setp-tpl-card.is-default{border-color:var(--mdw-accent-line,#B7D4C8)}
-.setp-tpl-card-head{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
-.setp-tpl-card-name{
-  min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-size:13px;font-weight:600;color:var(--ink,#16181C);
-}
-.setp-tpl-card-scope{padding-top:2px}
-.setp-tpl-card-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
-.setp-tpl-card-new{display:flex;justify-content:flex-start}
-
-/* 可见范围（#128/#130）：全局 + 定向 chips + 加定向 picker */
-.setp-scope-block{display:flex;flex-direction:column;gap:6px}
-.setp-scope{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.setp-scope-label{font-size:11.5px;color:var(--ink-2,#4B515A)}
-.setp-scope-chip{
-  border:1px solid var(--line,#E4E2DC);border-radius:999px;padding:2px 10px;
-  background:var(--paper,#fff);color:var(--ink-2,#4B515A);font:inherit;font-size:11.5px;cursor:pointer;
-}
-.setp-scope-chip:hover{border-color:var(--mdw-accent-line,#B7D4C8)}
-.setp-scope-chip.on{
-  background:var(--mdw-accent-soft,#E8F2EE);border-color:var(--mdw-accent-line,#B7D4C8);
-  color:var(--mdw-accent,#2F6F5E);
-}
-.setp-scope-none{font-size:11px;color:#9E4C00}
-.setp-scope-origin{margin-left:auto;font-size:11px;color:var(--faint,#8A8578)}
-.setp-scope-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.setp-scope-add-label{font-size:11px;color:var(--faint,#8A8578)}
-.setp-scope-add-btn{
-  border:1px dashed var(--line,#E4E2DC);border-radius:6px;padding:2px 8px;
-  background:transparent;color:var(--ink-2,#4B515A);font:inherit;font-size:11px;cursor:pointer;
-}
-.setp-scope-add-btn:hover{border-color:var(--mdw-accent-line,#B7D4C8);color:var(--mdw-accent,#2F6F5E)}
-.setp-scope-add-btn.on{
-  border-style:solid;border-color:var(--mdw-accent-line,#B7D4C8);
-  background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-accent,#2F6F5E);
-}
-.setp-scope-pick{
-  max-height:160px;overflow:auto;display:flex;flex-direction:column;gap:2px;
-  padding:6px;border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff);
-}
-.setp-scope-pick-empty{padding:6px 8px;font-size:11.5px;color:var(--faint,#8A8578)}
-.setp-scope-pick-it{
-  display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;border-radius:6px;
-  background:transparent;cursor:pointer;text-align:left;font:inherit;font-size:12px;color:var(--ink,#16181C);
-}
-.setp-scope-pick-it:hover:not(:disabled){background:var(--soft,#F1F0EC)}
-.setp-scope-pick-it:disabled{opacity:.55;cursor:default}
-.setp-scope-pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.setp-scope-pick-done{flex:none;font-size:10.5px;color:var(--faint,#8A8578)}
 
 /* 提示词模板（S5 重设计）：左轨（顺序 = 段落导航）+ 右编辑区。
    两栏用 flex-wrap 而不是 grid：设置浮窗宽度可变，窄了就自动折成上下，
    不需要 container query。 */
 .setp-tpl-editor{display:flex;flex-direction:column;gap:10px;min-width:0}
-.setp-prompts-pane > .setp-tpl-editor{max-width:880px}
 .ppt-split{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;min-width:0}
 
 /* 左轨：按时机分组，一行 = 一段（位次 + 段名/id + 只读标记）。
@@ -395,81 +285,6 @@
 }
 .ppt-pv-empty{font-size:11.5px;color:var(--faint,#8A8578)}
 
-/* 提示词模板 → 系统区块：追加模式 + 每个区块的模板编辑 */
-.setp-blocks{display:flex;flex-direction:column;gap:10px}
-.setp-blocks .setp-row{margin:0}
-/* 追加方式（#88）：两块大卡片收成头部一行的小切换钮——选项常驻、说明只留当前项一句 */
+/* 提示词模板 → 分区标题行（区块导航在 ppt-rail；这里只留正文区顶部那行小标题） */
 .setp-tpl-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .setp-tpl-head-label{font-size:12px;color:var(--ink-2,#4B515A)}
-.setp-seg{
-  display:inline-flex;overflow:hidden;
-  border:1px solid var(--line,#E4E2DC);border-radius:6px;background:var(--paper,#fff);
-}
-.setp-seg-btn{
-  font:inherit;font-size:11.5px;line-height:1.2;padding:3px 8px;white-space:nowrap;
-  border:0;background:transparent;color:var(--faint,#8A8578);cursor:pointer;
-}
-.setp-seg-btn + .setp-seg-btn{border-left:1px solid var(--line,#E4E2DC)}
-.setp-seg-btn.is-on{background:var(--mdw-accent-soft,#E8F2EE);color:var(--ink,#16181C);font-weight:600}
-.setp-seg-btn:disabled{cursor:default;opacity:.6}
-.setp-block{
-  display:flex;flex-direction:column;gap:6px;padding:8px 10px;
-  border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff);
-}
-.setp-block.is-off{opacity:.55}
-.setp-block-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.setp-block-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px}
-.setp-block-toggle b{font-weight:600}
-.setp-block-tag{
-  font:400 11px ui-monospace,Consolas,monospace;color:var(--ink-2,#4B515A);
-  background:var(--soft,#F1F0EC);border-radius:4px;padding:1px 5px;
-}
-.setp-block-preset{
-  font:inherit;font-size:11.5px;padding:3px 6px;
-  border:1px solid var(--line,#E4E2DC);border-radius:6px;
-  background:var(--paper,#fff);color:var(--ink,#16181C);
-}
-.setp-blocks .setp-area{
-  width:100%;min-height:70px;padding:8px 10px;resize:vertical;
-  border:1px solid var(--line,#E4E2DC);border-radius:8px;
-  background:var(--paper,#fff);color:var(--ink,#16181C);
-  font:400 11.5px/1.7 ui-monospace,Consolas,monospace;
-}
-.setp-blocks .setp-area:focus{outline:2px solid var(--soft-2,#E4E2DC);outline-offset:-1px}
-
-/* 变量字典（任务 #82）：所有提示词模板的占位符与模板清单，放在「提示词 / 模板」第一页 */
-.setp-vars{display:flex;flex-direction:column;gap:6px;min-width:0}
-.setp-vars-wrap{overflow-x:auto}
-.setp-vars table{width:100%;border-collapse:collapse;font-size:11.5px;margin:2px 0 10px;min-width:420px}
-.setp-vars th,.setp-vars td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line,#E4E2DC);vertical-align:top}
-.setp-vars th{color:var(--mid,#8A8578);font-weight:600;white-space:nowrap}
-.setp-vars td:first-child{white-space:nowrap}
-.setp-vars code{
-  font:400 11px/1.5 ui-monospace,Consolas,monospace;
-  background:var(--soft,#F1F0EC);border-radius:4px;padding:1px 4px;color:var(--ink,#16181C);
-}
-.setp-vars h4{margin:10px 0 2px;font-size:12px;color:var(--ink,#16181C)}
-
-/* 路径复制偏好（任务 #254）：两态分段选择（原始路径 / 访问提示词） */
-.setp-seg {
-  display: inline-flex;
-  flex: none;
-  border: 1px solid var(--soft-2, #E4E2DC);
-  border-radius: 7px;
-  overflow: hidden;
-}
-.setp-seg .seg {
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  color: var(--ink-2, #4B515A);
-  padding: 4px 12px;
-}
-.setp-seg .seg + .seg { border-left: 1px solid var(--soft-2, #E4E2DC); }
-.setp-seg .seg.on {
-  background: var(--ink, #16181C);
-  color: var(--paper, #FFFFFF);
-  font-weight: 600;
-}

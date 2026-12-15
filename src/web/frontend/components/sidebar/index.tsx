@@ -42,9 +42,9 @@ function rowIcon(row: SideRow): string {
   return row.repoType === 'ref' ? 'repo-ref' : 'repo';
 }
 
-/** 计数徽标文案：同一行同时有「跑 N」时补「等」字头——两个数字并排才不会被读混（#269） */
+/** 计数徽标文案：同一行同时有「跑」徽标时改成单字「等」，免得裸数字与状态字并排显乱（#269/#270） */
 function pendingCount(n: number, alongsideRunning: boolean): string {
-  return alongsideRunning ? `等 ${n}` : String(n);
+  return alongsideRunning ? '等' : String(n);
 }
 
 /** Sidebar 入参（壳层唯一的数据入口）。 */
@@ -421,7 +421,7 @@ export default function Sidebar({
                 <span className="nm">{row.name}</span>
                 {waitTag(row, '组内有 agent 等待回填')}
                 {row.claimed > 0 && (
-                  <span className="cnt doing" title={`本组正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
+                  <span className="cnt doing" title={`本组正在跑 ${row.claimed} 条`}>跑</span>
                 )}
                 {/* 尾徽标：运行中视图只报待领取（为 0 就不显示成员数，免得被读成待领取）；
                     其它视图维持原口径「有待领取报待领取，否则报成员数」 */}
@@ -475,7 +475,7 @@ export default function Sidebar({
                   {row.name}
                 </span>
                 {row.claimed > 0 && (
-                  <span className="cnt doing" title={`正在跑 ${row.claimed} 条`}>跑 {row.claimed}</span>
+                  <span className="cnt doing" title={`正在跑 ${row.claimed} 条`}>跑</span>
                 )}
                 {row.pending > 0 && (
                   <span className="cnt" title={`待领取 ${row.pending}`}>{pendingCount(row.pending, row.claimed > 0)}</span>

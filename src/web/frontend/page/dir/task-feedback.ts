@@ -10,6 +10,7 @@ import { persistAtt } from '../../components/md/attachments/attachments.js';
 import type { Attachment } from '../../components/md/attachments/attach-common.js';
 import { titleFromMd, liveBodyBlocks } from '../../modules/md/md-parse.js';
 import { makeAnchor, resolveAnchor } from '../../../../shared/blocks/index.js';
+import type { BlockAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import { FEEDBACK_HEADING } from '../../modules/board/feedback-text.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
@@ -42,6 +43,33 @@ interface UseFeedbackArgs {
   selMenu: SelectionInfo | null;
   setDirty: Dispatch<SetStateAction<boolean>>;
   guard: Guard;
+}
+
+/** 引文 → 评论锚：索引取不到 / 引文找不到块就安静返回 undefined（评论不因锚失败）。 */
+async function anchorOfComment(
+  quoteText: string,
+  cwd: string | undefined,
+  task: string,
+  body: string,
+): Promise<BlockAnchor | undefined> {
+  try {
+    const bq = `cwd=${encodeURIComponent(cwd || '')}&id=${Number(task)}`;
+    const blk = await getTaskBlocks(bq);
+    const texts = liveBodyBlocks(body);
+    const hit = resolveAnchor({ quote: { exact: quoteText } }, blk.blocks, texts);
+    if (hit.blockId && hit.range && hit.seq != null) {
+      return makeAnchor({
+        blockId: hit.blockId,
+        text: texts[hit.seq] || '',
+        start: hit.range.start,
+        end: hit.range.end,
+        target: { kind: 'task', id: String(blk.taskId ?? blk.id) },
+      });
+    }
+  } catch {
+    /* quote-only（旧行为） */
+  }
+  return undefined;
 }
 
 export function useFeedback({
@@ -131,17 +159,14 @@ export function useFeedback({
     });
   }, [doc, task, topic, topicKey, groupAnchored, groupId, app, refreshLocal, closeSelMenu, guard, toast]);
 
-  /** 划选评论 → 派生评论任务（#172：原任务保持活着不取消，新任务只记录这条批注）。 */
+  /** 划选评论 → 派生评论任务（#172：原任务保持活着不取消，新任务只记录这条批注）。
+   *  #380：引文可为空——工具区「评论」无选区时默认评整篇（不留「锚定」块）。 */
   const submitCommentInPlace = useCallback(({ text: fbRaw, attachments = [], inserts = '', quote }: FeedbackPayload = {}) => {
     const fb = String(fbRaw || '').trim();
     const quoteText = String(quote || lastSel.current || '').trim();
     closeSelMenu();
     if (!fb && !(attachments && attachments.length)) {
       toast('写一下要提的问题');
-      return;
-    }
-    if (!quoteText && !fb) {
-      toast('先划选一段再评论');
       return;
     }
     if (task == null) {
@@ -155,24 +180,10 @@ export function useFeedback({
       const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
       // 评论锚（P3）：引文 → 当前块索引定位（resolveAnchor 的引文兜底路径）。
       // 拿不到索引 / 引文找不到块时安静退化成 quote-only——评论不因锚失败。
-      let anchor: import('../../../../shared/blocks/index.js').BlockAnchor | undefined;
-      try {
-        const bq = `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
-        const blk = await getTaskBlocks(bq);
-        const texts = liveBodyBlocks(doc?.body || '');
-        const hit = resolveAnchor({ quote: { exact: quoteText } }, blk.blocks, texts);
-        if (hit.blockId && hit.range && hit.seq != null) {
-          anchor = makeAnchor({
-            blockId: hit.blockId,
-            text: texts[hit.seq] || '',
-            start: hit.range.start,
-            end: hit.range.end,
-            target: { kind: 'task', id: String(blk.taskId ?? blk.id) },
-          });
-        }
-      } catch {
-        /* quote-only（旧行为） */
-      }
+      // 无引文（整篇评论）不造锚，也不去取块索引。
+      const anchor = quoteText
+        ? await anchorOfComment(quoteText, topic?.cwd, String(task), doc?.body || '')
+        : undefined;
       const res = await postFeedback({
         cwd: topic?.cwd,
         id: Number(task),
@@ -205,14 +216,12 @@ export function useFeedback({
     });
   }, [doc, task, topic, topicKey, model, tabId, refreshLocal, closeSelMenu, lastSel, setDirty, guard, toast, fetchServerTask]);
 
-  /** 工具栏「评论」：只用当前可见选区；**新开 md 编辑面板**（#104） */
+  /** 工具栏「评论」（#104）：有选区就评那段，无选区默认评整篇（#380）。
+   *  新开 md 编辑面板；引文为空时面板顶部标「整篇文章」。 */
   const openCommentFromToolbar = useCallback(() => {
     const live = String(window.getSelection() || '').trim();
     const quote = live || (selMenu?.text ? String(selMenu.text) : '');
-    if (!quote) {
-      toast('先划选一段再评论');
-      return;
-    }
+    // 无选区 = 整篇评论：必须**清空** lastSel，否则提交时会退回上一次的选区引文
     lastSel.current = quote;
     const m = model || app.model;
     if (!m) return;
@@ -225,7 +234,7 @@ export function useFeedback({
       onSubmit: (payload: FeedbackPayload) => submitCommentInPlace({ ...payload, quote }),
     });
     closeSelMenu();
-  }, [doc, task, topicKey, dirKey, model, app.model, lastSel, selMenu, submitCommentInPlace, closeSelMenu, toast]);
+  }, [doc, task, topicKey, dirKey, model, app.model, lastSel, selMenu, submitCommentInPlace, closeSelMenu]);
 
   return {
     fetchServerTask, openFeedback, spawnFeedbackTask, submitCommentInPlace, openCommentFromToolbar,

@@ -101,6 +101,23 @@ test('评论锚：没有锚时评论照常派生（quote-only 不受影响）', 
   assert.equal(child?.task?.anchor, undefined, '没锚就不该凭空造一个');
 });
 
+test('整篇评论（无引文）：照常派生，正文不写「锚定」块（#380）', async () => {
+  const t = makeTask('anchor-topic3', '# 任务\n\n只有一段');
+  const derived = await deriveFeedback({
+    key: 'anchor-topic3',
+    id: t.seq,
+    kind: 'comment',
+    feedback: '整篇意见',
+  });
+  const childSeq = Number(derived?.id ?? derived?.task?.id ?? 0);
+  assert.ok(childSeq > 0, '无引文也应派生评论任务');
+  const child = getTaskRow(t.topicId, childSeq, getDb());
+  const text = String(child?.task?.text || '');
+  assert.ok(text.includes('整篇意见'), '评论正文必须在');
+  assert.equal(text.includes('锚定'), false, '整篇评论不留锚定引文块');
+  assert.equal(child?.task?.anchor, undefined, '整篇评论不造锚');
+});
+
 test('清场：关连接 + 删临时目录', () => {
   store.reset();
 });

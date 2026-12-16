@@ -166,7 +166,13 @@ export default function ComposePanel({
             <div className="cmp-quote">{quote}</div>
           )}
         </div>
-      ) : null}
+      ) : (
+        /* #380：工具区直接点评论（没划选）→ 针对整篇文章，不写「锚定」引文 */
+        <div className="cmp-quote-wrap">
+          <div className="cmp-quote-cap">范围</div>
+          <div className="cmp-quote">整篇文章</div>
+        </div>
+      )}
       <div className="cmp-body">
         <PmEditorHost
           writable

@@ -83,7 +83,8 @@ export const TASK_MODULES: ToolModule[] = [
   // #208：回收站——软删任务可恢复/彻底清除（编辑页删除已去二次确认，撤回走 5 秒弹窗）
   { id: 'trash', label: '回收站', icon: 'trash', section: 'more', menuGroup: 'task' },
   { id: 'cancel-task', label: '取消任务', icon: 'ban', section: 'more', menuGroup: 'task', danger: true },
-  { id: 'mark', label: '评论', icon: 'comment', section: 'more', menuGroup: 'task' },
+  // #380：不强制先划段落——有选区评选区，没有就默认评整篇
+  { id: 'mark', label: '评论', icon: 'comment', section: 'more', menuGroup: 'task', description: '有选区评选区，无选区评整篇' },
   { id: 'delete', label: '删除', icon: 'trash', section: 'more', menuGroup: 'task', danger: true },
   { id: 'preview', label: '预览提示词', icon: 'eye', section: 'more', menuGroup: 'view' },
   { id: 'prog', label: '进程', icon: 'progress', section: 'more', menuGroup: 'view' },

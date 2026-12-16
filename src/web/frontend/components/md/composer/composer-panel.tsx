@@ -2,22 +2,28 @@
 //
 // 顶部：模式徽标 + 引用信息（评论 = 被引用的那段话；反馈 = 「反馈 #xx 的任务」）。
 // 中部：完整 md 编辑器（与任务正文同一套 live 块编辑器，粘贴/拖图片即附件）。
-// 底部：信息面板（附件）+ 状态栏（#382，与任务页 / 文档页同一套 dock）。
+// 底部：信息面板 + 状态栏（#382 外壳，#383 与任务正文编辑器同 tab 集：附件 / check /
+//       反馈 / 插件 gettask 区块）+ 状态栏（同一套 dock）。
 //
 // 提交逻辑在任务页那边（带会话状态），这里按 token 取回回调——见 composer-launch.js。
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import PmEditorHost from '../pm/pm-editor-host.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
 import { useSaveScope } from '../../../modules/use-save-scope.js';
 import { ComposeDockPanel, ComposeStatusBar } from './composer-dock.js';
+import type { ComposeTaskCtx } from './composer-dock.js';
 import { useDock } from '../../../page/dir/task-dock.js';
+import { useGoal } from '../../../page/dir/task-goal.js';
+import { useGetTaskPlugins } from '../../../page/dir/task-plugin-dock.jsx';
+import { renderMarkdownHtml } from '../../../page/dir/task-utils.js';
 import type { ComposerSrc } from './composer-launch.js';
 import { useApp } from '../../../app-context.jsx';
 import { useToast } from '../../toast/index.jsx';
 import { openBesideMain } from '../../../workspace.js';
 import type { Attachment } from '../attachments/attach-common.js';
+import type { LocalTask, LocalTopic } from '../../../types.js';
 import '../../../modules/md/style.css';
 
 interface ComposePanelProps {
@@ -49,6 +55,33 @@ export default function ComposePanel({
   const isFeedback = mode === 'feedback';
   // 底部信息面板（#382）：命名空间 'compose'，与任务页 / 文档页各记各的高度与开合
   const dock = useDock('compose', true);
+
+  // ─── dock 的数据面（#383）：评论 / 反馈针对的那条任务 ───
+  // 任务页的 dock 有 附件 / check / 反馈 / 插件区块；这里用来源任务（src）把后三者
+  // 接回来，tab 集合与信息都跟正文编辑器一致。队列快照来自全局 app.rows。
+  const srcTopicKey = String(src?.dirKey || '');
+  const srcTaskId = String(src?.task || '');
+  const topic = useMemo<LocalTopic | null>(
+    () => (app.rows || []).find((r) => r.key === srcTopicKey) || null,
+    [app.rows, srcTopicKey]
+  );
+  const taskRow = useMemo<LocalTask | null>(
+    () => (topic?.tasks || []).find((t) => String(t.id) === srcTaskId) || null,
+    [topic, srcTaskId]
+  );
+  const { goalLog, canShowGoalLog } = useGoal({ id: 'compose-' + token, topicKey: srcTopicKey, task: srcTaskId, taskRow });
+  // 插件 gettask 区块（目录要求 / 技能引用…）：与任务页同一份声明，按来源任务取
+  const pluginTabs = useGetTaskPlugins({ enabled: !!srcTaskId, taskId: srcTaskId, topicKey: srcTopicKey });
+  const ackHtml = useMemo(
+    () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),
+    [taskRow?.roundSummary]
+  );
+  const taskCtx = useMemo<ComposeTaskCtx | null>(
+    () => (srcTaskId
+      ? { taskId: srcTaskId, topicKey: srcTopicKey, topic, taskRow, app, goalLog, canShowGoalLog, ackHtml }
+      : null),
+    [srcTaskId, srcTopicKey, topic, taskRow, app, goalLog, canShowGoalLog, ackHtml]
+  );
 
   // 收尾：把**来源面板**放回主区（#106）——主区是单面板位，评论页把任务页
   // 顶掉了；不放回去主区就空掉，只剩侧边栏。撤销栈一并销号（防泄漏）。
@@ -188,14 +221,16 @@ export default function ComposePanel({
         />
       </div>
 
-      {/* ─── 底部信息面板 + 状态栏（#382）：外壳与任务页 / 文档页同构 ─── */}
+      {/* ─── 底部信息面板 + 状态栏（#382 外壳，#383 补齐 check / 反馈 / 插件区块）─── */}
       <ComposeDockPanel
         dock={dock}
         attachments={attachments}
         onRemove={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
         onAddFile={() => fileRef.current?.click()}
+        taskCtx={taskCtx}
+        plugins={pluginTabs.entries}
       />
-      <ComposeStatusBar dock={dock} count={attachments.length} />
+      <ComposeStatusBar dock={dock} count={attachments.length} taskCtx={taskCtx} plugins={pluginTabs.entries} />
 
       <input
         ref={fileRef}

@@ -181,7 +181,8 @@
 .mdw-sel-fmt-btn.comment{font-family:inherit;font-weight:650;letter-spacing:0}
 
 /* ─── 评论 / 反馈编辑面板（#104）：工作区里新开的一块 md 编辑页 ─── */
-.cmp{display:flex;flex-direction:column;height:100%;min-height:0}
+/* container 与 .mdw-main 同口径：dock 状态栏的窄宽折叠（@container mdwmain）在这里也要生效 */
+.cmp{display:flex;flex-direction:column;height:100%;min-height:0;container:mdwmain / inline-size}
 .cmp-head{
   flex:none;display:flex;align-items:center;gap:10px;min-width:0;
   padding:8px 12px;border-bottom:1px solid var(--line,#E4E2DC);background:var(--paper,#fff);

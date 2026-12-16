@@ -2,24 +2,23 @@
 //
 // 顶部：模式徽标 + 引用信息（评论 = 被引用的那段话；反馈 = 「反馈 #xx 的任务」）。
 // 中部：完整 md 编辑器（与任务正文同一套 live 块编辑器，粘贴/拖图片即附件）。
-// 底部：提交（评论 = 回写本任务；反馈 = 新开一条任务）。
+// 底部：信息面板（附件）+ 状态栏（#382，与任务页 / 文档页同一套 dock）。
 //
 // 提交逻辑在任务页那边（带会话状态），这里按 token 取回回调——见 composer-launch.js。
 import { useRef, useState } from 'react';
 import PmEditorHost from '../pm/pm-editor-host.jsx';
-import AttachBar from '../attachments/attach-bar.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
 import { useSaveScope } from '../../../modules/use-save-scope.js';
+import { ComposeDockPanel, ComposeStatusBar } from './composer-dock.js';
+import { useDock } from '../../../page/dir/task-dock.js';
 import type { ComposerSrc } from './composer-launch.js';
 import { useApp } from '../../../app-context.jsx';
 import { useToast } from '../../toast/index.jsx';
 import { openBesideMain } from '../../../workspace.js';
 import type { Attachment } from '../attachments/attach-common.js';
 import '../../../modules/md/style.css';
-
-// 附件区（#278）：直接放在面板内——不用展开/收起的 dock（不与任务页的 nxkv.taskDock* 串台）。
 
 interface ComposePanelProps {
   token: string;
@@ -48,6 +47,8 @@ export default function ComposePanel({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const isFeedback = mode === 'feedback';
+  // 底部信息面板（#382）：命名空间 'compose'，与任务页 / 文档页各记各的高度与开合
+  const dock = useDock('compose', true);
 
   // 收尾：把**来源面板**放回主区（#106）——主区是单面板位，评论页把任务页
   // 顶掉了；不放回去主区就空掉，只剩侧边栏。撤销栈一并销号（防泄漏）。
@@ -181,19 +182,14 @@ export default function ComposePanel({
         />
       </div>
 
-      {/* ─── 附件区（#278）：直接放在面板里 ─── */}
-      <div className="cmp-attach">
-        {attachments.length ? (
-          <AttachBar
-            attachments={attachments}
-            onRemove={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
-          />
-        ) : (
-          <div className="cmp-attach-empty">
-            还没有附件——粘贴 / 拖图片进正文即附件，或点右上「＋」添加文件。
-          </div>
-        )}
-      </div>
+      {/* ─── 底部信息面板 + 状态栏（#382）：外壳与任务页 / 文档页同构 ─── */}
+      <ComposeDockPanel
+        dock={dock}
+        attachments={attachments}
+        onRemove={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
+        onAddFile={() => fileRef.current?.click()}
+      />
+      <ComposeStatusBar dock={dock} count={attachments.length} />
 
       <input
         ref={fileRef}

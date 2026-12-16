@@ -144,7 +144,7 @@ export function DocStatusBar({ dock, attCount = 0, bindCount = 0 }: {
         {bindCount ? <span className="mdw-sbar-num">{bindCount}</span> : null}
       </button>
       <span className="mdw-sbar-grow" />
-      <span className="docp-sbar-hint">双链跳转 · Ctrl+S 保存</span>
+      <span className="mdw-sbar-hint">双链跳转 · Ctrl+S 保存</span>
       <button
         type="button"
         className={`mdw-sbar-chev${dockOpen ? ' is-open' : ''}`}

@@ -51,6 +51,11 @@
 .mdw-sbar-item .ic{opacity:.75}
 .mdw-sbar-num{font:400 10px ui-monospace,Consolas,monospace;color:var(--faint,#A9AEB4)}
 .mdw-sbar-grow{flex:1;min-width:0}
+/* 状态栏右侧的快捷键 / 用法提示：窄了先省略 */
+.mdw-sbar-hint{
+  flex:0 1 auto;max-width:52%;font-size:10.5px;color:var(--faint,#A9AEB4);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;
+}
 /* 工作台底部状态条里的状态 tag：#121 起里面放统一组件 .tstat（配色在 style.css），
    这里只当布局壳。（.is-* 旧配色已删——旧「已领取=绿、待领取=蓝」口径废弃。） */
 .mdw-sbar-stat{padding:0 6px;white-space:nowrap}

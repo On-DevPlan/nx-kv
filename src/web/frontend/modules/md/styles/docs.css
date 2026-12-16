@@ -223,12 +223,8 @@
 .docp-desc-input:hover{background:var(--soft,#F1F0EC)}
 .docp-desc-input:focus{background:var(--paper,#fff);box-shadow:0 0 0 1px var(--mdw-accent,#2F6F5E) inset}
 /* 文档页底部信息面板（#183）：外壳复用任务页的 .mdw-dock（拖高 / 最大化 / 关闭），
-   这里只补两处——tab 面板的显隐（hidden 要压过后续可能加的 display）与状态栏右侧提示。 */
+   这里只补 tab 面板的显隐（hidden 要压过后续可能加的 display）。 */
 .docp-dock-pane[hidden]{display:none}
-.docp-sbar-hint{
-  flex:0 1 auto;max-width:52%;font-size:10.5px;color:var(--faint,#A9AEB4);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;
-}
 .docp-files{padding:10px 14px;display:flex;flex-direction:column;gap:2px;overflow:auto}
 .docp-file{
   text-align:left;padding:5px 8px;border-radius:6px;

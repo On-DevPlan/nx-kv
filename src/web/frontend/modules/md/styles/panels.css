@@ -224,9 +224,6 @@ button.cmp-quote{
 button.cmp-quote:hover{color:var(--ink,#16181C);background:var(--mdw-accent-soft,#E8F2EE);border-radius:0 4px 4px 0}
 button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);outline-offset:2px}
 .cmp-body{flex:1;min-height:0;overflow:auto;padding:10px 12px 14px}
-/* 附件区（#278）：常驻在撰写面板底部，不再挂在可收起的 dock 上 */
-.cmp-attach{flex:none;padding:8px 12px 10px;border-top:1px solid var(--line,#E4E2DC)}
-.cmp-attach-empty{font-size:11.5px;color:var(--mid,#838A93)}
 .cmp-body .mdw-split{height:100%}
 /* 任务链面板（右栏标签，2026-12-01 从弹窗移来）：缩进树 + 卡片列表。
    右栏只有 16% 宽，卡片按内容换行，不横向滚动。 */

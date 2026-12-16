@@ -19,6 +19,7 @@ const { listBodyBlocks } = await import('../../src/core/attachmentdb/blocks.js')
 const { deriveFeedback } = await import('../../src/modules/localtask/lifecycle/feedback.js');
 const { makeAnchor, resolveAnchor } = await import('../../src/shared/blocks/index.js');
 const { liveBodyBlocks } = await import('../../src/shared/blocks/index.js');
+const { isAnchorQuote } = await import('../../src/shared/links/primitives.js');
 const { getDb } = await import('../../src/core/db/index.js');
 const { parseExt } = await import('../../src/modules/localtask/infra/repo/rows.js');
 
@@ -116,6 +117,55 @@ test('整篇评论（无引文）：照常派生，正文不写「锚定」块�
   assert.ok(text.includes('整篇意见'), '评论正文必须在');
   assert.equal(text.includes('锚定'), false, '整篇评论不留锚定引文块');
   assert.equal(child?.task?.anchor, undefined, '整篇评论不造锚');
+});
+
+test('评论锚：跨段划选不再丢锚——锚到首块一段，按引文搜块则会漂移', async () => {
+  const body = '# 任务\n\n第一段开头，后面这句被划到\n\n第二块内容\n\n第三块';
+  const t = makeTask('anchor-multi', body);
+  const texts = liveBodyBlocks(body);
+  const rows = listBodyBlocks(getDb(), 'task', String(t.taskId));
+
+  // 面板 selectionAnchor 的口径：跨块选区取**落点所在块**的那一截（这里 = 块 0 尾段）
+  const first = texts[0];
+  const exact = '后面这句被划到';
+  const at = first.indexOf(exact);
+  assert.ok(at >= 0);
+  const anchor = makeAnchor({
+    blockId: rows[0].blockId,
+    text: first,
+    start: at,
+    end: at + exact.length,
+    target: { kind: 'task', id: String(t.taskId) },
+  });
+
+  // 旧路径（把整段跨块引文丢给 resolveAnchor）在分块正文里搜不到 —— 锚就是这么丢的
+  const multiQuote = `${exact}\n第二块内容`;
+  assert.equal(resolveAnchor({ quote: { exact: multiQuote } }, rows, texts).state, 'drifted');
+
+  // 新路径：块内锚 → 命中首块，range 精确
+  const hit = resolveAnchor(anchor, rows, texts);
+  assert.equal(hit.state, 'anchored');
+  assert.equal(hit.seq, 0);
+  assert.deepEqual(hit.range, { start: at, end: at + exact.length });
+
+  // 锚随评论落库（评论正文里仍是整段引文，锚只管定位）
+  const derived = await deriveFeedback({
+    key: 'anchor-multi', id: t.seq, kind: 'comment', quote: multiQuote, feedback: '这段要改', anchor,
+  });
+  const childSeq = Number(derived?.id ?? derived?.task?.id ?? 0);
+  const child = getTaskRow(t.topicId, childSeq, getDb());
+  assert.equal(child?.task?.anchor?.blockId, rows[0].blockId);
+  assert.equal(child?.task?.anchor?.quote?.exact, exact);
+});
+
+test('isAnchorQuote：识别评论正文的锚定引用块（PM textContent 无 > 前缀）', () => {
+  assert.equal(isAnchorQuote('锚定：原文一句'), true);
+  assert.equal(isAnchorQuote('锚定：\n原文一句'), true);
+  assert.equal(isAnchorQuote('锚定自「某任务」：旧格式引文'), true);
+  assert.equal(isAnchorQuote('  锚定   : 全角/半角冒号都认'), true);
+  assert.equal(isAnchorQuote('普通的引用：不是锚'), false);
+  assert.equal(isAnchorQuote('上一句提到锚定：但不在开头'), false);
+  assert.equal(isAnchorQuote(''), false);
 });
 
 test('清场：关连接 + 删临时目录', () => {

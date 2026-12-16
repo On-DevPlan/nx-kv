@@ -9,7 +9,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { getTaskChain } from '../dir/api.js';
-import { findGroupTask } from '../dir/task-utils.js';
+import { findGroupTask, findTaskRefByRowId } from '../dir/task-utils.js';
+import { queueAnchorJump } from '../dir/task-anchor.js';
+import { openBesideMain } from '../../workspace.js';
 import { linkLabelOf } from '../../../../shared/links/kinds.js';
 import { requestAnchorJump } from '../../modules/md/doc-bus.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
@@ -42,11 +44,15 @@ interface ChainPanelProps {
 interface RowProps {
   node: ChainTreeNode;
   depth: number;
+  /** 父节点 = 这条评论锚定的那条任务（锚的 target 就是它） */
+  parent: ChainTreeNode | null;
   onOpen: (node: ChainTreeNode) => void;
+  onLocate: (node: ChainTreeNode, parent: ChainTreeNode | null) => void;
+  onQuote: (node: ChainTreeNode, parent: ChainTreeNode | null) => void;
 }
 
 /** 一个链节点：类型标签 + #id + 状态 + 节选。层级由 `.mdw-chain-kids` 的缩进表达。 */
-function ChainRow({ node, depth, onOpen }: RowProps) {
+function ChainRow({ node, depth, parent, onOpen, onLocate, onQuote }: RowProps) {
   const kind = String(node.forkKind || '');
   // 链根的边类型是后端补的 `origin`（视图伪类型），其余走唯一词表
   const lab = kind === 'origin' ? '起点' : kind ? linkLabelOf(kind) : depth === 0 ? '起点' : '';
@@ -55,6 +61,8 @@ function ChainRow({ node, depth, onOpen }: RowProps) {
   const title = String(node.excerpt || `#${node.id}`);
   const current = !!node.current;
   const kids = node.children || [];
+  // 有锚就说明是带了引文的评论（链尖自己那格的边类型可能为空，不能只看 forkKind）
+  const canLocate = !!node.anchor;
   return (
     <li>
       <button
@@ -73,20 +81,30 @@ function ChainRow({ node, depth, onOpen }: RowProps) {
           {node.missing ? ' · 已不在队列' : ''}
         </span>
       </button>
-      {node.anchor && kind === 'comment' ? (
-        <button
-          type="button"
-          className="mdw-chain-locate"
-          title="定位到正文里被评论的那一段"
-          onClick={() => requestAnchorJump({ anchor: node.anchor })}
-        >
-          定位
-        </button>
+      {canLocate ? (
+        <div className="mdw-chain-acts">
+          <button
+            type="button"
+            className="mdw-chain-act"
+            title="定位到正文里被评论的那一段（必要时先切到被评论的任务）"
+            onClick={() => onLocate(node, parent)}
+          >
+            定位原文
+          </button>
+          <button
+            type="button"
+            className="mdw-chain-act"
+            title="在右侧并排显示被评论的那一段原文"
+            onClick={() => onQuote(node, parent)}
+          >
+            引用原文
+          </button>
+        </div>
       ) : null}
       {kids.length > 0 && (
         <ul className="mdw-chain-kids">
           {kids.map((c) => (
-            <ChainRow key={`${node.id}:${c.id}`} node={c} depth={depth + 1} onOpen={onOpen} />
+            <ChainRow key={`${node.id}:${c.id}`} node={c} depth={depth + 1} parent={node} onOpen={onOpen} onLocate={onLocate} onQuote={onQuote} />
           ))}
         </ul>
       )}
@@ -158,6 +176,48 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
     });
   };
 
+  // 评论锚定位：锚的 target 存的是**被评论那条任务**的全局行 id——它不一定是链上的父节点
+  // （中间可能隔着反馈轮），所以先按 rowId 找任务，找不到才退回父节点。
+  const targetOf = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
+    const ref = findTaskRefByRowId(app.rows, node.anchor?.target?.id);
+    if (ref) return ref;
+    if (!parent) return null;
+    return {
+      key: String(parent.key || topicKey || ''),
+      task: String(parent.id),
+      rowId: (parent as ChainTreeNode & { rowId?: number }).rowId,
+    };
+  };
+
+  /**
+   * 定位：锚在别处就先切主区，再把跳转挂起——新页面挂载、正文就绪后自己滚到那一段。
+   */
+  const locateQuote = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
+    const a = node.anchor;
+    const tgt = targetOf(node, parent);
+    if (!a || !tgt) return;
+    const here = tgt.key === String(topicKey || '') && tgt.task === String(id);
+    if (here) {
+      requestAnchorJump({ anchor: a });
+      return;
+    }
+    if (!app.openPage) return;
+    app.openPage({ dirKey: tgt.key, task: tgt.task, name: `#${tgt.task}` });
+    queueAnchorJump({ rowId: tgt.rowId, key: tgt.key, task: tgt.task }, a);
+  };
+
+  // 引用原文：右侧并排显示被评论的那一段（面板自己去原文里解析锚）
+  const openQuote = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
+    if (!app.model) return;
+    const tgt = targetOf(node, parent);
+    if (!tgt) return;
+    openBesideMain(app.model, {
+      component: 'quote',
+      name: '引用原文',
+      config: { dirKey: tgt.key, task: tgt.task, anchorJson: node.anchor ? JSON.stringify(node.anchor) : '' },
+    });
+  };
+
   return (
     <div className="mdw-chain-panel">
       <div className="mdw-chain-panel-h">
@@ -167,7 +227,7 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
       {!err && loading && !tree ? <div className="pad muted">载入中…</div> : null}
       {!err && !loading && tree ? (
         <ul className="mdw-chain-list">
-          <ChainRow node={tree} depth={0} onOpen={openNode} />
+          <ChainRow node={tree} depth={0} parent={null} onOpen={openNode} onLocate={locateQuote} onQuote={openQuote} />
         </ul>
       ) : null}
       {!err && !loading && !tree ? <div className="pad muted">这条任务还没有链</div> : null}

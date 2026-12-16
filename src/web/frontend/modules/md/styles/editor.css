@@ -400,3 +400,6 @@
   cursor:pointer;
 }
 .is-anchored-block:hover{background:rgba(47,111,94,.06)}
+/* 评论正文里的「> 锚定：」引用块：点了在右侧并排打开「引用原文」面板 */
+.is-anchor-quote{cursor:pointer}
+.is-anchor-quote:hover{background:rgba(47,111,94,.05)}

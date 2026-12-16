@@ -27,6 +27,19 @@ export function quoteBlock(quote: unknown): string {
   return `> 锚定：\n> ${q.replace(/\n/g, '\n> ')}`;
 }
 
+/**
+ * 评论正文里锚定引用块的标记前缀（`> 锚定：` / 旧版 `> 锚定自「标题」：`）。
+ *
+ * 只测开头：ProseMirror 节点的 textContent 没有换行，`^` 就是引用块首行。
+ * （服务端回填按「整行恰为标记」判，另见 anchor-backfill.ts——引文行不能误判成标记行。）
+ */
+const ANCHOR_QUOTE_RE = /^\s*锚定(?:自「[^」]*」)?\s*[：:]/;
+
+/** 文本是不是锚定引用块（评论正文的引用段）。 */
+export function isAnchorQuote(text: unknown): boolean {
+  return ANCHOR_QUOTE_RE.test(String(text ?? ''));
+}
+
 /** feedbackSection / appendFeedback 的公共入参。 */
 export interface FeedbackSectionOpts {
   heading?: string;

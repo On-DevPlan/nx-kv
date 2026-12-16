@@ -33,6 +33,8 @@ export const PANEL_AREA: Record<string, AreaName> = {
   doc: AREA.MAIN,
   dag: AREA.MAIN,
   compose: AREA.MAIN,
+  // 引用原文：与评论编辑页并排（openBesideMain 开，仍是主区住户）
+  quote: AREA.MAIN,
   progress: AREA.RIGHT,
   refs: AREA.RIGHT,
   chain: AREA.RIGHT,

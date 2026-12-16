@@ -26,6 +26,7 @@ const SettingsPanel = lazy(() => import('./page/settings/index.jsx'));
 const DagPanel = lazy(() => import('./page/dag/index.jsx'));
 const ComposePanel = lazy(() => import('./components/md/composer/composer-panel.jsx'));
 const ChainPanel = lazy(() => import('./page/chain/index.jsx'));
+const QuotePanel = lazy(() => import('./page/quote/index.jsx'));
 
 /** 给懒加载的视图套上 Suspense（传的是**元素**，不是组件） */
 const wrap = (el: ReactNode) => (
@@ -190,6 +191,18 @@ export const PANELS: Record<string, PanelEntry> = {
   chain: {
     title: '任务链',
     render: (cfg) => wrap(<ChainPanel dirKey={cfg && cfg.dirKey} groupId={cfg && cfg.groupId} task={cfg && cfg.task} />),
+  },
+  // 评论「引用原文」：主区右侧并排显示被评论的那一段原文（带高亮 + 上下文）
+  quote: {
+    title: '引用原文',
+    render: (cfg) => wrap(
+      <QuotePanel
+        dirKey={cfg && cfg.dirKey}
+        task={cfg && cfg.task}
+        anchorJson={cfg && cfg.anchorJson}
+        quote={cfg && cfg.quote}
+      />
+    ),
   },
   // 编排：可视化 DAG 面板（目录与项目组共用；dirKey=队列，groupId=组内切队列）
   dag: {

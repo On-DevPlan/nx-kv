@@ -89,14 +89,20 @@ export default function ComposePanel({
     if (items.length) setAttachments((a) => [...a, ...items]);
   };
 
-  // 点引用区 → 主区右侧并排打开**原文**（旁路原文面板），方便对照（#107）
+  // 点引用区 → 右侧并排打开「引用原文」面板（#381：直接显示**被引用的那一段**，
+  // 不再打开整条原文让人自己找；面板里也有「打开原文」。旧评论没有锚就只显示引文）。
   const openOriginal = () => {
     const m = app.model;
     if (!m || !src || !src.task) return;
     openBesideMain(m, {
-      component: 'page',
-      name: src.name || '原文',
-      config: { dirKey: src.dirKey, task: String(src.task) },
+      component: 'quote',
+      name: '引用原文',
+      config: {
+        dirKey: src.dirKey,
+        task: String(src.task),
+        anchorJson: src.anchor ? JSON.stringify(src.anchor) : '',
+        quote: isFeedback ? prevQuote : quote,
+      },
     });
   };
   const canOpenOriginal = !!(src && src.task);

@@ -23,7 +23,8 @@ export interface EditorApi {
   caretFromDiff?: (prev: string, next: string) => void;
   insertAtCursor?: (text: string) => void;
   selectionAnchor?: () => BlockAnchor | null;
-  flashBlock?: (blockId: string) => void;
+  /** 滚到块并闪一下；返回 false = 没找到该块（调用方据此走降级路径） */
+  flashBlock?: (blockId: string) => boolean;
   deleteSelection?: () => boolean;
   copySelection?: () => string;
 }

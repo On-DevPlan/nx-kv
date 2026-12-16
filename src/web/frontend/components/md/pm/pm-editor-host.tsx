@@ -23,6 +23,8 @@ export interface PmEditorHostProps {
   savedIndex?: BlockIndexRow[];
   anchorMarks?: AnchorMark[];
   onAnchorClick?: (cid: number) => void;
+  /** 点评论正文里的「> 锚定：」引用块（打开引用原文子面板） */
+  onQuoteClick?: (() => void) | null;
   attachments?: Attachment[];
   attachHost?: AttachHost | null;
   onFiles?: ((files: File[], ctx?: FileDropCtx) => void) | null;
@@ -56,6 +58,7 @@ const PmEditorHost = forwardRef<HTMLDivElement, PmEditorHostProps>(function PmEd
         savedIndex={rest.savedIndex}
         anchorMarks={rest.anchorMarks}
         onAnchorClick={rest.onAnchorClick}
+        onQuoteClick={rest.onQuoteClick}
         attachments={rest.attachments}
         attachHost={rest.attachHost}
         onFiles={rest.onFiles}

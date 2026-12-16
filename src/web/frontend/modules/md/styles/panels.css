@@ -244,15 +244,16 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
 /* #172 单向树视图：子级缩进 + 分支并排（rail 线保持纵贯） */
 .mdw-chain-tree,.mdw-chain-tree .mdw-chain-tree-kids{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
 .mdw-chain-tree .mdw-chain-tree-kids{margin-left:18px;border-left:1px dashed var(--line,#E4E2DC);padding-left:10px}
-.mdw-chain-li.is-missing /* 评论锚定位（P3）：链面板里评论节点的「定位」按钮 */
-.mdw-chain-locate{
-  margin:2px 0 4px 14px;padding:1px 8px;font-size:11px;line-height:18px;
-  border:1px solid var(--mdw-line,#3A3F46);border-radius:4px;
-  background:transparent;color:var(--mdw-fg-dim,#9AA1AA);cursor:pointer;
+/* 评论锚（P3）：链面板里评论节点的行级动作（定位原文 / 引用原文）。
+   卡片本身在 .mdw-chain-li.is-missing 时灰掉；动作条跟在卡片下面一行。 */
+.mdw-chain-li.is-missing .mdw-chain-card{opacity:.5;font-style:italic}
+.mdw-chain-acts{display:flex;gap:6px;margin:-4px 0 8px;padding-left:2px}
+.mdw-chain-act{
+  padding:2px 8px;font:inherit;font-size:11px;line-height:16px;border-radius:5px;
+  border:1px solid var(--line,#E4E2DC);background:var(--paper,#fff);
+  color:var(--mid,#5C6470);cursor:pointer;
 }
-.mdw-chain-locate:hover{background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-fg,#E6E8EA)}
-
-.mdw-chain-card{opacity:.5;font-style:italic}
+.mdw-chain-act:hover{border-color:var(--mdw-accent-line,#9CB8AE);background:var(--mdw-accent-soft,#E8F2EE);color:var(--ink,#16181C)}
 /* #177 任务链树图：纵向树（根在上），整图可滚动；节点卡片由 SVG 绘制 */
 .mdw-chain-graph-wrap{overflow:auto;max-height:min(62vh,560px);border:1px solid var(--line,#E4E2DC);border-radius:10px;background:var(--paper,#fff);padding:10px}
 .mdw-chain-graph{display:block;margin:0 auto}
@@ -499,3 +500,26 @@ button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);
   flex:none;font-size:9.5px;color:var(--danger,#b3261e);
   border:1px dashed rgba(179,38,30,.4);border-radius:3px;padding:0 4px;
 }
+
+/* 引用原文面板（评论「引用原文」/ 点评论里的锚定引用块）：主区右侧并排，只读。 */
+.qte{display:flex;flex-direction:column;height:100%;overflow:auto;padding:10px 12px 16px}
+.qte-head{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:10px}
+.qte-tag{
+  flex:none;font-size:10.5px;font-weight:700;color:var(--mdw-accent,#2F6F5E);
+  border:1px solid var(--mdw-accent-line,#9CB8AE);border-radius:4px;padding:0 5px;
+}
+.qte-title{min-width:0;font-size:12px;color:var(--ink-2,#454A52);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qte-title .mono{color:var(--faint,#A9AEB4);font-weight:600}
+.qte-doc{flex:1;min-height:0;padding:12px 14px;border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff)}
+.qte-block,.qte-ctx{font-size:13px;line-height:1.6;color:var(--ink,#16181C);white-space:pre-wrap;overflow-wrap:anywhere}
+.qte-ctx{color:var(--faint,#A9AEB4);margin:6px 0}
+.qte-doc mark{background:var(--mdw-accent-soft,#E8F2EE);color:inherit;border-radius:2px;box-shadow:0 0 0 2px var(--mdw-accent-soft,#E8F2EE)}
+.qte-miss{font-size:12.5px;color:var(--mid,#5C6470);line-height:1.5}
+.qte-quote{
+  margin-top:8px;padding:10px 12px;border-left:3px solid var(--mdw-accent-line,#9CB8AE);
+  background:var(--soft,#F7F6F3);border-radius:0 6px 6px 0;white-space:pre-wrap;
+  font-size:13px;line-height:1.55;color:var(--ink,#16181C);
+}
+.qte-foot{flex:none;margin-top:10px}
+.qte-chip{font-size:11px;color:var(--faint,#A9AEB4)}
+.qte-chip.is-drifted{color:var(--warn,#8A6A1F)}

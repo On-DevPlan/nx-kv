@@ -37,7 +37,7 @@ import { useDock } from './task-dock.js';
 import { openPanel, openBesideMain } from '../../workspace.js';
 import { useGoal } from './task-goal.js';
 import { useChain } from './task-chain.js';
-import { useAnchorJump, useAnchorMarks, useBodyBlocks } from './task-anchor.js';
+import { useAnchorJump, useAnchorMarks, useBodyBlocks, openQuotePanel } from './task-anchor.js';
 import { useSelMenu } from './task-sel-menu.js';
 import { useTaskActions } from './task-actions.js';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
@@ -147,7 +147,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     task, taskRow, topicKey, topic, groupAnchored, groupId,
     app, historyId,
   });
-  const { historyNode, isChainTip, latestChild, openLatestRound } = chainState;
+  const { historyNode, isChainTip, latestChild, openLatestRound, chainApi } = chainState;
 
   const selMenuState = useSelMenu({ id });
   const { selMenu, lastSel, onEditorTextSel, closeSelMenu } = selMenuState;
@@ -202,8 +202,9 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     return () => { alive = false; };
   }, [taskRow, topicKey]);
 
-  // 评论锚「定位」跳转（链面板 → 主区）
-  useAnchorJump({ task, topicKey, body: doc?.body, editorApiRef, articleRef, toast });
+  // 评论锚「定位」跳转（链面板 → 主区）；rowId 用来滤掉「锚在别的任务上」的请求
+  // （taskRow.id 是主题内 seq，锚的 target 存的是全局行 id）
+  useAnchorJump({ task, rowId: taskRow?.rowId, topicKey, body: doc?.body, blocks, editorApiRef, articleRef, toast });
 
   // 验收条 ack：agent 完成总结常带 md（加粗/列表/标题）——按正文同一套渲染，不要当纯文本。
   const ackHtml = useMemo(
@@ -257,9 +258,15 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const feedback = useFeedback({
     doc, task, taskRow, topicKey, topic, dirKey,
     groupAnchored, groupId, app, model: model || null, tabId, refreshLocal,
-    closeSelMenu, lastSel, selMenu, setDirty, guard,
+    closeSelMenu, lastSel, selMenu, setDirty, guard, editorApiRef,
   });
-  const { openFeedback, submitCommentInPlace, openCommentFromToolbar } = feedback;
+  const { openFeedback, submitCommentInPlace, openCommentFromToolbar, captureAnchor } = feedback;
+
+  // 点评论正文里的「> 锚定：」引用块 → 右侧并排显示那段原文
+  const openQuoteBeside = useCallback(
+    () => openQuotePanel(model || app.model, chainApi?.tree, app.rows, topicKey, toast),
+    [model, app.model, chainApi, app.rows, topicKey, toast],
+  );
 
   // ─── 时间目标 UI（#78）───
   const openGoalLog = useCallback(() => {
@@ -456,6 +463,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           onTextSel={onEditorTextSel}
           onSave={submit}
           onCloseSelMenu={closeSelMenu}
+          onQuoteClick={openQuoteBeside}
           onOpenMention={openMention}
           attachHost={{
             host: 'task',
@@ -525,12 +533,14 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           const m = model || app.model;
           if (!m) return;
           const quote = String(selMenu?.text || lastSel.current || '');
+          // 开面板前先快照选区锚：面板一开，编辑器里的选区就没了
+          const anchor = captureAnchor();
           openComposer(m, {
             mode: 'comment',
             quote,
             taskLabel: task != null ? '#' + task : '',
             taskTitle: String(doc?.title || '').replace(/^#+\s*/, ''),
-            src: { dirKey: topicKey || dirKey || '', task: String(task), name: `原文 #${task}` },
+            src: { dirKey: topicKey || dirKey || '', task: String(task), name: `原文 #${task}`, anchor },
             onSubmit: (payload: { text?: string; attachments?: Attachment[]; inserts?: string }) => submitCommentInPlace({ ...payload, quote }),
           });
           closeSelMenu();

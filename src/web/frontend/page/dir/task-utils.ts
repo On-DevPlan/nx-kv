@@ -195,6 +195,36 @@ export interface ChainTreeNode {
   children?: ChainTreeNode[];
 }
 
+/** 在链树里按谓词找节点，连同它的父节点（评论锚定位要落到「被评论的那条」）。 */
+export function findChainNodeWithParent(
+  tree: ChainTreeNode | null | undefined,
+  pred: (node: ChainTreeNode) => boolean,
+): { node: ChainTreeNode; parent: ChainTreeNode | null } | null {
+  if (!tree) return null;
+  if (pred(tree)) return { node: tree, parent: null };
+  for (const c of tree.children || []) {
+    const hit = findChainNodeWithParent(c, pred);
+    if (hit) return hit.parent ? hit : { node: hit.node, parent: tree };
+  }
+  return null;
+}
+
+/** 按全局行 id（tasks.id）在队列行里找一条任务：锚的 target 存的就是它。 */
+export function findTaskRefByRowId(
+  rows: LocalTopic[] | null | undefined,
+  rowId: number | string | null | undefined,
+): { key: string; task: string; rowId: number } | null {
+  const want = String(rowId ?? '');
+  if (!want) return null;
+  for (const r of rows || []) {
+    for (const t of r.tasks || []) {
+      if (String(t.rowId ?? '') !== want) continue;
+      return { key: String(r.key || ''), task: String(t.id), rowId: Number(t.rowId) };
+    }
+  }
+  return null;
+}
+
 /** 一条 history 快照（taskRow.history[] 的元素）。 */
 export interface HistorySnapshot {
   id: number | string;

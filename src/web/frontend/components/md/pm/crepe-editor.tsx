@@ -20,9 +20,12 @@ import { joinMdBlocks, liveBodyBlocks } from '../../../modules/md/md-parse.js';
 import TitleArea from '../editor/title-area.js';
 import type { EditorApi, FileDropCtx, SelectionInfo } from '../editor/types.js';
 import type { Node as PmNode } from '@milkdown/prose/model';
-import { anchorKey, anchorNodeDom, anchorPlugin } from './crepe-ext/anchor.js';
+import { anchorKey, anchorNodeDom, anchorPlugin, flashAnchorBlock } from './crepe-ext/anchor.js';
 import type { AnchorMark, BlockText } from './crepe-ext/anchor.js';
+import { quoteAnchorPlugin } from './crepe-ext/quote-anchor.js';
 import type { BlockIndexRow } from '../../../../../shared/blocks/index.js';
+import type { BlockAnchor } from '../../../../../shared/blocks/index.js';
+import { reconcileBlocks } from '../../../../../shared/blocks/index.js';
 import { createSelEmitter } from '../editor/sel-emit.js';
 import type { SelEmitter } from '../editor/sel-emit.js';
 import { highlightInputRule, highlightSchema, remarkHighlight } from './crepe-ext/highlight.js';
@@ -88,6 +91,8 @@ interface CrepeEditorProps {
   anchorMarks?: AnchorMark[];
   savedIndex?: BlockIndexRow[];
   onAnchorClick?: (cid: number) => void;
+  /** 点正文里的「> 锚定：」引用块（评论的引用原文） */
+  onQuoteClick?: (() => void) | null;
   attachments?: Attachment[];
   attachHost?: AttachHost | null;
   /** 点正文里的 nxkv://task|ref 链接：交给页面跳转（编辑器不认协议） */
@@ -96,7 +101,7 @@ interface CrepeEditorProps {
 
 export default function CrepeEditor({
   body, docKey = '', onBody, hideTitle = false, title = '', onTitle, onFiles, onSave, editorApiRef,
-  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, attachments = [], attachHost = null, onOpenMention = null,
+  onTextSel, onCloseSelMenu, anchorMarks, savedIndex, onAnchorClick, onQuoteClick, attachments = [], attachHost = null, onOpenMention = null,
 }: CrepeEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -120,6 +125,12 @@ export default function CrepeEditor({
   const emitterRef = useRef<SelEmitter | null>(null);
   const onAnchorClickRef = useRef(onAnchorClick);
   onAnchorClickRef.current = onAnchorClick;
+  const onQuoteClickRef = useRef(onQuoteClick);
+  onQuoteClickRef.current = onQuoteClick;
+  // 采集锚时要用**最新的**服务端块索引：editorApi 的 effect 只随 docKey 重建，
+  // 直接闭包捕获 props 会拿到首帧那份（编辑后块 ID 就错了）
+  const savedIndexRef = useRef<BlockIndexRow[]>(savedIndex ?? []);
+  savedIndexRef.current = savedIndex ?? [];
   const blockTextRef = useRef<BlockText>((node) => node.textContent);
   // crepe 当前正文（自身 emit 的最新值，**归一化形态**）：外部 body 变化靠它判重，避免回声同步。
   // 两侧必须同形（同走 stripTitle），且**任何一侧都不许单独洗 br 行**（#338 回退根因）：
@@ -269,11 +280,13 @@ export default function CrepeEditor({
       },
     }));
     const anchors = $prose(() => anchorPlugin((node) => blockTextRef.current(node), (cid) => onAnchorClickRef.current?.(cid)));
+    // 评论的「> 锚定：」引用块可点（打开引用原文子面板）
+    const quoteAnchors = $prose(() => quoteAnchorPlugin(() => onQuoteClickRef.current?.()));
     const findPl = $prose(() => findPlugin());
     const attach = $prose(() => attachTriggerPlugin(attachOpenRef, attachLastKeyRef));
     // 视图创建前 patch 链接序列化（nxkv 内链的 href 不能被 sanitize 洗掉）
     const linkHref = $prose((ctx) => { keepNxkvHref(ctx.get(schemaCtx)); return new Plugin({}); });
-    crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(findPl).use(attach).use(linkHref).use(trailing);
+    crepe.editor.use(savePlugin).use(selPlugin).use(anchors).use(quoteAnchors).use(findPl).use(attach).use(linkHref).use(trailing);
     crepe.on((api) => {
       // listener 插件自带 200ms debounce；md 相同不回写（外部刷新不发 echo）。
       // lastMdRef 与同步比对同形（归一化 = norm），onBody 发序列化原文（仅还原提示框标记的转义）
@@ -446,13 +459,60 @@ export default function CrepeEditor({
         });
         return out;
       },
-      flashBlock: (blockId) => withView((view) => {
-        const el = anchorNodeDom(view, String(blockId));
-        if (!el) return;
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        el.classList.add('is-anchor-hit');
-        window.setTimeout(() => el.classList.remove('is-anchor-hit'), 1800);
-      }),
+      flashBlock: (blockId) => {
+        let ok = false;
+        withView((view) => {
+          const el = anchorNodeDom(view, String(blockId));
+          if (!el) return;
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          // 高亮走装饰（见 flashAnchorBlock）：手加 class 会被 PM 重绘抹掉
+          ok = flashAnchorBlock(view, String(blockId));
+        });
+        return ok;
+      },
+      /**
+       * 选区 → 锚：块身份取编辑器当前文档（与服务端同一套 reconcile），不再靠引文
+       * indexOf 猜块——跨段划选搜不到，锚就是这么丢的。跨块时锚到首块的一段。
+       */
+      selectionAnchor: () => {
+        let anchor: BlockAnchor | null = null;
+        withView((view) => {
+          const { from, to } = view.state.selection;
+          if (from === to) return;
+          const doc = view.state.doc;
+          const blockTexts: string[] = [];
+          doc.forEach((node) => blockTexts.push(blockTextRef.current(node)));
+          const ids = reconcileBlocks(savedIndexRef.current, blockTexts).map((r) => r.blockId);
+          let idx = -1;
+          let nodeStart = 0;
+          doc.forEach((node, offset, i) => {
+            if (idx >= 0) return;
+            if (from >= offset && from <= offset + node.nodeSize) {
+              idx = i;
+              nodeStart = offset;
+            }
+          });
+          if (idx < 0 || !ids[idx]) return;
+          const block = String(blockTexts[idx] ?? '');
+          // 块内那截选区：跨块时只取落点所在块的一段（渲染文本口径，与正文同源）
+          const inBlock = doc.textBetween(from, Math.min(to, nodeStart + doc.child(idx).nodeSize), '\n');
+          const exact = inBlock.trim();
+          if (!exact) return;
+          const at = block.indexOf(exact);
+          anchor = {
+            v: 1,
+            blockId: ids[idx]!,
+            ...(at >= 0 ? { range: { start: at, end: at + exact.length } } : {}),
+            quote: {
+              exact,
+              ...(at >= 0
+                ? { prefix: block.slice(Math.max(0, at - 32), at), suffix: block.slice(at + exact.length, at + exact.length + 32) }
+                : {}),
+            },
+          };
+        });
+        return anchor;
+      },
       deleteSelection: () => {
         let ok = false;
         withView((view) => {

@@ -1,5 +1,5 @@
 // 验收反馈 / 划选评论动作（#75、#79、#104）。
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Actions } from 'flexlayout-react';
 import type { Model } from 'flexlayout-react';
@@ -14,7 +14,7 @@ import type { BlockAnchor } from '../../../../shared/blocks/index.js';
 import { docIdOf, saveDoc, scopeOf } from '../../modules/md/doc-store.js';
 import { FEEDBACK_HEADING } from '../../modules/board/feedback-text.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
-import type { AppSlice, DocState, Guard } from './task-utils.js';
+import type { AppSlice, DocState, EditorApi, Guard } from './task-utils.js';
 import type { SelectionInfo } from '../../components/md/editor/types.js';
 
 /** 评论编辑面板回传的内容（composer 尚未类型化，按本文件用到的字段收口）。 */
@@ -43,19 +43,39 @@ interface UseFeedbackArgs {
   selMenu: SelectionInfo | null;
   setDirty: Dispatch<SetStateAction<boolean>>;
   guard: Guard;
+  /** 正文编辑器句柄：开评论面板前先快照选区锚（面板一开选区就没了） */
+  editorApiRef?: RefObject<EditorApi | null> | null;
 }
 
-/** 引文 → 评论锚：索引取不到 / 引文找不到块就安静返回 undefined（评论不因锚失败）。 */
+/**
+ * 引文 → 评论锚：索引取不到 / 引文找不到块就安静返回 undefined（评论不因锚失败）。
+ * 有选区快照（#381）就先按快照的块 ID 解析——跨段划选时整段引文在单块里搜不到。
+ */
 async function anchorOfComment(
   quoteText: string,
   cwd: string | undefined,
   task: string,
   body: string,
+  snapshot?: BlockAnchor | null,
 ): Promise<BlockAnchor | undefined> {
   try {
     const bq = `cwd=${encodeURIComponent(cwd || '')}&id=${Number(task)}`;
     const blk = await getTaskBlocks(bq);
     const texts = liveBodyBlocks(body);
+    const target = { kind: 'task', id: String(blk.taskId ?? blk.id) };
+    if (snapshot) {
+      const hit = resolveAnchor(snapshot, blk.blocks, texts);
+      if (hit.blockId && hit.seq != null) {
+        return makeAnchor({
+          blockId: hit.blockId,
+          text: texts[hit.seq] || '',
+          start: hit.range?.start ?? snapshot.range?.start ?? 0,
+          end: hit.range?.end ?? snapshot.range?.end ?? 0,
+          target,
+        });
+      }
+    }
+    if (!quoteText) return undefined;
     const hit = resolveAnchor({ quote: { exact: quoteText } }, blk.blocks, texts);
     if (hit.blockId && hit.range && hit.seq != null) {
       return makeAnchor({
@@ -63,7 +83,7 @@ async function anchorOfComment(
         text: texts[hit.seq] || '',
         start: hit.range.start,
         end: hit.range.end,
-        target: { kind: 'task', id: String(blk.taskId ?? blk.id) },
+        target,
       });
     }
   } catch {
@@ -75,9 +95,18 @@ async function anchorOfComment(
 export function useFeedback({
   doc, task, taskRow, topicKey, topic, dirKey,
   groupAnchored, groupId, app, model, tabId, refreshLocal,
-  closeSelMenu, lastSel, selMenu, setDirty, guard,
+  closeSelMenu, lastSel, selMenu, setDirty, guard, editorApiRef,
 }: UseFeedbackArgs) {
   const toast = useToast();
+  // 划选锚的快照槽：openComposer 之后编辑器选区/焦点都可能变化，必须开面板前取。
+  const selAnchorRef = useRef<BlockAnchor | null>(null);
+
+  /** 开评论面板前调用：把当前选区算成块锚存下（多块划选也锚得住首块的一段）。 */
+  const captureAnchor = useCallback((): BlockAnchor | null => {
+    const a = editorApiRef?.current?.selectionAnchor?.() ?? null;
+    selAnchorRef.current = a;
+    return a;
+  }, [editorApiRef]);
 
   /** 服务端当前任务（#79）：评论/反馈的 base 以**盘上正文**为准——会话 doc 可能过期。 */
   const fetchServerTask = useCallback(async () => {
@@ -178,12 +207,17 @@ export function useFeedback({
       // 正文由**服务端**统一拼（与 feedback 派生同一条路）：父任务正文不再复制进评论正文，
       // 客户端也不自拼——客户端那份会把原文带回来，两套拼装迟早分叉。
       const feedbackBody = [fb || '（见附件）', inserts].filter(Boolean).join('');
-      // 评论锚（P3）：引文 → 当前块索引定位（resolveAnchor 的引文兜底路径）。
-      // 拿不到索引 / 引文找不到块时安静退化成 quote-only——评论不因锚失败。
-      // 无引文（整篇评论）不造锚，也不去取块索引。
-      const anchor = quoteText
-        ? await anchorOfComment(quoteText, topic?.cwd, String(task), doc?.body || '')
-        : undefined;
+      // 评论锚（P3）：有引文或开面板前的选区快照才造锚；整篇评论（#380）两者皆无
+      // → 不造锚、也不去取块索引。拿不到索引 / 找不到块就安静退化成 quote-only。
+      let anchor: BlockAnchor | undefined;
+      try {
+        const snapshot = selAnchorRef.current;
+        anchor = quoteText || snapshot
+          ? await anchorOfComment(quoteText, topic?.cwd, String(task), doc?.body || '', snapshot)
+          : undefined;
+      } finally {
+        selAnchorRef.current = null;
+      }
       const res = await postFeedback({
         cwd: topic?.cwd,
         id: Number(task),
@@ -219,6 +253,7 @@ export function useFeedback({
   /** 工具栏「评论」（#104）：有选区就评那段，无选区默认评整篇（#380）。
    *  新开 md 编辑面板；引文为空时面板顶部标「整篇文章」。 */
   const openCommentFromToolbar = useCallback(() => {
+    const anchor = captureAnchor();
     const live = String(window.getSelection() || '').trim();
     const quote = live || (selMenu?.text ? String(selMenu.text) : '');
     // 无选区 = 整篇评论：必须**清空** lastSel，否则提交时会退回上一次的选区引文
@@ -230,13 +265,15 @@ export function useFeedback({
       quote,
       taskLabel: task != null ? '#' + task : '',
       taskTitle: String(doc?.title || '').replace(/^#+\s*/, ''),
-      src: { dirKey: topicKey || dirKey || '', task: String(task), name: `原文 #${task}` },
+      // 引用区可点 → 右侧显示被评论的那一段（锚随面板带过去，面板自己解析）
+      src: { dirKey: topicKey || dirKey || '', task: String(task), name: `原文 #${task}`, anchor },
       onSubmit: (payload: FeedbackPayload) => submitCommentInPlace({ ...payload, quote }),
     });
     closeSelMenu();
-  }, [doc, task, topicKey, dirKey, model, app.model, lastSel, selMenu, submitCommentInPlace, closeSelMenu]);
+  }, [doc, task, topicKey, dirKey, model, app.model, lastSel, selMenu, submitCommentInPlace, closeSelMenu, captureAnchor]);
 
   return {
     fetchServerTask, openFeedback, spawnFeedbackTask, submitCommentInPlace, openCommentFromToolbar,
+    captureAnchor,
   };
 }

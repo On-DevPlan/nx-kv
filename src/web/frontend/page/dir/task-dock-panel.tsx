@@ -7,7 +7,7 @@ import type { AttachAreaHandle } from '../../components/md/attachments/attach-ar
 import { docIdOfLocator } from '../../components/md/attachments/attach-common.js';
 import { openPanel } from '../../workspace.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
-import { fmtSec } from './task-utils.js';
+import { GoalLogBody, TaskReviewBody } from './task-dock-bits.js';
 import { TaskPluginDockView, useGetTaskPlugins } from './task-plugin-dock.jsx';
 import type { AppSlice, ChainApiItem, GoalLogState } from './task-utils.js';
 
@@ -185,39 +185,7 @@ export function DockPanel({
           )
         ) : null}
 
-        {dockTab === 'check' ? (
-          <div className="mdw-dock-check">
-            {goalLog.busy && !goalLog.data ? <div className="mdw-dock-empty">读取中…</div> : null}
-            {goalLog.error ? <div className="mdw-dock-empty">读取失败：{goalLog.error}</div> : null}
-            {goalLog.data ? (
-              <>
-                <div className="mdw-dock-meta mono">
-                  {`时间目标 ${goalLog.data.duration || '—'}`}
-                  {goalLog.data.startedAt ? ` · 开始 ${goalLog.data.startedAt}` : ''}
-                  {goalLog.data.deadline ? ` · 截止 ${goalLog.data.deadline}` : ' · 尚未开始计时'}
-                  {goalLog.data.archived ? ' · 已归档' : ''}
-                  {` · ${goalLog.data.count || 0} 轮`}
-                </div>
-                {(goalLog.data.count || 0) > 0 ? (
-                  <div className="mdw-goal-log">
-                    {goalLog.data.entries.map((e, i) => (
-                      <div key={`${e.checkedAt}-${i}`} className="mdw-goal-log-row">
-                        <div className="mdw-goal-log-head mono">
-                          R{i + 1} · {e.checkedAt} · {e.reached ? '已到点' : '未到点'} · 已用{' '}
-                          {fmtSec(e.elapsedSec)} · 剩余 {fmtSec(e.remainingSec)}
-                        </div>
-                        {e.summary ? <div className="mdw-goal-log-body">{e.summary}</div> : null}
-                        {e.progress ? <div className="mdw-goal-log-prog">{e.progress}</div> : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="mdw-dock-empty">还没有 check 记录</div>
-                )}
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        {dockTab === 'check' ? <GoalLogBody goalLog={goalLog} /> : null}
 
         {dockTab.startsWith('plugin:') ? (
           pluginTab ? (
@@ -241,41 +209,15 @@ export function DockPanel({
         ) : null}
 
         {dockTab === 'feedback' ? (
-          taskRow?.completedAt ? (
-            <div className="mdw-review" ref={reviewBarRef}>
-              <div className="mdw-review-main">
-                <span className="mdw-review-badge">已完成 · 等你看结果</span>
-                <span className="mdw-review-at mono">{taskRow.completedAt}</span>
-                {taskRow.roundSummary ? (
-                  <>
-                    {/* #283：全文常驻显示（超高时块内滚动，无展开/收起按钮） */}
-                    <div
-                      className="mdw-review-sum"
-                      title="agent 做完后的总结"
-                      dangerouslySetInnerHTML={{ __html: ackHtml }}
-                    />
-                  </>
-                ) : null}
-              </div>
-              <div className="mdw-review-acts">
-                {/* #245：每个任务节点都支持反馈——在旧轮次上反馈是任务链树的正常分叉（链的真相是树，taskChain.tree）。 */}
-                <button type="button" className="ghost" onClick={openFeedback} title="新开任务携带反馈（原任务不变）">
-                  反馈
-                </button>
-                {(!isChainTip && latestChild) ? (
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={openLatestRound}
-                  >
-                    去最新一轮 #{latestChild.id}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <div className="mdw-dock-empty">还没有完成总结</div>
-          )
+          <TaskReviewBody
+            taskRow={taskRow}
+            ackHtml={ackHtml}
+            isChainTip={isChainTip}
+            latestChild={latestChild}
+            openFeedback={openFeedback}
+            openLatestRound={openLatestRound}
+            reviewBarRef={reviewBarRef}
+          />
         ) : null}
       </div>
     </div>

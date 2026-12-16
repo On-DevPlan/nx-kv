@@ -6,7 +6,7 @@
 //       反馈 / 插件 gettask 区块）+ 状态栏（同一套 dock）。
 //
 // 提交逻辑在任务页那边（带会话状态），这里按 token 取回回调——见 composer-launch.js。
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import PmEditorHost from '../pm/pm-editor-host.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
@@ -60,7 +60,9 @@ export default function ComposePanel({
   // 任务页的 dock 有 附件 / check / 反馈 / 插件区块；这里用来源任务（src）把后三者
   // 接回来，tab 集合与信息都跟正文编辑器一致。队列快照来自全局 app.rows。
   const srcTopicKey = String(src?.dirKey || '');
-  const srcTaskId = String(src?.task || '');
+  // 任务号只认数字：来源页没选中任务时传下来的是 "undefined" 之类，
+  // 拿它去取插件区块只会得到空壳 tab（看着有功能、点进去什么都存不上）。
+  const srcTaskId = /^\d+$/.test(String(src?.task ?? '')) ? String(src?.task) : '';
   const topic = useMemo<LocalTopic | null>(
     () => (app.rows || []).find((r) => r.key === srcTopicKey) || null,
     [app.rows, srcTopicKey]
@@ -69,9 +71,15 @@ export default function ComposePanel({
     () => (topic?.tasks || []).find((t) => String(t.id) === srcTaskId) || null,
     [topic, srcTaskId]
   );
-  const { goalLog, canShowGoalLog } = useGoal({ id: 'compose-' + token, topicKey: srcTopicKey, task: srcTaskId, taskRow });
+  const { goalLog, canShowGoalLog, loadGoalLog } = useGoal({ id: 'compose-' + token, topicKey: srcTopicKey, task: srcTaskId, taskRow });
   // 插件 gettask 区块（目录要求 / 技能引用…）：与任务页同一份声明，按来源任务取
   const pluginTabs = useGetTaskPlugins({ enabled: !!srcTaskId, taskId: srcTaskId, topicKey: srcTopicKey });
+  const { showDockTab } = dock;
+  // 与任务页 openGoalLog 同口径：点 check 顺手重读一轮日志（编辑页开着时来源任务可能刚被 check 过）
+  const openCheck = useCallback(() => {
+    showDockTab('check');
+    loadGoalLog();
+  }, [showDockTab, loadGoalLog]);
   const ackHtml = useMemo(
     () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),
     [taskRow?.roundSummary]
@@ -235,8 +243,16 @@ export default function ComposePanel({
         onAddFile={() => fileRef.current?.click()}
         taskCtx={taskCtx}
         plugins={pluginTabs.entries}
+        pluginState={pluginTabs}
+        onOpenCheck={openCheck}
       />
-      <ComposeStatusBar dock={dock} count={attachments.length} taskCtx={taskCtx} plugins={pluginTabs.entries} />
+      <ComposeStatusBar
+        dock={dock}
+        count={attachments.length}
+        taskCtx={taskCtx}
+        plugins={pluginTabs.entries}
+        onOpenCheck={openCheck}
+      />
 
       <input
         ref={fileRef}

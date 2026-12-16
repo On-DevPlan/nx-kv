@@ -34,6 +34,7 @@ interface ComposeTab {
   id: string;
   label: string;
   icon?: string;
+  /** 给了数字就显示（check 与任务页同口径：0 轮也显示 0）；附件只在有草稿附件时给 */
   num?: number;
 }
 
@@ -56,18 +57,28 @@ interface ComposeDockPanelProps {
   /** 来源任务；评论页没带任务定位（极少见）时只有附件 tab。 */
   taskCtx?: ComposeTaskCtx | null;
   plugins?: GetTaskPluginEntry[];
+  /** 插件区块声明的读取态：与任务页同一套「读取中 / 读取失败」文案 */
+  pluginState?: { loading: boolean; error: string };
+  /** 点 check tab（任务页同口径：切过去顺手重读一轮日志） */
+  onOpenCheck?: () => void;
 }
 
 export function ComposeDockPanel({
-  dock, attachments, onRemove, onAddFile, taskCtx = null, plugins = [],
+  dock, attachments, onRemove, onAddFile, taskCtx = null, plugins = [], pluginState, onOpenCheck,
 }: ComposeDockPanelProps) {
   const { dockOpen, dockH, dockRef, dockMax, showDockTab, onDockDragStart, toggleDockMax, setDockOpen } = dock;
   if (!dockOpen) return null;
   const count = attachments.length;
   const tabs = composeTabs(count, taskCtx, plugins);
-  // 上次记下的 tab 可能这次不在集合里（换任务 / 插件被停用）→ 落回附件
-  const tab = tabs.some((t) => t.id === dock.dockTab) ? dock.dockTab : 'attach';
+  // 上次记下的 tab 可能这次不在集合里（换任务 / 插件被停用）→ 落回附件；
+  // 但插件区块还在读取 / 读取失败时不能落回——否则「读取中 / 失败」永远看不到（任务页同口径）
+  const pending = dock.dockTab.startsWith('plugin:') && !!(pluginState?.loading || pluginState?.error);
+  const tab = tabs.some((t) => t.id === dock.dockTab) || pending ? dock.dockTab : 'attach';
   const pluginTab = tab.startsWith('plugin:') ? plugins.find((e) => e.segment === tab) : undefined;
+  const openTab = (id: string) => {
+    if (id === 'check' && onOpenCheck) onOpenCheck();
+    else showDockTab(id);
+  };
   return (
     <div className="mdw-dock" ref={dockRef} style={{ height: `${dockH}px` }}>
       <div
@@ -87,11 +98,11 @@ export function ComposeDockPanel({
               role="tab"
               aria-selected={tab === t.id}
               className={`mdw-dock-tab${tab === t.id ? ' is-on' : ''}`}
-              onClick={() => showDockTab(t.id)}
+              onClick={() => openTab(t.id)}
             >
               {t.icon && t.id.startsWith('plugin:') ? <Icon name={t.icon} title={undefined} /> : null}
               {t.label}
-              {t.num ? <span className="mdw-dock-tab-num">{t.num}</span> : null}
+              {typeof t.num === 'number' ? <span className="mdw-dock-tab-num">{t.num}</span> : null}
             </button>
           ))}
         </div>
@@ -156,7 +167,13 @@ export function ComposeDockPanel({
               app={taskCtx.app}
             />
           ) : (
-            <div className="mdw-dock-empty">这个插件区块当前不可用（插件未启用或已卸载）。</div>
+            <div className="mdw-dock-empty">
+              {pluginState?.loading
+                ? '读取插件区块…'
+                : pluginState?.error
+                  ? `插件区块读取失败：${pluginState.error}`
+                  : '这个插件区块当前不可用（插件未启用或已卸载）。'}
+            </div>
           )
         ) : null}
       </div>
@@ -169,12 +186,18 @@ interface ComposeStatusBarProps {
   count: number;
   taskCtx?: ComposeTaskCtx | null;
   plugins?: GetTaskPluginEntry[];
+  /** 点 check 入口（任务页同口径：切过去顺手重读一轮日志） */
+  onOpenCheck?: () => void;
 }
 
-export function ComposeStatusBar({ dock, count, taskCtx = null, plugins = [] }: ComposeStatusBarProps) {
+export function ComposeStatusBar({ dock, count, taskCtx = null, plugins = [], onOpenCheck }: ComposeStatusBarProps) {
   const { dockOpen, showDockTab, setDockOpen } = dock;
   const tabs = composeTabs(count, taskCtx, plugins);
   const tab = tabs.some((t) => t.id === dock.dockTab) ? dock.dockTab : 'attach';
+  const openTab = (id: string) => {
+    if (id === 'check' && onOpenCheck) onOpenCheck();
+    else showDockTab(id);
+  };
   return (
     <div className="mdw-sbar">
       {tabs.map((t) => (
@@ -182,12 +205,12 @@ export function ComposeStatusBar({ dock, count, taskCtx = null, plugins = [] }: 
           key={t.id}
           type="button"
           className={`mdw-sbar-item${dockOpen && tab === t.id ? ' is-on' : ''}`}
-          onClick={() => showDockTab(t.id)}
+          onClick={() => openTab(t.id)}
           title={t.id.startsWith('plugin:') ? t.label : undefined}
         >
           <Icon name={t.icon || 'list'} title={undefined} />
           <span className="mdw-sbar-lab">{t.label}</span>
-          {t.num ? <span className="mdw-sbar-num">{t.num}</span> : null}
+          {typeof t.num === 'number' ? <span className="mdw-sbar-num">{t.num}</span> : null}
         </button>
       ))}
       <span className="mdw-sbar-grow" />

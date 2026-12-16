@@ -4,7 +4,7 @@
 // 评论 / 反馈编辑页 dock（#383）：tab 集合与任务正文编辑器一致——附件 / check /
 // 反馈 / 插件区块；反馈 tab 在编辑页里只读（不给会叠开第二个编辑页的动作）。
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { ComposeDockPanel, ComposeStatusBar } from './composer-dock.js';
 import type { ComposeTaskCtx } from './composer-dock.js';
@@ -92,5 +92,35 @@ describe('评论 / 反馈编辑页底部 dock', () => {
     expect(screen.getByText('反馈')).toBeInTheDocument();
     expect(screen.getByText('已完成')).toBeInTheDocument();
     expect(screen.getByText('Ctrl+S 提交')).toBeInTheDocument();
+  });
+
+  it('check 还没有记录时也显示 0（任务页同口径，不因 0 把角标吞掉）', () => {
+    const zero = ctx({ goalLog: { busy: false, error: '', data: null } });
+    render(<ComposeDockPanel dock={dockOf()} attachments={[]} onRemove={() => {}} onAddFile={() => {}} taskCtx={zero} />);
+    expect(screen.getAllByRole('tab').map((el) => el.textContent?.trim())).toEqual(['附件', 'check0', '反馈']);
+    render(<ComposeStatusBar dock={dockOf()} count={2} taskCtx={zero} />);
+    expect(document.querySelectorAll('.mdw-sbar-num').length).toBe(2);
+  });
+
+  it('点 check 走 onOpenCheck（顺手重读日志），其余 tab 走 showDockTab', () => {
+    const calls: string[] = [];
+    const dock = dockOf({ showDockTab: (t) => calls.push('show:' + t) });
+    render(<ComposeDockPanel dock={dock} attachments={[]} onRemove={() => {}} onAddFile={() => {}} taskCtx={ctx()} onOpenCheck={() => calls.push('check')} />);
+    fireEvent.click(screen.getByRole('tab', { name: /check/ }));
+    fireEvent.click(screen.getByRole('tab', { name: '反馈' }));
+    expect(calls).toEqual(['check', 'show:feedback']);
+  });
+
+  it('插件区块读取中 / 读取失败给出与任务页相同的文案', () => {
+    // 记下的插件 tab 还没加载出来（entries 为空）时也要停在原地报「读取中 / 失败」，不能落回附件
+    const loading = dockOf({ dockTab: 'plugin:dir-annotate:requirements' });
+    const { rerender } = render(
+      <ComposeDockPanel dock={loading} attachments={[]} onRemove={() => {}} onAddFile={() => {}} taskCtx={ctx()} pluginState={{ loading: true, error: '' }} />,
+    );
+    expect(document.querySelector('.mdw-dock-body')?.textContent).toContain('读取插件区块…');
+    rerender(
+      <ComposeDockPanel dock={loading} attachments={[]} onRemove={() => {}} onAddFile={() => {}} taskCtx={ctx()} pluginState={{ loading: false, error: 'boom' }} />,
+    );
+    expect(document.querySelector('.mdw-dock-body')?.textContent).toContain('插件区块读取失败：boom');
   });
 });

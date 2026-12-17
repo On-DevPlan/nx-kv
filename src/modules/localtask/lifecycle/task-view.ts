@@ -531,28 +531,35 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   const ancestors = upNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
   const children = downNodes.map((n) => ({ key: n.key, name: n.name, id: n.id, status: n.status, forkKind: n.forkKind || '', forkOf: '', createdAt: n.createdAt, excerpt: n.excerpt }));
 
-  // #245 任务链是树不是链：一父约束只保证「祖先路径是线」，后代随时分叉（反馈 / 评论旁支）——
-  // 树 = 祖先路径 + 自己 + 后代子树（递归展开）。nodes 平铺清单给 CLI 与旧消费方，
-  // tree 是面板视图的结构真相。seen 防环（手工脏数据可造 A→B→A）。
-  const buildSubtree = (taskId: number, linkType: string, seen: Set<number>): Record<string, any> => {
+  // #245/#385 树 = **整棵谱系**：root 在上、含全部旁支。旧形状「祖先路径 + 自己的后代子树」
+  // 在看旁支任务时会藏掉兄弟分支（同一父下其他反馈轮 / 评论），显示的其实是路径不是树。
+  // root = 祖先链末位（无祖先 = 自己）；seen 防环（脏数据可造环）；限深 64 与 chainOf 的
+  // SQL 同口径，到顶截断并在节点标 truncated（前端 / CLI 据此提示）。
+  const MAX_TREE_DEPTH = 64;
+  const buildSubtree = (taskId: number, linkType: string, seen: Set<number>, depth: number): Record<string, any> => {
     const w = tasksRepo.getTaskRowById(taskId);
-    if (!w) return { id: taskId, missing: true, forkKind: linkType, children: [] as Record<string, any>[] };
     seen.add(Number(taskId));
-    const kids = linksRepo.childLinks(taskId).filter((c) => !seen.has(Number(c.srcId)));
+    // 到深顶不再下钻；节点行还在（missing 也继续挂子树，免得中间被清就把整段抹掉）
+    const kids = depth >= MAX_TREE_DEPTH
+      ? []
+      : linksRepo
+          .childLinks(taskId)
+          .filter((c) => !seen.has(Number(c.srcId)))
+          .map((c) => buildSubtree(Number(c.srcId), c.type, seen, depth + 1));
+    if (!w) return { id: taskId, missing: true, forkKind: linkType, children: kids };
     return {
       ...nodeOf(w, linkType),
-      children: kids.map((c) => buildSubtree(Number(c.srcId), c.type, seen)),
+      children: kids,
+      ...(depth >= MAX_TREE_DEPTH ? { truncated: true } : {}),
     };
   };
-  let tree: Record<string, any> = buildSubtree(selfRow.row.id, '', new Set([Number(selfRow.row.id)]));
-  // 祖先**由近及远**逐层往外包：先包直接父（depth 1），再把更远的祖先包在最外层。
-  // 顺序必须正序——倒序会把「父」包成根、「根」塞成父的子节点，整棵树上下颠倒。
-  for (const l of ancestorLinks) {
-    const w = tasksRepo.getTaskRowById(l.id);
-    tree = w
-      ? { ...nodeOf(w, l.type), children: [tree] }
-      : { id: l.id, missing: true, forkKind: l.type, children: [tree] };
-  }
+  const rootLink = ancestorLinks.at(-1);
+  const tree: Record<string, any> = buildSubtree(
+    Number(rootLink ? rootLink.id : selfRow.row.id),
+    rootLink ? String(rootLink.type || '') : '',
+    new Set<number>(),
+    0,
+  );
 
   return {
     status: 'ok',

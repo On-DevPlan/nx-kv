@@ -184,7 +184,47 @@ test('#245：chain.tree 树状结构——祖先路径 + 后代子树，分叉�
   assert.equal(kidA.children.length, 1, '旁支的下一轮挂在旁支下');
   assert.equal(kidA.children[0].id, deep.task.id);
   assert.equal(kidA.children[0].forkKind, 'feedback');
-  // 树节点总数 = 平铺 nodes 总数（5 条），两种形状不漂
+  // 树含整棵谱系（#385）：平铺 nodes 的每条都得在树里（此场景无旁支祖先，两种形状等长）
   const countTree = (n) => 1 + (n.children || []).reduce((s, c) => s + countTree(c), 0);
   assert.equal(countTree(tree), chain.nodes.length);
+});
+
+test('#385：看旁支任务，兄弟分支也在树里（整棵谱系，不是单路径）', async () => {
+  const root = await svc.addTask({ cwd: dirA, text: '# 谱系根' });
+  const r2 = await svc.feedbackTask({ cwd: dirA, id: root.task.id, text: '# 谱系根\n\n+二轮' });
+  const sideA = await svc.addTask({ cwd: dirA, text: '# 旁支A', forkOf: `${keyA}:${r2.id}` });
+  const sideB = await svc.addTask({ cwd: dirA, text: '# 旁支B', forkOf: `${keyA}:${r2.id}` });
+  const deep = await svc.addTask({ cwd: dirA, text: '# 旁支A的下一轮', forkOf: `${keyA}:${sideA.task.id}`, forkKind: 'feedback' });
+
+  // 看旁支 B：旧形状树里只有 root→r2→B 单路径，A 与 A 的后代被藏掉
+  const chain = await svc.taskChain({ cwd: dirA, id: sideB.task.id });
+  const tree = chain.tree;
+  assert.ok(tree, 'tree 字段存在');
+  assert.equal(tree.id, root.task.id, '根 = 谱系根');
+  assert.equal(tree.current, false, '当前不在根上');
+  const mid = tree.children[0];
+  assert.equal(mid.id, r2.id, '祖先路径在线');
+  const kidIds = mid.children.map((c) => c.id).sort((a, b) => a - b);
+  assert.deepEqual(kidIds, [sideA.task.id, sideB.task.id].sort((a, b) => a - b), '兄弟旁支同图');
+  const self = mid.children.find((c) => c.id === sideB.task.id);
+  assert.equal(self.current, true, '当前任务在自己节点上高亮');
+  const kidA = mid.children.find((c) => c.id === sideA.task.id);
+  assert.equal(kidA.children[0].id, deep.task.id, '兄弟旁支的后代也在树里');
+});
+
+test('#385：树限深 64——到顶截断并在节点标 truncated', async () => {
+  let prev = await svc.addTask({ cwd: dirA, text: '# 深链根' });
+  for (let i = 0; i < 66; i++) {
+    prev = await svc.addTask({ cwd: dirA, text: `# 深链第 ${i + 2} 层`, forkOf: `${keyA}:${prev.task.id}`, forkKind: 'feedback' });
+  }
+  const chain = await svc.taskChain({ cwd: dirA, id: prev.task.id });
+  assert.ok(chain.tree, 'tree 字段存在');
+  let n = chain.tree;
+  let nodes = 1;
+  while (n.children.length) {
+    n = n.children[0];
+    nodes++;
+  }
+  assert.equal(nodes, 65, '树展开到第 64 层为止（含），更深的不再下钻');
+  assert.equal(n.truncated, true, '到顶节点带 truncated 标记');
 });

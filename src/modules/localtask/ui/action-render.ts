@@ -98,14 +98,17 @@ export function renderChain(d: RenderInput): string {
   const tree = d.tree;
   if (tree && (nodes.length > 1 || (tree.children || []).length)) {
     const kindOf = (n: any) => (n.forkKind ? `（${KIND_TAG[n.forkKind] || n.forkKind}）` : '');
+    // 树是整棵谱系（#385），可能比平铺 nodes 多出旁支——条数按树数
+    const countTree = (n: any): number => 1 + (n.children || []).reduce((s: number, c: any) => s + countTree(c), 0);
     const walk = (n: any, depth: number) => {
       const mark = n.current ? '●' : n.missing ? '×' : '○';
       const tag = `[${STATUS_TAG[n.status] || n.status || '?'}]`;
       const cross = n.key && n.key !== d.key ? `  @ ${n.name || n.key}` : '';
-      lines.push(`    ${'│ '.repeat(depth)}${mark} #${n.id} ${tag}${kindOf(n)} ${n.excerpt || '—'}${cross}`);
+      const cut = n.truncated ? ' ⋯（子树过深，截断）' : '';
+      lines.push(`    ${'│ '.repeat(depth)}${mark} #${n.id} ${tag}${kindOf(n)} ${n.excerpt || '—'}${cross}${cut}`);
       for (const c of n.children || []) walk(c, depth + 1);
     };
-    lines.push(`  任务链（树状，共 ${nodes.length} 条）:`);
+    lines.push(`  任务链（树状，共 ${countTree(tree)} 条）:`);
     walk(tree, 0);
   } else if (nodes.length > 1) {
     lines.push(`  任务链（R1 → R${nodes.length}，共 ${nodes.length} 条）:`);

@@ -170,7 +170,7 @@ export interface ChainApiItem {
 export interface ChainApi {
   ancestors?: ChainApiItem[];
   children?: ChainApiItem[];
-  /** #245：树状链（祖先路径 + 后代子树，children 递归）。链的真相是树不是链。 */
+  /** #245/#385：整棵谱系树（root 在上：祖先路径 + 兄弟旁支 + 自己的后代，children 递归）。 */
   tree?: ChainTreeNode;
 }
 
@@ -185,6 +185,8 @@ export interface ChainTreeNode {
   excerpt?: string;
   current?: boolean;
   missing?: boolean;
+  /** #385：树按整棵谱系限深展开，到顶截断的节点带此标记（不再下钻） */
+  truncated?: boolean;
   /** 评论锚（P3）：有锚的评论节点才带 → 链面板给「定位」按钮 */
   anchor?: {
     blockId?: string;

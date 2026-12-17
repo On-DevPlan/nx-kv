@@ -57,7 +57,9 @@
 .brandrow .ctrl-group .iconbtn.hide:hover { background: rgba(179, 38, 30, 0.08); color: var(--danger, #B3261E); }
 .brandrow .grow { flex: 1 1 auto; min-width: 4px; }
 /* ns 切换器与右侧图标钮同一行高（22px），pill 上下不再比图标钮高出一截 */
-.brandrow .ns-picker-btn { height: 22px; box-sizing: border-box; }
+/* #274：按钮最小宽 = 当前内容宽；侧栏更宽时按侧栏 1/2 实时撑开（容器查询单位随拖宽更新） */
+.brandrow .ns-picker { flex: 1 1 50cqw; }
+.brandrow .ns-picker-btn { height: 22px; box-sizing: border-box; min-width: 50cqw; }
 .ns-picker-pop { position: fixed; z-index: 2147483000; width: 284px; min-width: 284px;
   display: flex; flex-direction: column; padding: 8px; border: 1px solid var(--line, #D8D6D0);
   border-radius: 10px; background: var(--paper, #fff); box-shadow: 0 8px 24px rgba(0,0,0,.1); }

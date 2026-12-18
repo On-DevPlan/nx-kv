@@ -238,7 +238,7 @@ export default function Sidebar({
 
   // #178：分区装配（操作 + 成员选择弹窗 + 候选）全部收在 use-sidebar-ns（纯显示态）
   const nsOps = useSidebarNs({ patchPrefs, toast, dialog, setMenu, repos, boards, namespaces: prefs.namespaces });
-  const { nsForm, setNsForm, addFor, setAddFor, candidatesFor, manageOpen, setManageOpen, observeOpen, setObserveOpen, labelOf, setFocusNs, reorderNs, removeNs, renameNs, newNsAndMove, addToNs, removeItemFromNs, dropToCurrent, openNsMenu, toggleNsCollapse } = nsOps;
+  const { nsForm, setNsForm, addFor, setAddFor, candidatesFor, manageOpen, setManageOpen, observeOpen, setObserveOpen, labelOf, setFocusNs, reorderNs, removeNs, renameNs, newNsAndMove, addToNs, removeItemFromNs, dropToCurrent, openNsMenu, toggleNsCollapse, toggleNsVisible, setActiveDays } = nsOps;
 
   // 点击：看板 = 进组视图（成员仍在组面板里下拉选择，树里不铺成员仓库；
   // 但 chevron 可展开**本组任务**子行，与仓库行的任务子行同构）；
@@ -348,6 +348,7 @@ export default function Sidebar({
             if (cur) setAddFor(cur);
           }}
           onDropHere={(key) => { dropToCurrent(key, String((prefs as any).focusNs || '')); toast('已加入当前命名空间'); }}
+          visiblePrefs={prefs.nsVisible}
           onCollapse={onCollapse}
           onHide={onHide}
           onExpand={onExpand}
@@ -582,6 +583,9 @@ export default function Sidebar({
         onFocusNs={(id) => setFocusNs(id)}
         onAddToNs={(id) => { setManageOpen(false); setAddFor(id); }}
         onRemoveNsItem={(nsId, key) => { removeItemFromNs(nsId, key); toast('已从分区移除'); }}
+        onToggleVisible={toggleNsVisible}
+        activeDays={prefs.activeDays}
+        onActiveDays={setActiveDays}
         observeOpen={observeOpen}
         onObserveClose={() => setObserveOpen(false)}
         labelOf={labelOf}

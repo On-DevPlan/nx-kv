@@ -164,6 +164,14 @@
 .ns-add-filter { display: flex; margin: 4px 0; }
 .ns-add-filter input { width: 100%; padding: 7px 10px; border: 1px solid var(--line, #D8D6D0); border-radius: 6px; font: inherit; background: var(--paper, #fff); color: var(--ink, #16181C); }
 .ns-add-filter-note { font-size: 11px; color: var(--faint, #8A8F98); margin: 2px 0 8px; }
+/* #275：内置视图区（不可拖拽/删除，只切可视） */
+.ns-manage-builtins { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line, #E7E5E0); }
+.ns-manage-section-title { padding: 2px 8px 4px; font-size: 11px; color: var(--faint, #8A8F98); }
+.ns-manage-row.builtin .ns-manage-grip { opacity: 1; cursor: default; }
+.ns-manage-days { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--faint, #8A8F98); }
+.ns-manage-days input { width: 44px; height: 22px; padding: 0 4px; text-align: center; font: inherit;
+  border: 1px solid var(--soft-2, #E5E3DE); border-radius: 5px; background: var(--paper, #fff); color: inherit; }
+.ns-manage-days input:focus-visible { outline: none; border-color: var(--mdw-accent, #2F6F5E); }
 .ns-add-list { max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
 .ns-add-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .ns-add-row:hover { background: var(--soft, #F4F6F4); }

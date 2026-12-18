@@ -36,6 +36,11 @@ export interface NsDialogsProps {
   observeOpen: boolean;
   onObserveClose: () => void;
   labelOf: (key: string) => string;
+  /** #275：可视开关 / 活跃窗口 */
+  visiblePrefs?: Record<string, boolean>;
+  onToggleVisible: (key: string) => void;
+  activeDays?: number;
+  onActiveDays: (days: number) => void;
 }
 
 export default function NsDialogs(p: NsDialogsProps) {
@@ -57,6 +62,10 @@ export default function NsDialogs(p: NsDialogsProps) {
           onAddItems={p.onAddToNs}
           onRemoveItem={p.onRemoveNsItem}
           labelOf={p.labelOf}
+          visiblePrefs={p.visiblePrefs}
+          onToggleVisible={p.onToggleVisible}
+          activeDays={p.activeDays}
+          onActiveDays={p.onActiveDays}
         />
       ) : null}
       {p.observeOpen ? (

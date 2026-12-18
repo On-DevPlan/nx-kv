@@ -47,6 +47,20 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     (focus: string) => patchPrefs?.({ focusNs: String(focus || '') }),
     [patchPrefs]
   );
+  /** #275：可见性开关——缺省可见，点一次写 false，再点删掉键恢复缺省（保持 localStorage 干净） */
+  const toggleNsVisible = useCallback(
+    (key: string) => patchPrefs?.((p) => {
+      const m = { ...(p.nsVisible || {}) } as Record<string, boolean>;
+      if (m[key] === false) delete m[key];
+      else m[key] = false;
+      return { nsVisible: m } as any;
+    }),
+    [patchPrefs]
+  );
+  const setActiveDays = useCallback(
+    (days: number) => patchPrefs?.({ activeDays: Number(days) > 0 ? Number(days) : 7 } as any),
+    [patchPrefs]
+  );
   const toggleNsPinned = useCallback(
     (nsId: string) => withNs((list) => list.map((n) => (n.id === nsId ? { ...n, pinned: !n.pinned } : n))),
     [withNs]
@@ -153,5 +167,5 @@ export function useNamespaces({ patchPrefs, toast, dialog, setMenu }: UseNsArgs)
     [dialog, removeNs, toggleNsCollapse, toggleNsPinned]
   );
 
-  return { nsForm, setNsForm, toggleNsCollapse, addToNs, removeItemFromNs, newNsAndMove, renameNs, openNsMenu, setFocusNs, reorderNs, removeNs };
+  return { nsForm, setNsForm, toggleNsCollapse, addToNs, removeItemFromNs, newNsAndMove, renameNs, openNsMenu, setFocusNs, reorderNs, removeNs, toggleNsVisible, setActiveDays };
 }

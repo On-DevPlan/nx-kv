@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { Modal } from '../popup/index.jsx';
 import { Button } from '../button/index.js';
 import { Icon } from '../icons.jsx';
+import { ACTIVE_KEY, ALL_TOPICS_KEY, BUILTIN_NS, DEFAULT_ACTIVE_DAYS, nsVisible, RECENT_KEY } from './model.js';
 import type { SidebarNs } from '../../types.js';
 
 export interface NsManageModalProps {
@@ -25,6 +26,12 @@ export interface NsManageModalProps {
   onRemoveItem: (nsId: string, itemKey: string) => void;
   /** 条目键 → 显示名（宿主的 labelOf） */
   labelOf: (key: string) => string;
+  /** #275：可见性开关（内置视图 + 自定义分区；false = 下拉里隐藏，不删配置） */
+  visiblePrefs?: Record<string, boolean>;
+  onToggleVisible: (key: string) => void;
+  /** #275：「近期活跃」窗口天数 */
+  activeDays?: number;
+  onActiveDays: (days: number) => void;
 }
 
 interface DropAt {
@@ -34,9 +41,10 @@ interface DropAt {
 
 export default function NsManageModal({
   namespaces, focusNs, onClose, onEditName, onReorder, onRemove, onNew, onFocus,
-  onAddItems, onRemoveItem, labelOf,
+  onAddItems, onRemoveItem, labelOf, visiblePrefs, onToggleVisible, activeDays, onActiveDays,
 }: NsManageModalProps) {
   const list = Array.isArray(namespaces) ? namespaces : [];
+  const vis = { nsVisible: visiblePrefs } as any;
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const q = filter.trim().toLowerCase();
@@ -64,6 +72,30 @@ export default function NsManageModal({
         />
       </label>
       {q ? <div className="ns-add-filter-note">{shown.length} / {list.length} 个分区匹配</div> : null}
+      {/* #275：内置视图（不可删除，但可关可视；近期活跃窗口可调） */}
+      {!q ? (
+        <div className="ns-manage-builtins">
+          <div className="ns-manage-section-title">内置视图</div>
+          {[ALL_TOPICS_KEY, ACTIVE_KEY, RECENT_KEY].map((k) => (
+            <div key={k} className={'ns-manage-row builtin' + (k === focusNs ? ' is-on' : '')}>
+              <span className="ns-manage-grip"><Icon name={k === ALL_TOPICS_KEY ? 'list' : k === ACTIVE_KEY ? 'progress' : 'clock'} size={12} /></span>
+              <button type="button" className="ns-manage-name" title="切换到这个视图"
+                onClick={() => { onFocus(k); onClose(); }}>
+                {BUILTIN_NS[k]}
+              </button>
+              {k === RECENT_KEY ? (
+                <label className="ns-manage-days" title="近多少天算活跃（默认 7 天）">
+                  <input type="number" min={1} max={365} value={activeDays || DEFAULT_ACTIVE_DAYS}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= 365) onActiveDays(n); }} />
+                  天
+                </label>
+              ) : null}
+              <EyeToggle on={nsVisible(vis, k)} onClick={() => onToggleVisible(k)} />
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="ns-add-list">
         {shown.length ? (
           shown.map((n, i) => {
@@ -111,6 +143,10 @@ export default function NsManageModal({
                     <span className="ns-manage-count">{n.items.length} 项</span>
                   </button>
                   <span className="ns-manage-acts">
+                    <button type="button" className="ns-manage-act" title={nsVisible(vis, n.id) ? '关闭可视（从下拉隐藏，不删除）' : '打开可视'}
+                      onClick={() => onToggleVisible(n.id)}>
+                      <Icon name={nsVisible(vis, n.id) ? 'eye' : 'eye-off'} size={13} />
+                    </button>
                     <button type="button" className="ns-manage-act" title={isExpanded ? '收起成员' : '管理成员（增删）'}
                       onClick={() => setExpandedId(isExpanded ? null : n.id)}>
                       <Icon name="users" size={13} />
@@ -158,6 +194,16 @@ export default function NsManageModal({
         <Button onClick={onNew}>＋ 新建命名空间</Button>
       </div>
     </Modal>
+  );
+}
+
+/** 可视开关（内置视图行）：关掉只在下拉隐藏，不删配置/不丢 focus。 */
+function EyeToggle({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="ns-manage-act" title={on ? '关闭可视（从下拉隐藏）' : '打开可视'}
+      aria-label={on ? '关闭可视' : '打开可视'} onClick={onClick}>
+      <Icon name={on ? 'eye' : 'eye-off'} size={13} />
+    </button>
   );
 }
 

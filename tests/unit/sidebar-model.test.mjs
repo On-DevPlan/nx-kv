@@ -5,7 +5,7 @@
 // 「配了显示/不显示但仍然全部显示」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock } from '../../src/web/frontend/components/sidebar/model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, nsVisible, recentRowKeys, RECENT_KEY, DEFAULT_ACTIVE_DAYS } from '../../src/web/frontend/components/sidebar/model.js';
 import { inFlightTasks } from '../../src/web/frontend/modules/board/board-view.js';
 
 const REPOS = [
@@ -171,4 +171,38 @@ test('#269 inFlightTasks：已领取在前、待领取其次，终态/软删/迁
   ];
   assert.deepEqual(inFlightTasks(list).map((t) => t.id), [6, 2, 1], '在跑的最前（新的在上），待领取保持队列原序');
   assert.deepEqual(inFlightTasks([]), []);
+});
+
+// #275 近期活跃：按任务时间戳取近 N 天动过的 topic，再归到仓库/分组行
+test('#275 近期活跃：窗口内动过的 topic 出行，软删/过期不算', () => {
+  const now = Date.now();
+  const recent = now - 2 * 86400000;
+  const old = now - 30 * 86400000;
+  const topics = [
+    { key: 'tk1', repo: { id: 'r1' }, tasks: [{ id: 1, updatedAtMs: recent }] },
+    { key: 'tk2', repo: { id: 'r2' }, tasks: [{ id: 2, createdAtMs: old }] },
+    { key: 'tk3', repo: { id: 'r3' }, tasks: [{ id: 3, updatedAtMs: recent, deletedAt: '2026-12-01 10:00:00' }] },
+  ];
+  const { rows } = buildTree(REPOS, BOARDS, topics, { focusNs: RECENT_KEY, activeDays: 7 });
+  assert.deepEqual(rows.map((r) => r.name), ['ra'], '只有近 7 天动过（且未软删）的仓库出行');
+  const keys = recentRowKeys(topics, buildTree(REPOS, BOARDS, topics, {}).rows, 7);
+  assert.deepEqual([...keys], ['github.com/me/ra']);
+  const wide = [...recentRowKeys(topics, buildTree(REPOS, BOARDS, topics, {}).rows, 60)].sort();
+  assert.deepEqual(wide, ['github.com/me/ra', 'github.com/me/rb'].sort(), '窗口放宽后老任务进；软删任务（rc）始终不进');
+});
+
+test('#275 近期活跃：分组归属也认（board 行出行）', () => {
+  const now = Date.now();
+  const topics = [
+    { key: 'tk1', repo: { id: 'r1' }, tasks: [{ id: 1, status: 'pending', boardMark: 'b1', updatedAtMs: now - 1000 }] },
+  ];
+  const { rows } = buildTree(REPOS, BOARDS, topics, { focusNs: RECENT_KEY });
+  assert.deepEqual(rows.map((r) => r.name).sort(), ['grp', 'ra'], '组任务归到组行出行，成员队列所在的仓库也出行（活动确实发生在它的 topic）');
+});
+
+test('#275 nsVisible：缺省可见，false 隐藏，删掉键恢复', () => {
+  assert.equal(nsVisible({}, RECENT_KEY), true);
+  assert.equal(nsVisible({ nsVisible: { [RECENT_KEY]: false } }, RECENT_KEY), false);
+  assert.equal(nsVisible({ nsVisible: { [RECENT_KEY]: true } }, RECENT_KEY), true);
+  assert.equal(DEFAULT_ACTIVE_DAYS, 7);
 });

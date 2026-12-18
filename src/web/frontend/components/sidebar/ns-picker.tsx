@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../icons.jsx';
-import { ACTIVE_KEY, ALL_TOPICS_KEY } from './model.js';
+import { ACTIVE_KEY, ALL_TOPICS_KEY, RECENT_KEY, BUILTIN_NS, nsVisible } from './model.js';
 import type { SidebarNs } from '../../types.js';
 
 export interface NsPickerProps {
@@ -15,17 +15,20 @@ export interface NsPickerProps {
   onManage: () => void;
   onAddCurrent?: () => void;
   onDropHere?: (key: string) => void;
+  /** #275：可见性偏好（内置视图 / 命名空间的 false 项不出现在下拉） */
+  visiblePrefs?: Record<string, boolean>;
   /** #353 弹出方向：'up' = 朝上开（picker 挪到侧栏底部后，向下开会被视口截掉） */
   placement?: 'up' | 'down';
 }
 
 interface Item { key: string; label: string; count?: number; icon: string; builtin?: boolean }
 
-export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNewNs, onManage, onAddCurrent, onDropHere, placement = 'down' }: NsPickerProps) {
+export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNewNs, onManage, onAddCurrent, onDropHere, visiblePrefs, placement = 'down' }: NsPickerProps) {
   const list = Array.isArray(namespaces) ? namespaces : [];
   const effective = focusNs || list[0]?.id || '';
   const current = list.find((n) => n.id === effective);
-  const label = effective === ACTIVE_KEY ? '运行中' : effective === ALL_TOPICS_KEY ? '全部 topic' : current?.name || '全部 topic';
+  const label = BUILTIN_NS[effective] || current?.name || '全部 topic';
+  const vis = { nsVisible: visiblePrefs } as any;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [at, setAt] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
@@ -46,10 +49,11 @@ export default function NsPicker({ namespaces = [], focusNs = '', onFocus, onNew
   }, [open]);
 
   const items = useMemo<Item[]>(() => [
-    ...list.map((n) => ({ key: n.id, label: n.name, count: n.items.length, icon: 'board' })),
-    { key: ALL_TOPICS_KEY, label: '全部 topic', icon: 'list', builtin: true },
-    { key: ACTIVE_KEY, label: '运行中（有任务）', icon: 'progress', builtin: true },
-  ], [list]);
+    ...list.filter((n) => nsVisible(vis, n.id)).map((n) => ({ key: n.id, label: n.name, count: n.items.length, icon: 'board' })),
+    ...[ALL_TOPICS_KEY, ACTIVE_KEY, RECENT_KEY]
+      .filter((k) => nsVisible(vis, k))
+      .map((k) => ({ key: k, label: BUILTIN_NS[k]!, icon: k === ALL_TOPICS_KEY ? 'list' : k === ACTIVE_KEY ? 'progress' : 'clock', builtin: true })),
+  ], [list, visiblePrefs]);
   const shown = q.trim()
     ? items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase()))
     : items;

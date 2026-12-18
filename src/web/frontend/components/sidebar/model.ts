@@ -18,6 +18,77 @@ export const ACTIVE_KEY = '__ACTIVE__';
 export const ALL_KEY = '__ALL__';
 /** #180+：内置「全部 topic」视图——所有仓库/分组各出现一次（无分区头、无重复）。 */
 export const ALL_TOPICS_KEY = '__ALL_TOPICS__';
+/** #275：内置「近期活跃」视图——近 N 天动过任务（创建/更新）的 topic 对应的仓库/分组。
+ *  同样不落盘，由下拉框聚焦；窗口天数走 prefs.activeDays（默认 7）。 */
+export const RECENT_KEY = '__RECENT__';
+export const DEFAULT_ACTIVE_DAYS = 7;
+
+/**
+ * 内置视图 key → 文案（picker / 管理弹窗 / 侧栏空态共用一处，避免三份文案分叉）。
+ * 用户分区没有登记在这里，调用方按 id 回查名字。
+ */
+export const BUILTIN_NS: Record<string, string> = {
+  [ALL_TOPICS_KEY]: '全部 topic',
+  [ACTIVE_KEY]: '运行中（有任务）',
+  [RECENT_KEY]: '近期活跃',
+};
+
+/** 命名空间是否可见（缺省 = 可见；隐藏只影响下拉与聚焦，不删数据/配置）。 */
+export function nsVisible(prefs: Partial<Prefs>, key: string): boolean {
+  const m = prefs.nsVisible;
+  if (!m || !(key in m)) return true;
+  return m[key] !== false;
+}
+
+/**
+ * 一条任务的最近活动时间（epoch ms）：updatedAtMs 与 createdAtMs 取较大者，
+ * 再退到可读时间戳（外部数据边界可能只给了字符串）。没有时间 → 0。
+ */
+export function taskActiveMs(t: LocalTask | null | undefined): number {
+  if (!t) return 0;
+  const vals: unknown[] = [t.updatedAtMs, t.createdAtMs, t.updatedAt, t.completedAt, t.consumedAt, t.createdAt];
+  let max = 0;
+  for (const v of vals) {
+    if (typeof v === 'string') max = Math.max(max, stampMs(v));
+    else max = Math.max(max, Number(v) || 0);
+  }
+  return max;
+}
+
+/** 近 N 天活跃的行 key 集合（'board:<id>' | 裸仓库 key）；N ≤ 0 视为默认窗口。 */
+export function recentRowKeys(topics: LocalTopic[] | null | undefined, rows: SideRow[], days: number): Set<string> {
+  const d = Number(days) > 0 ? Number(days) : DEFAULT_ACTIVE_DAYS;
+  const cutoff = Date.now() - d * 86400000;
+  const byTopicKey = new Map<string, SideRow[]>();
+  for (const r of rows) {
+    if (r.type !== 'repo' && r.type !== 'board') continue;
+    for (const t of r.topics || []) {
+      if (!t || !t.key) continue;
+      const bucket = byTopicKey.get(t.key) || [];
+      bucket.push(r);
+      byTopicKey.set(t.key, bucket);
+    }
+  }
+  const out = new Set<string>();
+  for (const t of asList<LocalTopic>(topics)) {
+    if (!t || !t.key) continue;
+    const hit = (t.tasks || []).some((task) => {
+      if ((task as any).deletedAt) return false;
+      const ms = taskActiveMs(task);
+      return ms > 0 && ms >= cutoff;
+    });
+    if (!hit) continue;
+    for (const r of byTopicKey.get(t.key) || []) out.add(rKey(r));
+  }
+  // 组任务物理上在成员队列里、但走向归组：组行的活跃度看它已经汇总好的 tasks
+  for (const r of rows) {
+    if (r.type !== 'board') continue;
+    if ((r.tasks || []).some((task) => !(task as any).deletedAt && taskActiveMs(task) >= cutoff && taskActiveMs(task) > 0)) {
+      out.add(rKey(r));
+    }
+  }
+  return out;
+}
 
 /**
  * 侧栏一行（仓库 / 看板 / 全局池）。字段按 type 选择性出现：
@@ -338,6 +409,12 @@ export function buildTree(
   // 「全部 topic」视图：所有仓库/分组各一次（不按 ns 分组、不重复）——无分区头
   if (effective === ALL_TOPICS_KEY && !q) {
     out.push(...sorted.filter((r) => r.type === 'repo' || r.type === 'board'));
+    return { rows: out, matchCount: 0 };
+  }
+  // #275「近期活跃」：近 N 天动过任务的 topic 归属行（与「运行中」不同——按时间，不按状态）
+  if (effective === RECENT_KEY && !q) {
+    const activeKeys = recentRowKeys(topicList, sorted, Number(prefs.activeDays) || DEFAULT_ACTIVE_DAYS);
+    out.push(...sorted.filter((r) => (r.type === 'repo' || r.type === 'board') && activeKeys.has(rKey(r))));
     return { rows: out, matchCount: 0 };
   }
   // 概览（ALL_KEY）之外的一切 focus 都是「切到一个命名空间」：干净成员列表，无分区头

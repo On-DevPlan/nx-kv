@@ -142,6 +142,10 @@ export interface Prefs {
   namespaces?: SidebarNs[];
   /** #174：侧栏聚焦的视图——''（全部）| 分区 id | '__ACTIVE__'（只显示有任务的） */
   focusNs?: string;
+  /** #275：内置视图 / 自定义分区的可见性（缺省 = 可见；false = 从下拉隐藏，不删数据） */
+  nsVisible?: Record<string, boolean>;
+  /** #275：「近期活跃」窗口天数（默认 7） */
+  activeDays?: number;
   /** #174：「未分组」区是否展开（默认 false = 折叠——分区即显示范围） */
   nsUngroupedOpen?: boolean;
   /** #314：sfoot 全部条目的显示序（含已上移为选项卡的，移回底部时回到原位）；未列出的按默认序追加 */

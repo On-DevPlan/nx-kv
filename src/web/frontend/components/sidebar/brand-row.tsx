@@ -16,6 +16,8 @@ export interface BrandRowProps {
   onManage: () => void;
   onAddCurrent: () => void;
   onDropHere: (key: string) => void;
+  /** #275：内置视图 / 命名空间可见性 */
+  visiblePrefs?: Record<string, boolean>;
   /** 收起回 icon 轨；浮出面板不给（浮层只留「展开」） */
   onCollapse?: () => void;
   /** 展开态宿主：一键完全隐藏（左缘 hover 可再唤出） */
@@ -35,6 +37,7 @@ export default function BrandRow(p: BrandRowProps) {
         onManage={p.onManage}
         onAddCurrent={p.onAddCurrent}
         onDropHere={p.onDropHere}
+        visiblePrefs={p.visiblePrefs}
       />
       <span className='grow' />
       {p.onExpand && (

@@ -9,6 +9,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import PmEditorHost from '../pm/pm-editor-host.jsx';
 import { filesToAttachments } from '../attachments/attachments.js';
+import { droppedFiles } from '../../attach/upload.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
 import { useSaveScope } from '../../../modules/use-save-scope.js';
@@ -130,6 +131,37 @@ export default function ComposePanel({
     if (items.length) setAttachments((a) => [...a, ...items]);
   };
 
+  // ─── 拖文件进面板任意区域即附件（#389）───
+  // 编辑器里的 drop 由 PM handleDrop 接（走同一条 onFiles）；这里兜住编辑器外的
+  // 区域（头部 / 引用区 / 底部 dock）。PM 接手的 drop 会 preventDefault，看到
+  // defaultPrevented 就跳过，避免同一批文件加两次；dragleave 在进出子元素时成对
+  // 触发，计数器归零才算真离开，防高亮抖动。
+  const dragDepth = useRef(0);
+  const [dragOver, setDragOver] = useState(false);
+  const dragHasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const onDragEnter = (e: React.DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    dragDepth.current += 1;
+    setDragOver(true);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault(); // 不拦 dragover，编辑器外的区域根本不会派发 drop
+  };
+  const onDragLeave = () => {
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (!dragDepth.current) setDragOver(false);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    dragDepth.current = 0;
+    setDragOver(false);
+    const handled = e.defaultPrevented;
+    e.preventDefault(); // 兜底：别让浏览器直接打开被拖的文件
+    if (handled) return;
+    const files = droppedFiles(e);
+    if (files.length) void onFiles(files);
+  };
+
   // 点引用区 → 右侧并排打开「引用原文」面板（#381：直接显示**被引用的那一段**，
   // 不再打开整条原文让人自己找；面板里也有「打开原文」。旧评论没有锚就只显示引文）。
   const openOriginal = () => {
@@ -151,7 +183,14 @@ export default function ComposePanel({
   const panelRef = useSaveScope(() => { void submit(); });
 
   return (
-    <div className="cmp" ref={panelRef}>
+    <div
+      className={'cmp' + (dragOver ? ' is-dragover' : '')}
+      ref={panelRef}
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <div className="cmp-head">
         <span className={'cmp-tag' + (isFeedback ? ' is-fb' : '')}>{isFeedback ? '反馈' : '评论'}</span>
         <div className="cmp-ctx">

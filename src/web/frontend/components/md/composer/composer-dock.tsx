@@ -145,7 +145,7 @@ export function ComposeDockPanel({
             <AttachBar attachments={attachments} onRemove={onRemove} />
           ) : (
             <div className="mdw-dock-empty">
-              还没有附件——粘贴 / 拖图片进正文即附件，或点面板右上的＋添加文件。
+              还没有附件——把文件拖进本页任意位置、粘贴 / 拖图片进正文即附件，或点面板右上的＋添加文件。
             </div>
           )
         ) : null}

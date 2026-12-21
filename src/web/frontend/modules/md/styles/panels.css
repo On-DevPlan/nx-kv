@@ -182,7 +182,7 @@
 
 /* ─── 评论 / 反馈编辑面板（#104）：工作区里新开的一块 md 编辑页 ─── */
 /* container 与 .mdw-main 同口径：dock 状态栏的窄宽折叠（@container mdwmain）在这里也要生效 */
-.cmp{display:flex;flex-direction:column;height:100%;min-height:0;container:mdwmain / inline-size}
+.cmp{display:flex;flex-direction:column;height:100%;min-height:0;position:relative;container:mdwmain / inline-size}
 .cmp-head{
   flex:none;display:flex;align-items:center;gap:10px;min-width:0;
   padding:8px 12px;border-bottom:1px solid var(--line,#E4E2DC);background:var(--paper,#fff);
@@ -226,6 +226,14 @@ button.cmp-quote:hover{color:var(--ink,#16181C);background:var(--mdw-accent-soft
 button.cmp-quote:focus-visible{outline:2px solid var(--mdw-accent-line,#B7D4C8);outline-offset:2px}
 .cmp-body{flex:1;min-height:0;overflow:auto;padding:10px 12px 14px}
 .cmp-body .mdw-split{height:100%}
+/* #389 拖文件进面板的高亮：覆盖层 pointer-events:none，drop 照常落到下面的编辑器 / dock */
+.cmp.is-dragover::after{
+  content:'松开，添加为附件';
+  position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;font-size:13px;color:var(--ink,#16181C);
+  background:var(--mdw-accent-soft,#E8F2EE);
+  border:2px dashed var(--mdw-accent-line,#B7D4C8);border-radius:6px;
+}
 /* 任务链面板（右栏标签，2026-12-01 从弹窗移来）：缩进树 + 卡片列表。
    右栏只有 16% 宽，卡片按内容换行，不横向滚动。 */
 .mdw-chain-panel{padding:10px 12px 16px;overflow:auto;height:100%}

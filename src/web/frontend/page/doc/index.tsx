@@ -500,42 +500,54 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
             />
           )}
         />
-        <PmEditorHost
-          title={doc.title || ''}
-          body={doc.body || ''}
-          previewHtml={previewHtml}
-          onTitle={writable ? onTitle : undefined}
-          onBody={writable ? onBody : undefined}
-          onFiles={writable ? addFiles : null}
-          attachments={attList}
-          docKey={docId}
-          editorApiRef={editorApiRef}
-          savedIndex={doc.blocks}
-          onSave={writable ? save : null}
-          writable={writable}
-          onOpenMention={mention.openMention}
-          attachHost={{
-            host: 'doc',
-            refId: docId,
-            allow: { file: true, url: true, folder: true, task: true, ref: true, repo: false },
-            taskOptions: mention.taskOptions,
-            scope: mention.scope,
-            onOpenTask: (topicKey, seq) => {
-              const m = model || app.model;
-              if (!m || !topicKey || !seq) return;
-              openBesideMain(m, {
-                component: 'page',
-                name: `原文 #${seq}`,
-                config: { dirKey: topicKey, task: String(seq) },
-              });
-            },
-            onOpenDoc: (refId) => {
-              const m = model || app.model;
-              if (!m) return;
-              openBesideMain(m, { component: 'doc', name: '文档', config: { docId: 'ref:' + refId } });
-            },
-          }}
-        />
+        {/* 可编辑区（#387）：doc-rail 的居中基准挂在这块外壳上——
+            页头 / 信息面板 / 状态栏的高度不再参与「垂直中央」的计算 */}
+        <div className="docp-edit">
+          <PmEditorHost
+            title={doc.title || ''}
+            body={doc.body || ''}
+            previewHtml={previewHtml}
+            onTitle={writable ? onTitle : undefined}
+            onBody={writable ? onBody : undefined}
+            onFiles={writable ? addFiles : null}
+            attachments={attList}
+            docKey={docId}
+            editorApiRef={editorApiRef}
+            savedIndex={doc.blocks}
+            onSave={writable ? save : null}
+            writable={writable}
+            onOpenMention={mention.openMention}
+            attachHost={{
+              host: 'doc',
+              refId: docId,
+              allow: { file: true, url: true, folder: true, task: true, ref: true, repo: false },
+              taskOptions: mention.taskOptions,
+              scope: mention.scope,
+              onOpenTask: (topicKey, seq) => {
+                const m = model || app.model;
+                if (!m || !topicKey || !seq) return;
+                openBesideMain(m, {
+                  component: 'page',
+                  name: `原文 #${seq}`,
+                  config: { dirKey: topicKey, task: String(seq) },
+                });
+              },
+              onOpenDoc: (refId) => {
+                const m = model || app.model;
+                if (!m) return;
+                openBesideMain(m, { component: 'doc', name: '文档', config: { docId: 'ref:' + refId } });
+              },
+            }}
+          />
+          <IntroRail
+            headings={headings as unknown as never[]}
+            scrollRoot={scrollRoot as unknown as null}
+            links={introLinks as unknown as never[]}
+            activeDocId={docId}
+            onOpenDoc={(ownerKey ? openIntroDoc : null) as unknown as null}
+            onAddRef={(ownerKey ? addRefDoc : null) as unknown as null}
+          />
+        </div>
         {/* 信息面板（#183）：附件 / 归属两个 tab，外壳与任务页同构（可拖高 / 最大化 / 关闭） */}
         <DocDockPanel
           dock={dock}
@@ -559,14 +571,6 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
         {/* 状态栏：面板收起后入口仍常驻（附件 / 归属 + 展开箭头） */}
         <DocStatusBar dock={dock} attCount={attList.length} bindCount={bind.count} />
       </div>
-      <IntroRail
-        headings={headings as unknown as never[]}
-        scrollRoot={scrollRoot as unknown as null}
-        links={introLinks as unknown as never[]}
-        activeDocId={docId}
-        onOpenDoc={(ownerKey ? openIntroDoc : null) as unknown as null}
-        onAddRef={(ownerKey ? addRefDoc : null) as unknown as null}
-      />
       {dialogNode}
       {/* 加绑弹窗（归属 tab 里的「＋ 加绑宿主」唤起） */}
       {bind.modal}

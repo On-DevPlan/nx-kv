@@ -266,9 +266,9 @@ export async function addTask({
 //
 // goal 参数（面板编辑页 / CLI --duration/--goal-prompt/--clear-goal 落下来的）：
 //   { duration?: string, prompt?: string, clear?: boolean }
-// 语义与发布端对齐——时长只在**未领取**时可改（领取即计时，起表后声明就是既成事实，
-// 要调先 feedback 重开任务再改）；pending 任务还没起表（ensureTaskGoal 在领取时刻才调），
-// 改声明不碰 timegoals.json，落库即生效。clear 与 duration 互斥，宁报错不猜。
+// 语义与发布端对齐——时长只在**未领取**时可改（领取即计时，起表后声明就是既成事实；
+// 要调先 feedback 派生下一轮再对新任务设——派生不继承时间目标，见 #279）；pending 还没起表
+//（ensureTaskGoal 在领取时刻才调），改声明不碰 timegoals.json；clear 与 duration 互斥不猜。
 export async function updateTask({
   cwd: rawCwd,
   key: rawKey,
@@ -377,11 +377,11 @@ export async function updateTask({
       // 时长与清除仍锁定（领取即计时，起表后声明是既成事实，要调先 feedback）。
       const locked = live.status !== 'pending' && live.status !== 'plan';
       if (goal.clear) {
-        if (locked) throw badInput(`#${want} 已领取或已完成，时间目标不可清除——要调整先 feedback（附加要求可直接改）`);
+        if (locked) throw badInput(`#${want} 已领取或已完成，时间目标不可清除——要调整先 feedback 派生下一轮，再对派生的新任务用 --duration 重设（附加要求可直接改）`);
         tasksRepo.updateTask(host.id, live.id, { timegoal: null });
         goalChanged = 'cleared';
       } else if (goal.duration != null) {
-        if (locked) throw badInput(`#${want} 已领取或已完成，时长不可改——要调整先 feedback（附加要求可直接改）`);
+        if (locked) throw badInput(`#${want} 已领取或已完成，时长不可改——要调整先 feedback 派生下一轮，再对派生的新任务用 --duration 重设（附加要求可直接改）`);
         // 只改时长没带 prompt → 保留原附加要求；带了（含空串）→ 以传入为准
         const prev = sanitizeTaskGoal(live.timegoal);
         const prompt = goal.prompt != null ? String(goal.prompt).trim() : prev ? prev.prompt : '';

@@ -139,16 +139,32 @@ test('面板分桶：done / cancelled 各占一桶，都不算进行中', async 
   assert.deepEqual(sortTasksForDisplay(tasks).map((t) => t.id), [1, 2, 3, 4]);
 });
 
-test('就地重开保留时间目标声明（再次领取重新计时）', async () => {
+test('反馈派生不继承父任务的时间目标（#279）', async () => {
   const localtask = await import('../../src/modules/localtask/service.js');
+  const { waitForTask } = await import('../../src/modules/claim/wait.js');
   const cwd = join(dir, 'p4');
   mkdirSync(cwd, { recursive: true });
-  const added = await localtask.addTask({ text: '带时限的活', cwd, timegoal: { duration: '2h' } });
+  const added = await localtask.addTask({ text: '带时限的活', cwd, timegoal: { duration: '2h', prompt: '2h 内交付' } });
   assert.equal(added.task.timegoal.duration, '2h');
 
   const re = await localtask.feedbackTask({ cwd, id: added.task.id, text: '# 第二轮' });
   assert.notEqual(re.id, added.task.id, '派生新编号');
-  assert.equal(re.task.timegoal.duration, '2h', '时间目标声明跟着活走');
+  assert.equal(re.task.timegoal, null, '子任务是新一轮，父任务的时限约束不跟过来');
+  const parent = await localtask.getTask({ cwd, id: added.task.id });
+  assert.equal(parent.timegoal.duration, '2h', '父任务自己的声明原样保留');
+
+  // 行为面：领取派生任务不出现任务级 check 指令，done 也不再被时间门禁拦住
+  const got = await waitForTask({ cwd, summary: '接着干', timeoutSec: 1, open: false });
+  assert.equal(got.status, 'ok');
+  assert.equal(got.task.id, re.id);
+  assert.doesNotMatch(String(got.instruction || ''), /timegoal check --task task:/, '没有时间目标 → 不带 check 指令');
+  const done = await localtask.completeTask({ cwd, id: re.id, summary: '完成' });
+  assert.equal(done.status, 'ok', '不再命中 goal_not_reached');
+
+  // comment 派生走同一条 insert，同样不继承
+  const src2 = await localtask.addTask({ text: '另一条带时限的活', cwd, timegoal: { duration: '1h' } });
+  const cm = await localtask.feedbackTask({ cwd, id: src2.task.id, kind: 'comment', feedback: '这里要改' });
+  assert.equal(cm.task.timegoal, null, 'comment 派生同样不继承时间目标');
 });
 
 test('comment kind 也派生新任务（type=comment），反馈段跟正文走', async () => {

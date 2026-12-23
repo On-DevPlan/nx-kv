@@ -255,7 +255,9 @@ export async function deriveFeedback({
       status: 'pending',
       round: plan.round, // 由模型的 roundDelta 决定（反馈 +1；搬队列这条不走本函数）
       fromSrc: task.from || '',
-      timegoal: task.timegoal || null, // 时间目标声明跟着活走（再次领取重新计时）
+      // 时间目标不派生（#279）：子任务是新一轮，父任务的时限约束不跟过来；
+      // 需要时限就在子任务 pending 期用 localtask update --duration 重设。
+      timegoal: null,
       groupTopicId, // 组归属跟着活走（moveTo 带组则换组，否则继承父任务）
       // 依赖/闸门跟着活走：同队列时本地 seq 仍然有效；跨队列只带 "key:seq" 绝对引用
       blockBy:

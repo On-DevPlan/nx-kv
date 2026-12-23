@@ -110,6 +110,13 @@
 }
 /* #367：聚焦只换底色，不出描边——边框常驻留 1px transparent 占位，保证聚焦前后不抖尺寸 */
 .searchrow .sbox:focus-within { background: var(--paper); }
+/* #278：有输入时框内右侧给清空钮；窄栏也保留（高频动作，不像放大镜/匹配数可藏） */
+.searchrow .sbox .sbox-clear {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-right: -3px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--faint); cursor: pointer;
+}
+.searchrow .sbox .sbox-clear:hover { background: var(--soft-2); color: var(--ink); }
 .searchrow input { flex: 1; border: 0; outline: 0; background: transparent; font-family:inherit; font-size: 12.5px; min-width: 0; }
 .searchrow .kwcount {
   flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;

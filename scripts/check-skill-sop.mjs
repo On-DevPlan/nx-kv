@@ -15,8 +15,8 @@
 //   2. A 序列必须是可执行 SOP：含四段骨架 ① 前置 / ② 动作 / ③ 自检 / ④ 失败分支；
 //      B 序列是知识：至少一张表（可查）+ 至少一条 grep / 命令线索（能找到它）。
 //      两者都禁止「贴大段代码当知识」——那是抄代码，不是记路。
-//   3. 正文里出现的 src|tests|scripts|assets|docs|bin 路径必须存在；
-//      `node bin/kv.mjs <cmd>` 必须能在真实命令表里解析到
+//   3. 正文里出现的 src|tests|scripts|assets|docs|plan|bin|packages|contract 路径必须存在；
+//      `node bin/kv.mjs <cmd>` 按完整命令路径解析（含三段命令，不把参数词当命令）
 //
 // 用法：node scripts/check-skill-sop.mjs        （pnpm lint 的一部分）
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -25,6 +25,8 @@ import path from 'node:path';
 const ROOT = '.claude/skills/dev-nxkv';
 const REF_DIR = path.join(ROOT, 'references');
 const TICK = String.fromCharCode(96);
+const PATH_PREFIXES = 'src|tests|scripts|assets|docs|plan|bin|packages|contract';
+const PLATFORM = ['serve', 'help', 'version'];
 
 const errors = [];
 
@@ -90,27 +92,23 @@ for (const f of refFiles) {
 // 3. 路径与命令真实性
 const all = [skill, ...[...contents.values()]].join('\n');
 
-const paths = new Set();
-const pathRe = new RegExp(TICK + '((?:src|tests|scripts|assets|docs|plan|bin)/[A-Za-z0-9_./-]+)' + TICK, 'g');
-for (const m of all.matchAll(pathRe)) paths.add(m[1]);
-for (const p of paths) {
-  if (/[<>*]/.test(p)) continue; // 占位符，如 src/modules/<id>/
-  const clean = p.replace(/\/+$/, '');
+const checkedPaths = new Set();
+const pathRe = new RegExp(TICK + `((?:${PATH_PREFIXES})/[A-Za-z0-9_./-]+)` + TICK, 'g');
+for (const m of all.matchAll(pathRe)) {
+  if (/[<>*]/.test(m[1])) continue; // 占位符，如 src/modules/<id>/
+  const clean = m[1].replace(/\/+$/, '');
   if (!clean) continue;
-  if (!existsSync(clean)) errors.push(`引用的路径不存在：${p}`);
+  checkedPaths.add(clean);
+  if (!existsSync(clean)) errors.push(`引用的路径不存在：${m[1]}`);
 }
 
 // 命令真实性：**静态解析** action 的 `cli:` 声明，不启动 runtime。
 // （启动 runtime 会打开 SQLite；lint 阶段碰用户真实库是不可接受的副作用。）
-const PLATFORM = ['serve', 'help', 'version'];
 
-/** 从一个 action 源文件里抽出所有 cli 词序列（支持 ['a','b'] 与 [['a','b'],['c','d']]）。 */
-function cliPathsOf(text) {
-  const out = [];
-  const at = text.indexOf('cli:');
-  if (at < 0) return out;
+/** 从一处 `cli:` 起抽出完整的方括号数组（支持 ['a','b'] 与 [['a','b'],['c','d']]）。 */
+function cliArraysAt(text, at) {
   const start = text.indexOf('[', at);
-  if (start < 0) return out;
+  if (start < 0) return [];
   let depth = 0;
   let end = -1;
   for (let k = start; k < text.length; k++) {
@@ -123,8 +121,9 @@ function cliPathsOf(text) {
       }
     }
   }
-  if (end < 0) return out;
+  if (end < 0) return [];
 
+  const out = [];
   let cur = [];
   let quote = '';
   let buf = '';
@@ -147,7 +146,20 @@ function cliPathsOf(text) {
   return out;
 }
 
-const known = new Set(PLATFORM);
+/** 一个 action 可能有多个 `cli:` 声明；取到下一个 `@action(` 为止。 */
+function cliPathsOf(text) {
+  const out = [];
+  let pos = 0;
+  while ((pos = text.indexOf('cli:', pos)) >= 0) {
+    const next = text.indexOf('@action(', pos + 4);
+    const limit = next < 0 ? text.length : next;
+    for (const words of cliArraysAt(text.slice(pos, limit), 0)) out.push(words);
+    pos += 4;
+  }
+  return out;
+}
+
+const declared = new Set();
 for (const mod of readdirSync('src/modules', { withFileTypes: true })) {
   if (!mod.isDirectory()) continue;
   const dir = path.join('src/modules', mod.name, 'actions');
@@ -156,19 +168,38 @@ for (const mod of readdirSync('src/modules', { withFileTypes: true })) {
     if (!f.endsWith('.ts') || f.startsWith('_')) continue;
     const text = readFileSync(path.join(dir, f), 'utf8');
     for (const words of cliPathsOf(text)) {
-      known.add(words.slice(0, 2).join(' '));
-      known.add(words[0]);
+      const cmd = [];
+      for (const w of words) {
+        if (w.startsWith('-')) break; // 选项不是命令路径
+        cmd.push(w);
+      }
+      if (cmd.length) declared.add(cmd.join(' '));
     }
   }
 }
+const known = new Set([...declared, ...PLATFORM]);
 
-const cmds = new Set();
-for (const m of all.matchAll(/node bin\/kv\.mjs\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/g)) {
-  cmds.add(m[2] ? `${m[1]} ${m[2]}` : m[1]);
-}
-for (const c of cmds) {
-  const [a, b] = c.split(' ');
-  if (!known.has(a) && !(b && known.has(c))) errors.push(`命令不存在：nx-kv ${c}`);
+// 按行取完整命令路径（最长匹配），不把参数词当命令。
+const checkedCmds = new Set();
+for (const line of all.split(/\r?\n/)) {
+  for (const m of line.matchAll(/node bin\/kv\.mjs([^\r\n|;&`]*)/g)) {
+    const tokens = [];
+    for (const w of m[1].trim().split(/\s+/)) {
+      if (!/^[a-z0-9][a-z0-9:._-]*$/.test(w)) break;
+      tokens.push(w);
+    }
+    if (!tokens.length) continue; // 占位符命令，如 node bin/kv.mjs <cmd>
+    let matched = '';
+    for (let n = tokens.length; n >= 1; n--) {
+      const c = tokens.slice(0, n).join(' ');
+      if (known.has(c)) {
+        matched = c;
+        break;
+      }
+    }
+    if (matched) checkedCmds.add(matched);
+    else errors.push(`命令不存在：nx-kv ${tokens.join(' ')}`);
+  }
 }
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -185,7 +216,8 @@ if (errors.length) {
   process.exit(1);
 }
 
+const aCount = refFiles.filter((f) => f.startsWith('A')).length;
 console.log(
-  `[check-skill-sop] OK：${refFiles.length} 条 SOP 骨架完整；` +
-    `${paths.size} 处路径存在；${cmds.size} 条命令可解析（对照 ${known.size} 个 cli 声明）`
+  `[check-skill-sop] OK：${refFiles.length} 篇（A ${aCount} / B ${refFiles.length - aCount}）形态合规；` +
+    `${checkedPaths.size} 处路径存在；${checkedCmds.size} 条命令可解析（对照 ${declared.size} 条 cli 声明）`
 );

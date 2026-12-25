@@ -46,3 +46,24 @@ describe('SearchRow 清空搜索', () => {
     expect(onKw).toHaveBeenCalledWith('');
   });
 });
+
+describe('SearchRow 收起全部 topic（#293）', () => {
+  it('提供 onCollapseAll 时出现竖向双箭头按钮，点击触发；不再有命名空间详情入口', () => {
+    const onCollapseAll = vi.fn();
+    const { container } = render(
+      <SearchRow kw="" onKw={() => {}} matchCount={0} onAddMenu={() => {}} onCollapseAll={onCollapseAll} />,
+    );
+    const btn = screen.getByRole('button', { name: '收起全部 topic' });
+    expect(btn).toHaveAttribute('title', '收起全部 topic');
+    expect(btn).toHaveClass('iconbtn', 'collapse-all');
+    expect(container.querySelector('.iconbtn svg')).not.toBeNull();
+    fireEvent.click(btn);
+    expect(onCollapseAll).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '命名空间详情' })).toBeNull();
+  });
+
+  it('不提供 onCollapseAll 时不渲染该按钮', () => {
+    const { container } = render(<SearchRow kw="" onKw={() => {}} matchCount={0} onAddMenu={() => {}} />);
+    expect(container.querySelector('.iconbtn.collapse-all')).toBeNull();
+  });
+});

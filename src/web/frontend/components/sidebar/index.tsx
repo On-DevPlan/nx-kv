@@ -17,7 +17,7 @@ import { useToast } from '../toast/index.jsx';
 import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, ACTIVE_KEY } from './model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, topicOpenKey, allTopicOpenKeys, ACTIVE_KEY } from './model.js';
 import type { SideRow, SideTree } from './model.js';
 import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
@@ -240,7 +240,7 @@ export default function Sidebar({
 
   // #178：分区装配（操作 + 成员选择弹窗 + 候选）全部收在 use-sidebar-ns（纯显示态）
   const nsOps = useSidebarNs({ patchPrefs, toast, dialog, setMenu, repos, boards, namespaces: prefs.namespaces });
-  const { nsForm, setNsForm, addFor, setAddFor, candidatesFor, manageOpen, setManageOpen, observeOpen, setObserveOpen, labelOf, setFocusNs, reorderNs, removeNs, renameNs, newNsAndMove, addToNs, removeItemFromNs, dropToCurrent, openNsMenu, toggleNsCollapse, toggleNsVisible, setActiveDays } = nsOps;
+  const { nsForm, setNsForm, addFor, setAddFor, candidatesFor, manageOpen, setManageOpen, labelOf, setFocusNs, reorderNs, removeNs, renameNs, newNsAndMove, addToNs, removeItemFromNs, dropToCurrent, openNsMenu, toggleNsCollapse, toggleNsVisible, setActiveDays } = nsOps;
 
   // 点击：看板 = 进组视图（成员仍在组面板里下拉选择，树里不铺成员仓库；
   // 但 chevron 可展开**本组任务**子行，与仓库行的任务子行同构）；
@@ -263,12 +263,17 @@ export default function Sidebar({
   const toggleRow = useCallback(
     (row: SideRow) => {
       // #251：仓库行 / 组行都可展开（按 topicKey / board id 记）
-      toggleRowOpen(
-        row.type === 'board' ? 'board:' + String(row.id || row.key) : (row.topicKey || row.key)
-      );
+      toggleRowOpen(topicOpenKey(row));
     },
-    [onNavigate, toggleRowOpen]
+    [toggleRowOpen]
   );
+
+  // 一键收起全部 topic：普通视图清空展开集；运行中视图默认全展开，把所有行记成「单行收起」
+  const collapseAllTopics = useCallback(() => {
+    setExpanded(new Set());
+    if (!activeView) return;
+    setActiveCollapsed(new Set(allTopicOpenKeys(rows)));
+  }, [activeView, rows]);
 
   // ─── 键盘导航：↑↓ 在可见行间移动（序 = 渲染序），Enter 打开，Esc 退出 ───
   const onTreeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -349,7 +354,7 @@ export default function Sidebar({
           onKw={setKw}
           matchCount={matchCount}
           onAddMenu={addMenu}
-          onMore={() => setObserveOpen(true)}
+          onCollapseAll={collapseAllTopics}
         />
         {/* #314：sfoot 上移的条目落成选项卡（选中显示 icon+名称，其余只显示 icon） */}
         <FootTabs route={route} onNavigate={onNavigate} prefs={prefs} patchPrefs={patchPrefs}
@@ -369,7 +374,7 @@ export default function Sidebar({
           const rowKey = row.type === 'board' ? 'board:' + String(row.id) : row.key;
           if ((row.type === 'repo' || row.type === 'board') && hiddenByNs.has(rowKey)) return null;
           // 组行也可展开（与仓库行同构）：expanded 里用 `board:<id>` 前缀，不与 topicKey 混
-          const boardOpen = row.type === 'board' && isRowOpen('board:' + String(row.id || row.key));
+          const boardOpen = row.type === 'board' && isRowOpen(topicOpenKey(row));
           return (
           row.type === 'ns' ? (
             <NsHeadRow
@@ -554,8 +559,6 @@ export default function Sidebar({
         onToggleVisible={toggleNsVisible}
         activeDays={prefs.activeDays}
         onActiveDays={setActiveDays}
-        observeOpen={observeOpen}
-        onObserveClose={() => setObserveOpen(false)}
         labelOf={labelOf}
       />
       {dialogNode}

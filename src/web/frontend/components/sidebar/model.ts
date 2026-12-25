@@ -495,6 +495,16 @@ export function rKey(row: SideRow): string {
   return row.type === 'board' ? 'board:' + String(row.id) : row.key;
 }
 
+/** 展开态 key：仓库 = topicKey（无队列退 key），分组 = board:<id>（与 toggleRow 同一口径） */
+export function topicOpenKey(row: SideRow): string {
+  return row.type === 'board' ? 'board:' + String(row.id || row.key) : (row.topicKey || row.key);
+}
+
+/** 全部 topic 行的展开态 key（运行中视图「收起全部」要把它们全记进 activeCollapsed） */
+export function allTopicOpenKeys(rows: SideRow[]): string[] {
+  return rows.filter((r) => r.type !== 'ns').map(topicOpenKey);
+}
+
 /** 任务正文抽一行标题（给侧栏子行用）；带 frontmatter 的任务先剥掉再取 */
 export function taskLabel(t: LocalTask | null | undefined): string {
   // #197：正文无 frontmatter 头

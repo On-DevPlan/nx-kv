@@ -80,20 +80,6 @@
   background: none; cursor: pointer; font-size: 11px; color: var(--ink-2, #454A52); }
 .ns-picker-foot button:hover { color: var(--mdw-accent, #2F6F5E); border-color: var(--mdw-accent, #2F6F5E); }
 .sb-ns-row .iconbtn.more { flex: none; }
-/* #181：命名空间详情观察弹窗（规则曾被 3e5138ef 重排时误删、组件仍在用，此处按 3e5138ef~1 原文恢复） */
-.ns-observe-list { display: flex; flex-direction: column; gap: 8px; max-height: 54vh; overflow: auto; margin-bottom: 10px; }
-.ns-observe-row { border: 1px solid var(--line, #E4E2DC); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
-/* #322 反馈第3轮：整块可点切换，hover 轻提亮边界给「可点」暗示（is-current 维持强调色） */
-.ns-observe-row:hover { border-color: var(--mid, #B9BDC4); }
-.ns-observe-row.is-current { border-color: var(--mdw-accent, #2F6F5E); background: var(--soft-2, #F1F0EC); }
-.ns-observe-head { display: flex; align-items: center; justify-content: space-between; width: 100%;
-  border: 0; background: none; cursor: pointer; font: 600 13px/1.5 system-ui, sans-serif; color: var(--ink, #16181C); padding: 0; }
-.ns-observe-count { font-weight: 400; font-size: 11px; color: var(--faint, #8A8F98); }
-.ns-observe-items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
-.ns-observe-chip { padding: 2px 7px; border-radius: 6px; background: var(--soft, #F4F6F4);
-  font-size: 11px; color: var(--ink-2, #454A52); }
-.ns-observe-empty { font-size: 11px; color: var(--faint, #8A8F98); }
-
 .searchrow { display: flex; gap: 6px; align-items: center; }
 /* #174：侧栏视图下拉（分区 / 运行中）——窄栏下 ellipsis，不挤压搜索框 */
 .sb-ns-row { gap: 6px; }

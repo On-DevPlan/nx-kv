@@ -5,7 +5,7 @@
 // 「配了显示/不显示但仍然全部显示」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock, nsVisible, recentRowKeys, RECENT_KEY, DEFAULT_ACTIVE_DAYS } from '../../src/web/frontend/components/sidebar/model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, nsVisible, recentRowKeys, topicOpenKey, allTopicOpenKeys, RECENT_KEY, DEFAULT_ACTIVE_DAYS } from '../../src/web/frontend/components/sidebar/model.js';
 import { inFlightTasks } from '../../src/web/frontend/modules/board/board-view.js';
 
 const REPOS = [
@@ -205,4 +205,17 @@ test('#275 nsVisible：缺省可见，false 隐藏，删掉键恢复', () => {
   assert.equal(nsVisible({ nsVisible: { [RECENT_KEY]: false } }, RECENT_KEY), false);
   assert.equal(nsVisible({ nsVisible: { [RECENT_KEY]: true } }, RECENT_KEY), true);
   assert.equal(DEFAULT_ACTIVE_DAYS, 7);
+});
+
+test('#293 topicOpenKey / allTopicOpenKeys：仓库认 topicKey（无队列退 key），分组认 board:<id>，跳过 ns 行', () => {
+  const base = { name: 'x', pending: 0, claimed: 0, waiting: false };
+  assert.equal(topicOpenKey({ ...base, type: 'repo', key: 'k/a', topicKey: 'tk1' }), 'tk1');
+  assert.equal(topicOpenKey({ ...base, type: 'repo', key: 'k/a' }), 'k/a');
+  assert.equal(topicOpenKey({ ...base, type: 'board', id: 'b1', key: 'board/b1' }), 'board:b1');
+  const rows = [
+    { ...base, type: 'ns', key: 'ns1' },
+    { ...base, type: 'repo', key: 'k/a', topicKey: 'tk1' },
+    { ...base, type: 'board', id: 'b1', key: 'board/b1' },
+  ];
+  assert.deepEqual(allTopicOpenKeys(rows), ['tk1', 'board:b1']);
 });

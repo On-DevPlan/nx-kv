@@ -9,8 +9,8 @@ export interface SearchRowProps {
   onKw: (v: string) => void;
   matchCount: number;
   onAddMenu: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  /** #181：筛选行「更多」——打开命名空间详情观察 */
-  onMore?: () => void;
+  /** 一键收起全部 topic：折叠所有展开的仓库 / 分组行 */
+  onCollapseAll?: () => void;
 }
 
 export default function SearchRow(p: SearchRowProps) {
@@ -48,9 +48,9 @@ export default function SearchRow(p: SearchRowProps) {
       <button className='iconbtn add' title='添加目录 / 新建分组' aria-label='添加目录或新建分组' onClick={p.onAddMenu}>
         <Icon name='plus' />
       </button>
-      {p.onMore ? (
-        <button className='iconbtn more' title='更多：查看命名空间详情' aria-label='命名空间详情' onClick={p.onMore}>
-          <Icon name='dots' size={13} />
+      {p.onCollapseAll ? (
+        <button className='iconbtn collapse-all' title='收起全部 topic' aria-label='收起全部 topic' onClick={p.onCollapseAll}>
+          <Icon name='collapse-all' />
         </button>
       ) : null}
     </div>

@@ -3,7 +3,6 @@
 import NsFormModal, { type NsFormState } from './ns-modal.js';
 import NsAddModal, { type NsCandidate } from './ns-add-modal.js';
 import NsManageModal from './ns-manage-modal.js';
-import NsObserveModal from './ns-observe-modal.js';
 import type { SidebarNs } from '../../types.js';
 
 export interface NsDialogsProps {
@@ -32,9 +31,6 @@ export interface NsDialogsProps {
   /** #256：管理弹窗内的成员增删（添加 = 关管理弹窗呼出成员选择；移除 = 只摘出该分区） */
   onAddToNs: (id: string) => void;
   onRemoveNsItem: (nsId: string, itemKey: string) => void;
-  /** #181：详情观察 */
-  observeOpen: boolean;
-  onObserveClose: () => void;
   labelOf: (key: string) => string;
   /** #275：可视开关 / 活跃窗口 */
   visiblePrefs?: Record<string, boolean>;
@@ -66,15 +62,6 @@ export default function NsDialogs(p: NsDialogsProps) {
           onToggleVisible={p.onToggleVisible}
           activeDays={p.activeDays}
           onActiveDays={p.onActiveDays}
-        />
-      ) : null}
-      {p.observeOpen ? (
-        <NsObserveModal
-          namespaces={p.namespaces}
-          focusNs={p.focusNs}
-          labelOf={p.labelOf}
-          onClose={p.onObserveClose}
-          onFocus={p.onFocusNs}
         />
       ) : null}
       {p.form ? <NsFormModal form={p.form} onClose={p.onFormClose} onSave={p.onSave} /> : null}

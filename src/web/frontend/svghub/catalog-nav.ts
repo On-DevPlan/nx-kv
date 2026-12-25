@@ -150,6 +150,15 @@ export const NAV_ASSETS: SvgAsset[] = [
     ],
   },
   {
+    name: 'collapse-all',
+    label: '收起全部',
+    group: 'nav',
+    keys: ['collapse-all', 'fold-all', '收起全部', '折叠', 'shouqi'],
+    where: '侧栏搜索行「收起全部 topic」',
+    // 竖向双箭头相对（⌄ 上 ⌃ 下）= 全部收起
+    els: [p('M7 4.5 12 9.5 17 4.5'), p('M7 19.5 12 14.5 17 19.5')],
+  },
+  {
     name: 'dock',
     label: '迁回落位',
     group: 'nav',

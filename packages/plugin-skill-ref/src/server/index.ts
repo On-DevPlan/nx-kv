@@ -63,15 +63,9 @@ function toCandidate(skill: SkillEntry, hidden: boolean): PluginCandidate {
   };
 }
 
-/** 设置页的「全部技能池」：已配置目录 + 各已登记仓库的 .claude/skills，按 id 去重排序。 */
-function scanCatalog(repoRoots: readonly string[], extraDirs: readonly string[]): SkillEntry[] {
-  const byId = new Map<string, SkillEntry>();
-  const add = (skills: readonly SkillEntry[]): void => {
-    for (const skill of skills) if (!byId.has(skill.id)) byId.set(skill.id, skill);
-  };
-  add(scanSkills({ extraDirs }).skills);
-  for (const root of repoRoots) add(scanSkills({ repoRoot: root }).skills);
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+/** 设置页的「显示控制」只管已配置的技能目录（hub）；仓库级 .claude/skills 不在这里控制。 */
+function scanHubSkills(extraDirs: readonly string[]): SkillEntry[] {
+  return scanSkills({ extraDirs }).skills;
 }
 
 export default definePlugin({
@@ -127,7 +121,9 @@ export default definePlugin({
   },
   candidates(ctx) {
     const hidden = new Set(readHiddenSkills(ctx.storage));
-    return scanOf(ctx).skills.map((skill) => toCandidate(skill, hidden.has(skill.id)));
+    return scanOf(ctx).skills.map((skill) =>
+      toCandidate(skill, skill.source === 'config' && hidden.has(skill.id)),
+    );
   },
   rpc: {
     async getSettings(ctx) {
@@ -136,17 +132,12 @@ export default definePlugin({
     async setSettings(ctx, raw) {
       return writeSettings(ctx.storage, paramsOf(raw));
     },
-    // 设置页显示控制：全部技能池（带 hidden 标记）；repoRoots 由页面从 /api/repos 取来。
-    async skillCatalog(ctx, raw) {
-      const p = paramsOf(raw);
-      const repoRoots = Array.isArray(p.repoRoots)
-        ? p.repoRoots.map((x: unknown) => String(x || '').trim()).filter(Boolean).slice(0, 200)
-        : [];
-      const roots = [ctx.topic?.repoRoot || '', ctx.cwd || '', ...repoRoots].filter(Boolean);
+    // 设置页显示控制：只列已配置技能目录（hub）里的技能；仓库级技能始终不进这里。
+    async skillCatalog(ctx) {
       const hidden = new Set(readHiddenSkills(ctx.storage));
       const settings = readSettings(ctx.storage);
       return {
-        skills: scanCatalog(roots, settings.extraDirs).map((skill) => ({
+        skills: scanHubSkills(settings.extraDirs).map((skill) => ({
           ...skill,
           hidden: hidden.has(skill.id),
         })),

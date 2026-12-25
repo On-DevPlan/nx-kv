@@ -1,8 +1,9 @@
-// 技能引用设置页（左下角侧栏条目）：配置额外技能目录 + 全部技能的显示控制。
+// 技能引用设置页（左下角侧栏条目）：配置额外技能目录（hub）+ 全局技能的显示控制。
 //
 // 仓库根 .claude/skills 始终生效；这里追加的目录会一并进入扫描候选。
-// 显示控制只影响任务编辑页 dock 的预览列表；dock 搜索仍覆盖整个技能池。
-import { useEffect, useState } from 'react';
+// 显示控制只覆盖已配置目录（hub）里的技能，仓库级技能不在此列；
+// 隐藏只影响任务编辑页 dock 的预览列表，dock 搜索仍覆盖整个技能池。
+import { useEffect, useMemo, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 
 interface Settings {
@@ -19,11 +20,6 @@ interface SkillRow {
   source: 'repo' | 'cwd' | 'config';
   dirName: string;
   hidden: boolean;
-}
-
-interface RepoRow {
-  path?: string;
-  type?: string;
 }
 
 const DEFAULTS: Settings = { extraDirs: [] };
@@ -43,16 +39,13 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
   const [catLoading, setCatLoading] = useState(true);
   const [catError, setCatError] = useState('');
   const [hiddenBusy, setHiddenBusy] = useState('');
+  const [skillQuery, setSkillQuery] = useState('');
 
   const loadCatalog = async () => {
     setCatLoading(true);
     setCatError('');
     try {
-      const repos = await api.host.get<RepoRow[]>('/api/repos').catch(() => []);
-      const repoRoots = (Array.isArray(repos) ? repos : [])
-        .filter((row) => row && row.type !== 'group' && row.path)
-        .map((row) => String(row.path));
-      const catalog = await api.rpc<{ skills?: SkillRow[] }>('skillCatalog', { repoRoots });
+      const catalog = await api.rpc<{ skills?: SkillRow[] }>('skillCatalog');
       setSkills(Array.isArray(catalog?.skills) ? catalog.skills : []);
     } catch (e) {
       setCatError(msgOf(e));
@@ -132,19 +125,31 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
     }
   };
 
-  const showAllSkills = async () => {
+  const setAllHidden = async (allHidden: boolean) => {
     if (hiddenBusy) return;
     setHiddenBusy('*');
     try {
-      await saveHidden([]);
-      api.toast('已全部显示');
+      await saveHidden(allHidden ? skills.map((s) => s.id) : []);
+      api.toast(allHidden ? '已全部关闭' : '已全部开启');
     } catch (e) {
       api.toast(msgOf(e));
     } finally {
       setHiddenBusy('');
     }
   };
+
   const hiddenCount = skills.filter((s) => s.hidden).length;
+  const filteredSkills = useMemo(() => {
+    const needle = skillQuery.trim().toLowerCase();
+    if (!needle) return skills;
+    return skills.filter((row) =>
+      [row.name, row.description, row.skillFile, row.dirName, row.root, row.dir]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(needle),
+    );
+  }, [skills, skillQuery]);
 
   return (
     <div className="rp-page skr-page skr-settings">
@@ -179,18 +184,42 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
         <>
           <div className="skr-section">
             <div className="skr-section-head">
-              <b>技能显示控制（{skills.length}）</b>
+              <b>全局技能显示控制（{skills.length}）</b>
               <span className="muted">
-                共 {skills.length} 个 · 已隐藏 {hiddenCount} 个；隐藏只影响任务编辑页 dock 的预览列表，那里搜索仍覆盖全部技能池
+                只控制已配置技能目录（hub）里的技能；仓库级 .claude/skills 不在此列，默认显示在任务 dock 预览列表
+              </span>
+            </div>
+            <div className="skr-skill-toolbar">
+              <input
+                className="skr-dir-input skr-skill-filter"
+                value={skillQuery}
+                placeholder="筛选技能：名称 / 说明 / 路径"
+                onChange={(e) => setSkillQuery(e.target.value)}
+              />
+              {skillQuery ? (
+                <button type="button" className="btn ghost sm" onClick={() => setSkillQuery('')}>
+                  清除
+                </button>
+              ) : null}
+              <span className="skr-skill-count">
+                当前 {filteredSkills.length} · 已隐藏 {hiddenCount}
               </span>
               <span className="skr-spacer" />
               <button
                 type="button"
                 className="btn ghost sm"
                 disabled={!!hiddenBusy || !hiddenCount}
-                onClick={() => void showAllSkills()}
+                onClick={() => void setAllHidden(false)}
               >
-                全部显示
+                全部开启
+              </button>
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={!!hiddenBusy || !skills.length || hiddenCount >= skills.length}
+                onClick={() => void setAllHidden(true)}
+              >
+                全部关闭
               </button>
             </div>
             {catLoading ? <div className="skr-empty">扫描技能…</div> : null}
@@ -206,10 +235,12 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
               <div className="skr-skill-list">
                 {skills.length === 0 ? (
                   <div className="skr-empty">
-                    还没有扫描到技能：在仓库根放 .claude/skills/&lt;名称&gt;/SKILL.md，或在下面添加额外技能目录。
+                    还没有配置技能目录（hub）：在下面「额外技能目录」里添加一个目录后，这里会列出其中的技能。
                   </div>
+                ) : filteredSkills.length === 0 ? (
+                  <div className="skr-empty">没有匹配「{skillQuery}」的技能。</div>
                 ) : (
-                  skills.map((row) => (
+                  filteredSkills.map((row) => (
                     <div className={'skr-skill-row' + (row.hidden ? ' is-off' : '')} key={row.id}>
                       <div className="skr-skill-main">
                         <div className="skr-title">
@@ -244,7 +275,7 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
 
           <div className="skr-section">
             <div className="skr-section-head">
-              <b>额外技能目录（{settings.extraDirs.length}）</b>
+              <b>额外技能目录 / hub（{settings.extraDirs.length}）</b>
               <span className="muted">绝对路径；目录 / .claude 目录 / 单个技能目录都识别</span>
             </div>
             <div className="skr-dir-list">
@@ -294,7 +325,7 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
                 <code>name</code> / <code>description</code>。
               </li>
               <li>选中的技能按任务号绑定；领取任务时会渲染成插件提示词区块，要求 agent 强制加载。</li>
-              <li>隐藏只把技能从任务编辑页 dock 的预览列表里拿掉；dock 搜索与已绑定记录的交付不受影响。</li>
+              <li>全局显示控制只管 hub 目录里的技能；隐藏后只从 dock 预览列表拿掉，搜索与绑定交付不受影响。</li>
             </ul>
           </div>
         </>

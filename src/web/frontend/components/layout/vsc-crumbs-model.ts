@@ -12,8 +12,8 @@
 //     仓库 = 它自己的队列，cwd 取 topic.cwd
 //   · 未分组 = 不在任何 ns items 里的队列（伪分区，不进下拉的「其余」里）
 //   · 复制两路固定分工：路径钮 = 原始寻址「cwd #任务号」；
-//     复制钮 / 下拉任务条目 = 带状态的访问提示词（CLI 指令块）——只有 get 会领到的
-//     队首可领任务给 get（返回自带原文），其余只给 show（对非队首发 get 会领错任务）。
+//     复制钮 / 下拉任务条目 = 带状态的访问提示词（CLI 指令块）——一律给 show，
+//     不给 get（get 是领取，提示词只用来查看；show 可带 --json）。
 import { findGroupTask, taskInBoard } from '../../modules/board/board-view.js';
 import type { AppRoute, BoardRow, LocalTask, LocalTopic, Prefs, RepoData } from '../../types.js';
 import { taskPreviewOf } from './task-preview.js';
@@ -47,8 +47,6 @@ export interface VscSibling {
   /** 子项的复制寻址：跨目录时不能借 trail.cwd，各自带自己的 cwd / 目录名 */
   cwd?: string;
   dirName?: string;
-  /** 复制提示词的自检：这条正是所在队列 get 会领到的队首可领任务 → 提示词省 show */
-  claimable?: boolean;
   /** 该行展开出的下一层（组/仓库 → 队列；队列 → 任务）：点 › 在面板内缩进列出 */
   children?: VscSibling[];
   /** 任务行的预览载荷（#297 Hover Card；容器 / 队列行没有） */
@@ -71,8 +69,6 @@ export interface VscTrail {
   cwd: string;
   /** '' = 目录页本身（没有任务段） */
   taskId: string;
-  /** get 将领到的队首可领任务号（'' = 没有）：复制提示词据此自检——只有它给 get，其余只给 show */
-  claimNextId: string;
   /** 当前任务的状态中文（待领取 / 草稿 / 进行中 / 已完成），复制提示词带状态用 */
   taskStatusLabel: string;
   /** 组锚定路由的看板 id（#/group/<id>?task= 深链保持锚定） */
@@ -126,9 +122,6 @@ export function taskSiblingsOf(
       (t) => t && !t.deletedAt && !t.migratedTo && String(t.id) !== excludeId
     )
   );
-  // 复制提示词的自检锚点：队列里 get 会领到的那条 = 数组序第一条「可领」的 pending
-  // （服务端每行都带 ready，与领取的 findFirstReadyPending 同一份判定；ready 缺省按无依赖看）。
-  const firstReadyId = String((list.find((t) => t.status === 'pending' && t.ready !== false) || {}).id ?? '');
   return list.slice(0, cap).map((t) => ({
     label: '#' + String(t.id) + statusNote(t),
     hash: anchor + '?task=' + encodeURIComponent(String(t.id)),
@@ -136,7 +129,6 @@ export function taskSiblingsOf(
     topicKey,
     cwd,
     dirName,
-    claimable: String(t.id) === firstReadyId,
     preview: taskPreviewOf(t) ?? undefined,
   }));
 }
@@ -145,8 +137,7 @@ export function taskSiblingsOf(
  * 组 → 本组任务条目（#311：组也是一条 topic，`›` 展开口径与队列行同构）。
  *
  * 组任务物理上落在成员项目的队列里（正文 frontmatter.board 指向本组），这里跨成员队列
- * 汇总；每条的 cwd / 队列名取**它自己那条队列**（复制提示词要能直接跑），claimable 也按
- * 各自队列的队首判——`get --cwd` 领的是那条队列的队首，不是"组的"。
+ * 汇总；每条的 cwd / 队列名取**它自己那条队列**（复制提示词要能直接跑）。
  */
 export function groupTaskSiblingsOf(
   board: BoardRow | null | undefined,
@@ -164,24 +155,22 @@ export function groupTaskSiblingsOf(
       .filter(Boolean)
       .map(String)
   );
-  const picks: Array<{ task: LocalTask; topic: LocalTopic; claimable: boolean }> = [];
+  const picks: Array<{ task: LocalTask; topic: LocalTopic }> = [];
   for (const topic of rows || []) {
     if (!topic || !topic.key) continue;
     const keys = [topic.repo && topic.repo.key, topic.repo && topic.repo.id, topic.key]
       .filter(Boolean)
       .map(String);
     if (members.size && !keys.some((k) => members.has(k))) continue;
-    const list = ((topic.tasks || []) as LocalTask[]).filter((t) => t && !t.deletedAt && !t.migratedTo);
-    const head = list.find((t) => t.status === 'pending' && t.ready !== false);
-    for (const t of list) {
+    for (const t of ((topic.tasks || []) as LocalTask[]).filter((x) => x && !x.deletedAt && !x.migratedTo)) {
       if (String(t.id) === excludeId || !taskInBoard(t, board)) continue;
-      picks.push({ task: t, topic, claimable: !!head && String(head.id) === String(t.id) });
+      picks.push({ task: t, topic });
     }
   }
   return picks
     .sort((a, b) => taskOrder(a.task, b.task))
     .slice(0, cap)
-    .map(({ task: t, topic, claimable }) => ({
+    .map(({ task: t, topic }) => ({
       label: '#' + String(t.id) + statusNote(t),
       // 组任务来自多个成员队列：行尾标队列名，否则两条 #1 分不清是哪条
       note: String(topic.name || topic.key),
@@ -190,7 +179,6 @@ export function groupTaskSiblingsOf(
       topicKey: String(topic.key),
       cwd: String(topic.cwd || ''),
       dirName: String(topic.name || topic.key),
-      claimable,
       preview: taskPreviewOf(t) ?? undefined,
     }));
 }
@@ -547,19 +535,12 @@ export function vscTrailOf(
     segments.push({ kind: 'task', label, siblings: taskSiblings });
   }
 
-  // 复制提示词的自检锚点：get 实际会领到的那条 = 数组序第一条可领 pending
-  // （服务端每行带 ready，与领取判定同源；ready 缺省按无依赖看）。
-  const claimNext = (topic.tasks || []).find(
-    (t) => t && !t.deletedAt && !t.migratedTo && t.status === 'pending' && t.ready !== false
-  );
-
   return {
     segments,
     topicKey: String(topic.key),
     dirName: String(topic.name || topic.key),
     cwd: String(topic.cwd || ''),
     taskId,
-    claimNextId: claimNext ? String(claimNext.id) : '',
     taskStatusLabel: taskRow ? taskPreviewOf(taskRow)?.statusLabel || '' : '',
     boardId: board ? String(board.id) : '',
     isGroup,
@@ -568,38 +549,25 @@ export function vscTrailOf(
 
 /**
  * 单个任务的复制载荷（下拉条目 hover 复制 / 顶条复制钮共用）——**访问提示词**（CLI 指令块）。
- * 状态进首行；命令二选一：`claimable` = 这条正是队列 get 会领到的队首可领任务才给 get
- * （get 返回自带原文，无需 show）；其余任务只给 show——对非队首发 get 会领到别的任务，是误导。
- * 无任务号时退回基础寻址。
+ * 状态进首行；命令固定用 show 查看（不代领任务），show 可带 --json。无任务号时退回基础寻址。
  */
 export function taskCopyPayload(
   cwd: string,
   dirName: string,
   taskId: string,
-  claimable = false,
   statusLabel = ''
 ): string {
   const base = cwd || dirName;
   if (!taskId) return base;
   const status = statusLabel ? `（${statusLabel}）` : '';
   const lines = [`任务 #${taskId}${status} 在队列「${dirName}」（cwd：${base}）`];
-  lines.push(
-    claimable
-      ? `领取处理：nx-kv localtask get --cwd "${base}" --json`
-      : `查看：nx-kv localtask show --id ${taskId} --cwd "${base}" --json`
-  );
+  lines.push(`查看：nx-kv localtask show --id ${taskId} --cwd "${base}" --json`);
   return lines.join('\n');
 }
 
-/** 顶条复制钮载荷：当前任务正是队首可领时给 get，其余只给 show。 */
+/** 顶条复制钮载荷：当前任务的带状态访问提示词。 */
 export function copyPayloadOf(trail: VscTrail): string {
-  return taskCopyPayload(
-    trail.cwd,
-    trail.dirName,
-    trail.taskId,
-    !!trail.taskId && trail.taskId === trail.claimNextId,
-    trail.taskStatusLabel
-  );
+  return taskCopyPayload(trail.cwd, trail.dirName, trail.taskId, trail.taskStatusLabel);
 }
 
 /**

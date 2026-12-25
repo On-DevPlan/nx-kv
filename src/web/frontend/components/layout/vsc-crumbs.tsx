@@ -2,7 +2,7 @@
 // 下拉里**目录行点箭头原地展开**——该目录队列的任务缩进列在同一块面板内（#295）：
 // 不弹第二层浮层，鼠标不必挪到右边去追内容。
 // 复制两路固定分工：**目录/路径钮**点一下 = 原始寻址（路径 + 任务号）；
-// 悬浮整行亮出的**复制钮** = 带状态的访问提示词（队首可领给 get，其余只给 show）。
+// 悬浮整行亮出的**复制钮** = 带状态的访问提示词（统一 show 查看，不给 get）。
 // 下拉里的**任务条目** hover 亮出双操作——复制该任务提示词 + 预览（旁路打开原文，
 // onPreviewTask 由宿主任务页给）；#261 明确：双按钮在下拉条目上，不在当前任务段上。
 // 旧 RouteBreadcrumb（[ 目录 / #N ] 方括号式）继续服务其余页面；任务页只换这条。
@@ -67,8 +67,8 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
     else if (!s.hash) toast(`「${s.label}」还没有任务队列`);
   };
 
-  // 复制钮：带状态的访问提示词；队首可领任务给 get，其余只给 show（copyPayloadOf 自检）
-  const copyTitle = '复制带状态的访问提示词（队首待领任务给 get，其余只给 show）';
+  // 复制钮：带状态的访问提示词（统一 show 查看，不给 get）
+  const copyTitle = '复制带状态的访问提示词';
 
   // 面板内容按**段类型**从当前 trail 现取：数据刷新（行变化）时面板不闪关、内容跟着更新
   const menuSeg = menu ? trail.segments.find((s) => s.kind === menu.kind) || null : null;
@@ -106,7 +106,7 @@ export default function VscCrumbs({ onPreviewTask }: { onPreviewTask?: ((taskId:
           {trail.cwd}
         </button>
       )}
-      {/* #302：悬浮整行亮出复制钮——固定复制访问提示词（队首可领任务自动省 show） */}
+      {/* #302：悬浮整行亮出复制钮——固定复制访问提示词 */}
       <button type="button" className="vsc-copy" title={copyTitle} aria-label={copyTitle}
         onClick={() => copyText(copyPayloadOf(trail), '已复制访问提示词')}>
         <Icon name="copy" size={13} />

@@ -314,25 +314,24 @@ test('没有队列可锚定（key 不存在）→ null，页面退回旧提示',
   assert.equal(vscTrailOf({ view: 'repos' }, ROWS, REPO_DATA, PREFS), null);
 });
 
-test('复制钮提示词带状态：队首可领给 get，其余只给 show（不给 get）', () => {
+test('复制钮提示词带状态：一律给 show（不给 get，show 带 --json）', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
-  // #30 是队列里唯一的活 pending（ready 未标 = 无依赖）→ get 会领到它 → 只有 get
-  assert.equal(t.claimNextId, '30');
+  // #30 是 pending 队首：也照样只给 show，不给 get
   assert.equal(t.taskStatusLabel, '待领取');
   const prompt = copyPayloadOf(t);
   assert.match(prompt, /任务 #30（待领取） 在队列「nx-kv」/);
-  assert.match(prompt, /领取处理：nx-kv localtask get --cwd "D:\\dev\\nx-kv" --json/);
-  assert.doesNotMatch(prompt, /localtask show/);
-  // #31 已领取，不是 get 会领到的那条 → 只 show，不给 get
+  assert.match(prompt, /查看：nx-kv localtask show --id 30 --cwd "D:\\dev\\nx-kv" --json/);
+  assert.doesNotMatch(prompt, /localtask get/);
+  // #31 已领取
   const t31 = vscTrailOf({ view: 'dir', key: 't_kv', task: '31' }, ROWS, REPO_DATA, PREFS);
   assert.equal(t31.taskStatusLabel, '进行中');
   const p31 = copyPayloadOf(t31);
   assert.match(p31, /任务 #31（进行中） 在队列「nx-kv」/);
   assert.match(p31, /查看：nx-kv localtask show --id 31 --cwd "D:\\dev\\nx-kv" --json/);
-  assert.doesNotMatch(p31, /localtask get/, '非队首给 get 会领到别的任务');
+  assert.doesNotMatch(p31, /localtask get/);
 });
 
-test('#302 自检口径：被挡的队首不算可领——claimNextId 跳到第一条 ready 的 pending', () => {
+test('复制提示词不看队首 / 依赖：被挡的 pending 同样只给 show', () => {
   const topic = {
     key: 't_dep',
     name: 'dep',
@@ -344,59 +343,23 @@ test('#302 自检口径：被挡的队首不算可领——claimNextId 跳到第
     ],
   };
   const args = [[topic], { boards: [] }, { namespaces: [] }];
-  const t51 = vscTrailOf({ view: 'dir', key: 't_dep', task: '51' }, ...args);
-  assert.equal(t51.claimNextId, '51');
-  assert.doesNotMatch(copyPayloadOf(t51), /localtask show/);
-  // 查看被挡的 #50：不是 get 会领到的那条 → 只 show，不给 get
-  const t50 = vscTrailOf({ view: 'dir', key: 't_dep', task: '50' }, ...args);
-  assert.match(copyPayloadOf(t50), /show --id 50/);
-  assert.doesNotMatch(copyPayloadOf(t50), /localtask get/, '被挡的队首也不给 get');
+  for (const id of ['50', '51']) {
+    const p = copyPayloadOf(vscTrailOf({ view: 'dir', key: 't_dep', task: id }, ...args));
+    assert.match(p, new RegExp(`show --id ${id}`));
+    assert.match(p, /--json/);
+    assert.doesNotMatch(p, /localtask get/);
+  }
 });
 
-test('下拉任务条目带 taskId；taskCopyPayload 带状态、命令二选一', () => {
+test('下拉任务条目带 taskId；taskCopyPayload 带状态、统一 show 命令', () => {
   const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
   const sib = t.segments[2].siblings.find((s) => s.taskId === '31');
   assert.ok(sib, 'claimed 任务条目应带 taskId');
-  const plain = taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', false, '进行中');
+  const plain = taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', '进行中');
   assert.match(plain, /任务 #31（进行中）/);
-  assert.match(plain, /show --id 31/);
-  assert.doesNotMatch(plain, /localtask get/, '非队首只 show');
-  const head = taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', '31', true, '待领取');
-  assert.match(head, /任务 #31（待领取）/);
-  assert.doesNotMatch(head, /localtask show/);
-  assert.match(head, /localtask get --cwd "D:\\dev\\nx-kv" --json/);
+  assert.match(plain, /查看：nx-kv localtask show --id 31 --cwd "D:\\dev\\nx-kv" --json/);
+  assert.doesNotMatch(plain, /localtask get/, '提示词统一 show，不给 get');
   assert.equal(taskCopyPayload('D:\\dev\\nx-kv', 'nx-kv', ''), 'D:\\dev\\nx-kv');
-});
-
-test('#302 下拉任务行带 claimable（该队列的队首可领任务），其余行不标', () => {
-  // 队首可领的那条被当前任务排除后，其余行都不该标 claimable
-  const t = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, ROWS, REPO_DATA, PREFS);
-  for (const s of t.segments[2].siblings) {
-    assert.equal(s.claimable, false, `#${s.taskId} 不该标 claimable`);
-  }
-  // 换个视角：目录行展开出的子层（children）里，队首可领任务标 true
-  const rows = [
-    {
-      ...TOPIC_NXSK,
-      tasks: [
-        { id: 11, status: 'pending', ready: true, deletedAt: '', migratedTo: null },
-        { id: 12, status: 'pending', ready: false, deletedAt: '', migratedTo: null },
-        { id: 13, status: 'done', doneAt: '2026-11-20 08:00:00', deletedAt: '', migratedTo: null },
-      ],
-    },
-    TOPIC_NXKV,
-    TOPIC_SOLO,
-    TOPIC_FREE,
-  ];
-  const t2 = vscTrailOf({ view: 'dir', key: 't_kv', task: '30' }, rows, REPO_DATA, PREFS);
-  const ownerSeg = t2.segments[1];
-  // 队列段顶层 = 队列行（#309）→ 队列行 › 展开任务子层
-  const skRow = ownerSeg.siblings.find((s) => s.topicKey === 't_sk');
-  assert.ok(skRow && skRow.children, 'nx-sk 队列行应展开出任务子层');
-  const c11 = skRow.children.find((s) => s.taskId === '11');
-  const c12 = skRow.children.find((s) => s.taskId === '12');
-  assert.equal(c11 && c11.claimable, true, '#11 是 nx-sk 的队首可领任务');
-  assert.equal(c12 && c12.claimable, false, '#12 被挡，不算可领');
 });
 
 test('#294 目录项展开：同级目录带 children（该目录的任务，状态序、软删过滤），空目录不带', () => {

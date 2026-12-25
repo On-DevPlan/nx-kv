@@ -104,6 +104,7 @@ import type {
   PluginRemoveAction,
   PluginRpcAction,
   PluginSetDefaultAction,
+  PluginSetHookAction,
   PluginSetStateAction,
   PluginSetVisibilityAction,
   PluginTaskCreatedAction,
@@ -406,6 +407,8 @@ export interface ApiClient {
   rpc(input: z.input<InstanceType<typeof PluginRpcAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginRpcAction>['run']>>>;
 /** 设某个 scope 的「新建页」默认入口（空 entryId = 不指定，主按钮落空白任务页） */
   setDefault(input: z.input<InstanceType<typeof PluginSetDefaultAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetDefaultAction>['run']>>>;
+/** 按 hook UI 点位显示 / 隐藏（插件内部粒度开关：侧栏设置页 / 任务 dock / 工具栏动作） */
+  setHook(input: z.input<InstanceType<typeof PluginSetHookAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetHookAction>['run']>>>;
 /** 启用 / 关闭某个内部插件（全局开关；各 topic 的入口可见性另配） */
   setState(input: z.input<InstanceType<typeof PluginSetStateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof PluginSetStateAction>['run']>>>;
 /** 写某个 scope 的入口可见性与顺序 */
@@ -1380,6 +1383,13 @@ export function createApiClient(transport: Transport): ApiClient {
       const path = `/api/plugins/default`;
       const body = { "scopeKey": inp["scopeKey"], "entryId": inp["entryId"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginSetDefaultAction>['run']>>;
+    },
+    // action: plugin.set-hook
+    async setHook(input: z.input<InstanceType<typeof PluginSetHookAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof PluginSetHookAction>['_input']>);
+      const path = `/api/plugins/hook`;
+      const body = { "id": inp["id"], "hook": inp["hook"], "visible": inp["visible"] };
+      return (await transport.request("PATCH", path, body)) as Awaited<ReturnType<InstanceType<typeof PluginSetHookAction>['run']>>;
     },
     // action: plugin.set-state
     async setState(input: z.input<InstanceType<typeof PluginSetStateAction>['_input']>) {

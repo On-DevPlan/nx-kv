@@ -8,8 +8,8 @@ import { useToast, useGuard } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
 import { usePlugins } from '../../modules/pretask/use-plugins.js';
 import { pluginUiOf, usePluginUiVersion } from '../../plugin-host/registry.js';
-import { refreshPluginUi, type HostPluginSummary } from '../../plugin-host/loader.js';
-import { bindPluginSource, checkPlugins, removePlugin, updatePlugin } from './api.js';
+import { refreshPluginUi, type HostPluginHook, type HostPluginSummary } from '../../plugin-host/loader.js';
+import { bindPluginSource, checkPlugins, removePlugin, setPluginHook, updatePlugin } from './api.js';
 import '../../plugin-host/style.css';
 
 /**
@@ -36,6 +36,31 @@ const GIT_STATE_LABEL: Record<string, string> = {
   outdated: '与远端不一致',
   unknown: '未检查',
 };
+
+/** hook 点位类型 → 人话（设置页逐项开关的标签）。 */
+const HOOK_KIND_LABEL: Record<string, string> = {
+  sidebar: '左下角设置页',
+  dock: '编辑页 dock',
+  toolbar: '工具栏动作',
+};
+
+const HOOK_SCOPE_LABEL: Record<string, string> = {
+  topic: '主题页',
+  task: '任务页',
+};
+
+/** 合并服务端声明的钩子（dock / toolbar）与前端注册的侧栏条目，按 key 去重。 */
+function hooksOfPlugin(plugin: HostPluginSummary): HostPluginHook[] {
+  const out: HostPluginHook[] = [...(plugin.hooks || [])];
+  const seen = new Set(out.map((h) => h.key));
+  for (const entry of pluginUiOf(plugin.id)?.sidebar || []) {
+    const key = `sidebar:${entry.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, kind: 'sidebar', label: entry.label });
+  }
+  return out;
+}
 
 function msgOf(e: unknown): string {
   return String((e as Error)?.message || e);
@@ -111,6 +136,7 @@ export default function PluginsSection() {
 
   const [checking, setChecking] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [hookBusy, setHookBusy] = useState('');
   const autoChecked = useRef(false);
   const hasExternal = plugins.some((p) => p.external);
 
@@ -149,6 +175,26 @@ export default function PluginsSection() {
       return;
     }
     app.onNavigate?.(`#/plugin/${encodeURIComponent(pluginId)}/${encodeURIComponent(first.page)}`);
+  };
+
+  // 逐个 hook UI 点位开关：只影响该点位显示；写后端记录后刷新清单与已加载的插件 UI。
+  const toggleHook = async (plugin: HostPluginSummary, hook: HostPluginHook) => {
+    if (hookBusy) return;
+    const hidden = (plugin.hiddenHooks || []).includes(hook.key);
+    setHookBusy(hook.key);
+    try {
+      await setPluginHook(plugin.id, hook.key, hidden);
+      await refetch();
+      try {
+        await refreshPluginUi();
+      } catch {
+        /* 点位开关已保存；UI 刷新失败下次进入页面会重新同步 */
+      }
+    } catch (e) {
+      toast(`hook 开关失败：${msgOf(e)}`);
+    } finally {
+      setHookBusy('');
+    }
   };
 
   const onUpdate = (plugin: HostPluginSummary) =>
@@ -232,8 +278,9 @@ export default function PluginsSection() {
 
   return (
     <>
-      {hasExternal ? (
-        <div className="plugin-set-bar">
+      <div className="setp-head">
+        <div className="setp-h">插件</div>
+        {hasExternal ? (
           <Button
             variant="secondary"
             small
@@ -242,14 +289,16 @@ export default function PluginsSection() {
           >
             {checking ? '检查中…' : '检查更新'}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       {loading ? <div className="muted" style={{ padding: 8 }}>读取插件清单…</div> : null}
       {error ? <div className="muted" style={{ padding: 8 }}>读取失败：{error}</div> : null}
       <div className="plugin-set-list">
         {plugins.map((plugin) => {
           const hasManage = !!pluginUiOf(plugin.id)?.sidebar?.length;
           const channel = plugin.channel || 'unknown';
+          const hooks = plugin.enabled ? hooksOfPlugin(plugin) : [];
+          const hiddenSet = new Set(plugin.hiddenHooks || []);
           return (
             <div className="plugin-set-row" key={plugin.id}>
               <div className="plugin-set-main">
@@ -273,6 +322,38 @@ export default function PluginsSection() {
                   {plugin.error ? <span className="plugin-set-err"> · {plugin.error}</span> : null}
                 </div>
                 {plugin.external ? <RemoteLine plugin={plugin} /> : null}
+                {hooks.length ? (
+                  <div className="plugin-hooks">
+                    <span className="plugin-hooks-title">Hook UI</span>
+                    {hooks.map((hook) => {
+                      const hidden = hiddenSet.has(hook.key);
+                      const scopeText = (hook.scopes || [])
+                        .map((s) => HOOK_SCOPE_LABEL[s] || s)
+                        .join(' / ');
+                      return (
+                        <span
+                          className={'plugin-hook' + (hidden ? ' is-off' : '')}
+                          key={hook.key}
+                          title={hook.key}
+                        >
+                          <span className="plugin-hook-kind">{HOOK_KIND_LABEL[hook.kind] || hook.kind}</span>
+                          <span className="plugin-hook-label">{hook.label}</span>
+                          {scopeText ? <span className="plugin-hook-scope">{scopeText}</span> : null}
+                          <button
+                            type="button"
+                            className={'toggle plugin-hook-toggle' + (hidden ? '' : ' on')}
+                            disabled={!!hookBusy}
+                            title={hidden ? '点击显示该点位' : '点击隐藏该点位（不影响插件全局开关）'}
+                            onClick={() => void toggleHook(plugin, hook)}
+                          >
+                            <span className="dot" />
+                            {hookBusy === hook.key ? '保存…' : hidden ? '隐藏' : '显示'}
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
               <div className="plugin-set-acts">
                 <Button

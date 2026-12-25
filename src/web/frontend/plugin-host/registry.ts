@@ -7,6 +7,8 @@ import { PAGE_AREAS } from './slots.js';
 
 const definitions = new Map<string, PluginUiDefinition>();
 const enabledPlugins = new Set<string>();
+/** 插件 hook UI 点位的隐藏表：pluginId → 隐藏的 key 集合（sidebar:<id> / dock:<localId> / toolbar:<localId>）。 */
+const hiddenHooks = new Map<string, Set<string>>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -64,6 +66,27 @@ export function setEnabledPluginUi(ids: readonly string[]): void {
   emit();
 }
 
+/** 由 /api/plugins 的 hiddenHooks 同步；空数组的插件不占表项。 */
+export function setHiddenPluginHooks(map: Record<string, readonly string[]>): void {
+  hiddenHooks.clear();
+  for (const [pluginId, keys] of Object.entries(map || {})) {
+    if (!Array.isArray(keys) || !keys.length) continue;
+    hiddenHooks.set(pluginId, new Set(keys.map(String)));
+  }
+  emit();
+}
+
+/** 该插件的这个 hook 点位是否被用户隐藏（非 React 读法，给非组件路径用）。 */
+export function pluginHookHidden(pluginId: string, hookKey: string): boolean {
+  return hiddenHooks.get(pluginId)?.has(hookKey) ?? false;
+}
+
+/** React 订阅版：hook 开关变化后组件跟着重渲染。 */
+export function usePluginHookHidden(pluginId: string, hookKey: string): boolean {
+  usePluginUiVersion();
+  return pluginHookHidden(pluginId, hookKey);
+}
+
 export function usePluginUiVersion(): number {
   return useSyncExternalStore(subscribe, () => version, () => 0);
 }
@@ -92,6 +115,7 @@ export function usePluginSidebar(): PluginSidebarView[] {
   for (const [pluginId, def] of definitions) {
     if (!enabledPlugins.has(pluginId)) continue;
     for (const entry of def.sidebar || []) {
+      if (pluginHookHidden(pluginId, `sidebar:${entry.id}`)) continue;
       out.push({
         pluginId,
         entry,

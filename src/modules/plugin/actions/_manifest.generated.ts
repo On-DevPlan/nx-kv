@@ -19,6 +19,7 @@ import { PluginListAction } from './plugin-list.js';
 import { PluginRemoveAction } from './plugin-remove.js';
 import { PluginRpcAction } from './plugin-rpc.js';
 import { PluginSetDefaultAction } from './plugin-set-default.js';
+import { PluginSetHookAction } from './plugin-set-hook.js';
 import { PluginSetStateAction } from './plugin-set-state.js';
 import { PluginSetVisibilityAction } from './plugin-set-visibility.js';
 import { PluginTaskCreatedAction } from './plugin-task-created.js';
@@ -43,6 +44,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   PluginRemoveAction,
   PluginRpcAction,
   PluginSetDefaultAction,
+  PluginSetHookAction,
   PluginSetStateAction,
   PluginSetVisibilityAction,
   PluginTaskCreatedAction,
@@ -67,6 +69,7 @@ export { PluginListAction };
 export { PluginRemoveAction };
 export { PluginRpcAction };
 export { PluginSetDefaultAction };
+export { PluginSetHookAction };
 export { PluginSetStateAction };
 export { PluginSetVisibilityAction };
 export { PluginTaskCreatedAction };

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { PretaskContext } from '@nx-kv/plugin-sdk';
 import { api } from '../api/client.js';
 import { pluginRpc } from '../modules/pretask/use-pretask.js';
-import { usePluginUiVersion } from './registry.js';
+import { pluginHookHidden, usePluginUiVersion } from './registry.js';
 import { useToast } from '../components/toast/index.jsx';
 import { hasAsset } from '../svghub/index.js';
 import {
@@ -76,6 +76,8 @@ export async function loadPluginToolbarActions(version = 0): Promise<HostToolbar
       cachedVersion = version;
       const byScope: Record<string, ToolModule[]> = { topic: [], task: [] };
       for (const a of list) {
+        const localId = a.id.startsWith(`${a.pluginId}:`) ? a.id.slice(a.pluginId.length + 1) : a.id;
+        if (pluginHookHidden(a.pluginId, `toolbar:${localId}`)) continue;
         for (const scope of a.scopes) {
           if (scope !== 'topic' && scope !== 'task') continue;
           (byScope[scope] ||= []).push(toModule(a));

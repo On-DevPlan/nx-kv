@@ -7,6 +7,7 @@ import './gettask.js';
 export {
   listPlugins,
   setPluginEnabled,
+  setPluginHookVisible,
   listEntries,
   getVisibility,
   setVisibility,

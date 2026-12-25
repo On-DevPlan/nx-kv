@@ -65,6 +65,16 @@
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
 }
+/* 分区标题行：标题与右侧动作（如「检查更新」）同一行，不再单独占一整条空栏。 */
+.setp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.setp-head .setp-h {
+  flex: 1;
+  min-width: 0;
+}
 
 .setp-row {
   display: flex;

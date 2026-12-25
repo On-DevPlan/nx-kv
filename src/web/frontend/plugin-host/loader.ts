@@ -5,7 +5,15 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { api } from '../api/client.js';
-import { registerPluginUi, setEnabledPluginUi } from './registry.js';
+import { registerPluginUi, setEnabledPluginUi, setHiddenPluginHooks } from './registry.js';
+
+/** 插件注册的一个 hook UI 点位（服务端枚举的 dock / toolbar；sidebar 由前端注册表补）。 */
+export interface HostPluginHook {
+  key: string;
+  kind: 'sidebar' | 'dock' | 'toolbar';
+  label: string;
+  scopes?: string[];
+}
 
 export interface HostPluginSummary {
   id: string;
@@ -18,6 +26,10 @@ export interface HostPluginSummary {
   order: number;
   enabled: boolean;
   entryCount: number;
+  /** 服务端声明的 hook 点位（dock / toolbar）。 */
+  hooks?: HostPluginHook[];
+  /** 已隐藏的 hook key 列表。 */
+  hiddenHooks?: string[];
   clientUrl: string;
   styleUrl: string;
   error: string;
@@ -94,6 +106,9 @@ export async function refreshPluginUi(): Promise<HostPluginSummary[]> {
   const list = await api<HostPluginSummary[]>('/api/plugins');
   const rows = Array.isArray(list) ? list : [];
   setEnabledPluginUi(rows.filter((p) => p.enabled && p.clientUrl).map((p) => p.id));
+  setHiddenPluginHooks(
+    Object.fromEntries(rows.map((p) => [p.id, p.hiddenHooks || []])),
+  );
   for (const plugin of rows) {
     if (!plugin.enabled || !plugin.clientUrl) continue;
     ensureStyle(plugin.styleUrl);

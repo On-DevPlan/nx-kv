@@ -86,3 +86,8 @@ export function removePlugin(id: string): Promise<any> {
   return api('/api/plugins/remove', { method: 'POST', body: { id, safe: true }, timeoutMs: 60000 });
 }
 
+/** 按 hook UI 点位显示 / 隐藏（PATCH /api/plugins/hook；不改插件全局开关）。 */
+export function setPluginHook(id: string, hook: string, visible: boolean): Promise<any> {
+  return api('/api/plugins/hook', { method: 'PATCH', body: { id, hook, visible } });
+}
+

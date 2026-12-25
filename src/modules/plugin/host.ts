@@ -11,6 +11,7 @@ import type {
 import { badInput, notFound } from '../../core/errors.js';
 import { db } from './repo/db.js';
 import { allState, setState, stateOf } from './repo/state.js';
+import { allHiddenHooks, setHiddenHook } from './repo/hooks.js';
 import {
   defaultOfScope,
   rowsOfScope,
@@ -39,6 +40,10 @@ export interface PluginSummary {
   clientUrl: string;
   styleUrl: string;
   error: string;
+  /** 该插件注册的 hook UI 点位（服务端可枚举的 dock / toolbar；sidebar 由前端注册表补）。 */
+  hooks?: PluginHookSummary[];
+  /** 被用户隐藏的 hook 点位 key（sidebar:<id> / dock:<localId> / toolbar:<localId>）。 */
+  hiddenHooks?: string[];
   /** 外部插件（plugin add / 环境变量登记）；设置页可标注来源。 */
   external?: boolean;
   /** 发现来源标签（builtin / dir: / npm: / git: / env: / home:）。 */
@@ -67,6 +72,52 @@ export interface PluginSummary {
   canBind?: boolean;
   /** 可绑定的 git 地址（package.json 声明的仓库 / 登记的 git 来源）。 */
   bindUrl?: string;
+}
+
+/** 插件注册的一个 hook UI 点位（设置 → 插件里逐项开关）。 */
+export interface PluginHookSummary {
+  key: string;
+  kind: 'sidebar' | 'dock' | 'toolbar';
+  label: string;
+  /** toolbar 动作出现的工具区；其它 kind 为空。 */
+  scopes?: string[];
+}
+
+/** 枚举插件 server 侧声明的 hook 点位（dock / toolbar）；单个声明失败不影响列表。 */
+async function hooksOf(plugin: NxkvPlugin): Promise<PluginHookSummary[]> {
+  const hooks: PluginHookSummary[] = [];
+  const ctx = contextOf(plugin, {});
+  if (typeof plugin.gettask === 'function') {
+    try {
+      const list = await plugin.gettask(ctx);
+      for (const entry of Array.isArray(list) ? list : []) {
+        const panel = entry?.ui?.panel;
+        const localId = String(entry?.id || '').trim();
+        if (!panel || !localId) continue;
+        hooks.push({ key: `dock:${localId}`, kind: 'dock', label: String(entry.ui?.title || entry.label || localId) });
+      }
+    } catch {
+      /* fail-open：声明坏了不拦插件列表 */
+    }
+  }
+  if (typeof plugin.toolbar === 'function') {
+    try {
+      const list = await plugin.toolbar(ctx);
+      for (const action of Array.isArray(list) ? list : []) {
+        const localId = String(action?.id || '').trim();
+        if (!localId) continue;
+        hooks.push({
+          key: `toolbar:${localId}`,
+          kind: 'toolbar',
+          label: String(action.label || localId),
+          scopes: Array.isArray(action.scopes) ? action.scopes.map(String) : [],
+        });
+      }
+    } catch {
+      /* fail-open */
+    }
+  }
+  return hooks;
 }
 
 export interface HostEntry extends EntryView {
@@ -220,6 +271,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
   ensureDbScope();
   const loaded = await loadPlugins();
   const states = stateMap();
+  const hiddenMap = allHiddenHooks();
   const out: PluginSummary[] = [];
   for (const l of loaded) {
     const plugin = l.plugin;
@@ -237,6 +289,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         clientUrl: '',
         styleUrl: '',
         error: l.error,
+        hooks: [],
+        hiddenHooks: [],
         external: l.info.external,
         source: l.info.source,
         ...externalStatusOf(l.info, l.info.pkgVersion),
@@ -258,6 +312,7 @@ export async function listPlugins(): Promise<PluginSummary[]> {
         }
       }
     }
+    const hooks = enabled ? await hooksOf(plugin) : [];
     out.push({
       id: plugin.id,
       name: plugin.name,
@@ -273,6 +328,8 @@ export async function listPlugins(): Promise<PluginSummary[]> {
       clientUrl: l.info.client ? `/plugins/${encodeURIComponent(plugin.id)}/client.js` : '',
       styleUrl: l.info.style ? `/plugins/${encodeURIComponent(plugin.id)}/style.css` : '',
       error,
+      hooks,
+      hiddenHooks: hiddenMap[plugin.id] || [],
       external: l.info.external,
       source: l.info.source,
       // 版本对齐以 package.json 的版本为本地基线（插件自己声明的 version 可能滞后）。
@@ -294,6 +351,20 @@ export async function setPluginEnabled(pluginId: string, enabled: boolean): Prom
     activationErrors.delete(pluginId);
   }
   return listPlugins();
+}
+
+/** 逐个 hook UI 点位开关：只影响该点位的显示，不改变插件全局启用状态。 */
+export async function setPluginHookVisible(
+  pluginId: string,
+  hook: string,
+  visible: boolean,
+): Promise<{ id: string; hook: string; visible: boolean; hiddenHooks: string[] }> {
+  ensureDbScope();
+  const loaded = await loadPlugins();
+  const hit = loaded.find((l) => l.plugin?.id === pluginId);
+  if (!hit?.plugin) throw notFound(`没有插件 ${pluginId}`);
+  const hiddenHooks = setHiddenHook(pluginId, hook, visible);
+  return { id: pluginId, hook, visible, hiddenHooks };
 }
 
 export function scopeKeyOf(ctx: PretaskContext): string {

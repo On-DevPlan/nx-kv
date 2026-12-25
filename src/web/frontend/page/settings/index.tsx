@@ -340,7 +340,9 @@ export default function SettingsPanel() {
         ))}
       </nav>
       <div className="setp-body">
-        <div className="setp-h">{SECTIONS.find((s) => s.id === tab)?.label}</div>
+        {tab === 'plugins' ? null : (
+          <div className="setp-h">{SECTIONS.find((s) => s.id === tab)?.label}</div>
+        )}
         {bodies[tab]}
       </div>
       {dialogNode}

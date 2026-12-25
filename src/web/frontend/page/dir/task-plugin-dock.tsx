@@ -10,6 +10,7 @@ import type { PluginClientApi, PretaskContext } from '@nx-kv/plugin-sdk/client';
 import { getTaskPlugins } from './api.js';
 import { PluginComponent } from '../../plugin-host/plugin-component.jsx';
 import { buildPluginClientApi } from '../../plugin-host/client-api.js';
+import { pluginHookHidden, usePluginUiVersion } from '../../plugin-host/registry.js';
 import { useToast } from '../../components/toast/index.jsx';
 import type { AppSlice } from './task-utils.js';
 import type { LocalTask, LocalTopic } from '../../types.js';
@@ -45,6 +46,8 @@ export function useGetTaskPlugins({ enabled, taskId, topicKey }: Query): {
   const [entries, setEntries] = useState<GetTaskPluginEntry[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // hook 点位显隐变化时（设置 → 插件）重新过滤，不必重拉声明。
+  const uiVersion = usePluginUiVersion();
   useEffect(() => {
     if (!enabled) {
       setEntries([]);
@@ -74,7 +77,11 @@ export function useGetTaskPlugins({ enabled, taskId, topicKey }: Query): {
       alive = false;
     };
   }, [enabled, taskId, topicKey]);
-  return { entries, error, loading };
+  const visible = useMemo(
+    () => entries.filter((e) => !pluginHookHidden(e.pluginId, `dock:${e.localId}`)),
+    [entries, uiVersion],
+  );
+  return { entries: visible, error, loading };
 }
 
 function ctxOf(taskId: string, topicKey: string, topic: LocalTopic | null, taskRow: LocalTask | null): PretaskContext {

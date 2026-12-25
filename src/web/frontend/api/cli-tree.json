@@ -1992,6 +1992,21 @@
           "children": []
         },
         {
+          "name": "set-hook",
+          "path": [
+            "plugin",
+            "set-hook"
+          ],
+          "action": {
+            "id": "plugin.set-hook",
+            "module": "plugin",
+            "summary": "按 hook UI 点位显示 / 隐藏（插件内部粒度开关：侧栏设置页 / 任务 dock / 工具栏动作）",
+            "usage": "plugin set-hook",
+            "http": "PATCH /api/plugins/hook"
+          },
+          "children": []
+        },
+        {
           "name": "set",
           "path": [
             "plugin",

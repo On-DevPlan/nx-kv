@@ -40,6 +40,25 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
   const [catError, setCatError] = useState('');
   const [hiddenBusy, setHiddenBusy] = useState('');
   const [skillQuery, setSkillQuery] = useState('');
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('nxkv.skillRefDisplayCollapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleCollapsed = () => {
+    setCollapsed((cur) => {
+      const next = !cur;
+      try {
+        localStorage.setItem('nxkv.skillRefDisplayCollapsed', next ? '1' : '0');
+      } catch {
+        /* 隐私模式 / 无 localStorage 时只在本页生效 */
+      }
+      return next;
+    });
+  };
 
   const loadCatalog = async () => {
     setCatLoading(true);
@@ -188,89 +207,108 @@ export default function SkillRefSettingsPage({ api }: { api: PluginClientApi }) 
               <span className="muted">
                 只控制已配置技能目录（hub）里的技能；仓库级 .claude/skills 不在此列，默认显示在任务 dock 预览列表
               </span>
-            </div>
-            <div className="skr-skill-toolbar">
-              <input
-                className="skr-dir-input skr-skill-filter"
-                value={skillQuery}
-                placeholder="筛选技能：名称 / 说明 / 路径"
-                onChange={(e) => setSkillQuery(e.target.value)}
-              />
-              {skillQuery ? (
-                <button type="button" className="btn ghost sm" onClick={() => setSkillQuery('')}>
-                  清除
-                </button>
-              ) : null}
-              <span className="skr-skill-count">
-                当前 {filteredSkills.length} · 已隐藏 {hiddenCount}
-              </span>
               <span className="skr-spacer" />
+              {collapsed ? (
+                <span className="skr-skill-count">
+                  已隐藏 {hiddenCount} / {skills.length}
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="btn ghost sm"
-                disabled={!!hiddenBusy || !hiddenCount}
-                onClick={() => void setAllHidden(false)}
+                aria-expanded={!collapsed}
+                title={collapsed ? '展开技能显示控制列表' : '收起技能显示控制列表'}
+                onClick={toggleCollapsed}
               >
-                全部开启
-              </button>
-              <button
-                type="button"
-                className="btn ghost sm"
-                disabled={!!hiddenBusy || !skills.length || hiddenCount >= skills.length}
-                onClick={() => void setAllHidden(true)}
-              >
-                全部关闭
+                {collapsed ? '展开' : '收起'}
               </button>
             </div>
-            {catLoading ? <div className="skr-empty">扫描技能…</div> : null}
-            {catError ? (
-              <div className="skr-error">
-                <span>读取技能失败：{catError}</span>
-                <button type="button" className="btn ghost sm" onClick={() => void loadCatalog()}>
-                  重试
-                </button>
-              </div>
-            ) : null}
-            {!catLoading && !catError ? (
-              <div className="skr-skill-list">
-                {skills.length === 0 ? (
-                  <div className="skr-empty">
-                    还没有配置技能目录（hub）：在下面「额外技能目录」里添加一个目录后，这里会列出其中的技能。
+            {collapsed ? null : (
+              <>
+                <div className="skr-skill-toolbar">
+                  <input
+                    className="skr-dir-input skr-skill-filter"
+                    value={skillQuery}
+                    placeholder="筛选技能：名称 / 说明 / 路径"
+                    onChange={(e) => setSkillQuery(e.target.value)}
+                  />
+                  {skillQuery ? (
+                    <button type="button" className="btn ghost sm" onClick={() => setSkillQuery('')}>
+                      清除
+                    </button>
+                  ) : null}
+                  <span className="skr-skill-count">
+                    当前 {filteredSkills.length} · 已隐藏 {hiddenCount}
+                  </span>
+                  <span className="skr-spacer" />
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    disabled={!!hiddenBusy || !hiddenCount}
+                    onClick={() => void setAllHidden(false)}
+                  >
+                    全部开启
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    disabled={!!hiddenBusy || !skills.length || hiddenCount >= skills.length}
+                    onClick={() => void setAllHidden(true)}
+                  >
+                    全部关闭
+                  </button>
+                </div>
+                {catLoading ? <div className="skr-empty">扫描技能…</div> : null}
+                {catError ? (
+                  <div className="skr-error">
+                    <span>读取技能失败：{catError}</span>
+                    <button type="button" className="btn ghost sm" onClick={() => void loadCatalog()}>
+                      重试
+                    </button>
                   </div>
-                ) : filteredSkills.length === 0 ? (
-                  <div className="skr-empty">没有匹配「{skillQuery}」的技能。</div>
-                ) : (
-                  filteredSkills.map((row) => (
-                    <div className={'skr-skill-row' + (row.hidden ? ' is-off' : '')} key={row.id}>
-                      <div className="skr-skill-main">
-                        <div className="skr-title">
-                          <b>{row.name}</b>
-                          <span className={`skr-badge ${row.source || ''}`}>
-                            {SOURCE_LABEL[row.source] || row.source || '技能'}
-                          </span>
-                          {row.hidden ? <span className="skr-hidden-tag">已隐藏</span> : null}
-                          {row.dirName && row.dirName !== row.name ? (
-                            <span className="skr-dirname">{row.dirName}</span>
-                          ) : null}
-                        </div>
-                        {row.description ? <span className="skr-desc">{row.description}</span> : null}
-                        <span className="skr-path mono" title={row.skillFile}>
-                          {row.skillFile}
-                        </span>
+                ) : null}
+                {!catLoading && !catError ? (
+                  <div className="skr-skill-list">
+                    {skills.length === 0 ? (
+                      <div className="skr-empty">
+                        还没有配置技能目录（hub）：在下面「额外技能目录」里添加一个目录后，这里会列出其中的技能。
                       </div>
-                      <button
-                        type="button"
-                        className={`btn ${row.hidden ? 'primary' : 'ghost'} sm`}
-                        disabled={!!hiddenBusy}
-                        onClick={() => void toggleSkill(row)}
-                      >
-                        {hiddenBusy === row.id ? '保存…' : row.hidden ? '显示' : '隐藏'}
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            ) : null}
+                    ) : filteredSkills.length === 0 ? (
+                      <div className="skr-empty">没有匹配「{skillQuery}」的技能。</div>
+                    ) : (
+                      filteredSkills.map((row) => (
+                        <div className={'skr-skill-row' + (row.hidden ? ' is-off' : '')} key={row.id}>
+                          <div className="skr-skill-main">
+                            <div className="skr-title">
+                              <b>{row.name}</b>
+                              <span className={`skr-badge ${row.source || ''}`}>
+                                {SOURCE_LABEL[row.source] || row.source || '技能'}
+                              </span>
+                              {row.hidden ? <span className="skr-hidden-tag">已隐藏</span> : null}
+                              {row.dirName && row.dirName !== row.name ? (
+                                <span className="skr-dirname">{row.dirName}</span>
+                              ) : null}
+                            </div>
+                            {row.description ? <span className="skr-desc">{row.description}</span> : null}
+                            <span className="skr-path mono" title={row.skillFile}>
+                              {row.skillFile}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn ${row.hidden ? 'primary' : 'ghost'} sm`}
+                            disabled={!!hiddenBusy}
+                            onClick={() => void toggleSkill(row)}
+                          >
+                            {hiddenBusy === row.id ? '保存…' : row.hidden ? '显示' : '隐藏'}
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
 
           <div className="skr-section">

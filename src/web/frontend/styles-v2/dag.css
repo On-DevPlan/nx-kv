@@ -61,6 +61,14 @@
 }
 .rp-mp-ghost .rp-mp-name { color: var(--mid); }
 
+/* 快速成组（仓库行菜单）：成员选择器同款行排版，换成整行可点的多选 checkbox */
+.qg-row { cursor: pointer; }
+.qg-row input[type='checkbox'] {
+  flex: 0 0 auto; width: 15px; height: 15px; margin: 0;
+  accent-color: var(--ink);
+}
+.qg-row:has(input:disabled) { cursor: default; }
+
 /* 面包屑（工作区顶部，2026-11-04 #33：页签删除后的「当前位置」指示）
    形态：[ nx/nx-kv/draft ] —— 方括号包住整条路径 */
 .nx-crumb{

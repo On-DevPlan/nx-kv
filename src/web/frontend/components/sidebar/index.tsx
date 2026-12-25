@@ -10,18 +10,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Icon } from '../icons.jsx';
-import { PopMenu, Modal } from '../popup/index.jsx';
+import { PopMenu } from '../popup/index.jsx';
 import SearchRow from './search-row.js';
 import BrandRow from './brand-row.js';
 import { useToast } from '../toast/index.jsx';
 import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
-import { api } from '../../api/client.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
 import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, ACTIVE_KEY } from './model.js';
 import type { SideRow, SideTree } from './model.js';
 import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
+import { useRowGroupHost } from './row-group-host.jsx';
+import BoardCreateModal from './board-create-modal.jsx';
 import { useSidebarNs } from './use-sidebar-ns.js';
 import NsHeadRow from './ns-row.js';
 import NsDialogs from './ns-dialogs.js';
@@ -108,7 +109,8 @@ export default function Sidebar({
   const [menu, setMenu] = useState<MenuState | null>(null);      // {x,y,items}
   // #193：「＋」菜单的两个入口各自的表单弹窗（对齐 repos 页，替代单输入对话框）
   const [repoFormOpen, setRepoFormOpen] = useState(false);
-  const [boardForm, setBoardForm] = useState<{ name: string; desc: string } | null>(null);
+  const [boardCreateOpen, setBoardCreateOpen] = useState(false);
+  const rowGroupHost = useRowGroupHost({ repos, boards, refreshRepos, refreshLocal });
   const [kbIndex, setKbIndex] = useState(-1);  // 键盘焦点行
   // sfoot 条目清单（#351：常态即可拖拽排序，编辑态已下线）
   const footItems = useFootItems(prefs);
@@ -301,6 +303,7 @@ export default function Sidebar({
       items: rowMenuItems({
         row, prefs, patchPrefs, onNavigate,
         onDataChanged: refreshRepos, refreshLocal, toast, dialog,
+        onQuickGroup: rowGroupHost.onQuickGroup, onAddMembers: rowGroupHost.onAddMembers,
       }),
     });
   };
@@ -312,22 +315,10 @@ export default function Sidebar({
       y: e.clientY,
       items: addMenuItems({
         onAddRepo: () => setRepoFormOpen(true),
-        onNewBoard: () => setBoardForm({ name: '', desc: '' }),
+        onNewBoard: () => setBoardCreateOpen(true),
         onNewNs: () => setNsForm({ id: '', name: '' }),
       }),
     });
-  };
-
-  const saveBoard = async () => {
-    if (!boardForm || !boardForm.name.trim()) return;
-    try {
-      await api('/api/boards', { method: 'POST', body: { name: boardForm.name.trim(), desc: boardForm.desc.trim() } });
-      toast('已新建看板 ' + boardForm.name.trim());
-      setBoardForm(null);
-      await refreshRepos?.();
-    } catch (err) {
-      toast('新建失败: ' + (err as Error).message);
-    }
   };
 
   // 一份清单都没读到（#194：这两份清单是侧栏树的全部原料，空 = 树只剩提示）
@@ -530,36 +521,13 @@ export default function Sidebar({
         />
       ) : null}
       {/* #193：新建看板 = 分组管理同款字段（名称 + 初始描述） */}
-      {boardForm ? (
-        <Modal title="新建看板（项目组）" onClose={() => setBoardForm(null)}>
-          <div className="form-grid">
-            <div className="form-field">
-              <label htmlFor="sb-board-name">名称</label>
-              <input
-                id="sb-board-name"
-                value={boardForm.name}
-                spellCheck="false"
-                placeholder="看板名，如 前端 / nx 家族"
-                onChange={(e) => setBoardForm((f) => (f ? { ...f, name: e.target.value } : f))}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="sb-board-desc">初始描述</label>
-              <textarea
-                id="sb-board-desc"
-                rows={3}
-                spellCheck="false"
-                value={boardForm.desc}
-                onChange={(e) => setBoardForm((f) => (f ? { ...f, desc: e.target.value } : f))}
-              />
-            </div>
-            <div className="form-acts">
-              <button type="button" className="btn ghost" onClick={() => setBoardForm(null)}>取消</button>
-              <button type="button" className="btn" disabled={!boardForm.name.trim()} onClick={saveBoard}>新建看板</button>
-            </div>
-          </div>
-        </Modal>
+      {boardCreateOpen ? (
+        <BoardCreateModal
+          onClose={() => setBoardCreateOpen(false)}
+          onCreated={() => Promise.all([refreshRepos?.(), refreshLocal?.()]).then(() => undefined)}
+        />
       ) : null}
+      {rowGroupHost.node}
       <NsDialogs
         form={nsForm}
         onFormClose={() => setNsForm(null)}

@@ -38,7 +38,7 @@ const hit = (q: string, ...texts: unknown[]): boolean =>
 
 // 路径只留「父目录」——末段多半就是项目名，重复一遍是噪音；
 // 父目录用来区分同名项目（同名时仍能一眼分清），完整路径放在 title 里。
-const parentPath = (r: RepoRecord): string => {
+export const parentPath = (r: { path?: string; name?: string }): string => {
   const p = String(r.path || '').replace(/[\\/]+$/, '');
   if (!p) return '';
   const segs = p.split(/[\\/]/);

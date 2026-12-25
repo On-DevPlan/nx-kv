@@ -201,6 +201,9 @@
 .daq-suggest-name{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .daq-suggest-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--faint,#B6B1A6)}
 .daq-suggest-empty{padding:8px 6px;font-size:11.5px;color:var(--mid,#8A8578)}
+/* 路径不存在时的唯一动作：创建目录 / 创建文件两个按钮，不夹带其它操作 */
+.daq-suggest-create{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 4px 2px;border-top:1px dashed var(--line,#E4E2DC)}
+.daq-suggest-create-label{font-size:11px;color:var(--mid,#8A8578)}
 .daq-picker{
   display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line,#E4E2DC);
   border-radius:8px;background:transparent;

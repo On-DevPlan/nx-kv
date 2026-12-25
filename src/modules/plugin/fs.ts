@@ -74,6 +74,16 @@ function realInside(root: string, target: string): string {
   return realTarget;
 }
 
+/** 目标不存在是 404 而不是内部错误：realpathSync 直接抛 ENOENT，UI 才能按「待创建」处理。 */
+function realInsideOrMissing(root: string, target: string, message: string): string {
+  try {
+    return realInside(root, target);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') throw notFound(message);
+    throw e;
+  }
+}
+
 export function listRepoTree(input: {
   repoKey: string;
   path?: string;
@@ -82,7 +92,7 @@ export function listRepoTree(input: {
   const repo = repoOf(input.repoKey);
   const rel = relPathOf(input.path);
   const abs = resolve(repo.root, rel);
-  const real = realInside(repo.root, abs);
+  const real = realInsideOrMissing(repo.root, abs, `目录不存在：${rel || '.'}`);
   let stat;
   try {
     stat = statSync(real);
@@ -131,7 +141,7 @@ export function readRepoFile(input: { repoKey: string; path: string; maxBytes?: 
   const rel = relPathOf(input.path);
   if (!rel) throw badInput('需要文件路径');
   const abs = resolve(repo.root, rel);
-  const real = realInside(repo.root, abs);
+  const real = realInsideOrMissing(repo.root, abs, `文件不存在：${rel}`);
   let stat;
   try {
     stat = statSync(real);

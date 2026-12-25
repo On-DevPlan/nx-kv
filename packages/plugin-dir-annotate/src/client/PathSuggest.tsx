@@ -1,13 +1,16 @@
 // 目录要求表单的路径输入：一边输入一边在下方弹出「小看板」，直接点选目录 / 文件。
 //
 // 复用插件的 `/api/plugins/tree`：按输入里的父目录取一层子项，用最后一段做包含筛选。
-// 完整的树浏览仍走 PathPicker（「完整浏览」按钮）。
+// 输入路径不存在时给「创建目录 / 创建文件」两个按钮：相对路径落到仓库根（支持 a/b/c），
+// 绝对路径（D:/…）跳过目录树，直接按原值创建。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginClientApi, PluginTreeEntry, PluginTreeView } from '@nx-kv/plugin-sdk/client';
 
 interface Props {
   api: PluginClientApi;
   repoKey: string;
+  /** 组主题下切换仓库后，ctx 里的仓库根可能对不上，由面板传当前仓库的根。 */
+  repoRoot: string;
   showHidden: boolean;
   value: string;
   disabled?: boolean;
@@ -20,12 +23,26 @@ interface Props {
   onBrowse: () => void;
 }
 
+interface PathInfoView {
+  exists?: boolean;
+  type?: 'dir' | 'file' | '';
+}
+
 function msgOf(e: unknown): string {
   return String((e as Error)?.message || e);
 }
 
+function codeOf(e: unknown): string {
+  return String((e as { code?: string })?.code || '');
+}
+
 function isAbsolutePath(value: string): boolean {
   return /^([A-Za-z]:[\\/]|[\\/])/.test(value.trim());
+}
+
+function baseName(path: string): string {
+  const parts = String(path || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  return parts[parts.length - 1] || String(path || '');
 }
 
 /** 输入拆成「父目录 + 当前段」：`src/co` → dir=src, needle=co。 */
@@ -39,6 +56,7 @@ function splitPath(value: string): { dir: string; needle: string } {
 export default function PathSuggest({
   api,
   repoKey,
+  repoRoot,
   showHidden,
   value,
   disabled = false,
@@ -52,13 +70,46 @@ export default function PathSuggest({
   const [entries, setEntries] = useState<PluginTreeEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [target, setTarget] = useState<PathInfoView | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [creating, setCreating] = useState<'' | 'dir' | 'file'>('');
+  const [createError, setCreateError] = useState('');
   const cache = useRef(new Map<string, PluginTreeView>());
 
   const parsed = useMemo(() => splitPath(value), [value]);
   const absolute = isAbsolutePath(value);
+  const trimmed = value.trim();
+
+  // 路径是否存在由插件服务端查（绝对路径没有目录树可列），结果决定是否给「创建」按钮。
+  useEffect(() => {
+    if (!open || !trimmed || disabled || hidden) {
+      setTarget(null);
+      setProbing(false);
+      return;
+    }
+    let alive = true;
+    setProbing(true);
+    const timer = setTimeout(() => {
+      api
+        .rpc<PathInfoView>('pathInfo', { repoKey, repoRoot, path: trimmed })
+        .then((r) => {
+          if (alive) setTarget({ exists: !!r?.exists, type: r?.type || '' });
+        })
+        .catch(() => {
+          if (alive) setTarget(null);
+        })
+        .finally(() => {
+          if (alive) setProbing(false);
+        });
+    }, 160);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [open, trimmed, disabled, hidden, repoKey, repoRoot, api]);
 
   useEffect(() => {
-    if (!open || !repoKey || disabled || hidden || absolute) {
+    if (!open || !repoKey || disabled || hidden || absolute || !trimmed) {
       setEntries([]);
       setLoading(false);
       setError('');
@@ -89,7 +140,8 @@ export default function PathSuggest({
           );
         })
         .catch((e) => {
-          if (alive) setError(msgOf(e));
+          // 父目录还不存在是「待创建」而不是读取失败：不弹红字，创建按钮会兜住。
+          if (alive && codeOf(e) !== 'NOT_FOUND') setError(msgOf(e));
         })
         .finally(() => {
           if (alive) setLoading(false);
@@ -99,9 +151,34 @@ export default function PathSuggest({
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, value, showHidden, repoKey, disabled, hidden, absolute, parsed.dir, parsed.needle, api]);
+  }, [open, value, showHidden, repoKey, disabled, hidden, absolute, trimmed, parsed.dir, parsed.needle, api]);
 
-  const showPanel = open && !hidden && !disabled && !absolute;
+  const showPanel = open && !hidden && !disabled;
+  const showCreate = showPanel && !!trimmed && !!target && !target.exists;
+  const existsLabel = target?.exists ? `路径已存在（${target.type === 'dir' ? '目录' : '文件'}）` : '';
+
+  const create = async (kind: 'dir' | 'file') => {
+    if (creating) return;
+    setCreating(kind);
+    setCreateError('');
+    try {
+      const created = await api.rpc<{ path?: string }>('pathCreate', {
+        repoKey,
+        repoRoot,
+        path: trimmed,
+        kind,
+      });
+      const next = String(created?.path || trimmed);
+      cache.current.clear();
+      onPick(next, baseName(next));
+      setOpen(false);
+      api.toast(kind === 'dir' ? `已创建目录：${next}` : `已创建文件：${next}`);
+    } catch (e) {
+      setCreateError(msgOf(e));
+    } finally {
+      setCreating('');
+    }
+  };
 
   return (
     <div className="daq-path-field">
@@ -120,14 +197,17 @@ export default function PathSuggest({
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         onChange={(e) => {
           onChange(e.target.value);
+          setCreateError('');
           setOpen(true);
         }}
       />
       {showPanel ? (
         <div className="daq-suggest" onMouseDown={(e) => e.preventDefault()}>
           <div className="daq-suggest-head">
-            <span className="daq-suggest-dir">{parsed.dir ? `${parsed.dir}/` : '仓库根'}</span>
-            <span className="daq-suggest-count">{loading ? '读取…' : `${entries.length} 项`}</span>
+            <span className="daq-suggest-dir">{absolute ? '绝对路径' : parsed.dir ? `${parsed.dir}/` : '仓库根'}</span>
+            <span className="daq-suggest-count">
+              {loading || probing ? '读取…' : absolute ? '' : `${entries.length} 项`}
+            </span>
             <span className="daq-spacer" />
             <button
               type="button"
@@ -158,9 +238,34 @@ export default function PathSuggest({
                 </button>
               ))
             : null}
-          {!loading && !error && entries.length === 0 ? (
+          {!loading && !error && !absolute && entries.length === 0 && !showCreate ? (
             <div className="daq-suggest-empty">没有匹配项；可直接输入路径或点「完整浏览」。</div>
           ) : null}
+          {existsLabel && !showCreate ? <div className="daq-suggest-empty">{existsLabel}</div> : null}
+          {showCreate ? (
+            <div className="daq-suggest-create">
+              <span className="daq-suggest-create-label">
+                {absolute ? '该路径不存在，可直接创建：' : '没有匹配项，可创建：'}
+              </span>
+              <button
+                type="button"
+                className="btn ghost xs daq-cta"
+                disabled={!!creating}
+                onClick={() => void create('dir')}
+              >
+                {creating === 'dir' ? '创建中…' : '创建目录'}
+              </button>
+              <button
+                type="button"
+                className="btn ghost xs daq-cta"
+                disabled={!!creating}
+                onClick={() => void create('file')}
+              >
+                {creating === 'file' ? '创建中…' : '创建文件'}
+              </button>
+            </div>
+          ) : null}
+          {createError ? <div className="daq-suggest-empty">创建失败：{createError}</div> : null}
         </div>
       ) : null}
     </div>

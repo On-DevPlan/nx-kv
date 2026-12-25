@@ -6,6 +6,7 @@
 //   · 默认不启用；领取时由插件内部生成完整提示词，全局模板只取 {{prompt}}。
 import { definePlugin, paramsOf } from '@nx-kv/plugin-sdk';
 import { migrateStorage, readSettings, STORAGE_VERSION, writeSettings } from './settings.js';
+import { createPathOf, pathInfoOf } from './paths.js';
 import {
   buildRequirementsPrompt,
   listRequirements,
@@ -152,6 +153,13 @@ export default definePlugin({
       const topicKey = String(p.topicKey || ctx.topicKey || ctx.topic?.key || '');
       if (!topicKey) throw new Error('需要 topicKey（主题）');
       return { topicKey, ids: writeTopicRequirements(ctx.storage, topicKey, p.ids) };
+    },
+    // 目录要求路径不存在时在表单里直接创建；绝对路径没有目录树可列，先查存在性再决定按钮。
+    async pathInfo(ctx, raw) {
+      return pathInfoOf(ctx, paramsOf(raw) || {});
+    },
+    async pathCreate(ctx, raw) {
+      return createPathOf(ctx, paramsOf(raw) || {});
     },
   },
 });

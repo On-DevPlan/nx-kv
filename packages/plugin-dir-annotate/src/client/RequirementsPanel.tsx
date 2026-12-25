@@ -51,6 +51,15 @@ function repoNameOf(context: PluginContextView | null, repoKey: string): string 
   return repoKey;
 }
 
+/** 组主题可以切仓库：路径创建要落到「当前选中仓库」的根，而不是主题的根。 */
+function repoRootOf(context: PluginContextView | null, repoKey: string): string {
+  if (!context || !repoKey) return '';
+  const hit = context.repos.find((r) => r.key === repoKey) || (context.repo?.key === repoKey ? context.repo : null);
+  if (hit) return hit.path;
+  if (context.topic.repoKey === repoKey) return context.topic.repoRoot || '';
+  return '';
+}
+
 export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   const topicKey = String(api.ctx.topicKey || api.ctx.topic?.key || api.ctx.location?.dirKey || '');
   const initialRepo = String(api.ctx.repoKey || api.ctx.topic?.repoKey || '');
@@ -61,6 +70,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
   const [context, setContext] = useState<PluginContextView | null>(null);
   const [repoKey, setRepoKey] = useState(initialRepo);
   const [repoName, setRepoName] = useState(initialRepo);
+  const [repoRoot, setRepoRoot] = useState('');
   const [entries, setEntries] = useState<Requirement[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
@@ -93,7 +103,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     setPickerOpen(false);
   };
 
-  const loadRepo = async (repo: string, name: string) => {
+  const loadRepo = async (repo: string, name: string, root = '') => {
     const [list, picked] = await Promise.all([
       apiRef.current.rpc('requirementsList', { repoKey: repo }) as Promise<RequirementList>,
       apiRef.current.rpc('topicRequirementsGet', { topicKey }) as Promise<{ ids?: string[] }>,
@@ -104,6 +114,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     );
     setRepoKey(repo);
     setRepoName(name || String(list?.repoName || '') || repo);
+    setRepoRoot(root);
     setEntries(rows);
     setSelected(ids);
     setQuery('');
@@ -137,7 +148,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
         setSelected(new Set());
         return;
       }
-      await loadRepo(next, repoNameOf(c, next));
+      await loadRepo(next, repoNameOf(c, next), repoRootOf(c, next));
     } catch (e) {
       setError(msgOf(e));
     } finally {
@@ -156,7 +167,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
     setBusy(true);
     setError('');
     try {
-      await loadRepo(repo, repoNameOf(context, repo));
+      await loadRepo(repo, repoNameOf(context, repo), repoRootOf(context, repo));
     } catch (e) {
       setError(msgOf(e));
     } finally {
@@ -314,6 +325,7 @@ export default function RequirementsPanel({ api }: { api: PluginClientApi }) {
         <PathSuggest
           api={api}
           repoKey={repoKey}
+          repoRoot={repoRoot}
           showHidden={showHidden}
           value={form.dir}
           disabled={busy}

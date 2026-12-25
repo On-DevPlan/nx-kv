@@ -238,6 +238,7 @@ export default function ManagePage({ api }: { api: PluginClientApi }) {
               </div>
               <div className="tpl-mng-meta">
                 {t.builtin ? <span className="tpl-badge">内置 · 固定第一</span> : null}
+                <span className="tpl-badge soft">{scopeText(t.scope)}</span>
                 {t.slots.length ? <span className="tpl-badge soft">{t.slots.length} 个槽位</span> : null}
               </div>
               <div className="tpl-mng-acts" onClick={(e) => e.stopPropagation()}>
@@ -309,4 +310,16 @@ function summaryOf(body: string, name = ''): string {
     .map((line) => line.trim().replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+/, ''))
     .filter((line) => line && !/^([-*_=]\s*){3,}$/.test(line) && line !== name);
   return lines.slice(0, 2).join(' · ');
+}
+
+function scopeText(scope: readonly string[]): string {
+  if (scope.includes('*')) return '全局';
+  return scope
+    .map((item) => {
+      if (item.startsWith('repo:')) return `仓库 ${item.slice('repo:'.length)}`;
+      if (item.startsWith('topic:')) return `主题 ${item.slice('topic:'.length)}`;
+      if (item.startsWith('group:')) return `组 ${item.slice('group:'.length)}`;
+      return item;
+    })
+    .join(' / ');
 }

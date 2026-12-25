@@ -3,6 +3,7 @@ import type { PluginUiDefinition } from '@nx-kv/plugin-sdk/client';
 import EntryRow from './EntryRow.js';
 import EntryForm from './EntryForm.js';
 import ManagePage from './ManagePage.js';
+import TaskTemplatesPanel from './TaskTemplatesPanel.js';
 import './style.css';
 
 const definition: PluginUiDefinition = {
@@ -12,6 +13,7 @@ const definition: PluginUiDefinition = {
     'entry-row': EntryRow,
     'entry-form': EntryForm,
     manage: ManagePage,
+    'task-templates': TaskTemplatesPanel,
   },
   pages: {
     'entry-form': { title: '填写模板参数' },

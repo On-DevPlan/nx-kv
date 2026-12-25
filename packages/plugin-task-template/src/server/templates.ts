@@ -136,6 +136,82 @@ export function listTemplates(db: PluginDb): { templates: TemplateView[] } {
   return { templates: [builtinView(), ...listRows(db).map(viewOf)] };
 }
 
+// ── 任务级绑定：任意任务可挂多条模板，领取时按绑定顺序渲染成补充要求 ──────────
+export const MAX_TASK_TEMPLATES = 50;
+const TASK_TEMPLATE_ID_RE = /^(?:ref|t_[a-z0-9]{4,40})$/;
+
+function taskIdOf(raw: unknown): number | null {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** 读一个任务绑定的模板 local id（ref / t_xxx）；没有行 → 空数组。 */
+export function readTaskTemplates(db: PluginDb, rawTaskId: unknown): string[] {
+  const id = taskIdOf(rawTaskId);
+  if (!id) return [];
+  const row = db.get('SELECT template_ids FROM plugin_task_template_task_bindings WHERE task_id = ?', [id]);
+  if (!row) return [];
+  try {
+    const value = JSON.parse(String(row.template_ids || '[]'));
+    if (!Array.isArray(value)) return [];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+      const local = localIdOf(item);
+      if (!TASK_TEMPLATE_ID_RE.test(local) || seen.has(local)) continue;
+      seen.add(local);
+      out.push(local);
+      if (out.length >= MAX_TASK_TEMPLATES) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** 整组覆盖写；空数组 = 删除该任务的行。只接受真实任务号。 */
+export function writeTaskTemplates(db: PluginDb, rawTaskId: unknown, rawIds: unknown): string[] {
+  const id = taskIdOf(rawTaskId);
+  if (!id) throw new Error('任务模板只能绑定真实任务号');
+  const out: string[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(rawIds)) {
+    for (const item of rawIds) {
+      const local = typeof item === 'string' ? localIdOf(item.trim()) : '';
+      if (!TASK_TEMPLATE_ID_RE.test(local) || seen.has(local)) continue;
+      seen.add(local);
+      out.push(local);
+      if (out.length >= MAX_TASK_TEMPLATES) break;
+    }
+  }
+  if (!out.length) {
+    db.run('DELETE FROM plugin_task_template_task_bindings WHERE task_id = ?', [id]);
+    return out;
+  }
+  db.run(
+    `INSERT INTO plugin_task_template_task_bindings (task_id, template_ids, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(task_id) DO UPDATE SET template_ids = excluded.template_ids, updated_at = excluded.updated_at`,
+    [id, JSON.stringify(out), Date.now()],
+  );
+  return out;
+}
+
+/** 按绑定顺序取模板（内置 ref + 现存自定义模板）；删除 / 不存在的直接跳过。 */
+export function taskTemplateViews(db: PluginDb, rawTaskId: unknown): TemplateView[] {
+  const rows = new Map(listRows(db).map((row) => [row.id, viewOf(row)]));
+  const out: TemplateView[] = [];
+  for (const local of readTaskTemplates(db, rawTaskId)) {
+    if (local === BUILTIN_LOCAL_ID) {
+      out.push(builtinView());
+      continue;
+    }
+    const hit = rows.get(local);
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+
 export function addTemplate(
   db: PluginDb,
   input: { name?: unknown; body?: unknown; scope?: unknown; topic?: unknown },

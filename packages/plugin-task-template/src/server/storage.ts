@@ -1,7 +1,7 @@
 // 任务模板插件自己的表结构（宿主只记版本号，不认识这些列）。
 import type { PluginDb } from '@nx-kv/plugin-sdk';
 
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 
 export function migrateStorage(db: PluginDb, fromVersion: number): number {
   if (fromVersion < 1) {
@@ -25,6 +25,15 @@ export function migrateStorage(db: PluginDb, fromVersion: number): number {
         key        TEXT PRIMARY KEY,
         value_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
+      );
+    `);
+  }
+  if (fromVersion < 2) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS plugin_task_template_task_bindings (
+        task_id      INTEGER PRIMARY KEY,
+        template_ids TEXT    NOT NULL DEFAULT '[]',
+        updated_at   INTEGER NOT NULL
       );
     `);
   }

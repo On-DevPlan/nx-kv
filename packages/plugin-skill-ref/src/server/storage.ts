@@ -5,10 +5,11 @@ import type { PluginDb } from '@nx-kv/plugin-sdk';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
-/** v2：草稿键表（历史数据只读保留）。 */
-export const STORAGE_VERSION = 2;
+/** v2：草稿键表（历史数据只读保留）；v3：技能显示控制（隐藏列表）。 */
+export const STORAGE_VERSION = 3;
 export const MAX_EXTRA_DIRS = 20;
 export const MAX_TASK_SKILLS = 100;
+export const MAX_HIDDEN_SKILLS = 500;
 
 export interface SkillRefSettings {
   /** 额外技能目录（绝对路径；可以是 skill 根目录 / .claude 目录 / 单个 skill 目录） */
@@ -43,7 +44,45 @@ export function migrateStorage(db: PluginDb, fromVersion: number): number {
        )`,
     );
   }
+  if (fromVersion < 3) {
+    db.exec(
+      `CREATE TABLE IF NOT EXISTS plugin_skill_ref_hidden_skills (
+         skill_id  TEXT PRIMARY KEY,
+         hidden_at INTEGER NOT NULL
+       )`,
+    );
+  }
   return STORAGE_VERSION;
+}
+
+/** 读被隐藏的技能 id（设置页显示控制的『隐藏』项）。 */
+export function readHiddenSkills(db: PluginDb): string[] {
+  return db
+    .all('SELECT skill_id FROM plugin_skill_ref_hidden_skills ORDER BY skill_id')
+    .map((row) => String(row.skill_id || ''))
+    .filter(Boolean);
+}
+
+/** 整组覆盖写隐藏列表；空数组 = 全部显示。 */
+export function writeHiddenSkills(db: PluginDb, raw: unknown): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item !== 'string') continue;
+      const id = item.trim();
+      if (!/^skill:(?:[A-Za-z]:\/|\/)/.test(id) || id.length > 1000 || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+      if (out.length >= MAX_HIDDEN_SKILLS) break;
+    }
+  }
+  db.run('DELETE FROM plugin_skill_ref_hidden_skills');
+  const at = Date.now();
+  for (const id of out) {
+    db.run('INSERT INTO plugin_skill_ref_hidden_skills (skill_id, hidden_at) VALUES (?, ?)', [id, at]);
+  }
+  return out;
 }
 
 function expandHome(raw: string): string {

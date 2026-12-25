@@ -19,6 +19,8 @@ interface Candidate {
     root?: string;
     source?: string;
     skillFile?: string;
+    /** 设置页里被隐藏：默认不出现在预览列表，但搜索仍能搜到。 */
+    hidden?: boolean;
   };
 }
 
@@ -79,9 +81,10 @@ export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
     // 依赖会让每次轮询都重新拉取、整块闪一下。
   }, [taskKey, repoKey, cwd]);
 
+  // 预览列表只显示设置页里选择「显示」的技能；一旦输入搜索词就覆盖全部技能池（含已隐藏）。
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return candidates;
+    if (!needle) return candidates.filter((c) => !c.meta?.hidden);
     return candidates.filter((c) =>
       [c.label, c.description, c.path, c.meta?.dirName, c.meta?.root]
         .filter(Boolean)
@@ -144,7 +147,8 @@ export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
         <input
           className="skr-search"
           value={query}
-          placeholder="搜索技能名 / 描述 / 路径"
+          placeholder="搜索全部技能名 / 描述 / 路径"
+          title="默认只列已启用技能；输入关键字会搜索全部技能池（含已隐藏）"
           onChange={(e) => setQuery(e.target.value)}
         />
         <button type="button" className="btn ghost sm" onClick={() => void load()} disabled={busy}>
@@ -163,7 +167,9 @@ export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
           <div className="skr-empty">
             {candidates.length === 0
               ? '当前上下文没有找到技能。把技能放到仓库根的 .claude/skills/<名称>/SKILL.md，或在左下角「技能引用设置」里添加目录。'
-              : `没有匹配「${query}」的技能。`}
+              : !query.trim() && candidates.every((c) => c.meta?.hidden)
+                ? '技能都隐藏了：在左下角「技能引用设置」里选择显示，或直接输入关键字搜索全部技能池。'
+                : `没有匹配「${query}」的技能。`}
           </div>
         ) : (
           filtered.map((c) => {
@@ -176,6 +182,7 @@ export default function SkillPickerPanel({ api }: { api: PluginClientApi }) {
                     <span className={`skr-badge ${c.meta?.source || ''}`}>
                       {SOURCE_LABEL[c.meta?.source || ''] || c.meta?.source || '技能'}
                     </span>
+                    {c.meta?.hidden ? <span className="skr-hidden-tag">已隐藏</span> : null}
                     {c.meta?.dirName && c.meta.dirName !== c.label ? (
                       <span className="skr-dirname">{c.meta.dirName}</span>
                     ) : null}

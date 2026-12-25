@@ -70,3 +70,17 @@
 .skr-rules{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
 .skr-rules li{font-size:12px;line-height:1.65;color:var(--ink-2,#4B515A)}
 .skr-rules code{font-size:11px;padding:0 4px;border-radius:4px;background:var(--soft,#F1F0EC)}
+
+/* 设置页的「技能显示控制」列表：全部技能逐项显示 / 隐藏 */
+.skr-hidden-tag{
+  font-size:9.5px;line-height:1.5;padding:0 5px;border-radius:4px;white-space:nowrap;
+  color:var(--mid,#8A8578);background:transparent;border:1px dashed var(--line-strong,#C9C6BE);
+}
+.skr-skill-list{display:flex;flex-direction:column;gap:6px}
+.skr-skill-row{
+  display:flex;align-items:flex-start;gap:10px;padding:8px 10px;
+  border:1px solid var(--line,#E4E2DC);border-radius:8px;background:var(--paper,#fff);
+}
+.skr-skill-row.is-off{opacity:.62;border-style:dashed;background:transparent}
+.skr-skill-row.is-off .skr-skill-main b{color:var(--mid,#8A8578);font-weight:500}
+.skr-skill-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}

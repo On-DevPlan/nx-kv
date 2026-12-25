@@ -7,9 +7,11 @@
 import { definePlugin, paramsOf, type PluginCandidate, type PluginContext } from '@nx-kv/plugin-sdk';
 import {
   migrateStorage,
+  readHiddenSkills,
   readSettings,
   readTaskSkills,
   STORAGE_VERSION,
+  writeHiddenSkills,
   writeSettings,
   writeTaskSkills,
 } from './storage.js';
@@ -42,7 +44,7 @@ function clip(text: string, max: number): string {
   return `${value.slice(0, max)}…（完整说明见 SKILL.md）`;
 }
 
-function toCandidate(skill: SkillEntry): PluginCandidate {
+function toCandidate(skill: SkillEntry, hidden: boolean): PluginCandidate {
   return {
     id: skill.id,
     label: skill.name,
@@ -56,8 +58,20 @@ function toCandidate(skill: SkillEntry): PluginCandidate {
       root: skill.root,
       source: skill.source,
       skillFile: skill.skillFile,
+      hidden,
     },
   };
+}
+
+/** 设置页的「全部技能池」：已配置目录 + 各已登记仓库的 .claude/skills，按 id 去重排序。 */
+function scanCatalog(repoRoots: readonly string[], extraDirs: readonly string[]): SkillEntry[] {
+  const byId = new Map<string, SkillEntry>();
+  const add = (skills: readonly SkillEntry[]): void => {
+    for (const skill of skills) if (!byId.has(skill.id)) byId.set(skill.id, skill);
+  };
+  add(scanSkills({ extraDirs }).skills);
+  for (const root of repoRoots) add(scanSkills({ repoRoot: root }).skills);
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 export default definePlugin({
@@ -112,7 +126,8 @@ export default definePlugin({
     ];
   },
   candidates(ctx) {
-    return scanOf(ctx).skills.map(toCandidate);
+    const hidden = new Set(readHiddenSkills(ctx.storage));
+    return scanOf(ctx).skills.map((skill) => toCandidate(skill, hidden.has(skill.id)));
   },
   rpc: {
     async getSettings(ctx) {
@@ -120,6 +135,29 @@ export default definePlugin({
     },
     async setSettings(ctx, raw) {
       return writeSettings(ctx.storage, paramsOf(raw));
+    },
+    // 设置页显示控制：全部技能池（带 hidden 标记）；repoRoots 由页面从 /api/repos 取来。
+    async skillCatalog(ctx, raw) {
+      const p = paramsOf(raw);
+      const repoRoots = Array.isArray(p.repoRoots)
+        ? p.repoRoots.map((x: unknown) => String(x || '').trim()).filter(Boolean).slice(0, 200)
+        : [];
+      const roots = [ctx.topic?.repoRoot || '', ctx.cwd || '', ...repoRoots].filter(Boolean);
+      const hidden = new Set(readHiddenSkills(ctx.storage));
+      const settings = readSettings(ctx.storage);
+      return {
+        skills: scanCatalog(roots, settings.extraDirs).map((skill) => ({
+          ...skill,
+          hidden: hidden.has(skill.id),
+        })),
+      };
+    },
+    async skillsHiddenGet(ctx) {
+      return { ids: readHiddenSkills(ctx.storage) };
+    },
+    async skillsHiddenSave(ctx, raw) {
+      const p = paramsOf(raw);
+      return { ids: writeHiddenSkills(ctx.storage, p.ids) };
     },
     async taskSkillsGet(ctx, raw) {
       const p = paramsOf(raw);

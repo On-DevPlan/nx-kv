@@ -143,6 +143,18 @@ const I18N: Record<string, string> = {
 };
 const translate = (msg: string): string => I18N[msg] || msg;
 
+/** 可见时才轮询：后台标签页停掉，切回前台立刻补一拍。返回停表函数。 */
+function startVisiblePoll(fn: () => unknown, ms: number): () => void {
+  const tick = () => { if (!document.hidden) void fn(); };
+  tick();
+  const t = setInterval(tick, ms);
+  document.addEventListener('visibilitychange', tick);
+  return () => {
+    clearInterval(t);
+    document.removeEventListener('visibilitychange', tick);
+  };
+}
+
 export default function App() {
   const { boot } = useStore();
   const toast = useToast();
@@ -222,18 +234,15 @@ export default function App() {
   }, []);
 
   // ─── 本机队列数据：侧栏与各面板共用一份（15s 轮询 + 操作后手动刷新）───
+  // lite=true：列表不带回填正文（单条详情由任务页 / 评论页按需取），详见 localtask.list。
   const refreshLocal = useCallback(async () => {
     try {
-      setLocalData(await api<LocaltasksData>('/api/localtasks'));
+      setLocalData(await api<LocaltasksData>('/api/localtasks?lite=true'));
     } catch {
       /* 读失败：保留旧数据，侧栏仍可用 */
     }
   }, []);
-  useEffect(() => {
-    refreshLocal();
-    const t = setInterval(refreshLocal, 15_000);
-    return () => clearInterval(t);
-  }, [refreshLocal]);
+  useEffect(() => startVisiblePoll(refreshLocal, 15_000), [refreshLocal]);
 
   // ─── 仓库与看板：侧栏的**唯一数据源** ───
   // 两份清单**各自成败**（#194）：任一份失败就两半一起丢弃，repoData 退回初始空值 →
@@ -249,11 +258,7 @@ export default function App() {
       boards: bRes.status === 'fulfilled' ? bRes.value : undefined,
     }));
   }, []);
-  useEffect(() => {
-    refreshRepos();
-    const t = setInterval(refreshRepos, 30_000);
-    return () => clearInterval(t);
-  }, [refreshRepos]);
+  useEffect(() => startVisiblePoll(refreshRepos, 30_000), [refreshRepos]);
 
   // ─── 等待回填提醒 ───
   useEffect(() => {
@@ -269,9 +274,8 @@ export default function App() {
         });
       } catch { /* 瞬时失败：下一轮再查 */ }
     };
-    check();
-    const t = setInterval(check, 15_000);
-    return () => { stopped = true; clearInterval(t); };
+    const stop = startVisiblePoll(check, 15_000);
+    return () => { stopped = true; stop(); };
   }, [toast]);
 
   // ─── 心跳：给 serve --auto-exit 上报「面板还开着」───

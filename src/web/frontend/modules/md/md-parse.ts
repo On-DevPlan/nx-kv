@@ -85,12 +85,13 @@ export function taskToProgress(t: LocalTask): ProgressCard {
     return { id: t.id, title, status: 'done', detail: `已迁移 → ${t.migratedTo}`, receivedAt };
   }
   if (t.completedAt) {
-    // 已完成的回填：done 总结落在 roundSummary；不再计时（finishedAt 不给）。
+    // 已完成的回填：done 总结落在 roundSummary；lite 列表只给 summaryBrief 节选。
+    const brief = String(t.roundSummary || t.summaryBrief || '');
     return {
       id: t.id,
       title,
       status: 'done',
-      detail: t.roundSummary ? String(t.roundSummary).slice(0, 48) : '已回填',
+      detail: brief ? brief.slice(0, 48) : '已回填',
       receivedAt,
     };
   }

@@ -11,7 +11,10 @@ const renderOverview: any = _renderOverview;
 
 /** localtask.list 的入参契约（CLI 与 HTTP 共用同一份）。 */
 const input = z.object({
-
+  lite: z
+    .boolean()
+    .optional()
+    .describe('轻量模式：任务行不带回填正文（去掉 roundSummary / feedback，只给 summaryBrief 节选）——面板轮询用，详情按需再取单条'),
 });
 
 /**
@@ -62,9 +65,9 @@ export class LocaltaskListAction extends ActionBase<typeof input> {
     output,
     render: renderOverview,
   })
-  override async run(_ctx: ActionInput<this['_input']>) {
+  override async run(ctx: ActionInput<this['_input']>) {
 
-      return service.listTasks();
-  
+      return service.listTasks({ lite: !!ctx.lite });
+
   }
 }

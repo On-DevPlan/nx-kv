@@ -70,6 +70,10 @@ export interface LocalTask {
   id: number;
   text: string;
   status: string;
+  /** 回填正文：lite 列表不带，只给 summaryBrief 节选；全文按需走 localtask.show */
+  roundSummary?: string;
+  feedback?: string;
+  summaryBrief?: string;
   [k: string]: any;
 }
 

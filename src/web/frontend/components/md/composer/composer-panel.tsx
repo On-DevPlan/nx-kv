@@ -13,6 +13,7 @@ import { droppedFiles } from '../../attach/upload.js';
 import { insertAttachmentSnippet } from '../../../modules/md/md-parse.js';
 import { composerOf, restoreComposerSource } from './composer-launch.js';
 import { useSaveScope } from '../../../modules/use-save-scope.js';
+import { useTaskDetail } from '../../../modules/task/use-task-detail.js';
 import { ComposeDockPanel, ComposeStatusBar } from './composer-dock.js';
 import type { ComposeTaskCtx } from './composer-dock.js';
 import { useDock } from '../../../page/dir/task-dock.js';
@@ -72,7 +73,15 @@ export default function ComposePanel({
     () => (topic?.tasks || []).find((t) => String(t.id) === srcTaskId) || null,
     [topic, srcTaskId]
   );
-  const { goalLog, canShowGoalLog, loadGoalLog } = useGoal({ id: 'compose-' + token, topicKey: srcTopicKey, task: srcTaskId, taskRow });
+  // 列表 lite 不带回填正文：按需取来源任务这一条（dock 里的完成总结用全文）
+  const detail = useTaskDetail(srcTopicKey, srcTaskId || null);
+  const taskView = useMemo<LocalTask | null>(
+    () => (taskRow && detail && Number(detail.id) === Number(taskRow.id)
+      ? { ...taskRow, roundSummary: String(detail.roundSummary ?? taskRow.roundSummary ?? '') }
+      : taskRow),
+    [taskRow, detail]
+  );
+  const { goalLog, canShowGoalLog, loadGoalLog } = useGoal({ id: 'compose-' + token, topicKey: srcTopicKey, task: srcTaskId, taskRow: taskView });
   // 插件 gettask 区块（目录要求 / 技能引用…）：与任务页同一份声明，按来源任务取
   const pluginTabs = useGetTaskPlugins({ enabled: !!srcTaskId, taskId: srcTaskId, topicKey: srcTopicKey });
   const { showDockTab } = dock;
@@ -82,14 +91,14 @@ export default function ComposePanel({
     loadGoalLog();
   }, [showDockTab, loadGoalLog]);
   const ackHtml = useMemo(
-    () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),
-    [taskRow?.roundSummary]
+    () => (taskView?.roundSummary ? renderMarkdownHtml(taskView.roundSummary) : ''),
+    [taskView?.roundSummary]
   );
   const taskCtx = useMemo<ComposeTaskCtx | null>(
     () => (srcTaskId
-      ? { taskId: srcTaskId, topicKey: srcTopicKey, topic, taskRow, app, goalLog, canShowGoalLog, ackHtml }
+      ? { taskId: srcTaskId, topicKey: srcTopicKey, topic, taskRow: taskView, app, goalLog, canShowGoalLog, ackHtml }
       : null),
-    [srcTaskId, srcTopicKey, topic, taskRow, app, goalLog, canShowGoalLog, ackHtml]
+    [srcTaskId, srcTopicKey, topic, taskView, app, goalLog, canShowGoalLog, ackHtml]
   );
 
   // 收尾：把**来源面板**放回主区（#106）——主区是单面板位，评论页把任务页

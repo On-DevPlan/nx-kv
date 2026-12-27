@@ -69,7 +69,22 @@ export async function getTopicView(key: string): Promise<Record<string, any> | n
 //
 // 注意：**全局主题不在这里凭空造**。全局池空着的时候库里就是没有它
 // 占位，保证用户永远找得到往全局池加任务的入口——服务层的契约保持原样。
-export async function listTasks(): Promise<Record<string, any>> {
+//
+// lite：剥掉任务行的回填正文——roundSummary 与 feedback 是同一份文本的两个名字
+// （实测约 1.6MB，占响应一半以上），列表并不渲染它；只留 80 字 summaryBrief 给进程卡摘要，
+// 全文由 localtask.show 按需取。
+const SUMMARY_BRIEF_LEN = 80;
+
+function liteTask(t: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = { ...t };
+  const summary = String(out.roundSummary ?? '');
+  delete out.roundSummary;
+  delete out.feedback;
+  out.summaryBrief = summary ? summary.slice(0, SUMMARY_BRIEF_LEN) : '';
+  return out;
+}
+
+export async function listTasks({ lite = false }: { lite?: boolean } = {}): Promise<Record<string, any>> {
   openStore();
   // 仓库上下文一次读一张表（逐主题读文件太浪费）
   const repoIndex = await repoContextIndex();
@@ -82,7 +97,9 @@ export async function listTasks(): Promise<Record<string, any>> {
         String(b.updatedAt).localeCompare(String(a.updatedAt))
     );
   return {
-    topics,
+    topics: lite
+      ? topics.map((t) => ({ ...t, tasks: (t.tasks || []).map(liteTask) }))
+      : topics,
     waiting: topics.filter((t) => t.waiting).length,
     settings: settingsRepo.settingsView(),
   };

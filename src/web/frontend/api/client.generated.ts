@@ -346,7 +346,7 @@ export interface ApiClient {
 /** Fork 任务：复制正文内容为新任务，并把它挂到源任务的任务链下（保留评论/反馈链）；不继承时间目标与依赖 */
   fork(input: z.input<InstanceType<typeof LocaltaskForkAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskForkAction>['run']>>>;
 /** 总览全部主题（工作目录、现状、是否等待中、待领取数） */
-  localtaskList(): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>>;
+  localtaskList(input?: z.input<InstanceType<typeof LocaltaskListAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>>;
 /** 全部主题的待领取任务（一条 SQL）+ 正在跑的任务：每行带主题名 / 主题键 / cwd / 编号 / 标题 / 轮次 / 时间；--cwd 只看一个主题、--limit 只取前 N 条、--no-claimed 不带正在跑的 */
   pending(input?: z.input<InstanceType<typeof LocaltaskPendingAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof LocaltaskPendingAction>['run']>>>;
 /** 临时草稿态：plan 不进队列（get 领不到），pending 转回正常待领取；只允许 pending ↔ plan 双向切换 */
@@ -1112,8 +1112,13 @@ export function createApiClient(transport: Transport): ApiClient {
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof LocaltaskForkAction>['run']>>;
     },
     // action: localtask.list
-    async localtaskList() {
-      const path = `/api/localtasks`;
+    async localtaskList(input?: z.input<InstanceType<typeof LocaltaskListAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof LocaltaskListAction>['_input']>);
+      let path = `/api/localtasks`;
+      const q = new URLSearchParams();
+      if (inp["lite"] !== undefined) q.set("lite", String(inp["lite"]));
+      const query = q.toString();
+      if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof LocaltaskListAction>['run']>>;
     },
     // action: localtask.pending

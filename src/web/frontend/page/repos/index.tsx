@@ -9,7 +9,7 @@
 // （branch-picker / block-tabs / repo-table / ref-block / doc-block / pending-section /
 // ref-panel / board-admin / repo-form-modal / bind-modals / remote-modal）。
 import RouteBreadcrumb from '../../components/layout/route-crumb.jsx';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assignBoard, bindRef, createBoard, fetchRefCheck, listBoards, listDocs, listRepos, openRepo, refSync, syncQueues, type RefCheckPayload } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
 import { RowMenu, useDialog } from '../../components/popup/index.jsx';
@@ -82,7 +82,9 @@ export default function ReposView() {
     const d = await listDocs({ limit: 1 }).catch(() => null);
     setDocCount(d && Number.isFinite(Number(d.total)) ? Number(d.total) : null);
   }, []);
-  useEffect(() => { loadRepos(); loadBoards(); loadRefCheck(); }, [loadRepos, loadBoards, loadRefCheck]);
+  // 参考仓库体检要逐个仓库跑 git（本机 181 个约 5s）：首屏不拉，等真要看状态时再取
+  const refCheckAsked = useRef(false);
+  useEffect(() => { loadRepos(); loadBoards(); }, [loadRepos, loadBoards]);
   useEffect(() => { loadDocCount(); }, [loadDocCount, docTick]);
 
   const reload = useMemo<ReposReload>(() => ({
@@ -137,6 +139,13 @@ export default function ReposView() {
 
   // 派生名单（仓库 / 参考仓库 / 分支 / 两张反向索引）都在 use-repos-derive 里，这里只拿结果。
   const kw = q.trim().toLowerCase();
+  // 参考仓库区块 / 检索结果 / 参考面板才用到体检状态；只触发一次，之后手动「刷新状态」再拉
+  useEffect(() => {
+    if (refCheckAsked.current) return;
+    if (block !== 'refs' && !kw && !refOpen) return;
+    refCheckAsked.current = true;
+    void loadRefCheck();
+  }, [block, kw, refOpen, loadRefCheck]);
   const {
     devRepos, refRepos, branchBoard, branches,
     groupRefReposByRepo, refRepoChipsByRepo, refRepoBackLinks, repoRows, refRows,

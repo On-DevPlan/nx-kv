@@ -1,7 +1,7 @@
 {
   "app": "nx-kv",
   "version": "0.82.0",
-  "hash": "26101cc86949b8bc",
+  "hash": "92f62ecc4c3bfc62",
   "actions": [
     {
       "id": "board.list",
@@ -983,7 +983,15 @@
         ]
       ],
       "http": "GET /api/localtasks",
-      "input": [],
+      "input": [
+        {
+          "name": "lite",
+          "kind": "boolean",
+          "positional": false,
+          "required": false,
+          "hint": "轻量模式：任务行不带回填正文（去掉 roundSummary / feedback，只给 summaryBrief 节选）——面板轮询用，详情按需再取单条"
+        }
+      ],
       "output": {
         "k": "model",
         "name": "LocaltaskListOutput",

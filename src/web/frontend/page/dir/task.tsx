@@ -42,6 +42,7 @@ import { useSelMenu } from './task-sel-menu.js';
 import { useTaskActions } from './task-actions.js';
 import { useUndoDelete } from '../../components/task-panel/undo-delete.js';
 import { useSaveScope } from '../../modules/use-save-scope.js';
+import { useTaskDetail } from '../../modules/task/use-task-detail.js';
 import { useFeedback } from './task-feedback.js';
 import { pretaskScopeOf, useDerivedCtx } from './task-derived-ctx.js';
 import { useBesideOps } from './task-beside.js';
@@ -131,6 +132,14 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     () => (topic?.tasks || []).find((x) => String(x.id) === String(task)) || null,
     [topic, task]
   );
+  // 列表 lite 不带回填正文：本页按需单独取这一条（ack 条 / 反馈引用 / dock 用全文）
+  const detail = useTaskDetail(topicKey, taskRow ? task : null);
+  const taskView = useMemo<LocalTask | null>(
+    () => (taskRow && detail && Number(detail.id) === Number(taskRow.id)
+      ? { ...taskRow, roundSummary: String(detail.roundSummary ?? taskRow.roundSummary ?? '') }
+      : taskRow),
+    [taskRow, detail]
+  );
 
   // doc-store 的快照形状尚未类型化（useDocs 被推断成 {}）：按契约收口为 docId → 文档
   const docs = useDocs() as Record<string, DocState | undefined>;
@@ -208,8 +217,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
 
   // 验收条 ack：agent 完成总结常带 md（加粗/列表/标题）——按正文同一套渲染，不要当纯文本。
   const ackHtml = useMemo(
-    () => (taskRow?.roundSummary ? renderMarkdownHtml(taskRow.roundSummary) : ''),
-    [taskRow?.roundSummary]
+    () => (taskView?.roundSummary ? renderMarkdownHtml(taskView.roundSummary) : ''),
+    [taskView?.roundSummary]
   );
 
   const guard = useCallback((fn: () => Promise<unknown>) => fn().catch((e) => toast(String((e as Error).message || e))), [toast]);
@@ -256,7 +265,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const panelRef = useSaveScope(submit);
 
   const feedback = useFeedback({
-    doc, task, taskRow, topicKey, topic, dirKey,
+    doc, task, taskRow: taskView, topicKey, topic, dirKey,
     groupAnchored, groupId, app, model: model || null, tabId, refreshLocal,
     closeSelMenu, lastSel, selMenu, setDirty, guard, editorApiRef,
   });
@@ -511,7 +520,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
           task={task} topic={topic} topicKey={topicKey} model={model || null} app={app}
           refreshLocal={refreshLocal}
           attachAreaRef={attachAreaRef} reviewBarRef={reviewBarRef}
-          taskRow={taskRow} ackHtml={ackHtml}
+          taskRow={taskView} ackHtml={ackHtml}
           isChainTip={isChainTip} latestChild={latestChild} openFeedback={openFeedback} openLatestRound={openLatestRound}
         />
 

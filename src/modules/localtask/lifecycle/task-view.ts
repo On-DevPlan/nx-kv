@@ -368,6 +368,8 @@ function chainLite(topic: any, t: any): Record<string, any> {
     name: topic.name,
     id: Number(t.id) || 0,
     status: t.status,
+    // 链上第几轮（#401 树行尾 Rxx 徽标 / 谱系图卡片）：根 = 1，反馈派生逐轮 +1
+    round: roundOfReopenCount(t.reopenCount),
     // 原始边类型，**不翻译也不吞值**：fork / move 的节点也要原样带出，
     // 否则两个投影口径取值不同（链图显示裸串）。脏值仍被过滤，标签由渲染层查 LINK_LABEL。
     forkKind: isLinkKind(t.forkKind) ? String(t.forkKind) : '',

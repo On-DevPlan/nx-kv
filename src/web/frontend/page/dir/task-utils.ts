@@ -181,6 +181,8 @@ export interface ChainTreeNode {
   name?: string;
   status?: string;
   forkKind?: string;
+  /** 链上第几轮（#401 树行尾 Rxx 徽标 / 谱系图卡片；taskChain 起携带） */
+  round?: number;
   createdAt?: string;
   excerpt?: string;
   current?: boolean;

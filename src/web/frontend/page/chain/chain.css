@@ -1,6 +1,8 @@
-/* 任务链面板（右栏标签，#401 方案 B 定稿）：页签内三视图（树 / 谱系图 / 详情）。
+/* 任务链面板（右栏标签，#401 方案 B 定稿 → #403 两视图）：页签内树 / 谱系图。
    色彩与字体走面板全局变量（base.css 的 ink/paper/line + md shell.css 的 accent）。 */
-.kchain-panel{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
+/* height:100% —— FlexLayout 的 tab 容器是 display:block，flex:1 在那儿不生效；
+   不钳高度的话面板随内容顶到 1385px，页签头跟着一起滚走，只有树内部该滚。 */
+.kchain-panel{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
 .kchain-head{
   flex:none;height:33px;display:flex;align-items:center;gap:6px;padding:0 10px;
   font-size:12px;font-weight:700;color:var(--ink-2,#4B515A);
@@ -8,7 +10,7 @@
 }
 .kchain-head .mono{font-weight:600;color:var(--mid,#838A93);font-size:11px}
 
-/* 二级视图条：树 / 谱系图 / 详情 + 「◎ Rn」回当前轮 */
+/* 二级视图条：树 / 谱系图 + 「◎ Rn」回当前轮 */
 .kchain-subtabs{flex:none;height:30px;display:flex;align-items:stretch;border-bottom:1px solid var(--line,#E7E5E0);background:var(--paper)}
 .kchain-subtab{
   padding:0 10px;border:0;border-right:1px solid var(--line,#E7E5E0);background:none;
@@ -31,18 +33,23 @@
   flex:none;padding:3px 6px;border:1px solid var(--line,#E7E5E0);border-radius:5px;
   background:var(--soft,#F9F8F7);font-size:10px;color:var(--ink-2,#4B515A);cursor:pointer;
 }
-.kchain-toolrow button.on{background:var(--ink,#16181C);color:#fff;border-color:var(--ink,#16181C)}
+/* 选中态：软底 + 主色字（与 .kchain-subtab.on 同一套，不许再出现黑底色块） */
+.kchain-toolrow button.on{
+  background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-accent,#2F6F5E);
+  border-color:var(--mdw-accent-line,#B7D4C8);
+}
 
-/* 树视图：固定行高 + 缩进上限只作用分支深度（主干恒 0–1 层） */
-.kchain-tree{flex:1;overflow:auto;padding:6px 8px 16px;scrollbar-width:thin}
+/* 树视图：固定行高 + 缩进上限只作用分支深度（主干恒 0–1 层）
+   min-height:0 —— flex 项默认 min-height:auto，树会被内容高度顶开、
+   面板 overflow:hidden 把底部的行裁掉且滚不到（锚入口行也够不着）。 */
+.kchain-tree{flex:1;min-height:0;overflow:auto;padding:6px 8px 16px;scrollbar-width:thin}
 .kchain-tree::-webkit-scrollbar{width:6px}
 .kchain-tree::-webkit-scrollbar-thumb{background:var(--soft-2,#E5E3DE);border-radius:4px}
 .kchain-row{
-  position:relative;display:flex;align-items:center;gap:5px;height:34px;padding-right:7px;
+  position:relative;display:flex;align-items:center;gap:4px;height:34px;padding-right:7px;
   border:1px solid transparent;border-radius:6px;cursor:pointer;
 }
 .kchain-row:hover{background:var(--soft,#F9F8F7);border-color:var(--line,#E7E5E0)}
-.kchain-row.is-sel{background:var(--mdw-accent-soft,#E8F2EE);border-color:var(--mdw-accent-line,#B7D4C8)}
 .kchain-row.is-cur{box-shadow:inset 2px 0 0 var(--mdw-accent,#2F6F5E)}
 .kchain-row.is-missing .kchain-tt{text-decoration:line-through;color:var(--mid,#838A93)}
 /* 缩进导轨：一条竖线表达层级（--kd 由行内联注入 = depth*12px；主干 0 层不画） */
@@ -61,12 +68,19 @@
 .kchain-kind.is-fork{background:#F2EEF8;color:#6B4FA0}
 .kchain-id{flex:none;font-size:10px;font-weight:650;color:var(--ink-2,#4B515A)}
 /* min-width 保底：深层行缩进吃掉行宽时标题仍可辨，宁可出横向滚动 */
-.kchain-tt{flex:1;min-width:64px;font-size:10.5px;color:var(--ink-2,#4B515A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kchain-tt{flex:1;min-width:48px;font-size:10.5px;color:var(--ink-2,#4B515A);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kchain-rnd{flex:none;font-size:9px;color:var(--mid,#838A93)}
 .kchain-cap{
   flex:none;font-size:9px;color:var(--mid,#838A93);border:1px solid var(--line,#E7E5E0);
   border-radius:3px;padding:0 3px;background:#fff;cursor:pointer;
 }
+/* 评论锚入口（详情页签删掉后，入口挪到带锚的行上） */
+.kchain-act{
+  flex:none;font-size:8.5px;line-height:1.5;padding:0 3px;white-space:nowrap;
+  border:1px solid var(--mdw-accent-line,#B7D4C8);border-radius:3px;
+  background:var(--mdw-accent-soft,#E8F2EE);color:var(--mdw-accent,#2F6F5E);cursor:pointer;
+}
+.kchain-act:hover{border-color:var(--mdw-accent,#2F6F5E)}
 .kchain-row .dot{width:6px;height:6px;border-radius:50%;flex:none}
 .kchain-tfold{
   height:26px;display:flex;align-items:center;gap:5px;margin:1px 0 3px;padding:0 8px;
@@ -84,53 +98,9 @@
   padding:5px 7px;cursor:pointer;font-size:10px;
 }
 .kchain-mcard:hover{border-color:var(--mdw-accent-line,#B7D4C8)}
-.kchain-mcard.is-sel{border-color:var(--mdw-accent,#2F6F5E);background:var(--mdw-accent-soft,#E8F2EE);box-shadow:0 1px 5px rgba(47,111,94,.16)}
 .kchain-mcard.is-cur{border-color:var(--mdw-accent,#2F6F5E);border-width:1.5px}
 .kchain-mcard.is-br{border-left:2px solid var(--warn,#99690F)}
 .kchain-mcard.is-fork{border-left:2px solid #6B4FA0}
 .kchain-mr{font-size:9px;color:var(--mid,#838A93)}
 .kchain-me{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2,#4B515A);margin-top:1px}
 .kchain-mtail{border-style:dashed;color:var(--mdw-accent,#2F6F5E);cursor:default}
-.kchain-map-note{margin-top:8px;font-size:10px;color:var(--mid,#838A93)}
-
-/* 详情视图 */
-.kchain-detail{flex:1;min-height:0;overflow:auto;padding:12px}
-.kchain-dcrumb{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:10px;color:var(--mid,#838A93);margin-bottom:10px;line-height:1.8}
-.kchain-dcrumb b{color:var(--ink-2,#4B515A)}
-.kchain-dlink{border:0;background:none;padding:0 2px;color:var(--mdw-accent,#2F6F5E);font:inherit;font-size:10px;text-decoration:underline;cursor:pointer}
-.kchain-dsep{color:var(--soft-2,#E5E3DE)}
-.kchain-dhead{border-bottom:1px solid var(--line,#E7E5E0);padding-bottom:10px;margin-bottom:10px}
-.kchain-chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
-.kchip{padding:1px 6px;border:1px solid var(--line,#E7E5E0);border-radius:4px;background:var(--soft,#F9F8F7);font-size:10px;color:var(--ink-2,#4B515A)}
-.kchip-hl{background:var(--mdw-accent-soft,#E8F2EE);border-color:var(--mdw-accent-line,#B7D4C8);color:var(--mdw-accent,#2F6F5E);font-weight:700}
-.kchain-dhead h2{font-size:13.5px;margin:0 0 4px;font-weight:650;line-height:1.4;color:var(--ink,#16181C)}
-.kchain-dsub{font-size:10px;color:var(--mid,#838A93)}
-.kchain-dnav{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
-.kchain-dnav button{
-  padding:3px 8px;border:1px solid var(--line,#E7E5E0);border-radius:5px;background:var(--soft,#F9F8F7);
-  font:inherit;font-size:10.5px;color:var(--ink-2,#4B515A);cursor:pointer;
-}
-.kchain-dnav button:hover{border-color:var(--mdw-accent-line,#B7D4C8);color:var(--mdw-accent,#2F6F5E);background:var(--mdw-accent-soft,#E8F2EE)}
-.kchain-dsec{font:700 10px var(--label,system-ui);letter-spacing:.05em;color:var(--mid,#838A93);margin:12px 0 5px;text-transform:uppercase}
-.kchain-drel{border:1px solid var(--line,#E7E5E0);border-radius:6px;overflow:hidden}
-.kchain-drelrow{
-  display:flex;gap:7px;align-items:center;width:100%;text-align:left;padding:6px 9px;
-  border:0;border-bottom:1px solid var(--line,#E7E5E0);background:#fff;font:inherit;font-size:10.5px;cursor:pointer;
-}
-.kchain-drelrow:last-child{border-bottom:0}
-.kchain-drelrow:hover{background:var(--mdw-accent-soft,#E8F2EE)}
-.kchain-drelex{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2,#4B515A)}
-.kchain-dacts{display:flex;gap:6px;margin-top:12px}
-.kchain-dact{
-  padding:3px 10px;border:1px solid var(--line,#E7E5E0);border-radius:5px;background:#fff;
-  font:inherit;font-size:11px;color:var(--ink-2,#4B515A);cursor:pointer;
-}
-.kchain-dact:hover{border-color:var(--mdw-accent-line,#B7D4C8);background:var(--mdw-accent-soft,#E8F2EE);color:var(--ink,#16181C)}
-
-/* 页脚状态条 */
-.kchain-foot{
-  flex:none;padding:5px 10px;border-top:1px solid var(--line,#E7E5E0);background:var(--soft,#F9F8F7);
-  font-size:9.5px;color:var(--mid,#838A93);display:flex;justify-content:space-between;gap:6px;
-  white-space:nowrap;overflow:hidden;
-}
-.kchain-foot .mono{font-size:9.5px}

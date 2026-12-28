@@ -1,8 +1,8 @@
-// #401 任务链三视图口径：主干识别、可见行、深层折叠、谱系图布局。
+// #401 任务链两视图口径：主干识别、可见行、深层折叠、谱系图布局。
 // 40 轮主干 + 旁支的压测形状对齐 .tool/ui/400 原型（方案 B 定稿）。
 import { describe, expect, it } from 'vitest';
 import {
-  spineIdsOf, buildRows, ancestorsOf, flattenTree, kindLabelOf, layoutMap, MAX_DEPTH,
+  spineIdsOf, buildRows, ancestorsOf, nodeById, kindLabelOf, layoutMap, MAX_DEPTH,
 } from './chain-model.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
@@ -37,9 +37,20 @@ function pressureTree(rounds: number, sides: Array<{ at: number; kind: string; d
     }
   }
   // 当前轮 = 主干最后一轮
-  const flat = flattenTree(root);
+  const flat = allNodes(root);
   (flat[flat.length - 1] as ChainTreeNode).current = true;
   return root;
+}
+
+/** DFS 平铺整棵树（测试夹具用：找主干末轮 / 旁支全量）。 */
+function allNodes(tree: ChainTreeNode): ChainTreeNode[] {
+  const out: ChainTreeNode[] = [];
+  const walk = (n: ChainTreeNode): void => {
+    out.push(n);
+    for (const c of n.children || []) walk(c);
+  };
+  walk(tree);
+  return out;
 }
 
 describe('spineIdsOf', () => {
@@ -72,7 +83,7 @@ describe('buildRows', () => {
     expect(folded[0]!.depth).toBeLessThanOrEqual(MAX_DEPTH);
     expect(folded[0]!.hiddenDeep).toBe(1);
     // 展开深层后胶囊消失，子树全部可见（打开整条旁支的所有节点）
-    const openAll = new Set(flattenTree(tree).filter((n) => !spine.has(String(n.id))).map((n) => String(n.id)));
+    const openAll = new Set(allNodes(tree).filter((n) => !spine.has(String(n.id))).map((n) => String(n.id)));
     const rows2 = buildRows(tree, spine, { filter: '', q: '' }, new Set(), openAll);
     expect(rows2.length).toBeGreaterThan(rows.length);
     expect(rows2.find((r) => r.hiddenDeep > 0)).toBeUndefined();
@@ -103,12 +114,13 @@ describe('buildRows', () => {
   });
 });
 
-describe('ancestorsOf / flattenTree', () => {
-  it('祖先路径 root → 父，不含自己；树全量平铺', () => {
+describe('ancestorsOf / nodeById', () => {
+  it('祖先路径 root → 父，不含自己；按 id 命中节点', () => {
     const tree = pressureTree(4, []);
     const path = ancestorsOf(tree, '4');
     expect(path.map((p) => p.id)).toEqual([1, 2, 3]);
-    expect(flattenTree(tree).length).toBe(4);
+    expect(nodeById(tree, '4')?.id).toBe(4);
+    expect(nodeById(tree, '999')).toBeNull();
   });
 });
 

@@ -1,10 +1,13 @@
-// 任务链面板（右侧边栏标签，#401 按 .tool/ui/400 方案 B 定稿重做）：
-// 页签内分三视图——树（日常跳转）/ 谱系图（分叉总览）/ 详情（字段与祖先/后代跳转），
-// 不含轮次标尺行（主人明确去掉）；轮次定位靠树行尾 Rxx 徽标 + 「◎ Rn」一键回当前轮。
+// 任务链面板（右侧边栏标签）：页签内两个视图——树 / 谱系图（#403 删掉详情页签）。
 //
-// 数据走 GET /api/localtasks/chain（tree 字段是结构真相：整棵谱系树，防环、限深）。
-// 链是导航不是内容：点树行换主区、右栏不动；评论锚的「定位 / 引用原文」保留。
-import { useEffect, useMemo, useRef, useState } from 'react';
+// 两个视图都是**导航**：点一行 = 立刻在主区打开该任务（单击即可，不再双击）。
+// 数据走 GET /api/localtasks/chain（tree 是结构真相：整棵谱系树，防环、限深）。
+//
+// 链根不变就不重拉（#403 卡顿主因）：树是「链根」的投影——同一棵谱系树里换当前
+// 任务，树结构一字不差，只有「当前」标记在挪。所以按 id 命中缓存即复用整棵树，
+// 不重发请求、不重建 37~53 行、不把面板打成 loading。
+// 缓存按「队列 key + id」判命中：task id 是队列内编号，换队列会撞号。
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { getTaskChain } from '../dir/api.js';
 import { findGroupTask, findTaskRefByRowId } from '../dir/task-utils.js';
@@ -12,22 +15,12 @@ import { queueAnchorJump } from '../dir/task-anchor.js';
 import { openBesideMain } from '../../workspace.js';
 import { requestAnchorJump } from '../../modules/md/doc-bus.js';
 import {
-  buildRows, ancestorsOf, flattenTree, kindLabelOf, layoutMap,
-  spineIdsOf, MAX_DEPTH,
+  buildRows, ancestorsOf, nodeById, kindLabelOf, layoutMap, spineIdsOf, MAX_DEPTH,
 } from './chain-model.js';
-import type { ChainRow } from './chain-model.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
+import type { LocalTopic } from '../../types.js';
 import './chain.css';
 
-const STATUS_LAB: Record<string, string> = {
-  pending: '待领取',
-  claimed: '已领取',
-  done: '已完成',
-  cancelled: '已取消',
-  plan: '草稿',
-};
-
-/** 状态点颜色（浅色主题可读；与进程卡同一套语义） */
 const STATUS_DOT: Record<string, string> = {
   pending: '#8A8F98',
   claimed: '#C99A2E',
@@ -47,7 +40,145 @@ interface ChainPanelProps {
   task?: string | number;
 }
 
-type SubView = 'tree' | 'map' | 'detail';
+type SubView = 'tree' | 'map';
+
+/** 集合里加/删一个值（返回新集合，不改原对象）。 */
+function toggleSet(set: Set<string>, v: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(v)) next.delete(v);
+  else next.add(v);
+  return next;
+}
+
+/**
+ * 评论锚的落点：锚的 target 存的是**被评论那条任务**的全局行 id——它不一定是链上的
+ * 父节点（中间可能隔着反馈轮），所以先按 rowId 找任务，找不到才退回父节点。
+ */
+function targetOf(
+  rows: LocalTopic[] | null | undefined,
+  topicKey: string,
+  node: ChainTreeNode,
+  parent: ChainTreeNode | null,
+): { key: string; task: string; rowId: number } | null {
+  const ref = findTaskRefByRowId(rows, node.anchor?.target?.id);
+  if (ref) return ref;
+  if (!parent) return null;
+  return {
+    key: String(parent.key || topicKey || ''),
+    task: String(parent.id),
+    rowId: Number((parent as ChainTreeNode & { rowId?: number }).rowId ?? 0),
+  };
+}
+
+// ── 树行（memo 化）：只有「当前」标记挪动时重渲染那一两行，不是整棵树 ──
+interface RowProps {
+  node: ChainTreeNode;
+  depth: number;
+  hiddenDeep: number;
+  folded: boolean;
+  isCur: boolean;
+  onOpen: (n: ChainTreeNode) => void;
+  onToggleFold: (n: ChainTreeNode) => void;
+  onToggleDeep: (n: ChainTreeNode) => void;
+  onLocate: (n: ChainTreeNode) => void;
+  onQuote: (n: ChainTreeNode) => void;
+}
+
+const ChainRowView = memo(function ChainRowView({
+  node, depth, hiddenDeep, folded, isCur, onOpen, onToggleFold, onToggleDeep, onLocate, onQuote,
+}: RowProps) {
+  const dot = STATUS_DOT[String(node.status || '')] || '#8A8F98';
+  const label = kindLabelOf(node.forkKind, depth);
+  const kc = KIND_CLASS[String(node.forkKind || '')] || '';
+  const anchor = node.anchor || null;
+  return (
+    <div>
+      <div
+        role="button"
+        tabIndex={0}
+        className={`kchain-row${isCur ? ' is-cur' : ''}${node.missing ? ' is-missing' : ''}`}
+        style={{ paddingLeft: 6 + depth * 12, ['--kd' as string]: `${depth * 12}px` }}
+        data-id={String(node.id)}
+        title={isCur ? '当前任务（主区正在看这条）' : '在主区打开这条任务'}
+        onClick={() => onOpen(node)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onOpen(node);
+        }}
+      >
+        <span className="kchain-guide" aria-hidden />
+        <button
+          type="button"
+          className={`kchain-tw${(node.children || []).length ? '' : ' is-empty'}`}
+          title={folded ? '展开子树' : '折叠子树'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFold(node);
+          }}
+        >
+          {folded ? '▸' : '▾'}
+        </button>
+        {label ? <span className={`kchain-kind ${kc}`.trim()}>{label}</span> : null}
+        <span className="kchain-id mono">#{node.id}</span>
+        <span className="kchain-tt" title={String(node.excerpt || '')}>{String(node.excerpt || '')}</span>
+        <span className="kchain-rnd mono">R{node.round ?? 1}</span>
+        {/* 评论锚入口（#403：详情页签删了，入口挪到带锚的行上） */}
+        {anchor ? (
+          <>
+            <button
+              type="button"
+              className="kchain-act"
+              data-act="locate"
+              title="定位原文：跳到被评论的那一段"
+              onClick={(e) => {
+                e.stopPropagation();
+                onLocate(node);
+              }}
+            >
+              定位原文
+            </button>
+            <button
+              type="button"
+              className="kchain-act"
+              data-act="quote"
+              title="引用原文：右侧并排显示被评论的那一段"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuote(node);
+              }}
+            >
+              引用原文
+            </button>
+          </>
+        ) : null}
+        {hiddenDeep > 0 ? (
+          <button
+            type="button"
+            className="kchain-cap mono"
+            title="展开深层派生（缩进已封顶）"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleDeep(node);
+            }}
+          >
+            +{hiddenDeep} 深层
+          </button>
+        ) : null}
+        <span className="dot" style={{ background: dot }} aria-hidden />
+      </div>
+      {hiddenDeep > 0 ? (
+        <button
+          type="button"
+          className="kchain-tfold"
+          style={{ marginLeft: 14 + depth * 12 }}
+          title={`缩进已封顶（${MAX_DEPTH} 层），点开被收起的深层派生`}
+          onClick={() => onToggleDeep(node)}
+        >
+          ▸ 展开 {hiddenDeep} 条深层派生
+        </button>
+      ) : null}
+    </div>
+  );
+});
 
 export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
   const app = useApp();
@@ -69,14 +200,28 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
   const [sub, setSub] = useState<SubView>('tree');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
-  const [sel, setSel] = useState<string>('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [deepOpen, setDeepOpen] = useState<Set<string>>(new Set());
   const treeRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * 最近一次拉到的整棵树（缓存）：链根不变时复用，不重发请求、不重建。
+   * 连**队列 key** 一起存：task id 是队列内编号，换队列会撞号，
+   * 只按 id 命中会把上一个队列的树当成当前队列的（#403）。
+   */
+  const cachedTree = useRef<{ key: string; tree: ChainTreeNode } | null>(null);
 
   useEffect(() => {
     if (!id) {
+      cachedTree.current = null;
       setTree(null);
+      setErr('');
+      return undefined;
+    }
+    // 同一棵谱系树：当前任务变了但树结构没变（链根没变）→ 直接复用缓存。
+    // 这一步消掉了「每次换任务都重拉整条链 + 重建几十行」的卡顿（#403）。
+    const cached = cachedTree.current;
+    if (cached && cached.key === (topicKey || '') && nodeById(cached.tree, id)) {
+      setTree(cached.tree);
       setErr('');
       return undefined;
     }
@@ -87,11 +232,13 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
     getTaskChain(query)
       .then((d) => {
         if (cancelled) return;
-        setTree((d && d.tree) || null);
-        setSel(String(id));
+        const next = (d && d.tree) || null;
+        cachedTree.current = next ? { key: topicKey || '', tree: next } : null;
+        setTree(next);
       })
       .catch((e) => {
         if (cancelled) return;
+        cachedTree.current = null;
         setTree(null);
         setErr(String((e as Error).message || e));
       })
@@ -109,201 +256,85 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
     [tree, spine, filter, q, collapsed, deepOpen],
   );
   const map = useMemo(() => (tree ? layoutMap(tree, spine) : null), [tree, spine]);
-  const currentId = useMemo(() => {
-    if (!tree) return '';
-    const hit = flattenTree(tree).find((n) => n.current);
-    return hit ? String(hit.id) : '';
-  }, [tree]);
+  // 「当前」= 主区正在看的那条（由面板 config 推来），不依赖服务端按查询任务打的标记
+  const curNode = useMemo(() => nodeById(tree, id), [tree, id]);
 
-  // 选中态切详情视图时现算（不在渲染路径里反复 DFS）
-  const detail = useMemo(() => {
-    if (!tree || !sel) return null;
-    const flat = flattenTree(tree);
-    const node = flat.find((n) => String(n.id) === sel);
-    if (!node) return null;
-    return {
-      node,
-      path: ancestorsOf(tree, sel),
-      prev: flat[flat.findIndex((n) => String(n.id) === sel) - 1] || null,
-      next: flat[flat.findIndex((n) => String(n.id) === sel) + 1] || null,
-    };
-  }, [tree, sel]);
+  // 回调保持稳定：app.rows / app.model 每次轮询换身份，进依赖会让 memo 失效、
+  // 整棵树跟着重渲染（#403 卡顿的另一半）。最新值放 ref，读取时再取。
+  const latest = useRef({ openPage: app.openPage, rows: app.rows, model: app.model, topicKey, id });
+  latest.current = { openPage: app.openPage, rows: app.rows, model: app.model, topicKey, id };
 
-  if (!id) {
-    return <div className="pad muted">主区还没有打开任务</div>;
-  }
-
-  const openNode = (node: ChainTreeNode) => {
-    if (!app.openPage) return;
-    app.openPage({
-      dirKey: String(node.key || topicKey || ''),
+  /** 点一行 = 立刻在主区打开（单击即跳转，不再等双击）。 */
+  const onOpen = useCallback((node: ChainTreeNode) => {
+    const { openPage, topicKey: tk } = latest.current;
+    if (!openPage) return;
+    openPage({
+      dirKey: String(node.key || tk || ''),
       task: String(node.id),
       name: `#${node.id}`,
     });
-  };
+  }, []);
+
+  const onToggleFold = useCallback((node: ChainTreeNode) => {
+    const key = String(node.id);
+    setCollapsed((c) => toggleSet(c, key));
+  }, []);
+
+  const onToggleDeep = useCallback((node: ChainTreeNode) => {
+    const key = String(node.id);
+    setDeepOpen((d) => toggleSet(d, key));
+  }, []);
 
   // 评论锚定位：锚的 target 存的是**被评论那条任务**的全局行 id——它不一定是链上的父节点
   // （中间可能隔着反馈轮），所以先按 rowId 找任务，找不到才退回父节点。
-  const targetOf = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
-    const ref = findTaskRefByRowId(app.rows, node.anchor?.target?.id);
-    if (ref) return ref;
-    if (!parent) return null;
-    return {
-      key: String(parent.key || topicKey || ''),
-      task: String(parent.id),
-      rowId: (parent as ChainTreeNode & { rowId?: number }).rowId,
-    };
-  };
-
   /**
    * 定位：锚在别处就先切主区，再把跳转挂起——新页面挂载、正文就绪后自己滚到那一段。
    */
-  const locateQuote = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
+  const onLocate = useCallback((node: ChainTreeNode) => {
     const a = node.anchor;
-    const tgt = targetOf(node, parent);
+    const { openPage, topicKey: tk, id: cur, rows } = latest.current;
+    const path = cachedTree.current ? ancestorsOf(cachedTree.current.tree, node.id) : [];
+    const parent = path[path.length - 1] || null;
+    const tgt = targetOf(rows, tk, node, parent);
     if (!a || !tgt) return;
-    const here = tgt.key === String(topicKey || '') && tgt.task === String(id);
+    const here = tgt.key === String(tk || '') && tgt.task === String(cur);
     if (here) {
       requestAnchorJump({ anchor: a });
       return;
     }
-    if (!app.openPage) return;
-    app.openPage({ dirKey: tgt.key, task: tgt.task, name: `#${tgt.task}` });
+    if (!openPage) return;
+    openPage({ dirKey: tgt.key, task: tgt.task, name: `#${tgt.task}` });
     queueAnchorJump({ rowId: tgt.rowId, key: tgt.key, task: tgt.task }, a);
-  };
+  }, []);
 
   // 引用原文：右侧并排显示被评论的那一段（面板自己去原文里解析锚）
-  const openQuote = (node: ChainTreeNode, parent: ChainTreeNode | null) => {
-    if (!app.model) return;
-    const tgt = targetOf(node, parent);
+  const onQuote = useCallback((node: ChainTreeNode) => {
+    const { model, topicKey: tk, rows } = latest.current;
+    if (!model) return;
+    const path = cachedTree.current ? ancestorsOf(cachedTree.current.tree, node.id) : [];
+    const parent = path[path.length - 1] || null;
+    const tgt = targetOf(rows, tk, node, parent);
     if (!tgt) return;
-    openBesideMain(app.model, {
+    openBesideMain(model, {
       component: 'quote',
       name: '引用原文',
       config: { dirKey: tgt.key, task: tgt.task, anchorJson: node.anchor ? JSON.stringify(node.anchor) : '' },
     });
-  };
+  }, []);
 
-  const toggleSet = (set: Set<string>, v: string): Set<string> => {
-    const next = new Set(set);
-    if (next.has(v)) next.delete(v);
-    else next.add(v);
-    return next;
-  };
-
-  /** 选中节点；goto = 展开挡路的折叠/深层胶囊并滚动到该行（不切视图）。 */
-  const select = (node: ChainTreeNode, opts: { goto?: boolean } = {}) => {
-    const key = String(node.id);
-    setSel(key);
-    if (opts.goto && tree) {
-      // 祖先路径上有折叠/深层胶囊就先解开，行才可见
-      const pathKeys = ancestorsOf(tree, key).map((p) => String(p.id));
-      setCollapsed((c) => {
-        const next = new Set(c);
-        pathKeys.forEach((k) => next.delete(k));
-        return next;
-      });
-      setDeepOpen((d) => {
-        const next = new Set(d);
-        pathKeys.forEach((k) => next.add(k));
-        return next;
-      });
-      requestAnimationFrame(() => {
-        treeRef.current?.querySelector(`[data-id="${key}"]`)?.scrollIntoView({ block: 'center' });
-      });
-    }
-  };
-
-  const gotoCurrent = () => {
-    if (!tree) return;
-    const hit = flattenTree(tree).find((n) => n.current);
-    if (!hit) return;
+  const gotoCurrent = useCallback(() => {
+    const cur = latest.current.id;
     setCollapsed(new Set());
     setQ('');
     setFilter('');
-    setSub('tree');
-    setSel(String(hit.id));
     requestAnimationFrame(() => {
-      treeRef.current?.querySelector(`[data-id="${String(hit.id)}"]`)?.scrollIntoView({ block: 'center' });
+      treeRef.current?.querySelector(`[data-id="${cur}"]`)?.scrollIntoView({ block: 'center' });
     });
-  };
+  }, []);
 
-  const rowClick = (r: ChainRow) => {
-    if (r.node.current) return openNode(r.node);
-    setSel(String(r.node.id));
-  };
-
-  const renderKind = (node: ChainTreeNode, depth: number) => {
-    const lab = kindLabelOf(node.forkKind, depth);
-    if (!lab) return null;
-    const kc = KIND_CLASS[String(node.forkKind || '')] || '';
-    return <span className={`kchain-kind ${kc}`.trim()}>{lab}</span>;
-  };
-
-  const renderRow = (r: ChainRow) => {
-    const n = r.node;
-    const cur = !!n.current;
-    const dot = STATUS_DOT[String(n.status || '')] || '#8A8F98';
-    return (
-      <div key={String(n.id)}>
-        <div
-          role="button"
-          tabIndex={0}
-          className={`kchain-row${String(n.id) === sel ? ' is-sel' : ''}${cur ? ' is-cur' : ''}${n.missing ? ' is-missing' : ''}`}
-          style={{ paddingLeft: 6 + r.depth * 12, ['--kd' as string]: `${r.depth * 12}px` }}
-          data-id={String(n.id)}
-          title={n.current ? '当前任务（主区正在看这条）' : `选中查看详情；双击在主区打开`}
-          onClick={() => rowClick(r)}
-          onDoubleClick={() => openNode(n)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') rowClick(r);
-          }}
-        >
-          <span className="kchain-guide" aria-hidden />
-          <button
-            type="button"
-            className={`kchain-tw${(n.children || []).length ? '' : ' is-empty'}`}
-            title={collapsed.has(String(n.id)) ? '展开子树' : '折叠子树'}
-            onClick={(e) => {
-              e.stopPropagation();
-              setCollapsed((c) => toggleSet(c, String(n.id)));
-            }}
-          >
-            {collapsed.has(String(n.id)) ? '▸' : '▾'}
-          </button>
-          {renderKind(n, r.depth)}
-          <span className="kchain-id mono">#{n.id}</span>
-          <span className="kchain-tt" title={String(n.excerpt || '')}>{String(n.excerpt || '')}</span>
-          <span className="kchain-rnd mono">R{n.round ?? 1}</span>
-          {r.hiddenDeep > 0 ? (
-            <button
-              type="button"
-              className="kchain-cap mono"
-              title="展开深层派生（缩进已封顶）"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeepOpen((d) => toggleSet(d, String(n.id)));
-              }}
-            >
-              +{r.hiddenDeep} 深层
-            </button>
-          ) : null}
-          <span className="dot" style={{ background: dot }} aria-hidden />
-        </div>
-        {r.hiddenDeep > 0 ? (
-          <button
-            type="button"
-            className="kchain-tfold"
-            style={{ marginLeft: 14 + r.depth * 12 }}
-            title={`缩进已封顶（${MAX_DEPTH} 层），点开被收起的深层派生`}
-            onClick={() => setDeepOpen((d) => toggleSet(d, String(n.id)))}
-          >
-            ▸ 展开 {r.hiddenDeep} 条深层派生
-          </button>
-        ) : null}
-      </div>
-    );
-  };
+  if (!id) {
+    return <div className="pad muted">主区还没有打开任务</div>;
+  }
 
   const renderMap = () => {
     if (!map) return null;
@@ -329,11 +360,12 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
               key={String(c.node.id)}
               role="button"
               tabIndex={0}
-              className={`kchain-mcard${c.spine ? '' : c.node.forkKind === 'fork' ? ' is-fork' : ' is-br'}${String(c.node.id) === sel ? ' is-sel' : ''}${c.node.current ? ' is-cur' : ''}`}
+              className={`kchain-mcard${c.spine ? '' : c.node.forkKind === 'fork' ? ' is-fork' : ' is-br'}${String(c.node.id) === String(id) ? ' is-cur' : ''}`}
               style={{ left: c.x, top: c.y }}
               data-id={String(c.node.id)}
-              onClick={() => select(c.node, { goto: true })}
-              onKeyDown={(e) => { if (e.key === 'Enter') select(c.node, { goto: true }); }}
+              title="在主区打开这条任务"
+              onClick={() => onOpen(c.node)}
+              onKeyDown={(e) => { if (e.key === 'Enter') onOpen(c.node); }}
             >
               <div className="kchain-mr mono">#{c.node.id} · R{c.node.round ?? 1} · {kindLabelOf(c.node.forkKind, c.spine ? 0 : 1)}</div>
               <div className="kchain-me" title={String(c.node.excerpt || '')}>{String(c.node.excerpt || '')}</div>
@@ -346,76 +378,9 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
             </div>
           ) : null}
         </div>
-        <div className="kchain-map-note">谱系图按分叉展示主干前 {Math.min(12, map.cards.filter((c) => c.spine).length)} 张；线性延续折叠为胶囊，点卡片联动详情。</div>
       </div>
     );
   };
-
-  const renderDetail = () => {
-    if (!detail) return <div className="pad muted">选中树或谱系图里的一个节点看详情</div>;
-    const { node, path, prev, next } = detail;
-    const kids = node.children || [];
-    const st = STATUS_LAB[String(node.status || '')] || String(node.status || '');
-    return (
-      <div className="kchain-detail">
-        <div className="kchain-dcrumb mono">
-          <b>路径</b>
-          {path.map((p) => (
-            <span key={String(p.id)}>
-              <button type="button" className="kchain-dlink" onClick={() => select(p, { goto: false })}>#{p.id}</button>
-              <span className="kchain-dsep">/</span>
-            </span>
-          ))}
-          <span>#{node.id} · R{node.round ?? 1}</span>
-        </div>
-        <div className="kchain-dhead">
-          <div className="kchain-chips">
-            <span className="kchip kchip-hl">{kindLabelOf(node.forkKind, path.length)}</span>
-            <span className="kchip mono">#{node.id}</span>
-            <span className="kchip mono">R{node.round ?? 1}</span>
-            {node.current ? <span className="kchip kchip-hl">当前</span> : null}
-            {node.missing ? <span className="kchip">已不在队列</span> : null}
-            {node.truncated ? <span className="kchip">子树过深已截断</span> : null}
-          </div>
-          <h2>{String(node.excerpt || `#${node.id}`)}</h2>
-          <div className="kchain-dsub mono">{[st, node.createdAt].filter(Boolean).join(' · ')}</div>
-        </div>
-        <div className="kchain-dnav">
-          {prev ? <button type="button" onClick={() => select(prev)}>↑ 上一节点 #{prev.id}</button> : null}
-          {next ? <button type="button" onClick={() => select(next)}>↓ 下一节点 #{next.id}</button> : null}
-          {path.length ? <button type="button" onClick={() => select(path[path.length - 1]!)}>↰ 父 #{path[path.length - 1]!.id}</button> : null}
-          {currentId ? <button type="button" onClick={() => select(findNode(tree!, currentId) || node)}>◎ 当前轮 #{currentId}</button> : null}
-        </div>
-        {kids.length ? (
-          <>
-            <div className="kchain-dsec">派生 · {kids.length}</div>
-            <div className="kchain-drel">
-              {kids.map((c) => (
-                <button key={String(c.id)} type="button" className="kchain-drelrow" onClick={() => select(c)}>
-                  {renderKind(c, 1)}
-                  <span className="mono">#{c.id}</span>
-                  <span className="kchain-drelex" title={String(c.excerpt || '')}>{String(c.excerpt || '')}</span>
-                  <span>→</span>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-        {(node.anchor || false) ? (
-          <div className="kchain-dacts">
-            <button type="button" className="kchain-dact" onClick={() => locateQuote(node, path[path.length - 1] || null)}>定位原文</button>
-            <button type="button" className="kchain-dact" onClick={() => openQuote(node, path[path.length - 1] || null)}>引用原文</button>
-          </div>
-        ) : null}
-      </div>
-    );
-  };
-
-  const treeCount = rows.length;
-  const currentRound = tree ? flattenTree(tree).find((n) => n.current)?.round ?? null : null;
-  const footText = sub === 'tree'
-    ? `缩进上限 ${MAX_DEPTH} · 固定行高 34px`
-    : sub === 'map' ? '谱系图 · 分叉点总览' : '详情 · 路径与祖先/后代跳转';
 
   return (
     <div className="kchain-panel">
@@ -428,19 +393,19 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
       {!err && tree ? (
         <>
           <div className="kchain-subtabs">
-            {(['tree', 'map', 'detail'] as SubView[]).map((s) => (
+            {(['tree', 'map'] as SubView[]).map((s) => (
               <button
                 key={s}
                 type="button"
                 className={`kchain-subtab${sub === s ? ' on' : ''}`}
                 onClick={() => setSub(s)}
               >
-                {s === 'tree' ? '树' : s === 'map' ? '谱系图' : '详情'}
+                {s === 'tree' ? '树' : '谱系图'}
               </button>
             ))}
             <span className="kchain-sp" />
             <button type="button" className="kchain-quick mono" title="定位当前轮" onClick={gotoCurrent}>
-              ◎ R{currentRound ?? '·'}
+              ◎ R{curNode?.round ?? '·'}
             </button>
           </div>
           <div className="kchain-toolrow">
@@ -466,27 +431,27 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
           </div>
           {sub === 'tree' ? (
             <div className="kchain-tree" ref={treeRef}>
-              {rows.map(renderRow)}
+              {rows.map((r) => (
+                <ChainRowView
+                  key={String(r.node.id)}
+                  node={r.node}
+                  depth={r.depth}
+                  hiddenDeep={r.hiddenDeep}
+                  folded={collapsed.has(String(r.node.id))}
+                  isCur={String(r.node.id) === String(id)}
+                  onOpen={onOpen}
+                  onToggleFold={onToggleFold}
+                  onToggleDeep={onToggleDeep}
+                  onLocate={onLocate}
+                  onQuote={onQuote}
+                />
+              ))}
               {!rows.length ? <div className="pad muted">没有命中的节点</div> : null}
             </div>
           ) : null}
           {sub === 'map' ? renderMap() : null}
-          {sub === 'detail' ? renderDetail() : null}
-          <div className="kchain-foot">
-            <span>{footText}</span>
-            <span className="mono">{treeCount} 行 · sel {sel ? `#${sel}` : '—'}</span>
-          </div>
         </>
       ) : null}
     </div>
   );
-}
-
-function findNode(tree: ChainTreeNode, id: string): ChainTreeNode | null {
-  if (String(tree.id) === id) return tree;
-  for (const c of tree.children || []) {
-    const hit = findNode(c, id);
-    if (hit) return hit;
-  }
-  return null;
 }

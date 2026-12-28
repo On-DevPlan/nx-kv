@@ -1,4 +1,4 @@
-// 任务链三视图的纯口径（#401）：主干识别、可见行构建、详情导航。
+// 任务链两视图的纯口径（#401 建、#403 收敛）：主干识别、可见行构建、按 id 定位。
 // 数据边界是 ChainTreeNode（/api/localtasks/chain 的 tree 字段），全部纯函数——
 // 组件只管渲染，口径改动在这里测。
 import type { ChainTreeNode } from '../dir/task-utils.js';
@@ -25,15 +25,18 @@ export function spineIdsOf(tree: ChainTreeNode): Set<string> {
   return ids;
 }
 
-/** DFS 平铺整棵树（详情视图的上一/下一节点按这个序）。 */
-export function flattenTree(tree: ChainTreeNode): ChainTreeNode[] {
-  const out: ChainTreeNode[] = [];
-  const walk = (n: ChainTreeNode): void => {
-    out.push(n);
-    for (const c of n.children || []) walk(c);
-  };
-  walk(tree);
-  return out;
+/** 按 id 找节点（DFS）；找不到返回 null。 */
+export function nodeById(
+  tree: ChainTreeNode | null | undefined,
+  id: string | number,
+): ChainTreeNode | null {
+  if (!tree) return null;
+  if (String(tree.id) === String(id)) return tree;
+  for (const c of tree.children || []) {
+    const hit = nodeById(c, id);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** 祖先路径（root → 父，不含自己）；找不到返回 []。 */

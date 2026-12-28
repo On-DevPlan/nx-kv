@@ -15,8 +15,9 @@ import { queueAnchorJump } from '../dir/task-anchor.js';
 import { openBesideMain } from '../../workspace.js';
 import { requestAnchorJump } from '../../modules/md/doc-bus.js';
 import {
-  buildRows, ancestorsOf, nodeById, kindLabelOf, layoutMap, spineIdsOf, MAX_DEPTH,
+  buildRows, ancestorsOf, nodeById, kindLabelOf, spineIdsOf, MAX_DEPTH,
 } from './chain-model.js';
+import ChainTreeCanvasView from './canvas/ChainTreeCanvasView.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 import type { LocalTopic } from '../../types.js';
 import './chain.css';
@@ -255,7 +256,8 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
     () => (tree ? buildRows(tree, spine, { filter, q }, collapsed, deepOpen) : []),
     [tree, spine, filter, q, collapsed, deepOpen],
   );
-  const map = useMemo(() => (tree ? layoutMap(tree, spine) : null), [tree, spine]);
+/** 谱系图折叠集合与树页签手折分开：canvas 折叠全量树，树页签折叠受缩进上限约束。 */
+const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
   // 「当前」= 主区正在看的那条（由面板 config 推来），不依赖服务端按查询任务打的标记
   const curNode = useMemo(() => nodeById(tree, id), [tree, id]);
 
@@ -336,52 +338,6 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
     return <div className="pad muted">主区还没有打开任务</div>;
   }
 
-  const renderMap = () => {
-    if (!map) return null;
-    const cardW = 118;
-    return (
-      <div className="kchain-map">
-        <div className="kchain-mapcanvas" style={{ width: map.width, height: map.height }}>
-          <svg width={map.width} height={map.height} style={{ position: 'absolute', inset: 0 }}>
-            {map.edges.map((e, i) => {
-              const x1 = e.from.x + cardW, y1 = e.from.y + 20, x2 = e.to.x, y2 = e.to.y + 20;
-              const mx = (x1 + x2) / 2;
-              return (
-                <path
-                  key={i}
-                  className={e.spine ? 'is-spine' : ''}
-                  d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
-                />
-              );
-            })}
-          </svg>
-          {map.cards.map((c) => (
-            <div
-              key={String(c.node.id)}
-              role="button"
-              tabIndex={0}
-              className={`kchain-mcard${c.spine ? '' : c.node.forkKind === 'fork' ? ' is-fork' : ' is-br'}${String(c.node.id) === String(id) ? ' is-cur' : ''}`}
-              style={{ left: c.x, top: c.y }}
-              data-id={String(c.node.id)}
-              title="在主区打开这条任务"
-              onClick={() => onOpen(c.node)}
-              onKeyDown={(e) => { if (e.key === 'Enter') onOpen(c.node); }}
-            >
-              <div className="kchain-mr mono">#{c.node.id} · R{c.node.round ?? 1} · {kindLabelOf(c.node.forkKind, c.spine ? 0 : 1)}</div>
-              <div className="kchain-me" title={String(c.node.excerpt || '')}>{String(c.node.excerpt || '')}</div>
-            </div>
-          ))}
-          {map.tail ? (
-            <div className="kchain-mcard kchain-mtail" style={{ left: map.tail.x, top: map.tail.y }}>
-              <div className="kchain-mr mono">R{map.tail.fromRound} → R{map.tail.toRound}</div>
-              <div className="kchain-me">+{map.tail.hidden} 轮线性延续</div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="kchain-panel">
       <div className="kchain-head">
@@ -449,7 +405,15 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
               {!rows.length ? <div className="pad muted">没有命中的节点</div> : null}
             </div>
           ) : null}
-          {sub === 'map' ? renderMap() : null}
+          {sub === 'map' ? (
+            <ChainTreeCanvasView
+              tree={tree}
+              activeId={String(id)}
+              collapsed={mapCollapsed}
+              onOpen={onOpen}
+              onCollapseChange={setMapCollapsed}
+            />
+          ) : null}
         </>
       ) : null}
     </div>

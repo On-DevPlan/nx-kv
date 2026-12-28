@@ -1,4 +1,4 @@
-// 任务链两视图的纯口径（#401 建、#403 收敛）：主干识别、可见行构建、按 id 定位。
+// 任务链树视图纯口径（#401 建、#403/#404 收敛）：主干识别、可见行构建、按 id 定位。
 // 数据边界是 ChainTreeNode（/api/localtasks/chain 的 tree 字段），全部纯函数——
 // 组件只管渲染，口径改动在这里测。
 import type { ChainTreeNode } from '../dir/task-utils.js';
@@ -126,73 +126,3 @@ export function kindLabelOf(forkKind: string | undefined, depth: number): string
   return linkLabelOf(k) || k;
 }
 
-/** 谱系图的一张卡：主干卡横排，每张主干卡的非 feedback 子节点挂其上方。 */
-export interface MapCard {
-  node: ChainTreeNode;
-  x: number;
-  y: number;
-  spine: boolean;
-}
-
-/** 谱系图布局常量（卡片 118×~44，列距 132，旁支行距 62）。 */
-const MAP_COL_W = 132;
-const MAP_SIDE_H = 62;
-const MAP_SPINE_Y = 84;
-const MAP_X0 = 12;
-
-export interface MapLayout {
-  cards: MapCard[];
-  /** SVG 连线（主干间走 spine 粗线） */
-  edges: Array<{ from: MapCard; to: MapCard; spine: boolean }>;
-  /** 主干线性延续胶囊（+N 轮），null = 没截断 */
-  tail: { x: number; y: number; fromRound: number; toRound: number; hidden: number } | null;
-  width: number;
-  height: number;
-}
-
-/**
- * 谱系图：主干压缩为前 12 张卡，其余轮次折叠成「+N 轮线性延续」胶囊——
- * 40+ 轮全画会横向溢出几百屏，分叉总览只需要看清「哪里分了叉」。
- */
-export function layoutMap(tree: ChainTreeNode, spine: Set<string>, maxSpine = 12): MapLayout {
-  const spineNodes: ChainTreeNode[] = [];
-  const walk = (n: ChainTreeNode): void => {
-    spineNodes.push(n);
-    for (const c of n.children || []) if (c.forkKind === 'feedback') walk(c);
-  };
-  walk(tree);
-  const shown = spineNodes.slice(0, maxSpine);
-  const cards: MapCard[] = [];
-  const cardOf = new Map<string, MapCard>();
-  shown.forEach((n, i) => {
-    const card: MapCard = { node: n, x: MAP_X0 + i * MAP_COL_W, y: MAP_SPINE_Y, spine: true };
-    cards.push(card);
-    cardOf.set(String(n.id), card);
-    (n.children || [])
-      .filter((c) => c.forkKind !== 'feedback')
-      .forEach((c, j) => {
-        const side: MapCard = { node: c, x: MAP_X0 + i * MAP_COL_W + 8, y: 12 + j * MAP_SIDE_H, spine: false };
-        cards.push(side);
-        cardOf.set(String(c.id), side);
-      });
-  });
-  const edges = cards.flatMap((card) =>
-    (card.node.children || [])
-      .map((c) => cardOf.get(String(c.id)))
-      .filter((t): t is MapCard => !!t)
-      .map((t) => ({ from: card, to: t, spine: card.spine && t.spine })),
-  );
-  const hidden = spineNodes.length - shown.length;
-  const tail = hidden > 0
-    ? {
-        x: MAP_X0 + shown.length * MAP_COL_W + 8,
-        y: MAP_SPINE_Y,
-        fromRound: Number(shown[shown.length - 1]?.round ?? 0) + 1,
-        toRound: Number(spineNodes[spineNodes.length - 1]?.round ?? 0),
-        hidden,
-      }
-    : null;
-  const width = MAP_X0 + shown.length * MAP_COL_W + 150;
-  const bottomCard = cards.reduce((m, c) => Math.max(m, c.y), 0);
-  return { cards, edges, tail, width, height: Math.max(290, bottomCard + 90) };
-}

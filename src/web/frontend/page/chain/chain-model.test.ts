@@ -1,8 +1,8 @@
-// #401 任务链两视图口径：主干识别、可见行、深层折叠、谱系图布局。
+// #401 任务链树视图口径：主干识别、可见行、深层折叠、kind 标签。
 // 40 轮主干 + 旁支的压测形状对齐 .tool/ui/400 原型（方案 B 定稿）。
 import { describe, expect, it } from 'vitest';
 import {
-  spineIdsOf, buildRows, ancestorsOf, nodeById, kindLabelOf, layoutMap, MAX_DEPTH,
+  spineIdsOf, buildRows, ancestorsOf, nodeById, kindLabelOf, MAX_DEPTH,
 } from './chain-model.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 
@@ -121,29 +121,6 @@ describe('ancestorsOf / nodeById', () => {
     expect(path.map((p) => p.id)).toEqual([1, 2, 3]);
     expect(nodeById(tree, '4')?.id).toBe(4);
     expect(nodeById(tree, '999')).toBeNull();
-  });
-});
-
-describe('layoutMap', () => {
-  it('主干 40 轮截为 12 张卡 + 延续胶囊；旁支卡挂在对应主干列上方', () => {
-    const tree = pressureTree(40, [{ at: 9, kind: 'comment' }]);
-    const spine = spineIdsOf(tree);
-    const map = layoutMap(tree, spine);
-    const spineCards = map.cards.filter((c) => c.spine);
-    expect(spineCards.length).toBe(12);
-    expect(map.tail).not.toBeNull();
-    expect(map.tail!.hidden).toBe(28);
-    expect(map.tail!.toRound).toBe(40);
-    const side = map.cards.find((c) => !c.spine);
-    expect(side).toBeDefined();
-    expect(side!.y).toBeLessThan(spineCards[0]!.y);
-  });
-
-  it('轮次少时无延续胶囊', () => {
-    const tree = pressureTree(4, []);
-    const map = layoutMap(tree, spineIdsOf(tree));
-    expect(map.tail).toBeNull();
-    expect(map.cards.length).toBe(4);
   });
 });
 

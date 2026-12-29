@@ -1,25 +1,9 @@
-// 近期活跃视图的行序：按任务优先级排主题行——待领取 → 已领取 → 已完成 → 已取消 / 草稿。
-// 行内取最高优先级的那条任务，同档任务号大的在前（与任务列表「新的在上」一致）；
-// 没有可见任务的行沉底并保持 buildTree 原有相对序。
+// 近期活跃视图的行序：行内最新一条任务的时间新的在上；同时刻任务号大的在前；
+// 没有可见任务的行沉底保持原序。时间口径与纳行共用 taskActiveMs（task-time.ts）。
 import { isGroupTask } from '../../modules/board/board-view.js';
+import { taskActiveMs } from './task-time.js';
 import type { LocalTask } from '../../types.js';
 import type { SideRow } from './model.js';
-
-const STATUS_RANK: Record<string, number> = {
-  pending: 0,
-  claimed: 1,
-  done: 2,
-  cancelled: 3,
-  plan: 4,
-};
-const MIGRATED_RANK = 5;
-const UNKNOWN_RANK = 6;
-const NO_TASK_RANK = 99;
-
-function taskRank(t: LocalTask): number {
-  if (t.migratedTo) return MIGRATED_RANK;
-  return STATUS_RANK[String(t.status || '')] ?? UNKNOWN_RANK;
-}
 
 /** 与侧栏展开子行同口径取任务：仓库行剔组任务，已删除不进。 */
 function rowTasks(row: SideRow): LocalTask[] {
@@ -29,23 +13,29 @@ function rowTasks(row: SideRow): LocalTask[] {
   return raw.filter((t) => !!t && !t.deletedAt && (row.type === 'board' || !isGroupTask(t)));
 }
 
-function priorityOf(row: SideRow): [number, number] {
-  let rank = NO_TASK_RANK;
+/** 行内最新的那条任务：时间新的优先，同一时刻任务号大的优先。 */
+function latestOf(row: SideRow): { ms: number; id: number } {
+  let ms = 0;
   let id = 0;
   for (const t of rowTasks(row)) {
-    const r = taskRank(t);
+    const m = taskActiveMs(t);
     const n = Number(t.id) || 0;
-    if (r < rank || (r === rank && n > id)) {
-      rank = r;
+    if (m > ms || (m === ms && n > id)) {
+      ms = m;
       id = n;
     }
   }
-  return [rank, id];
+  return { ms, id };
 }
 
 export function sortRecentRows(rows: readonly SideRow[]): SideRow[] {
   return rows
-    .map((row, i) => ({ row, i, p: priorityOf(row) }))
-    .sort((a, b) => a.p[0] - b.p[0] || b.p[1] - a.p[1] || a.i - b.i)
+    .map((row, i) => ({ row, i, t: latestOf(row) }))
+    .sort((a, b) => {
+      // 没有可见任务（或任务都没有时间）的行沉底，保持原相对序
+      if ((a.t.ms > 0) !== (b.t.ms > 0)) return a.t.ms > 0 ? -1 : 1;
+      if (!a.t.ms) return a.i - b.i;
+      return b.t.ms - a.t.ms || b.t.id - a.t.id || a.i - b.i;
+    })
     .map((x) => x.row);
 }

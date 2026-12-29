@@ -3,7 +3,7 @@
 import { badInput, notFound } from '../../../core/errors.js';
 import { sanitizeTaskGoal } from '../../goals/taskgoal.js';
 import { normalizeBlockBy, isReadyToClaim } from '../dag.js';
-import { MAX_TEXT, normalizeSummary, normalizeText } from '../infra/store-io.js';
+import { MAX_TEXT, normalizeSummary, normalizeText, stampNow } from '../infra/store-io.js';
 import { openLocaltaskStore as openStore, topics as topicsRepo, tasks as tasksRepo, links as linksRepo, txw as tx, db } from '../infra/repo/index.js';
 import { normalizeCwd, resolveTaskKey, topicKeyFor } from '../paths.js';
 import { topicKeyOf } from '../../../core/topic-key.js';
@@ -165,7 +165,9 @@ export async function addTask({
     blocksFollowing: !!blocksFollowing,
     forkOf,
     forkKind,
-    createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    // 本地时区戳：与 claimed_at / done_at / feedback 的 createdAt 同一口径
+    // （toISOString 是 UTC 墙上时间，会被 parseStampMs 当成本地时间——新任务看起来老了 8 小时）
+    createdAt: stampNow(),
   };
 
   // 唤醒分两步：先在事务里完成「插入 + 领取标记 + 等待态清理」，提交后才 resolve

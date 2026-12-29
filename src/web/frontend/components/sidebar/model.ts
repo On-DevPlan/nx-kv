@@ -8,6 +8,7 @@
 // 「可见序 = 渲染序」是键盘导航的前提：↑↓ 走的就是这份扁平序。
 import { projectPending, projectClaimed, isPendingRow, isClaimedRow, taskInBoard } from '../../modules/board/board-view.js';
 import { sortRecentRows } from './recent-rank.js';
+import { stampMs, taskActiveMs } from './task-time.js';
 import type { BoardRow, LocalTask, LocalTopic, Prefs, RepoRow } from '../../types.js';
 
 /** 「未分组」区的头行 key（不在 namespaces.items 里的条目落这里；不可重命名/删除） */
@@ -39,21 +40,6 @@ export function nsVisible(prefs: Partial<Prefs>, key: string): boolean {
   const m = prefs.nsVisible;
   if (!m || !(key in m)) return true;
   return m[key] !== false;
-}
-
-/**
- * 一条任务的最近活动时间（epoch ms）：updatedAtMs 与 createdAtMs 取较大者，
- * 再退到可读时间戳（外部数据边界可能只给了字符串）。没有时间 → 0。
- */
-export function taskActiveMs(t: LocalTask | null | undefined): number {
-  if (!t) return 0;
-  const vals: unknown[] = [t.updatedAtMs, t.createdAtMs, t.updatedAt, t.completedAt, t.consumedAt, t.createdAt];
-  let max = 0;
-  for (const v of vals) {
-    if (typeof v === 'string') max = Math.max(max, stampMs(v));
-    else max = Math.max(max, Number(v) || 0);
-  }
-  return max;
 }
 
 /** 近 N 天活跃的行 key 集合（'board:<id>' | 裸仓库 key）；N ≤ 0 视为默认窗口。 */
@@ -166,15 +152,6 @@ const isClaimedBridge = isClaimedRow as unknown as (t: LocalTask) => boolean;
 // 服务端 topic 上有两个真相：`waiting`（僵尸标志已抹平，见 task-view.ts 的 isLiveWaiting）
 // 与 `waitingUntilMs`（毫秒精度截止时刻）。这里只做「取数 / 取最早 / 格式化」，
 // **不自己判定等待是否还活着**——那是后端的事，前端再判一遍必然与它分叉。
-const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
-
-/** `"YYYY-MM-DD HH:mm:ss"`（本地时区）→ epoch ms；解析不了返回 0。 */
-function stampMs(v: unknown): number {
-  const m = STAMP_RE.exec(String(v ?? '').trim());
-  if (!m) return 0;
-  return new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!).getTime();
-}
-
 /** 一个主题的等待截止时刻（epoch ms）；没在等 / 拿不到 → 0。 */
 function topicDeadlineMs(t: LocalTopic | null | undefined): number {
   if (!t || !t.waiting) return 0;

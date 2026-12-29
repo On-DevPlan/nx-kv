@@ -49,6 +49,10 @@ test('有 pending：每个主题一行，含主题名 / key / cwd / 编号 / 标
   assert.equal(rowB.round, 1);
   assert.equal(rowB.ready, true);
   assert.ok(rowB.createdAt, '创建时间在');
+  // 本地时区戳：#298 发现 addTask 曾用 UTC 戳——新任务在 UTC+8 看来老了 8 小时，
+  // 按任务时间排 topic 时永远排不到最上面。
+  const createdMs = new Date(String(rowB.createdAt).replace(' ', 'T')).getTime();
+  assert.ok(Math.abs(Date.now() - createdMs) < 60_000, 'createdAt 应为当前本地时间（非 UTC 戳）');
   assert.ok(rowB.rowId > 0, '全局行主键在');
   assert.equal(b.task.id, 1);
 });

@@ -1,6 +1,7 @@
 // canvas 树图控制器：挂载 canvas 到容器、投影→布局→绘制管线、平移/缩放/命中/折叠/平滑定位（移植 ob-ps link-tree-canvas）。
-import { CanvasRenderer, TOGGLE_DX, TOGGLE_R, type DrawEdge, type DrawNode, type ThemeColors } from './canvas-renderer.js';
+import { CanvasRenderer, type DrawEdge, type DrawNode, type ThemeColors } from './canvas-renderer.js';
 import { layoutTree, toLayoutNode, type LayoutNode, type NodePos } from './tree-layout.js';
+import { boundsWithToggle, edgeAnchors, toggleHitAt } from './layout-orientation.js';
 import {
   centerViewport, defaultViewport, fitViewport, pan, screenToWorld, zoomAt,
   VIEWPORT_CLAMP, type Viewport,
@@ -119,10 +120,7 @@ export class ChainTreeCanvas {
         if (!cp) continue;
         const cs = this.nodeById.get(c.id);
         ed.push({
-          x1: pos.x + pos.w,
-          y1: pos.y + pos.h / 2,
-          x2: cp.x,
-          y2: cp.y + cp.h / 2,
+          ...edgeAnchors(pos, cp),
           isSpine: isSpine && (cs?.forkKind === 'feedback' || cs?.forkKind === 'origin' || !cs?.forkKind),
         });
       }
@@ -176,14 +174,14 @@ export class ChainTreeCanvas {
   private fitToView(): void {
     const w = this.viewW(), h = this.viewH();
     if (!w || !h || !this.positions.size) return;
-    const fit = fitViewport(this.bounds, w, h, 40, TOGGLE_DX + TOGGLE_R);
+    const fit = fitViewport(boundsWithToggle(this.bounds), w, h, 40, 0);
     this.vp.scale = Math.min(VIEWPORT_CLAMP.maxScale, Math.max(this.vp.scale, fit.scale));
     this.centerOnActive();
   }
 
   fit(): void {
     if (!this.canvas || !this.positions.size) return;
-    this.vp = fitViewport(this.bounds, this.canvas.clientWidth, this.canvas.clientHeight, 40, TOGGLE_DX + TOGGLE_R);
+    this.vp = fitViewport(boundsWithToggle(this.bounds), this.canvas.clientWidth, this.canvas.clientHeight, 40, 0);
   }
 
   /**
@@ -233,7 +231,7 @@ export class ChainTreeCanvas {
       const w = screenToWorld(px, py, this.vp);
       const hit = this.hitNode(w.x, w.y);
       this.hoverId = hit;
-      this.canvas!.style.cursor = hit || this.hitToggle(w.x, w.y) ? 'pointer' : 'grab';
+      this.canvas!.style.cursor = hit || this.toggleAt(w.x, w.y) ? 'pointer' : 'grab';
       this.render();
     }
   };
@@ -242,8 +240,10 @@ export class ChainTreeCanvas {
     if (!this.moved && this.drag) {
       const [px, py] = this.pos(e);
       const w = screenToWorld(px, py, this.vp);
-      if (this.hitToggle(w.x, w.y)) {
+      const toggleId = this.toggleAt(w.x, w.y);
+      if (toggleId) {
         this.drag = false;
+        this.toggleNode(toggleId);
         return;
       }
       const hit = this.hitNode(w.x, w.y);
@@ -290,20 +290,21 @@ export class ChainTreeCanvas {
     return null;
   }
 
-  private hitToggle(wx: number, wy: number): boolean {
-    for (const [id, n] of this.positions) {
-      if (!n.hasChildren) continue;
-      const r = Math.max(TOGGLE_R + 3, 6 / this.vp.scale);
-      if (Math.hypot(wx - (n.x + n.w + TOGGLE_DX), wy - (n.y + n.h / 2)) <= r) {
-        const next = new Set(this.collapsed);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        this.collapsed = next;
-        this.cb?.onCollapseChange?.(next);
-        return true;
-      }
-    }
-    return false;
+  /**
+   * 命中的折叠圆钮（节点 id）——**只读**：悬停判光标与点击判定都走这里，
+   * 真正的折叠动作由 toggleNode 执行（悬停不该改状态）。
+   */
+  private toggleAt(wx: number, wy: number): string | null {
+    return toggleHitAt(this.positions.values(), wx, wy, this.vp.scale);
+  }
+
+  /** 折叠 / 展开一个节点，并把新集合回写给 React。 */
+  private toggleNode(id: string): void {
+    const next = new Set(this.collapsed);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.collapsed = next;
+    this.cb?.onCollapseChange?.(next);
   }
 
   private centerOnActive(): void {

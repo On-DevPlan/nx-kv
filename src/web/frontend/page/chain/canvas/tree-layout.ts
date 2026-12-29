@@ -1,15 +1,7 @@
-// 谱系图树布局：自左向右分层，叶子纵向排，父节点垂直居中于子（移植 ob-ps tree-layout）。
+// 谱系图树布局：按 SPEC 的方向分层排布（当前竖向：根在最上、子节点逐层向下）。
+// 同级节点沿 sibling 轴依次排开，父节点在该轴上居中于自己的子节点。
 import type { ChainTreeNode } from '../../dir/task-utils.js';
-
-export const LAYOUT = {
-  nodeW: 200,
-  nodeH: 48,
-  colGap: 54,
-  rowGap: 12,
-  forestGap: 44,
-  padTop: 20,
-  padLeft: 40,
-} as const;
+import { NODE_H, NODE_W, SPEC } from './layout-orientation.js';
 
 export interface LayoutNode {
   id: string;
@@ -48,10 +40,18 @@ export function toLayoutNode(
   };
 }
 
-/** 从左到右分层布局；折叠节点的子树不参与坐标分配，但后代数仍按完整树统计。 */
+/**
+ * 分层布局：深度方向按层号排开，同级方向按叶子槽位依次排开，
+ * 父节点在同级方向上居中于自己的子节点。
+ *
+ * 槽位只分给叶子（无子节点）与被折叠的节点——它们的子树不参与坐标分配，
+ * 但后代数仍按完整树统计。
+ */
 export function layoutTree(roots: LayoutNode[]): LayoutResult {
   const positions = new Map<string, NodePos>();
-  const { nodeW, nodeH, colGap, rowGap, forestGap, padLeft, padTop } = LAYOUT;
+  const { depthAxis, siblingAxis, levelGap, siblingGap, forestGap, padDepth, padSibling } = SPEC;
+  const depthSize = depthAxis === 'x' ? NODE_W : NODE_H;
+  const siblingSize = siblingAxis === 'x' ? NODE_W : NODE_H;
 
   const desc = new Map<string, number>();
   const countDesc = (n: LayoutNode): number => {
@@ -62,25 +62,29 @@ export function layoutTree(roots: LayoutNode[]): LayoutResult {
   };
   for (const r of roots) countDesc(r);
 
-  let leaf = 0;
+  // 同级方向的槽位游标：叶子依次占位，父节点居中于自己的子节点
+  let cursor = padSibling;
+  const siblingPosOf = (p: NodePos): number => (siblingAxis === 'x' ? p.x : p.y);
+
   const assign = (n: LayoutNode, depth: number): NodePos => {
     const hasChildren = n.children.length > 0;
     const isCollapsed = n.collapsed && hasChildren;
-    const x = padLeft + depth * (nodeW + colGap);
-    let y: number;
+    const depthPos = padDepth + depth * (depthSize + levelGap);
+    let siblingPos: number;
     if (!hasChildren || isCollapsed) {
-      y = padTop + leaf * (nodeH + rowGap);
-      leaf++;
+      siblingPos = cursor;
+      cursor += siblingSize + siblingGap;
     } else {
-      const ys = n.children.map((c) => assign(c, depth + 1).y);
-      y = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const kids = n.children.map((c) => assign(c, depth + 1));
+      const vals = kids.map(siblingPosOf);
+      siblingPos = (Math.min(...vals) + Math.max(...vals)) / 2;
     }
     const pos: NodePos = {
       id: n.id,
-      x,
-      y,
-      w: nodeW,
-      h: nodeH,
+      x: depthAxis === 'x' ? depthPos : siblingPos,
+      y: depthAxis === 'x' ? siblingPos : depthPos,
+      w: NODE_W,
+      h: NODE_H,
       depth,
       hasChildren,
       collapsed: isCollapsed,
@@ -90,10 +94,10 @@ export function layoutTree(roots: LayoutNode[]): LayoutResult {
     return pos;
   };
 
-  for (const root of roots) {
+  roots.forEach((root, i) => {
     assign(root, 0);
-    leaf += Math.round(forestGap / (nodeH + rowGap));
-  }
+    if (i < roots.length - 1) cursor += forestGap;
+  });
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of positions.values()) {

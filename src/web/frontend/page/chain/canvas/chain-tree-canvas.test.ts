@@ -1,6 +1,7 @@
 // 谱系图 canvas 树图单测：布局 / 视口 / 折叠 / 渲染快照。
 import { describe, expect, it } from 'vitest';
-import { layoutTree, toLayoutNode, LAYOUT } from './tree-layout.js';
+import { layoutTree, toLayoutNode } from './tree-layout.js';
+import { edgeAnchors, NODE_H, NODE_W, SPEC, toggleCenter, toggleHitAt } from './layout-orientation.js';
 import {
   defaultViewport, screenToWorld, zoomAt, pan, fitViewport, centerViewport, VIEWPORT_CLAMP,
 } from './viewport.js';
@@ -39,21 +40,48 @@ function allIds(tree: ChainTreeNode): string[] {
 }
 
 describe('tree-layout', () => {
-  it('自左向右分层，父节点垂直居中于子，叶子不重叠', () => {
-    // 同深度的兄弟节点 y 至少差 nodeH + rowGap
+  it('竖向分层：根在最上、子节点逐层向下，同层 y 相同，父节点水平居中于子', () => {
     const tree = node(1, [node(2), node(3, [node(4), node(5)])], { forkKind: 'origin' });
     const res = layoutTree([toLayoutNode(tree, new Set())]);
     expect(res.nodes.size).toBe(5);
     const p1 = res.nodes.get('1')!;
     const p2 = res.nodes.get('2')!;
     const p3 = res.nodes.get('3')!;
-    expect(p1.x).toBe(LAYOUT.padLeft);
-    expect(p2.x).toBe(p1.x + LAYOUT.nodeW + LAYOUT.colGap);
-    expect(p3.x).toBe(p2.x);
-    expect(p1.y).toBe((p2.y + p3.y) / 2);
+    expect(p1.y).toBe(SPEC.padDepth);
+    expect(p2.y).toBe(p1.y + NODE_H + SPEC.levelGap);
+    expect(p3.y).toBe(p2.y);
+    expect(p1.x).toBe((p2.x + p3.x) / 2);
     const p4 = res.nodes.get('4')!, p5 = res.nodes.get('5')!;
-    expect(p5.y - p4.y).toBeGreaterThanOrEqual(LAYOUT.nodeH + LAYOUT.rowGap);
-    expect(p3.y).toBe((p4.y + p5.y) / 2);
+    expect(p5.x - p4.x).toBeGreaterThanOrEqual(NODE_W + SPEC.siblingGap);
+    expect(p3.x).toBe((p4.x + p5.x) / 2);
+  });
+
+  it('连线沿深度方向：父卡底边 → 子卡顶边；折叠圆钮挂在父卡下沿', () => {
+    const tree = node(1, [node(2)], { forkKind: 'origin' });
+    const res = layoutTree([toLayoutNode(tree, new Set())]);
+    const p1 = res.nodes.get('1')!;
+    const p2 = res.nodes.get('2')!;
+    const a = edgeAnchors(p1, p2);
+    expect(a.x1).toBe(p1.x + p1.w / 2);
+    expect(a.y1).toBe(p1.y + p1.h);
+    expect(a.x2).toBe(p2.x + p2.w / 2);
+    expect(a.y2).toBe(p2.y);
+    expect(a.y1).toBeLessThan(a.y2);
+    const t = toggleCenter(p1);
+    expect(t.x).toBe(p1.x + p1.w / 2);
+    expect(t.y).toBeGreaterThan(p1.y + p1.h);
+  });
+
+  it('折叠圆钮命中是纯查询：重复问结果不变，不带任何副作用', () => {
+    const tree = node(1, [node(2)], { forkKind: 'origin' });
+    const res = layoutTree([toLayoutNode(tree, new Set())]);
+    const p1 = res.nodes.get('1')!;
+    const c = toggleCenter(p1);
+    expect(toggleHitAt(res.nodes.values(), c.x, c.y, 1)).toBe('1');
+    // 卡片正中不是圆钮
+    expect(toggleHitAt(res.nodes.values(), p1.x + p1.w / 2, p1.y + p1.h / 2, 1)).toBeNull();
+    // 纯函数：再问一次还是同一个（悬停判光标不该顺手折叠）
+    expect(toggleHitAt(res.nodes.values(), c.x, c.y, 1)).toBe('1');
   });
 
   it('折叠节点：子树隐藏，后代数按完整树统计', () => {
@@ -114,6 +142,8 @@ describe('ChainTreeCanvas 快照', () => {
     expect(snap.nodes.find((n) => n.id === '4')!.hasChildren).toBe(true);
     expect(snap.nodes.find((n) => n.id === '4')!.collapsed).toBe(false);
     expect(snap.edges.length).toBe(allIds(tree).length - 1);
+    // 竖向：连线一律自上而下（父卡底边 → 子卡顶边）
+    expect(snap.edges.every((e) => e.y1 < e.y2)).toBe(true);
     expect(allIds(tree).length).toBeGreaterThan(40);
 
     ctrl.setCollapsed(new Set(['4']), tree, '4');

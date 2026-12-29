@@ -14,13 +14,16 @@ import { activeTemplateTextOf, buildPlugins } from '../promptplug/factory.js';
 import type { GetTaskBlock } from '../plugin/gettask.js';
 
 /** compose 的分段元信息（面板「这段是哪来的」的展示标签），交付组装的固定清单。 */
+// 顺序按三链合并后的全局 order（context 10 → round 15 → attachment 20 →
+// timecheck-oncheck 30 → timecheck-ondone 50 → ext 60 → timecheck-onget 65 → ack 70 → getloop 80）。
 export const DELIVERY_SEGMENTS: SegmentMeta[] = [
   { id: 'context', label: '组 / 项目上下文（模板）', traceId: 'delivery' },
-  { id: 'attachment', label: '附件段（清单 / 本地路径）', traceId: 'attach' },
   { id: 'round' },
-  { id: 'timegoal', label: '时间目标启动（介绍 / 每轮怎么做）', traceId: 'goal' },
-  { id: 'doneguard', label: '完成门禁提示（timegoal）', traceId: 'doneguard' },
+  { id: 'attachment', label: '附件段（清单 / 本地路径）', traceId: 'attach' },
+  { id: 'timecheck-oncheck', label: '时间目标检查', traceId: 'timecheck-oncheck' },
+  { id: 'timecheck-ondone', label: '完成门禁提示（timegoal）', traceId: 'timecheck-ondone' },
   { id: 'ext', label: '待领取队列（ext）', traceId: 'ext' },
+  { id: 'timecheck-onget', label: '时间目标启动（介绍 / 每轮怎么做）', traceId: 'timecheck-onget' },
   { id: 'ack', label: 'ack 完成总结提示词', traceId: 'ack' },
   { id: 'getloop', label: '持续 get 指令（项目级）', traceId: 'getloop' },
 ];

@@ -1,6 +1,6 @@
-// timecheck 段（order 30 / check 链，**该链唯一段**）：时间目标进度 + 每轮检查提醒。
+// timecheck-oncheck 段（order 30 / check 链，**该链唯一段**）：时间目标进度 + 每轮检查提醒。
 //
-// #161 用户口径三段化（get 一段介绍 / check 一段进度 / done 一段拦截）——原
+// #161 用户口径三段化（onget 一段介绍 / oncheck 一段进度 / ondone 一段拦截）——原
 // timecheck（壳 {{goal.check}}）与 goalhint（进度行）合并成这一段。判据
 // goal.goalKey（任务级 goal）；目录级目标只有 statusLine 一行。
 import { z } from 'zod';
@@ -54,11 +54,11 @@ const BUILTIN: TemplateText = {
 {{/if}}`,
 };
 
-export class TimecheckPlugin extends PromptPlugin<typeof schema> {
-  readonly id = 'timecheck';
+export class TimecheckOncheckPlugin extends PromptPlugin<typeof schema> {
+  readonly id = 'timecheck-oncheck';
   readonly order = 30;
   readonly group = 'check' as const;
-  readonly tag = 'nx-kv.timecheck';
+  readonly tag = 'nx-kv.timecheck-oncheck';
   readonly label = '时间目标检查';
   readonly dataSchema = schema;
   readonly templates = [BUILTIN];

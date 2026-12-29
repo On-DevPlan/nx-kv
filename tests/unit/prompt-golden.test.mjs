@@ -72,7 +72,7 @@ const taskGoal = {
   statusLine: '',
 };
 // #161：任务级 goal **无自定义 prompt**（goals.prompt 收敛后出厂场景）——
-// timecheck 段的出厂正文（else 分支）就靠这条夹具钉住。
+// timecheck-oncheck 段的出厂正文（else 分支）就靠这条夹具钉住。
 const factoryGoal = {
   name: '交付时限', durationHuman: '2小时', elapsedHuman: '5分钟', remainingHuman: '1小时55分钟',
   elapsedSec: 300, durationSec: 7200, remainingSec: 6900, overtimeSec: 0,

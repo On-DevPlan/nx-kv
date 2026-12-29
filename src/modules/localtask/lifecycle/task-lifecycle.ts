@@ -19,13 +19,13 @@ import {
 import { deriveFeedback } from './feedback.js';
 
 /**
- * 「未到点就想 done」的拦截提示（#90）：模板是 doneguard 插件类的内置正文
+ * 「未到点就想 done」的拦截提示（#90）：模板是 timecheck-ondone 插件类的内置正文
  * （与其余系统段同一套 Handlebars 引擎与 ctx）。渲染失败退回 ''，调用方仍用内置 hint，
  * 门禁本身的业务结果不受模板影响。
  */
 function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; taskText: string; goalKey: string; st: any }): string {
   try {
-    const tpl = activeTemplateOf('doneguard');
+    const tpl = activeTemplateOf('timecheck-ondone');
     const goal = st.goal || {};
     const ctx = taskGoalTemplateCtx({
       taskId,
@@ -37,7 +37,7 @@ function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; ta
       deadline: goal.deadline,
       nowMs: Date.now(),
     });
-    // 只在这一条路径上置真：正常交付渲染时没有这个变量，doneguard 段整段省略
+    // 只在这一条路径上置真：正常交付渲染时没有这个变量，timecheck-ondone 段整段省略
     ctx.goal.blocked = true;
     return String(renderInstruction(tpl, ctx) || '').trim();
   } catch {
@@ -132,7 +132,7 @@ export async function completeTask({ cwd: rawCwd, key: rawKey, id, summary: rawS
     const { taskGoalState, recordTaskCheck } = await import('../../goals/taskgoal.js');
     const st = await taskGoalState({ topicKey: key, taskId: want });
     if (st.hasGoal && !st.reached) {
-      // doneguard 提示模板取不到就退回内置 hint，不挡业务结果。
+      // timecheck-ondone 提示模板取不到就退回内置 hint，不挡业务结果。
       const guard = renderDoneGuard({
         taskId: want,
         taskText: task.text,

@@ -13,7 +13,7 @@ import { externalSegmentOf } from '../external.js';
 import { upsertTemplate } from '../template-store.js';
 
 const input = z.object({
-  /** 段（插件 id，如 timecheck / doneguard） */
+  /** 段（插件 id，如 timecheck-oncheck / timecheck-ondone） */
   segment: z.string().min(1).describe('段（插件 id）'),
   /** 条目 id；缺省 = 新建（复制场景前端先拉原文再不带 id 提交） */
   id: z.string().optional().describe('用户条目 id；缺省新建'),

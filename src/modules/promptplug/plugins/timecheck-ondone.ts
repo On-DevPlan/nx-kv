@@ -1,4 +1,4 @@
-// doneguard 段（order 50 / done 链）：未到点不许 done 的拦截文案。
+// timecheck-ondone 段（order 50 / done 链）：未到点不许 done 的拦截文案。
 //
 // 一个段一个文件：正文就是这个类里的 BUILTIN。
 // 条件渲染（goal.blocked）——时间没到才输出，到了就整段消失。
@@ -30,11 +30,11 @@ done 不是离开倒计时的出口。时间目标要的不是「耗到点」，
 {{/if}}`,
 };
 
-export class DoneguardPlugin extends PromptPlugin<typeof schema> {
-  readonly id = 'doneguard';
+export class TimecheckOndonePlugin extends PromptPlugin<typeof schema> {
+  readonly id = 'timecheck-ondone';
   readonly order = 50;
   readonly group = 'done' as const;
-  readonly tag = 'nx-kv.doneguard';
+  readonly tag = 'nx-kv.timecheck-ondone';
   readonly label = '完成门禁提示（timegoal）';
   readonly dataSchema = schema;
   readonly templates = [BUILTIN];

@@ -89,7 +89,7 @@ test('带时间目标的任务：预览会给出 check 指令，但不启动计�
   assert.match(pre.instruction, /先写测试/, '附加要求也如实渲染');
   assert.ok(!existsSync(goalFile), '预览不得创建 timegoals.json（不起表）');
 
-  const seg = pre.segments.find((s) => s.id === 'goal');
+  const seg = pre.segments.find((s) => s.id === 'timecheck-onget');
   assert.ok(seg, '段落来源里应有一段「任务级 check 指令」');
 });
 

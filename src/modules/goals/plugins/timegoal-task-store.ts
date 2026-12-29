@@ -11,10 +11,8 @@ import { db as ltDb } from '../../localtask/infra/repo/open.js';
 import { nowMs } from '../../../core/db/time.js';
 import * as goalsRepo from '../../localtask/infra/repo/goals.js';
 import {
-  TASK_GOAL_PROMPT_TEMPLATE,
   customGoalPromptOf,
   renderCustomGoalPrompt,
-  renderTaskGoalPrompt,
   taskGoalTemplateCtx,
 } from '../../promptplug/plugins/goal-prompt.js';
 import type { GoalCheckRecord } from '../../promptplug/plugins/goal-prompt.js';
@@ -207,8 +205,8 @@ export async function checkGoalByKey(rawKey: unknown, { summary: rawSummary }: C
     { db: ltDb(), mode: 'IMMEDIATE' }
   );
   // #161：CLI 的「本轮提示词」与 get 交付**同源**——走 promptplug check 链
-  // （timecheck / goalhint 段模板）实时渲染；设置页编辑这些段模板后立即生效。
-  // 自定义 prompt 作为 goal.check 进 seed（timecheck 段的 if 分支输出）。
+  // （timecheck-oncheck 段模板）实时渲染；设置页编辑该段模板后立即生效。
+  // 自定义 prompt 作为 goal.check 进 seed（timecheck-oncheck 段的 if 分支输出）。
   if (payload && payload.hasGoal !== false && payload.goal) {
     payload.promptRendered = await renderGoalChainPrompt(payload);
   }
@@ -216,9 +214,8 @@ export async function checkGoalByKey(rawKey: unknown, { summary: rawSummary }: C
 }
 
 /**
- * check 链渲染（#161）：timecheck / goalhint 段模板按当下 ctx 合并渲染。
- * 链渲染失败（段模板被改坏等）退回出厂指令文本——check 绝不能因为渲染
- * 失败拿不到提示词。
+ * check 链渲染（#161）：timecheck-oncheck 段模板按当下 ctx 合并渲染。
+ * 链渲染失败（段模板被改坏等）返回空串——旧出厂正文兜底已删除，不吞错也不回退。
  */
 async function renderGoalChainPrompt(payload: Record<string, any>): Promise<string> {
   const seed = {
@@ -228,8 +225,7 @@ async function renderGoalChainPrompt(payload: Record<string, any>): Promise<stri
   try {
     return (await compose({ plugins: buildPlugins('check'), group: 'check', seed })).trim();
   } catch {
-    // 段模板被改坏时退回出厂指令文本（TASK_GOAL_PROMPT_TEMPLATE 显式引用）
-    return renderTaskGoalPrompt({ task: seed.task, goal: seed.goal }, TASK_GOAL_PROMPT_TEMPLATE);
+    return '';
   }
 }
 
@@ -314,7 +310,7 @@ function applyGoalCheck(conn: any, row: any, parsed: { topicKey: string; seq: nu
     check: { summary, at: checkedAt, count: totalChecks },
     history,
   });
-  // #161：出厂正文已搬进 timecheck 段模板——goals.prompt 只存用户自定义；
+  // #161：出厂正文已搬进 timecheck-oncheck 段模板——goals.prompt 只存用户自定义；
   // 自定义的实时渲染先算好（会作为 goal.check 进链渲染的 seed）。
   const promptTemplate = customGoalPromptOf(row.prompt);
   return {

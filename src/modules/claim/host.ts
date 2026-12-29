@@ -159,7 +159,7 @@ export async function buildTaskDelivery(
     const groupCtx = await readGroupContext(cwd as string, { board: boardMark });
 
     // ── 插件化组装（promptplug）：宿主完成领域取数，插件 data() 做同步变换 ──
-    // 任务级 goal → 完整 check 指令；目录级 goal → 状态行（二者都进 timecheck 段）。
+    // 任务级 goal → 完整 check 指令；目录级 goal → 状态行（二者都进 timecheck-oncheck 段）。
     const goalCheck = taskGoalCtx ? taskGoalCtx.prompt : null;
     const goalStatus = !taskGoalCtx && goal
       ? `〔时间目标「${goal.name || ''}」${goal.remainingHuman || ''}〕`

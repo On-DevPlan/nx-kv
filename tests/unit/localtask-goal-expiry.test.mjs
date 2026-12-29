@@ -200,14 +200,14 @@ test('check 指令带 {{goal.prompt}}：prompt 原文逐字嵌入（防漂移契
 
   const r = await waitForTask({ cwd: dir, summary: 's', timeoutSec: 5, open: false });
 
-  // #152 起模板正文固定在插件类里（timecheck 段的 goal.check 就是这份 check 指令）；
+  // #152 起模板正文固定在插件类里（timecheck-oncheck 段的 goal.check 就是这份 check 指令）；
   // 核心契约不变——prompt 原文逐字进交付，且只渲染一遍
   // （prompt 里的 {{字面}} / {{goal.name}} 不会被二次展开）。
   assert.ok(
     r.instruction.includes('根指令：含 {{字面}} 与 {{goal.name}} 的原文'),
     '单遍渲染：prompt 里的 {{...}} 与段落标记逐字原样，不再展开'
   );
-  assert.match(r.instruction, /<nx-kv\.timecheck>/, '默认 XML 模式：check 指令进独立区块');
+  assert.match(r.instruction, /<nx-kv\.timecheck-oncheck>/, '默认 XML 模式：check 指令进独立区块');
 });
 
 test('goal 已到点：instruction 显示已到点（信息性），领取不受影响', async () => {

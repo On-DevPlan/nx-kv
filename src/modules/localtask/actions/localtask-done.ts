@@ -26,7 +26,7 @@ export class LocaltaskDoneAction extends ActionBase<typeof input> {
     output: doneView,
     render: (d: any) => {
       if (d.status === 'blocked') {
-        // #90：未到点的拦截文案来自可配置的 doneguard 模板（d.guard）；模板空/渲染失败
+        // #90：未到点的拦截文案来自可配置的 timecheck-ondone 模板（d.guard）；模板空/渲染失败
         // 才退回内置 hint 的一行式兜底。
         if (d.reason === 'not_claimed') return `[blocked] 任务 #${d.id} 暂不能标完成：${d.hint}`;
         const head: any = `时间未到（剩 ${d.remainingHuman || Math.round((d.remainingSec || 0) / 60) + ' 分钟'}，截止 ${d.deadline}）`;

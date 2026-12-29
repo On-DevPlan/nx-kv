@@ -51,11 +51,11 @@ test('prompt.registry：按时机分组、链内按 order 升序、fields 由 sc
   );
   assert.ok(context.varScope.includes('task'), 'seed 段每段都能用');
 
-  const timecheck = d.plugins.find((p) => p.id === 'timecheck');
-  assert.equal(timecheck.group, 'check');
+  const oncheck = d.plugins.find((p) => p.id === 'timecheck-oncheck');
+  assert.equal(oncheck.group, 'check');
   // goal 本来就是 seed 段（宿主传的），所以它不额外引入任何非 seed 段
   assert.deepEqual(
-    timecheck.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params'].includes(s)),
+    oncheck.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params'].includes(s)),
     [],
     '只消费 seed，不暴露别的段',
   );

@@ -1,11 +1,8 @@
-// 任务级 timegoal 的提示词模板（任务 #87）——**领取交付**与**每轮 check** 的同源代码。
-// 模板正文归提示词模板体系：taskgoal-store（领取路径）与 timegoal-task-store
-// （check 路径）作为 goals 域宿主从这里取用，依赖方向单一（goals → promptplug），
-// 两边变量口径永远一致。
-//
-// goals.prompt 落库的是**模板原文**（占位符保留），渲染发生在：
-//   - 领取交付：用「领取那一刻」的 ctx；
-//   - 每轮 check：用「当下」的 ctx 重新渲染——每轮都拿到实时时间目标与**任务实时原文**。
+// 任务级 timegoal 的模板 ctx 与自定义 prompt 渲染工具（任务 #87）。
+// 出厂正文已统一归 promptplug 的 timecheck-onget / timecheck-oncheck /
+// timecheck-ondone 三段（正文进代码，设置页可编辑）；本文件只负责给 goals 域
+// 宿主（taskgoal-store / timegoal-task-store）与任务生命周期提供一致的 ctx 构造，
+// 以及 goals.prompt 中**用户自定义**部分的实时渲染。
 //
 // 可用占位符（Handlebars）：{{task.id}} {{task.text}} / {{goal.goalKey}}
 // {{goal.durationHuman}} {{goal.durationSec}} {{goal.startedAt}} {{goal.deadline}}
@@ -13,19 +10,6 @@
 // {{goal.overtimeSec}} {{goal.reached}} {{goal.extra}} / {{check.summary}} {{check.at}}
 // {{check.count}}（仅 check 渲染时）
 import { formatDuration, renderInstruction } from '../../../core/instruction-template.js';
-
-export const TASK_GOAL_PROMPT_TEMPLATE = [
-  '本任务带时间目标（领取即计时，持续 {{goal.durationHuman}}）。',
-  '把剩余时间当成质量预算，而不是等着被消耗的倒计时。',
-  '- 每轮推进先执行：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"',
-  '- 每轮派独立 sub agent 按 10 分制评审（功能 3 / 验证 3 / 清理 2 / 遗留 2）；低于 9 分，把扣分项当下一轮路线图。',
-  '- 时间未到不得标记完成。「等待到点」「已全部完成」不是进度，是空转——换一个角度继续，不允许 sleep 空转，不允许放弃问题。',
-  '- check 返回 reached:true 且最终评审达标后，才允许：nx-kv localtask done --id {{task.id}} --summary "<完成总结>"',
-  '{{#if goal.extra}}',
-  '附加要求（发布方）：',
-  '{{goal.extra}}',
-  '{{/if}}',
-].join('\n');
 
 /** 戳（本地时间字符串）→ epoch ms。 */
 export function stampMsOf(v: unknown): number {
@@ -115,24 +99,13 @@ export function taskGoalTemplateCtx({ taskId, taskText, goalKey, durationSec, ex
   };
 }
 
-/** 渲染模板；模板坏了就退回原文（check 绝不能因为渲染失败拿不到提示词）。 */
-export function renderTaskGoalPrompt(ctx: unknown, template: unknown = TASK_GOAL_PROMPT_TEMPLATE): string {
-  const src = String(template || '').trim() ? template : TASK_GOAL_PROMPT_TEMPLATE;
-  try {
-    return renderInstruction(src, ctx);
-  } catch {
-    return src as string;
-  }
-}
+// ── #161：出厂正文已搬进 timecheck-oncheck 段模板（promptplug），goals.prompt 只存「用户自定义」──
+// 没有自定义时返回 ''，正文完全由 timecheck-* 段模板接管。
 
-// ── #161：出厂正文已搬进 timecheck 段模板（promptplug），goals.prompt 只存「用户自定义」──
-// 旧 goal 行里存的出厂原文不再视为自定义——否则段模板编辑会被 goal.check 双层遮住、
-// 对旧行永远失效。出厂原文 → 走段模板。
-
-/** 落库的 goals.prompt 里「用户自定义」的部分：空 / 出厂原文 → ''（正文走 timecheck 段模板）。 */
+/** 落库的 goals.prompt 里「用户自定义」的部分：空 / 全空白 → ''（正文走 timecheck-* 段模板）。 */
 export function customGoalPromptOf(v: unknown): string {
   const s = String(v ?? '').trim();
-  return s && s !== TASK_GOAL_PROMPT_TEMPLATE.trim() ? String(v) : '';
+  return s ? String(v) : '';
 }
 
 /** 只渲染用户自定义 prompt（没有 → ''；渲染失败退回原文——自定义是发布方的硬要求，宁可原文也不吞）。 */

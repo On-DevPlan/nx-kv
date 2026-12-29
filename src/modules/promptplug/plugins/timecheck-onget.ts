@@ -1,5 +1,5 @@
-// timegoal 段（order 65 / get 链）：时间目标**启动介绍**（#161 用户口径三段化——
-// get 一段介绍、check 一段进度、done 一段拦截）。
+// timecheck-onget 段（order 65 / get 链）：时间目标**启动介绍**（#161 用户口径三段化——
+// onget 一段介绍、oncheck 一段进度、ondone 一段拦截）。
 //
 // 一个段一个文件：正文就是这个类里的 BUILTIN。出厂指令完整写在正文里（所见即所得）；
 // goal.check 只装用户自定义 prompt（timegoal set/update --prompt），有值时整体替换。
@@ -33,11 +33,11 @@ const BUILTIN: TemplateText = {
 {{/if}}{{/if}}`,
 };
 
-export class TimegoalPlugin extends PromptPlugin<typeof schema> {
-  readonly id = 'timegoal';
+export class TimecheckOngetPlugin extends PromptPlugin<typeof schema> {
+  readonly id = 'timecheck-onget';
   readonly order = 65;
   readonly group = 'get' as const;
-  readonly tag = 'nx-kv.timegoal';
+  readonly tag = 'nx-kv.timecheck-onget';
   readonly label = '时间目标启动';
   readonly dataSchema = schema;
   readonly templates = [BUILTIN];

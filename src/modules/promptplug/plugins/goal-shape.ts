@@ -1,4 +1,4 @@
-// 时间目标 / 当前任务 的共享 shape（timecheck · goalhint · doneguard · ack 共用）。
+// 时间目标 / 当前任务 的共享 shape（timecheck-onget · timecheck-oncheck · timecheck-ondone · ack 共用）。
 //
 // 每个字段的 .describe() 就是设置页变量目录显示的含义（schema-bridge 读它当 label），
 // 所以中文说明必须写在这里——别再单独维护一份变量表。

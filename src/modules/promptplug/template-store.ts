@@ -168,12 +168,39 @@ function importLegacyFile(db: DbApi): void {
   }
 }
 
+/** 段改名后的旧键 → 新键（用户自定义模板保留，旧键删除）。 */
+const RENAMED_SEGMENTS: readonly (readonly [string, string])[] = [
+  ['timegoal', 'timecheck-onget'],
+  ['timecheck', 'timecheck-oncheck'],
+  ['doneguard', 'timecheck-ondone'],
+];
+
+/** 旧段键搬新段键：新键已有值时保留新键，旧键一律删除（幂等）。 */
+function migrateRenamedSegments(db: DbApi): void {
+  const pending = RENAMED_SEGMENTS.filter(([from]) => readSettingRaw(db, segmentKey(from)) !== undefined);
+  if (!pending.length) return;
+  tx(
+    (conn) => {
+      for (const [from, to] of pending) {
+        const oldRaw = readSettingRaw(conn, segmentKey(from));
+        if (oldRaw && typeof oldRaw === 'object' && readSettingRaw(conn, segmentKey(to)) === undefined) {
+          writeSegment(to, normalizeSegment(oldRaw).seg, conn);
+        }
+        deleteSettingRaw(conn, segmentKey(from));
+      }
+    },
+    { db, mode: 'IMMEDIATE' },
+  );
+}
+
 /** 首次读写某段之前跑一次迁移（按库路径记账，失败不记账）。 */
 function ensureMigrated(db: DbApi): void {
   const path = dbPath();
   if (migratedFor === path) return;
   // 整份键比裸文件新：先摊它；摊到了就不再碰裸文件（避免用旧数据盖掉新数据）。
   if (!splitWholeStoreKey(db)) importLegacyFile(db);
+  // 摊完可能落下旧段名，紧接着统一搬到新段键。
+  migrateRenamedSegments(db);
   migratedFor = path;
 }
 

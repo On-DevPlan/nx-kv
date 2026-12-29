@@ -67,7 +67,7 @@ export async function ensureTaskGoal(p: EnsureTaskGoalParams = {}): Promise<Reco
     return null;
   }
   const goalKey = taskGoalKey(topicKey, taskId);
-  // #161：出厂指令正文在 timecheck 段模板（所见即所得，设置页可编辑）；goals.prompt 只存
+  // #161：出厂指令正文在 timecheck-oncheck 段模板（所见即所得，设置页可编辑）；goals.prompt 只存
   // **用户自定义**——落库出厂原文会让「段模板编辑」对这些行永远失效（被 goal.check 双层遮住）。
   const promptTemplate = '';
   const r = await startTaskGoal({
@@ -101,7 +101,7 @@ export async function ensureTaskGoal(p: EnsureTaskGoalParams = {}): Promise<Reco
     promptTemplate: customGoalPromptOf(g.prompt),
     goalKey: g.key || goalKey,
     durationSec: g.durationSec || durationSec,
-    // check 段（进度行）与 doneguard 段在 get 交付里也渲染——时间量 / check 历史按领取当下补齐
+    // timecheck-oncheck 段（进度行）与 timecheck-ondone 段在 get 交付里也渲染——时间量 / check 历史按领取当下补齐
     elapsedSec: ctx.goal.elapsedSec,
     remainingSec: ctx.goal.remainingSec,
     sinceLastCheckSec: ctx.goal.sinceLastCheckSec,
@@ -162,7 +162,7 @@ export async function previewTaskGoal({ topicKey, taskId, name, timegoal, text }
       started: true,
     };
   }
-  // #161：出厂正文在 timecheck 段模板里——未起表的预览不需要 ctx（prompt 恒空）
+  // #161：出厂正文在 timecheck-oncheck 段模板里——未起表的预览不需要 ctx（prompt 恒空）
   return {
     name: name || `任务 #${taskId}`,
     deadline: '',

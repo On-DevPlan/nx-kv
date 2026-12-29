@@ -19,9 +19,9 @@ import { ExtPlugin } from './plugins/ext.js';
 import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
 import { RoundPlugin } from './plugins/round.js';
-import { DoneguardPlugin } from './plugins/doneguard.js';
-import { TimecheckPlugin } from './plugins/goalhint.js';
-import { TimegoalPlugin } from './plugins/timecheck.js';
+import { TimecheckOndonePlugin } from './plugins/timecheck-ondone.js';
+import { TimecheckOncheckPlugin } from './plugins/timecheck-oncheck.js';
+import { TimecheckOngetPlugin } from './plugins/timecheck-onget.js';
 
 /** 插件类（构造签名不统一：有的只吃模板，有的还要宿主 deps）。 */
 type PluginCtor = new (template: string, deps?: any) => AnyPromptPlugin;
@@ -34,9 +34,9 @@ export const PLUGIN_CLASSES: readonly PluginCtor[] = [
   ContextPlugin,
   AttachmentPlugin,
   RoundPlugin,
-  TimegoalPlugin,
-  TimecheckPlugin,
-  DoneguardPlugin,
+  TimecheckOngetPlugin,
+  TimecheckOncheckPlugin,
+  TimecheckOndonePlugin,
   ExtPlugin,
   AckPlugin,
   GetloopPlugin,

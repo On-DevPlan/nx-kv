@@ -15,9 +15,9 @@ import { GetloopPlugin } from './plugins/getloop.js';
 import { AckPlugin } from './plugins/ack.js';
 import { RoundPlugin } from './plugins/round.js';
 import { LEGACY_ROUNDS_BUILTIN, LEGACY_ROUNDS_SEGMENT } from './plugins/rounds.js';
-import { DoneguardPlugin } from './plugins/doneguard.js';
-import { TimecheckPlugin } from './plugins/goalhint.js';
-import { TimegoalPlugin } from './plugins/timecheck.js';
+import { TimecheckOndonePlugin } from './plugins/timecheck-ondone.js';
+import { TimecheckOncheckPlugin } from './plugins/timecheck-oncheck.js';
+import { TimecheckOngetPlugin } from './plugins/timecheck-onget.js';
 import { varScopeOf as varScopeOfFields } from '../../shared/prompt-plugin.js';
 import { allPluginIds, groupPluginIds, pluginMeta } from './registry.js';
 import { activeTemplateTextOf } from './template-store.js';
@@ -84,14 +84,14 @@ export function buildPlugins(
         new RoundPlugin(text('round')),
         new ExtPlugin(text('ext'), { queueInfo: d.queueInfo }),
         new AckPlugin(text('ack')),
-        new TimegoalPlugin(text('timegoal')),
+        new TimecheckOngetPlugin(text('timecheck-onget')),
         new GetloopPlugin(text('getloop'), { enabled: d.enabled, waitMinutes: d.waitMinutes }),
       ];
     case 'check':
       // #161 三段化：check 链只有这一个段（进度 + 每轮检查提醒）
-      return [new TimecheckPlugin(text('timecheck'))];
+      return [new TimecheckOncheckPlugin(text('timecheck-oncheck'))];
     case 'done':
-      return [new DoneguardPlugin(text('doneguard'))];
+      return [new TimecheckOndonePlugin(text('timecheck-ondone'))];
     default:
       throw new Error(`未知提示词时机：${String(group)}`);
   }

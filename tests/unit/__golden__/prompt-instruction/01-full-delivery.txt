@@ -55,7 +55,7 @@
 
 本机任务队列 + 文档库 + 仓库登记的一体化工具。
 </nx-kv.attachment>
-<nx-kv.timecheck>
+<nx-kv.timecheck-oncheck>
 调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列,列出todo列表. 
 
 〔时间目标〕任务 #216 正在计时：持续 2小时，已过 48分钟（40%），剩余 1小时12分钟。
@@ -80,16 +80,16 @@
 每轮检查：nx-kv timegoal check --task tg_216 --summary "<本轮具体产出与证据>"
 附加要求（发布方）：
 golden 阶段先不做 UI
-</nx-kv.timecheck>
+</nx-kv.timecheck-oncheck>
 <nx-kv.ext>
 本队列（D:/DevProjects/my/github/nx-kv）还有 2 条待领取任务：
   - #217 实现 S2 模板资产化
   - #218 S3 注册表外露
 先完成当前任务，再领取下一条；不要因为后面还有活就提前收尾或分心。
 </nx-kv.ext>
-<nx-kv.timegoal>
+<nx-kv.timecheck-onget>
 〔时间目标〕每轮推进先跑 nx-kv timegoal check --task tg_216 --summary "<本轮现状>"；到点后再 localtask done。
-</nx-kv.timegoal>
+</nx-kv.timecheck-onget>
 <nx-kv.ack>
 完成之后必须调用 nx-kv localtask done --id 216 --summary "<完成总结>" 汇报结果。
 </nx-kv.ack>

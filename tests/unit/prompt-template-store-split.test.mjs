@@ -30,26 +30,27 @@ const { segmentTemplatesOf, upsertTemplate, segmentKey, WHOLE_STORE_KEY } = awai
   '../../src/modules/promptplug/template-store.js'
 );
 
-test('整份键 → 按段键：拆开、删旧键、脏条目仍被丢', () => {
+test('整份键 → 按段键 + 旧段名搬新段键：拆开、删旧键、脏条目仍被丢', () => {
   const ack = segmentTemplatesOf('ack');
   assert.equal(ack.activeId, 'u_a');
   assert.equal(ack.items[0].text, 'ack 正文');
 
-  const check = segmentTemplatesOf('timecheck');
+  const check = segmentTemplatesOf('timecheck-oncheck');
   assert.equal(check.items.length, 1, 'id=builtin 的脏条目仍不收');
   assert.equal(check.items[0].text, 'check 正文');
 
   const db = openStore();
   assert.ok(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('ack') }), 'ack 应已有独立键');
-  assert.ok(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('timecheck') }), 'timecheck 应已有独立键');
+  assert.ok(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('timecheck-oncheck') }), '新段键应已有独立值');
+  assert.equal(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('timecheck') }), null, '旧段键应已删除');
   assert.equal(db.get('SELECT value FROM settings WHERE key = :k', { k: WHOLE_STORE_KEY }), null, '整份键应已删除');
 });
 
-test('拆完之后只动自己那一段：写 ack 不影响 timecheck', () => {
+test('拆完之后只动自己那一段：写 ack 不影响 timecheck-oncheck', () => {
   upsertTemplate({ segment: 'ack', name: 'ack 新版', text: 'ack 新正文' });
   const db = openStore();
   assert.equal(
-    JSON.parse(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('timecheck') }).value).items[0].text,
+    JSON.parse(db.get('SELECT value FROM settings WHERE key = :k', { k: segmentKey('timecheck-oncheck') }).value).items[0].text,
     'check 正文',
   );
 });

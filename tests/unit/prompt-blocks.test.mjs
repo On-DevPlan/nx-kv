@@ -37,7 +37,7 @@ const makeCompose = (overrides = {}, deps = {}, seed = {}) => {
   return compose({ plugins, group: 'get', seed, mode: deps.mode ?? 'xml' });
 };
 
-test('get 链：七段（context / attachment / round / ext / ack / timegoal / getloop），链内按 order 升序', () => {
+test('get 链：七段（context / attachment / round / ext / ack / timecheck-onget / getloop），链内按 order 升序', () => {
   const ids = buildPlugins('get').map((p) => p.id);
   assert.deepEqual(ids, [
     'context',
@@ -45,15 +45,15 @@ test('get 链：七段（context / attachment / round / ext / ack / timegoal / g
     'round',
     'ext',
     'ack',
-    'timegoal',
+    'timecheck-onget',
     'getloop',
   ]);
   for (const id of ids) {
     assert.ok(builtinTpl(id).trim(), `${id} 的内置模板不能为空`);
   }
-  // #161 三段化：timegoal 启动介绍在 get 链；check / done 各只有一段
-  assert.deepEqual(buildPlugins('check').map((p) => p.id), ['timecheck']);
-  assert.deepEqual(buildPlugins('done').map((p) => p.id), ['doneguard']);
+  // 三段化：onget 启动介绍 / oncheck 每轮检查 / ondone 完成门禁，各链一段
+  assert.deepEqual(buildPlugins('check').map((p) => p.id), ['timecheck-oncheck']);
+  assert.deepEqual(buildPlugins('done').map((p) => p.id), ['timecheck-ondone']);
   assert.equal(new Set(PLUGIN_IDS).size, PLUGIN_IDS.length, '插件 id 全局唯一');
 });
 

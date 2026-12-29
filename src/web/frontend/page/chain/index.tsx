@@ -357,9 +357,6 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
 
   return (
     <div className="kchain-panel">
-      <div className="kchain-head">
-        任务链 <span className="mono">#{id}</span>
-      </div>
       {err ? <div className="pad muted">任务链读取失败：{err}</div> : null}
       {!err && loading && !tree ? <div className="pad muted">载入中…</div> : null}
       {!err && !loading && !tree ? <div className="pad muted">这条任务还没有链</div> : null}

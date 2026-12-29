@@ -5,13 +5,14 @@ import type {
   EntryView,
   NxkvPlugin,
   PluginContext,
+  PluginTopicInfo,
   PretaskContext,
   PretaskDraft,
 } from '@nx-kv/plugin-sdk';
 import { badInput, notFound } from '../../core/errors.js';
 import { db } from './repo/db.js';
 import { allState, setState, stateOf } from './repo/state.js';
-import { allHiddenHooks, setHiddenHook } from './repo/hooks.js';
+import { allHiddenHooks, HOOK_LOCAL_ID_RE, setHiddenHook } from './repo/hooks.js';
 import {
   defaultOfScope,
   rowsOfScope,
@@ -40,9 +41,9 @@ export interface PluginSummary {
   clientUrl: string;
   styleUrl: string;
   error: string;
-  /** 该插件注册的 hook UI 点位（服务端可枚举的 dock / toolbar；sidebar 由前端注册表补）。 */
+  /** 该插件注册的 hook UI 点位（服务端可枚举的 dock / toolbar / pretask；sidebar 由前端注册表补）。 */
   hooks?: PluginHookSummary[];
-  /** 被用户隐藏的 hook 点位 key（sidebar:<id> / dock:<localId> / toolbar:<localId>）。 */
+  /** 被用户隐藏的 hook 点位 key（sidebar:<id> / dock:<localId> / toolbar:<localId> / pretask:<localId>）。 */
   hiddenHooks?: string[];
   /** 外部插件（plugin add / 环境变量登记）；设置页可标注来源。 */
   external?: boolean;
@@ -77,15 +78,44 @@ export interface PluginSummary {
 /** 插件注册的一个 hook UI 点位（设置 → 插件里逐项开关）。 */
 export interface PluginHookSummary {
   key: string;
-  kind: 'sidebar' | 'dock' | 'toolbar';
+  kind: 'sidebar' | 'dock' | 'toolbar' | 'pretask';
   label: string;
   /** toolbar 动作出现的工具区；其它 kind 为空。 */
   scopes?: string[];
 }
 
-/** 枚举插件 server 侧声明的 hook 点位（dock / toolbar）；单个声明失败不影响列表。 */
+/** 枚举 pretask 入口点位（新建页下拉 / 入口页）。空 ctx 之外补 repo / group 页性质，
+ *  覆盖只在具体页面声明的入口（如 dir-annotate 的空定位返回 []）。 */
+async function pretaskHooksOf(plugin: NxkvPlugin): Promise<PluginHookSummary[]> {
+  if (typeof plugin.entries !== 'function') return [];
+  const probeTopic = (kind: 'repo' | 'group'): PluginTopicInfo => ({
+    key: '', name: '', kind, cwd: '', repoKey: '', groupKey: '',
+  });
+  const probes: PretaskContext[] = [{}, { topic: probeTopic('repo') }, { topic: probeTopic('group') }];
+  const seen = new Map<string, PluginHookSummary>();
+  for (const probe of probes) {
+    try {
+      const list = await plugin.entries(contextOf(plugin, probe));
+      for (const entry of Array.isArray(list) ? list : []) {
+        const id = String(entry?.id || '').trim();
+        const prefix = `${plugin.id}:`;
+        if (!id.startsWith(prefix)) continue;
+        const localId = id.slice(prefix.length);
+        if (!HOOK_LOCAL_ID_RE.test(localId)) continue;
+        const key = `pretask:${localId}`;
+        if (seen.has(key)) continue;
+        seen.set(key, { key, kind: 'pretask', label: String(entry?.label || localId) });
+      }
+    } catch {
+      /* fail-open：声明坏了不拦插件列表 */
+    }
+  }
+  return [...seen.values()];
+}
+
+/** 枚举插件 server 侧声明的 hook 点位（pretask / dock / toolbar）；单个声明失败不影响列表。 */
 async function hooksOf(plugin: NxkvPlugin): Promise<PluginHookSummary[]> {
-  const hooks: PluginHookSummary[] = [];
+  const hooks: PluginHookSummary[] = await pretaskHooksOf(plugin);
   const ctx = contextOf(plugin, {});
   if (typeof plugin.gettask === 'function') {
     try {
@@ -123,6 +153,8 @@ async function hooksOf(plugin: NxkvPlugin): Promise<PluginHookSummary[]> {
 export interface HostEntry extends EntryView {
   pluginName?: string;
   visible: boolean;
+  /** 被 Hook UI 全局隐藏（pretask:<localId>）；与按 scope 的 visible 正交。 */
+  hookHidden?: boolean;
   sortOrder: number;
 }
 
@@ -386,6 +418,7 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
   const { all = false, ...ctx } = query;
   const scopeKey = scopeKeyOf(ctx);
   const vis = new Map(rowsOfScope(scopeKey).map((r) => [r.entryId, r]));
+  const hiddenMap = allHiddenHooks();
   const pluginOrder = new Map(loaded.filter((l) => l.plugin).map((l) => [l.plugin!.id, Number(l.plugin!.order) || 100]));
   const warnings: string[] = [];
   const collected: HostEntry[] = [];
@@ -407,6 +440,7 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
       warnings.push(`${plugin.id}: ${msgOf(e)}`);
       continue;
     }
+    const hiddenSet = new Set(hiddenMap[plugin.id] || []);
     for (const entry of Array.isArray(list) ? list : []) {
       if (!entry || typeof entry !== 'object') continue;
       if (!entry.id || !String(entry.id).startsWith(`${plugin.id}:`)) {
@@ -417,14 +451,16 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
         warnings.push(`${plugin.id}: 入口 ${entry.id} 的 kind 非法`);
         continue;
       }
+      const hookHidden = hiddenSet.has(`pretask:${String(entry.id).slice(plugin.id.length + 1)}`);
       const row = vis.get(entry.id);
       const visible = row ? row.visible : true;
-      if (!all && !visible) continue;
+      if (!all && (!visible || hookHidden)) continue;
       collected.push({
         ...entry,
         pluginId: plugin.id,
         pluginName: plugin.name,
         visible,
+        ...(hookHidden ? { hookHidden: true } : {}),
         sortOrder: row ? row.sortOrder : Number(entry.order) || 0,
       });
     }
@@ -437,7 +473,7 @@ export async function listEntries(query: EntriesQuery = {}): Promise<EntriesResu
       (Number(a.order) || 0) - (Number(b.order) || 0) ||
       a.id.localeCompare(b.id),
   );
-  const visibleList = collected.filter((e) => e.visible);
+  const visibleList = collected.filter((e) => e.visible && !e.hookHidden);
   // 默认入口（#286）：只有本 scope **显式配置**才算默认，不回落插件声明 / 首个草稿 /
   // 首个可见入口；未配置 = 「＋ 新建页」直接创建空白任务页。配置项被隐藏时视同未配置。
   const scopeDefault = defaultOfScope(scopeKey);

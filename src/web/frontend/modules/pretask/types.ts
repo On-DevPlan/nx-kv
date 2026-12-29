@@ -17,6 +17,8 @@ export interface PretaskEntry {
   ui?: { row?: string; panel?: string };
   panel?: { title?: string };
   visible?: boolean;
+  /** 被设置 → 插件里的 Hook UI 全局隐藏（与本 scope 的 visible 正交）。 */
+  hookHidden?: boolean;
   sortOrder?: number;
 }
 

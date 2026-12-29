@@ -10,7 +10,7 @@ import { registerPluginUi, setEnabledPluginUi, setHiddenPluginHooks } from './re
 /** 插件注册的一个 hook UI 点位（服务端枚举的 dock / toolbar；sidebar 由前端注册表补）。 */
 export interface HostPluginHook {
   key: string;
-  kind: 'sidebar' | 'dock' | 'toolbar';
+  kind: 'sidebar' | 'dock' | 'toolbar' | 'pretask';
   label: string;
   scopes?: string[];
 }

@@ -23,6 +23,8 @@ interface Row {
   pluginName: string;
   kind: 'draft' | 'panel';
   visible: boolean;
+  /** 被设置 → 插件的 Hook UI 全局隐藏（与本 scope 的 visible 无关）。 */
+  hookHidden: boolean;
 }
 
 interface VisibilityPayload {
@@ -65,6 +67,7 @@ export default function PluginVisibilityPanel({ config }: { config?: VisibilityC
             pluginName: e.pluginName || e.pluginId,
             kind: e.kind,
             visible: row ? row.visible : e.visible !== false,
+            hookHidden: e.hookHidden === true,
           };
         });
         const order = new Map((payload.entries || []).map((r) => [r.entryId, r.sortOrder]));
@@ -180,13 +183,17 @@ export default function PluginVisibilityPanel({ config }: { config?: VisibilityC
                       type="radio"
                       name="plugin-vis-default"
                       checked={defaultEntryId === row.entryId}
-                      disabled={!row.visible}
+                      disabled={!row.visible || row.hookHidden}
                       onChange={() => setDefaultEntryId(row.entryId)}
                     />
                     <span className="plugin-vis-name">{row.label}</span>
                     <span className="plugin-vis-kind">{row.kind === 'panel' ? '面板' : '草稿'}</span>
                     <span className="plugin-vis-plugin">{row.pluginName}</span>
-                    {!row.visible ? <span className="plugin-vis-off">已在下方隐藏，不会生效</span> : null}
+                    {row.hookHidden ? (
+                      <span className="plugin-vis-off">已在 Hook UI 隐藏，不会生效</span>
+                    ) : !row.visible ? (
+                      <span className="plugin-vis-off">已在下方隐藏，不会生效</span>
+                    ) : null}
                   </span>
                 </label>
               ))}
@@ -205,12 +212,14 @@ export default function PluginVisibilityPanel({ config }: { config?: VisibilityC
                     <input
                       type="checkbox"
                       checked={row.visible}
+                      disabled={row.hookHidden}
                       onChange={(e) => toggleVisible(row.entryId, e.target.checked)}
                     />
                     <span className="plugin-vis-name">{row.label}</span>
                     <span className="plugin-vis-kind">{row.kind === 'panel' ? '面板' : '草稿'}</span>
                     <span className="plugin-vis-plugin">{row.pluginName}</span>
                     <span className="plugin-vis-id">{row.entryId}</span>
+                    {row.hookHidden ? <span className="plugin-vis-off">已在 Hook UI 隐藏</span> : null}
                   </label>
                   <span className="plugin-vis-move">
                     <button type="button" className="iconbtn" title="上移" disabled={index === 0} onClick={() => move(index, -1)}>

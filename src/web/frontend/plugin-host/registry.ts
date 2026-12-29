@@ -7,7 +7,7 @@ import { PAGE_AREAS } from './slots.js';
 
 const definitions = new Map<string, PluginUiDefinition>();
 const enabledPlugins = new Set<string>();
-/** 插件 hook UI 点位的隐藏表：pluginId → 隐藏的 key 集合（sidebar:<id> / dock:<localId> / toolbar:<localId>）。 */
+/** 插件 hook UI 点位的隐藏表：pluginId → 隐藏的 key 集合（sidebar:<id> / dock:<localId> / toolbar:<localId> / pretask:<localId>）。 */
 const hiddenHooks = new Map<string, Set<string>>();
 const listeners = new Set<() => void>();
 let version = 0;

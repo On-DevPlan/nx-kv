@@ -1,14 +1,15 @@
 // 插件 hook UI 点位的显隐配置：settings 表 `plugin.hiddenHooks`（{ [pluginId]: string[] }）。
 //
 // 只存「被隐藏的 key」；缺省 = 全部显示。点位 key 形如 sidebar:manage / dock:requirements /
-// toolbar:claim，由宿主在读取注册表 / 声明时拼出来。
+// toolbar:claim / pretask:ref，由宿主在读取注册表 / 声明时拼出来。
 import { readSettingRaw, writeSettingRaw } from '../../../core/db/settings.js';
 import { badInput } from '../../../core/errors.js';
 import { db, txw } from './db.js';
 import type { DbApi } from '../../../core/db/driver.js';
 
 const KEY = 'plugin.hiddenHooks';
-const HOOK_RE = /^(?:sidebar|dock|toolbar):[A-Za-z0-9][\w-]{0,99}$/;
+const HOOK_RE = /^(?:sidebar|dock|toolbar|pretask):[A-Za-z0-9][\w-]{0,99}$/;
+export const HOOK_LOCAL_ID_RE = /^[A-Za-z0-9][\w-]{0,99}$/;
 const MAX_HIDDEN_PER_PLUGIN = 200;
 
 /** 归一化：非对象 / 非法 key 直接丢弃，脏数据不炸读取。 */

@@ -42,6 +42,7 @@ const HOOK_KIND_LABEL: Record<string, string> = {
   sidebar: '左下角设置页',
   dock: '编辑页 dock',
   toolbar: '工具栏动作',
+  pretask: '新建页入口',
 };
 
 const HOOK_SCOPE_LABEL: Record<string, string> = {

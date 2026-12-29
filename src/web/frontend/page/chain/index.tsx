@@ -14,6 +14,7 @@ import { findGroupTask, findTaskRefByRowId } from '../dir/task-utils.js';
 import { queueAnchorJump } from '../dir/task-anchor.js';
 import { openBesideMain } from '../../workspace.js';
 import { requestAnchorJump } from '../../modules/md/doc-bus.js';
+import { statusTag } from '../../../../shared/task-status.js';
 import {
   buildRows, ancestorsOf, nodeById, kindLabelOf, spineIdsOf, MAX_DEPTH,
 } from './chain-model.js';
@@ -21,14 +22,6 @@ import ChainTreeCanvasView from './canvas/ChainTreeCanvasView.js';
 import type { ChainTreeNode } from '../dir/task-utils.js';
 import type { LocalTopic } from '../../types.js';
 import './chain.css';
-
-const STATUS_DOT: Record<string, string> = {
-  pending: '#8A8F98',
-  claimed: '#C99A2E',
-  done: '#2F6F5E',
-  cancelled: '#C0392B',
-  plan: '#9AA0A8',
-};
 
 /** kind 标签的语义色（评论蓝 / 分支紫；反馈走主色）。 */
 const KIND_CLASS: Record<string, string> = { comment: 'is-comment', fork: 'is-fork' };
@@ -95,10 +88,12 @@ const INDENT_BASE = 9;
 const ChainRowView = memo(function ChainRowView({
   node, depth, indent, hiddenDeep, folded, isCur, onOpen, onToggleFold, onToggleDeep, onLocate, onQuote,
 }: RowProps) {
-  const dot = STATUS_DOT[String(node.status || '')] || '#8A8F98';
   const label = kindLabelOf(node.forkKind, depth);
   const kc = KIND_CLASS[String(node.forkKind || '')] || '';
   const anchor = node.anchor || null;
+  // #407：状态点删了，状态信息只留在 title 提示里（无色表达，不加任何彩色元素）。
+  const statusText = statusTag(node.status);
+  const rowTitle = isCur ? '当前任务（主区正在看这条）' : '在主区打开这条任务';
   return (
     <div>
       <div
@@ -110,7 +105,7 @@ const ChainRowView = memo(function ChainRowView({
           ['--kd' as string]: `${INDENT_BASE + (indent - 1) * INDENT_STEP}px`,
         }}
         data-id={String(node.id)}
-        title={isCur ? '当前任务（主区正在看这条）' : '在主区打开这条任务'}
+        title={statusText ? `${statusText} · ${rowTitle}` : rowTitle}
         onClick={() => onOpen(node)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') onOpen(node);
@@ -152,7 +147,6 @@ const ChainRowView = memo(function ChainRowView({
                 +{hiddenDeep} 深层
               </button>
             ) : null}
-            <span className="dot" style={{ background: dot }} aria-hidden />
           </span>
         </div>
         <div className="kchain-l2">

@@ -33,9 +33,10 @@
 .kchain-toolrow input:focus{border-color:var(--mdw-accent-line,#B7D4C8);background:#fff}
 
 /* 树视图（#405 重做，参考 #398 方案 C 的节点解剖）：一行两段——
-   上段 = 元信息（折叠钮 / 类型 / 编号 / 轮次 / 深层胶囊 / 状态点），
+   上段 = 元信息（折叠钮 / 类型 / 编号 / 轮次 / 深层胶囊），
    下段 = 任务摘要（+ 当前标记）；带锚的行再挂一行锚点动作。
    层级靠导轨竖线 + 折角短线表达；当前行用底色 + 主色字，**不用侧边竖条**。
+   状态点已删（#407）：状态不再有色块表达，只留在行 title 提示里。
    min-height:0 —— flex 项默认 min-height:auto，树会被内容高度顶开、
    面板 overflow:hidden 把底部的行裁掉且滚不到（锚入口行也够不着）。 */
 .kchain-tree{flex:1;min-height:0;overflow:auto;padding:4px 8px 16px;scrollbar-width:thin}
@@ -83,7 +84,6 @@
   flex:none;font-size:9px;color:var(--mid,#838A93);border:1px solid var(--line,#E7E5E0);
   border-radius:3px;padding:0 3px;background:#fff;cursor:pointer;
 }
-.kchain-row .dot{width:6px;height:6px;border-radius:50%;flex:none}
 /* 评论锚入口（详情页签删掉后，入口挪到带锚的行上） */
 .kchain-acts{display:flex;gap:5px;padding-left:18px;margin-top:1px}
 .kchain-act{

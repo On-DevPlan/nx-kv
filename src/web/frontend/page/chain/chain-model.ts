@@ -55,13 +55,11 @@ export function ancestorsOf(tree: ChainTreeNode, id: string | number): ChainTree
 }
 
 export interface ChainFilter {
-  /** '' = 全部；'branch' = 只看旁支（非主干节点） */
-  filter: string;
+  /** 搜索词（#id / 关键字） */
   q: string;
 }
 
-function matchOf(node: ChainTreeNode, spine: Set<string>, f: ChainFilter): boolean {
-  if (f.filter === 'branch') return !spine.has(String(node.id));
+function matchOf(node: ChainTreeNode, f: ChainFilter): boolean {
   if (!f.q) return true;
   const s = f.q.toLowerCase();
   return String(node.id).includes(s) || String(node.excerpt || '').toLowerCase().includes(s);
@@ -77,7 +75,7 @@ export interface ChainRow {
 
 /**
  * 树视图的可见行（一次 DFS，O(n)）：
- * - 旁支筛选 / 搜索下，主干与未命中节点只作下钻路径不渲染行，后代可达；
+ * - 搜索下，主干与未命中节点只作下钻路径不渲染行，后代可达；
  * - 旁支分支深度超过 MAX_DEPTH 时整段子树折叠成一行胶囊（deepOpen 里登记的节点重新展开）；
  * - 用户手折的节点（collapsed）子树整段隐藏；
  * - 深层胶囊只在无搜索时生效（搜索要命中深层节点）。
@@ -91,14 +89,14 @@ export function buildRows(
 ): ChainRow[] {
   const rows: ChainRow[] = [];
   const hasMatch = (n: ChainTreeNode): boolean => {
-    if (matchOf(n, spine, f)) return true;
+    if (matchOf(n, f)) return true;
     return (n.children || []).some(hasMatch);
   };
   // 节点的分支深度 = 祖先路径上非主干节点数；沿途累计，避免每行重算 O(n²)
   const walk = (n: ChainTreeNode, bd: number): void => {
     const kidsAll = n.children || [];
     const kids = kidsAll.filter(hasMatch);
-    const hit = matchOf(n, spine, f);
+    const hit = matchOf(n, f);
     if (!hit && kidsAll.length) {
       // 路径下钻：自身不渲染，只走命中的后代
       for (const c of kids) walk(c, bd);

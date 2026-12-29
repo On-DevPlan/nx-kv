@@ -223,9 +223,10 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
   const [loading, setLoading] = useState(false);
   const [sub, setSub] = useState<SubView>('tree');
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [deepOpen, setDeepOpen] = useState<Set<string>>(new Set());
+  /** 谱系图「重新定位」信号：自增一次 = 让 canvas 把整棵树 fit 回视口（#406）。 */
+  const [recenterSignal, setRecenterSignal] = useState(0);
   const treeRef = useRef<HTMLDivElement | null>(null);
   /**
    * 最近一次拉到的整棵树（缓存）：链根不变时复用，不重发请求、不重建。
@@ -276,8 +277,8 @@ export default function ChainPanel({ dirKey, groupId, task }: ChainPanelProps) {
 
   const spine = useMemo(() => (tree ? spineIdsOf(tree) : new Set<string>()), [tree]);
   const rows = useMemo(
-    () => (tree ? buildRows(tree, spine, { filter, q }, collapsed, deepOpen) : []),
-    [tree, spine, filter, q, collapsed, deepOpen],
+    () => (tree ? buildRows(tree, spine, { q }, collapsed, deepOpen) : []),
+    [tree, spine, q, collapsed, deepOpen],
   );
 /** 谱系图折叠集合与树页签手折分开：canvas 折叠全量树，树页签折叠受缩进上限约束。 */
 const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
@@ -351,7 +352,6 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
     const cur = latest.current.id;
     setCollapsed(new Set());
     setQ('');
-    setFilter('');
     requestAnimationFrame(() => {
       treeRef.current?.querySelector(`[data-id="${cur}"]`)?.scrollIntoView({ block: 'center' });
     });
@@ -383,9 +383,22 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
               </button>
             ))}
             <span className="kchain-sp" />
-            <button type="button" className="kchain-quick mono" title="定位当前轮" onClick={gotoCurrent}>
-              ◎ R{curNode?.round ?? '·'}
-            </button>
+            <span className="kchain-quicks">
+              {/* 谱系图重新定位：误滚动后把整棵树 fit 回视口（#406） */}
+              {sub === 'map' ? (
+                <button
+                  type="button"
+                  className="kchain-quick mono"
+                  title="重新定位：整棵树回到视口（找回被滚出视区的树）"
+                  onClick={() => setRecenterSignal((n) => n + 1)}
+                >
+                  ↺ 全览
+                </button>
+              ) : null}
+              <button type="button" className="kchain-quick mono" title="定位当前轮" onClick={gotoCurrent}>
+                ◎ R{curNode?.round ?? '·'}
+              </button>
+            </span>
           </div>
           <div className="kchain-toolrow">
             <input
@@ -393,20 +406,6 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
               placeholder="搜 #id / 关键字"
               onChange={(e) => setQ(e.target.value)}
             />
-            <button
-              type="button"
-              className={!filter ? 'on' : ''}
-              onClick={() => setFilter('')}
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              className={filter === 'branch' ? 'on' : ''}
-              onClick={() => setFilter('branch')}
-            >
-              旁支
-            </button>
           </div>
           {sub === 'tree' ? (
             <div className="kchain-tree" ref={treeRef}>
@@ -436,6 +435,7 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
               tree={tree}
               activeId={String(id)}
               collapsed={mapCollapsed}
+              recenterSignal={recenterSignal}
               onOpen={onOpen}
               onCollapseChange={setMapCollapsed}
             />

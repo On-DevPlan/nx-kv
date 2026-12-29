@@ -68,7 +68,7 @@ describe('buildRows', () => {
   it('40 轮主干全可见（行数 = 轮数），主干深度恒 0', () => {
     const tree = pressureTree(40, []);
     const spine = spineIdsOf(tree);
-    const rows = buildRows(tree, spine, { filter: '', q: '' }, new Set(), new Set());
+    const rows = buildRows(tree, spine, { q: '' }, new Set(), new Set());
     expect(rows.length).toBe(40);
     expect(rows.every((r) => r.depth === 0)).toBe(true);
   });
@@ -77,14 +77,14 @@ describe('buildRows', () => {
     // 旁支根 bd=0，链 7 节点 → 末节 bd=6 > 4：该行渲染胶囊（收起 1 条子树）
     const tree = pressureTree(5, [{ at: 2, kind: 'comment', deep: 7 }]);
     const spine = spineIdsOf(tree);
-    const rows = buildRows(tree, spine, { filter: '', q: '' }, new Set(), new Set());
+    const rows = buildRows(tree, spine, { q: '' }, new Set(), new Set());
     const folded = rows.filter((r) => r.hiddenDeep > 0);
     expect(folded.length).toBe(1);
     expect(folded[0]!.depth).toBeLessThanOrEqual(MAX_DEPTH);
     expect(folded[0]!.hiddenDeep).toBe(1);
     // 展开深层后胶囊消失，子树全部可见（打开整条旁支的所有节点）
     const openAll = new Set(allNodes(tree).filter((n) => !spine.has(String(n.id))).map((n) => String(n.id)));
-    const rows2 = buildRows(tree, spine, { filter: '', q: '' }, new Set(), openAll);
+    const rows2 = buildRows(tree, spine, { q: '' }, new Set(), openAll);
     expect(rows2.length).toBeGreaterThan(rows.length);
     expect(rows2.find((r) => r.hiddenDeep > 0)).toBeUndefined();
   });
@@ -92,24 +92,16 @@ describe('buildRows', () => {
   it('搜索命中深层节点：祖先只作下钻路径，仅命中行渲染', () => {
     const tree = pressureTree(5, [{ at: 2, kind: 'comment', deep: 3 }]);
     const spine = spineIdsOf(tree);
-    const rows = buildRows(tree, spine, { filter: '', q: '102' }, new Set(), new Set());
+    const rows = buildRows(tree, spine, { q: '102' }, new Set(), new Set());
     expect(rows.length).toBe(1);
     expect(String(rows[0]!.node.id)).toBe('102');
-  });
-
-  it('旁支筛选：主干只作路径，行全是旁支', () => {
-    const tree = pressureTree(5, [{ at: 2, kind: 'comment' }]);
-    const spine = spineIdsOf(tree);
-    const rows = buildRows(tree, spine, { filter: 'branch', q: '' }, new Set(), new Set());
-    expect(rows.length).toBe(1);
-    expect(rows[0]!.node.forkKind).toBe('comment');
   });
 
   it('手折节点隐藏整段子树', () => {
     const tree = pressureTree(6, [{ at: 3, kind: 'fork', deep: 1 }]);
     const spine = spineIdsOf(tree);
     // 折第 3 轮主干：其后 3 轮 + 挂在第 3 轮下的旁支全部隐藏
-    const rows = buildRows(tree, spine, { filter: '', q: '' }, new Set(['3']), new Set());
+    const rows = buildRows(tree, spine, { q: '' }, new Set(['3']), new Set());
     expect(rows.map((r) => String(r.node.id))).toEqual(['1', '2', '3']);
   });
 });

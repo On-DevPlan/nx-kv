@@ -191,10 +191,7 @@ export class CanvasRenderer {
     this.rr(n.x, n.y, n.w, n.h, 8);
     ctx.fill();
 
-    ctx.fillStyle = color;
-    this.rr(n.x, n.y, 4, n.h, 2);
-    ctx.fill();
-
+    // 状态不再用左侧色条表达（#406：卡片不要侧边高亮）——状态由卡上的圆点承担
     ctx.lineWidth = n.id === activeId ? 2 : 1;
     ctx.strokeStyle = n.id === activeId || n.id === clickedId ? t.accent : t.line;
     this.rr(n.x, n.y, n.w, n.h, 8);

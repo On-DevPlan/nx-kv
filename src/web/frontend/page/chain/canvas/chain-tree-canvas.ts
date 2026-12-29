@@ -186,6 +186,16 @@ export class ChainTreeCanvas {
     this.vp = fitViewport(this.bounds, this.canvas.clientWidth, this.canvas.clientHeight, 40, TOGGLE_DX + TOGGLE_R);
   }
 
+  /**
+   * 重新定位（#406）：把整棵树 fit 回视口——误拖拽/误缩放后树跑出视区时，
+   * 一键找回（根节点随之回到可视区）。不碰折叠状态与当前任务。
+   */
+  recenter(): void {
+    if (!this.canvas || !this.positions.size) return;
+    this.fit();
+    this.render();
+  }
+
   private bindEvents(): void {
     const c = this.canvas!;
     c.addEventListener('pointerdown', this.onPointerDown);

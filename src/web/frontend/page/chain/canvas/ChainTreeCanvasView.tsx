@@ -8,12 +8,14 @@ interface Props {
   tree: ChainTreeNode;
   activeId: string;
   collapsed: Set<string>;
+  /** 自增一次 = 把整棵树 fit 回视口（面板的「↺ 全览」按钮，#406） */
+  recenterSignal?: number;
   onOpen: (node: ChainTreeNode) => void;
   onCollapseChange: (collapsed: Set<string>) => void;
 }
 
 export default function ChainTreeCanvasView({
-  tree, activeId, collapsed, onOpen, onCollapseChange,
+  tree, activeId, collapsed, recenterSignal = 0, onOpen, onCollapseChange,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const ctrlRef = useRef<ChainTreeCanvas | null>(null);
@@ -49,6 +51,12 @@ export default function ChainTreeCanvasView({
     if (ctrl.snapshot().collapsed !== collapsed) ctrl.setCollapsed(collapsed, tree, activeId);
     else ctrl.update(tree, activeId, collapsed, readTheme());
   }, [tree, activeId, collapsed]);
+
+  // 「重新定位」：信号自增 → 视口复位到整棵树可见（#406）
+  useEffect(() => {
+    if (!recenterSignal) return;
+    ctrlRef.current?.recenter();
+  }, [recenterSignal]);
 
   return <div className="kchain-map" ref={hostRef} />;
 }

@@ -340,6 +340,21 @@ export function mutateOrder(key: string, fn: (order: number[]) => Array<number |
  *     同一个 key 永远会再出现的场景，否则下次 ensureTopic 会把旧任务复活。
  * @returns {boolean} 是否命中
  */
+/** 把仓库名下全部未删 topic 的 name 对齐到仓库名（#297）。返回改动条数。 */
+export function alignRepoTopicsName(repoKey: string, name: string): number {
+  const rk = String(repoKey || '').trim();
+  const fresh = String(name || '').trim();
+  if (!rk || !fresh) return 0;
+  return txw((conn) => {
+    const r = conn.run(
+      `UPDATE topics SET name = :name, updated_at = :at
+        WHERE repo_key = :repoKey AND deleted_at IS NULL AND COALESCE(name, '') <> :name`,
+      { name: fresh, repoKey: rk, at: nowMs() },
+    );
+    return Number(r.changes) || 0;
+  });
+}
+
 export function deleteTopic(key: string, { purge = false }: { purge?: boolean } = {}): boolean {
   return txw((conn) => {
     if (purge) {

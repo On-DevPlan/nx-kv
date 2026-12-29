@@ -232,6 +232,8 @@ export function ensureRepoQueue({ repoKey, cwd, name }: { repoKey: string; cwd: 
   openStore();
   const key = topicKeyOf(dir, '');
   const t = topicsRepo.ensureTopic(key, { cwd: dir, name: name || '', repoKey: rk });
+  // #297：仓库改名后对齐名下队列 topic 名（同 repo_key 的旧路径队列一并跟上）
+  topicsRepo.alignRepoTopicsName(rk, name || '');
   return { topicId: Number(t.id), key };
 }
 

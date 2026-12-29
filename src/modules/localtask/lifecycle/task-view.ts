@@ -289,7 +289,7 @@ export function topicView(t: any, repoCtx: any = null, readyOpts: ReadyOpts = {}
     // 目录还在不在：临时目录被删 / 外接盘未挂载 / 测试残留都会让 cwd 失效。
     // UI 与 prune --missing-dir 都靠它判断「这条主题是幽灵还是真的」。
     cwdExists: !!t.cwd && existsSync(String(t.cwd)),
-    name: t.name || '',
+    name: String((repoCtx && repoCtx.name) || t.name || ''),
     summary: t.summary || '',
     // 提交方（add --summary）留下的补充说明：与 agent 的「当前现状」分开存，
     // 两个写入者不再抢同一个字段（否则面板上的现状会乱跳）。

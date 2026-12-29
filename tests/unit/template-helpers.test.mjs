@@ -17,6 +17,7 @@ test('helper 清单：五类社区惯用命名都在', () => {
     'add', 'sub', 'mul', 'div', 'mod', 'round', 'floor', 'ceil', 'percent', 'ratio', 'clamp',
     'includes', 'length', 'default', 'ellipsis',
     'formatDuration',
+    'checksLeft',
     'xmlBlock',
   ]) {
     assert.ok(TEMPLATE_HELPERS.includes(name), `${name} 已注册`);
@@ -77,6 +78,30 @@ test('字符串与时间：includes / length / default / formatDuration', () => 
   assert.equal(r('{{default "  " "兜底"}}'), '兜底');
   assert.equal(r('{{default "有值" "兜底"}}'), '有值');
   assert.match(r('{{formatDuration 5400}}'), /1\.5\s*小时|90\s*分钟/);
+});
+
+test('checksLeft：剩余秒数 ÷ 之前各轮 check 的最长间隔（向上取整）；无历史/坏输入 → NaN', () => {
+  const checks = [{ elapsedSec: 300 }, { elapsedSec: 900 }, { elapsedSec: 1500 }]; // 间隔 300 / 600 / 600 → 最长 600
+  assert.equal(r('{{checksLeft 3600 checks}}', { checks }), '6');
+  assert.equal(r('{{checksLeft 601 checks}}', { checks }), '2', '不满一次也按一次算');
+  assert.equal(r('{{checksLeft 0 checks}}', { checks }), '0');
+  assert.equal(r('{{checksLeft 3600 missing}}'), 'NaN', '没有 check 历史');
+  assert.equal(r('{{checksLeft 3600 empty}}', { empty: [] }), 'NaN');
+  assert.equal(r('{{checksLeft 3600 zero}}', { zero: [{ elapsedSec: 0 }] }), 'NaN', '间隔为 0 不能除');
+  assert.equal(r('{{checksLeft 3600 bad}}', { bad: [{ elapsedSec: 60 }, { elapsedSec: 'x' }] }), 'NaN');
+  assert.equal(
+    r('{{#if (gt (checksLeft goal.remainingSec goal.checks) 0)}}还差 {{checksLeft goal.remainingSec goal.checks}} 次{{/if}}', {
+      goal: { remainingSec: 1800, checks: [{ elapsedSec: 600 }] },
+    }),
+    '还差 3 次'
+  );
+  assert.equal(
+    r('{{#if (gt (checksLeft goal.remainingSec goal.checks) 0)}}还差 {{checksLeft goal.remainingSec goal.checks}} 次{{/if}}', {
+      goal: { remainingSec: 1800, checks: [] },
+    }),
+    '',
+    'NaN 不触发条件分支'
+  );
 });
 
 test('ellipsis：只留首尾各 10 字，中间 ...；短文本原样；多行压成一行', () => {

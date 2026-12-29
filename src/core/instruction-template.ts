@@ -214,6 +214,19 @@ const HELPER_DEFS: Record<string, HelperFn> = {
   // —— 时间 ——
   // 秒 → 人话（与交付文本里的「剩余 / 已过」同一套措辞）
   formatDuration: (sec) => formatDuration(sec),
+  // checksLeft(remainingSec, checks)：按「之前各轮 check 的最长间隔」算剩余时间至少还差几次 check。
+  // 间隔取 checks 的 elapsedSec 相邻差（首轮 = 自起点到第一次 check）；没历史 / 间隔 ≤0 → NaN。
+  checksLeft: (remainingSec, checks) => {
+    const remaining = toNum(remainingSec);
+    if (remaining === null || !Array.isArray(checks) || checks.length === 0) return 'NaN';
+    const secs = checks.map((c) => toNum((c as { elapsedSec?: unknown } | null)?.elapsedSec));
+    if (secs.some((n) => n === null)) return 'NaN';
+    let gap = secs[0] as number;
+    for (let i = 1; i < secs.length; i++) gap = Math.max(gap, (secs[i] as number) - (secs[i - 1] as number));
+    if (!(gap > 0)) return 'NaN';
+    if (remaining <= 0) return '0';
+    return numOut(Math.ceil(remaining / gap));
+  },
 
   // —— XML 块（提示词结构化）——
   // 段落内部再分块用：`<tag>\n正文\n</tag>`；正文为空 → 空串（不印空标签，

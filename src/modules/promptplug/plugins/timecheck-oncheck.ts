@@ -16,6 +16,9 @@ const BUILTIN: TemplateText = {
     调用你agent里面的todolist工具 更新todo队列 , 最后一步是check, 不要擅自终止和自以为完成,必须在系统内置的todo列表下持续更新和完成任务,记得标记上一轮的任务和动态创建任务队列,列出todo列表. 
 
 〔时间目标〕任务 #{{task.id}} 正在计时：持续 {{goal.durationHuman}}，已过 {{goal.elapsedHuman}}（{{percent goal.elapsedSec goal.durationSec}}%），{{#if goal.reached}}已到点（超时 {{formatDuration goal.overtimeSec}}）{{else}}剩余 {{goal.remainingHuman}}{{/if}}。
+{{#if (gt (checksLeft goal.remainingSec goal.checks) 0)}}
+〔check 节奏〕按你之前最长的一次检查间隔，当前状况下最少还需要调用 {{checksLeft goal.remainingSec goal.checks}} 次 check 命令才能完成任务；别等时间自己走完，每推进一点就 check 一次。
+{{/if}}
 
 把剩余时间当成质量预算，而不是等着被消耗的倒计时。
 {{#if goal.reached}}时间到了：先别急着 done。做一次最终独立评审，把改动收敛到可交付、可复现、可交接的状态；写清遗留，再 done。

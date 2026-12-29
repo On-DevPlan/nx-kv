@@ -131,7 +131,8 @@
   background:var(--canvas,#F5F4F1);cursor:pointer;text-align:left;font:inherit;color:inherit;
 }
 .mdw-tcard:hover{background:var(--paper,#fff);border-color:var(--mdw-accent-line)}
-.mdw-tcard.focus{box-shadow:inset 2px 0 0 var(--mdw-accent);background:var(--mdw-accent-soft);border-color:var(--mdw-accent-line)}
+/* 聚焦卡片：底色 + 描边（#405：不再用左侧竖条表达聚焦） */
+.mdw-tcard.focus{background:var(--mdw-accent-soft);border-color:var(--mdw-accent-line)}
 .mdw-tcard.done{opacity:.72}
 /* 多选删除：一行 = 复选框 + 卡片（卡片本体仍整体可点开对应 MD） */
 .mdw-tcard-row{display:flex;align-items:flex-start;gap:6px}

@@ -74,7 +74,10 @@ function targetOf(
 // ── 树行（memo 化）：只有「当前」标记挪动时重渲染那一两行，不是整棵树 ──
 interface RowProps {
   node: ChainTreeNode;
+  /** 模型深度（分支嵌套层数）：只用来定「起点」标签 */
   depth: number;
+  /** 渲染缩进级：旁支整体比模型深一级，从主干上「挂」出来 */
+  indent: number;
   hiddenDeep: number;
   folded: boolean;
   isCur: boolean;
@@ -85,8 +88,12 @@ interface RowProps {
   onQuote: (n: ChainTreeNode) => void;
 }
 
+/** 行内缩进几何：内容左缘与导轨横坐标（STEP=13px，BASE=9px）。 */
+const INDENT_STEP = 13;
+const INDENT_BASE = 9;
+
 const ChainRowView = memo(function ChainRowView({
-  node, depth, hiddenDeep, folded, isCur, onOpen, onToggleFold, onToggleDeep, onLocate, onQuote,
+  node, depth, indent, hiddenDeep, folded, isCur, onOpen, onToggleFold, onToggleDeep, onLocate, onQuote,
 }: RowProps) {
   const dot = STATUS_DOT[String(node.status || '')] || '#8A8F98';
   const label = kindLabelOf(node.forkKind, depth);
@@ -98,7 +105,10 @@ const ChainRowView = memo(function ChainRowView({
         role="button"
         tabIndex={0}
         className={`kchain-row${isCur ? ' is-cur' : ''}${node.missing ? ' is-missing' : ''}`}
-        style={{ paddingLeft: 6 + depth * 12, ['--kd' as string]: `${depth * 12}px` }}
+        style={{
+          paddingLeft: INDENT_BASE + indent * INDENT_STEP,
+          ['--kd' as string]: `${INDENT_BASE + (indent - 1) * INDENT_STEP}px`,
+        }}
         data-id={String(node.id)}
         title={isCur ? '当前任务（主区正在看这条）' : '在主区打开这条任务'}
         onClick={() => onOpen(node)}
@@ -106,25 +116,52 @@ const ChainRowView = memo(function ChainRowView({
           if (e.key === 'Enter') onOpen(node);
         }}
       >
-        <span className="kchain-guide" aria-hidden />
-        <button
-          type="button"
-          className={`kchain-tw${(node.children || []).length ? '' : ' is-empty'}`}
-          title={folded ? '展开子树' : '折叠子树'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFold(node);
-          }}
-        >
-          {folded ? '▸' : '▾'}
-        </button>
-        {label ? <span className={`kchain-kind ${kc}`.trim()}>{label}</span> : null}
-        <span className="kchain-id mono">#{node.id}</span>
-        <span className="kchain-tt" title={String(node.excerpt || '')}>{String(node.excerpt || '')}</span>
-        <span className="kchain-rnd mono">R{node.round ?? 1}</span>
+        {/* 层级导轨：竖导轨 + 折角短线（主干 indent 0 不画） */}
+        {indent > 0 ? (
+          <>
+            <span className="kchain-guide" aria-hidden />
+            <span className="kchain-link" aria-hidden />
+          </>
+        ) : null}
+        <div className="kchain-l1">
+          <button
+            type="button"
+            className={`kchain-tw${(node.children || []).length ? '' : ' is-empty'}`}
+            title={folded ? '展开子树' : '折叠子树'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFold(node);
+            }}
+          >
+            {folded ? '▸' : '▾'}
+          </button>
+          {label ? <span className={`kchain-kind ${kc}`.trim()}>{label}</span> : null}
+          <span className="kchain-id mono">#{node.id}</span>
+          <span className="kchain-rnd mono">R{node.round ?? 1}</span>
+          <span className="kchain-l1r">
+            {hiddenDeep > 0 ? (
+              <button
+                type="button"
+                className="kchain-cap mono"
+                title="展开深层派生（缩进已封顶）"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleDeep(node);
+                }}
+              >
+                +{hiddenDeep} 深层
+              </button>
+            ) : null}
+            <span className="dot" style={{ background: dot }} aria-hidden />
+          </span>
+        </div>
+        <div className="kchain-l2">
+          <span className="kchain-tt" title={String(node.excerpt || '')}>{String(node.excerpt || '')}</span>
+          {isCur ? <span className="kchain-cur">当前</span> : null}
+        </div>
         {/* 评论锚入口（#403：详情页签删了，入口挪到带锚的行上） */}
         {anchor ? (
-          <>
+          <div className="kchain-acts">
             <button
               type="button"
               className="kchain-act"
@@ -149,28 +186,14 @@ const ChainRowView = memo(function ChainRowView({
             >
               引用原文
             </button>
-          </>
+          </div>
         ) : null}
-        {hiddenDeep > 0 ? (
-          <button
-            type="button"
-            className="kchain-cap mono"
-            title="展开深层派生（缩进已封顶）"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleDeep(node);
-            }}
-          >
-            +{hiddenDeep} 深层
-          </button>
-        ) : null}
-        <span className="dot" style={{ background: dot }} aria-hidden />
       </div>
       {hiddenDeep > 0 ? (
         <button
           type="button"
           className="kchain-tfold"
-          style={{ marginLeft: 14 + depth * 12 }}
+          style={{ marginLeft: INDENT_BASE + indent * INDENT_STEP + 18 }}
           title={`缩进已封顶（${MAX_DEPTH} 层），点开被收起的深层派生`}
           onClick={() => onToggleDeep(node)}
         >
@@ -392,6 +415,9 @@ const [mapCollapsed, setMapCollapsed] = useState<Set<string>>(new Set());
                   key={String(r.node.id)}
                   node={r.node}
                   depth={r.depth}
+                  /* 旁支整体比模型深一级：模型里旁支根与主干齐平（depth 0），
+                     渲染时多缩一级，旁支才真的从主干上「挂」出来（#405）。 */
+                  indent={spine.has(String(r.node.id)) ? r.depth : r.depth + 1}
                   hiddenDeep={r.hiddenDeep}
                   folded={collapsed.has(String(r.node.id))}
                   isCur={String(r.node.id) === String(id)}

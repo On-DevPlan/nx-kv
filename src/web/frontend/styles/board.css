@@ -158,8 +158,10 @@ table.directory-board { min-width: 780px; table-layout: fixed; border-collapse: 
 .directory-board tbody tr[data-state="live"] { --rail: var(--live); }
 .directory-board tbody tr[data-state="stale"] { --rail: var(--warn); }
 .directory-board tbody tr[data-state="pool"] { --rail: var(--ink-2); }
-/* 选中的行：导轨换成墨色 + 极浅的底色（比整行高亮克制得多） */
-.directory-board tbody tr.is-active { background: var(--soft); --rail: var(--ink); }
+/* 选中的行：导轨保持状态色（#405 不再用侧边色条表达选中），
+   选中改用整行底色 + 四周细环 */
+.directory-board tbody tr.is-active { background: var(--soft); }
+.directory-board tbody tr.is-active td { outline: 1px solid var(--soft-2); outline-offset: -1px; }
 .directory-board .board-check { width: 34px; text-align: center; }
 /* 表头那格原来是个没内容的空格子，看着像忘了画。给它一个真正的「全选」，
    既填上了空位，也让批量删除多一个入口。 */

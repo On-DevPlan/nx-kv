@@ -63,7 +63,6 @@
 .mdw-atpick-item:hover{background:var(--soft,#F1F0EC)}
 .mdw-atpick-item.on{
   background:var(--mdw-accent-soft)!important;color:var(--mdw-accent)!important;
-  box-shadow:inset 3px 0 0 var(--mdw-accent);
 }
 /* ↗（右侧并排看原文）：小号次级钮，不抢条目视觉 */
 .mdw-atpick-open{

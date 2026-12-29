@@ -113,10 +113,10 @@
 .mdw-tpl-ed-prev code{font:400 11.5px ui-monospace,Consolas,monospace;background:var(--soft,#F1F0EC);padding:1px 4px;border-radius:4px}
 .mdw-tpl-ed-prev .mdw-empty{color:var(--faint,#A9AEB4)}
 
-/* live 查找命中块：柔和强调带标出当前匹配所在块 */
+/* live 查找命中块：柔和强调带标出当前匹配所在块（#405：整圈细环，不靠侧边色条） */
 .mdw-lp-block.is-hit{
   background:var(--mdw-accent-soft,#E8F2EE);
-  box-shadow:-8px 0 0 var(--mdw-accent,#2F6F5E);
+  box-shadow:0 0 0 1px var(--mdw-accent-line,#B7D4C8);
 }
 .mdw-lp .mdw-find{
   margin:0 0 16px;border:1px solid var(--line,#E4E2DC);border-radius:8px;

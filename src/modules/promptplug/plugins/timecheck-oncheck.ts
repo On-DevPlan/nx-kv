@@ -1,7 +1,7 @@
 // timecheck-oncheck 段（order 30 / check 链，**该链唯一段**）：时间目标进度 + 每轮检查提醒。
 //
-// #161 用户口径三段化（onget 一段介绍 / oncheck 一段进度 / ondone 一段拦截）——原
-// timecheck（壳 {{goal.check}}）与 goalhint（进度行）合并成这一段。判据
+// #161 用户口径三段化（onget 一段介绍 / oncheck 一段进度 / ondone 一段拦截）：
+// 进度行 + 每轮检查提醒合并于此，用户自定义 prompt 作为 goal.check 注入。判据
 // goal.goalKey（任务级 goal）；目录级目标只有 statusLine 一行。
 import { z } from 'zod';
 import { PromptPlugin, type TemplateText } from '../base.js';

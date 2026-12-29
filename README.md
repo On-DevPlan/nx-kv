@@ -23,7 +23,7 @@
 - **文档（ref）**：`refs` 行 + 正文（`ref_bodies`）+ 归属（`ref_bindings`）；id 是稳定地址，desc 是快速定位。
 - **附件（attachment）**：`attachments` 行，kind 为 file / url / task / ref / folder / repo。
 - **看板（board）**：项目组的历史别名；CLI / frontmatter 保留，实体名用项目组。
-- **提示词区块（block）**：context / attachment / timecheck / goalhint / ext / ack / getloop，共用一份 ctx。
+- **提示词区块（block）**：按 `get` / `check` / `done` 三条时机链装配——get 链有 context / attachment / round / timecheck-onget / ext / ack / getloop，check 链 timecheck-oncheck，done 链 timecheck-ondone；每段独立数据域，用户层模板可在设置页按段管理。
 
 ## 快速开始
 

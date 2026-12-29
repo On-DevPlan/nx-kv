@@ -1,5 +1,6 @@
 // canvas 渲染器：网格点阵、三次贝塞尔连线、圆角节点卡、状态色条与折叠圆钮（移植 ob-ps canvas-renderer）。
 import type { Viewport } from './viewport.js';
+import { edgeControl, toggleCenter, TOGGLE_R } from './layout-orientation.js';
 
 export interface ThemeColors {
   paper: string;
@@ -88,9 +89,6 @@ export interface DrawEdge {
   isSpine: boolean;
 }
 
-export const TOGGLE_R = 9;
-export const TOGGLE_DX = 13;
-
 export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   private theme: ThemeColors = readTheme();
@@ -150,12 +148,12 @@ export class CanvasRenderer {
 
   private drawEdge(e: DrawEdge): void {
     const ctx = this.ctx;
-    const mx = (e.x1 + e.x2) / 2;
+    const [c1x, c1y, c2x, c2y] = edgeControl(e);
     ctx.strokeStyle = e.isSpine ? this.theme.accentLine : this.theme.soft2;
     ctx.lineWidth = e.isSpine ? 1.8 : 1.2;
     ctx.beginPath();
     ctx.moveTo(e.x1, e.y1);
-    ctx.bezierCurveTo(mx, e.y1, mx, e.y2, e.x2, e.y2);
+    ctx.bezierCurveTo(c1x, c1y, c2x, c2y, e.x2, e.y2);
     ctx.stroke();
   }
 
@@ -220,8 +218,7 @@ export class CanvasRenderer {
     if (!n.hasChildren) return;
     const ctx = this.ctx;
     const t = this.theme;
-    const cx = n.x + n.w + TOGGLE_DX;
-    const cy = n.y + n.h / 2;
+    const { x: cx, y: cy } = toggleCenter(n);
     ctx.beginPath();
     ctx.arc(cx, cy, TOGGLE_R, 0, Math.PI * 2);
     ctx.fillStyle = t.paper;

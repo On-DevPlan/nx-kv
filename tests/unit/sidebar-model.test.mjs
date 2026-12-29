@@ -207,6 +207,39 @@ test('#275 nsVisible：缺省可见，false 隐藏，删掉键恢复', () => {
   assert.equal(DEFAULT_ACTIVE_DAYS, 7);
 });
 
+// #296 近期活跃：行序按任务优先级（待领取 → 已领取 → 已完成），同档任务号大的在前
+test('#296 近期活跃：主题行按任务优先级排，同档新的在前', () => {
+  const recent = Date.now() - 1000;
+  const repos = [
+    { id: 'r1', key: 'k/doneA', name: 'doneA', path: 'D:/w/1' },
+    { id: 'r2', key: 'k/doneB', name: 'doneB', path: 'D:/w/2' },
+    { id: 'r3', key: 'k/claimed', name: 'claimed', path: 'D:/w/3' },
+    { id: 'r4', key: 'k/pending', name: 'pending', path: 'D:/w/4' },
+  ];
+  const topics = [
+    { key: 't1', repo: { id: 'r1' }, tasks: [{ id: 9, status: 'done', updatedAtMs: recent }] },
+    { key: 't2', repo: { id: 'r2' }, tasks: [{ id: 20, status: 'done', updatedAtMs: recent }] },
+    { key: 't3', repo: { id: 'r3' }, tasks: [{ id: 3, status: 'claimed', updatedAtMs: recent }] },
+    { key: 't4', repo: { id: 'r4' }, tasks: [{ id: 1, status: 'pending', updatedAtMs: recent }] },
+  ];
+  const { rows } = buildTree(repos, [], topics, { focusNs: RECENT_KEY });
+  assert.deepEqual(rows.map((r) => r.name), ['pending', 'claimed', 'doneB', 'doneA']);
+});
+
+test('#296 近期活跃：草稿行排在已完成之后，无任务行沉底保持原序', () => {
+  const recent = Date.now() - 1000;
+  const repos = [
+    { id: 'r1', key: 'k/plan', name: 'a-plan', path: 'D:/w/1' },
+    { id: 'r2', key: 'k/done', name: 'b-done', path: 'D:/w/2' },
+  ];
+  const topics = [
+    { key: 't1', repo: { id: 'r1' }, tasks: [{ id: 5, status: 'plan', updatedAtMs: recent }] },
+    { key: 't2', repo: { id: 'r2' }, tasks: [{ id: 1, status: 'done', updatedAtMs: recent }] },
+  ];
+  const { rows } = buildTree(repos, [], topics, { focusNs: RECENT_KEY });
+  assert.deepEqual(rows.map((r) => r.name), ['b-done', 'a-plan']);
+});
+
 test('#293 topicOpenKey / allTopicOpenKeys：仓库认 topicKey（无队列退 key），分组认 board:<id>，跳过 ns 行', () => {
   const base = { name: 'x', pending: 0, claimed: 0, waiting: false };
   assert.equal(topicOpenKey({ ...base, type: 'repo', key: 'k/a', topicKey: 'tk1' }), 'tk1');

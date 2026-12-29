@@ -7,6 +7,7 @@
 //
 // 「可见序 = 渲染序」是键盘导航的前提：↑↓ 走的就是这份扁平序。
 import { projectPending, projectClaimed, isPendingRow, isClaimedRow, taskInBoard } from '../../modules/board/board-view.js';
+import { sortRecentRows } from './recent-rank.js';
 import type { BoardRow, LocalTask, LocalTopic, Prefs, RepoRow } from '../../types.js';
 
 /** 「未分组」区的头行 key（不在 namespaces.items 里的条目落这里；不可重命名/删除） */
@@ -414,7 +415,8 @@ export function buildTree(
   // #275「近期活跃」：近 N 天动过任务的 topic 归属行（与「运行中」不同——按时间，不按状态）
   if (effective === RECENT_KEY && !q) {
     const activeKeys = recentRowKeys(topicList, sorted, Number(prefs.activeDays) || DEFAULT_ACTIVE_DAYS);
-    out.push(...sorted.filter((r) => (r.type === 'repo' || r.type === 'board') && activeKeys.has(rKey(r))));
+    const picked = sorted.filter((r) => (r.type === 'repo' || r.type === 'board') && activeKeys.has(rKey(r)));
+    out.push(...sortRecentRows(picked));
     return { rows: out, matchCount: 0 };
   }
   // 概览（ALL_KEY）之外的一切 focus 都是「切到一个命名空间」：干净成员列表，无分区头

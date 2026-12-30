@@ -98,8 +98,16 @@ export default function ReposView() {
   // branch：'main'（全部）/ 'default'（未分组）/ 组的 id。
   // #158：记住上次选的分支——重开面板不再回落 main；组已删时 branches 对齐逻辑会回落并写回。
   const [branch, setBranch] = useState<string>(() => loadBranchPref() || BRANCH_MAIN);
-  /** 所有切分支都走这里：切换即持久化（#158）。 */
-  const changeBranch = useCallback((id: string) => { setBranch(id); saveBranchPref(id); }, []);
+  /** 所有切分支都走这里：切换即持久化（#158），并让 #/repos?board=<id> 地址跟当前分支一致。 */
+  const changeBranch = useCallback((id: string) => {
+    setBranch(id);
+    saveBranchPref(id);
+    if (typeof location === 'undefined' || !/^#\/repos(\?|$)/.test(location.hash || '')) return;
+    const next = id && id !== BRANCH_MAIN && id !== BRANCH_DEFAULT
+      ? '#/repos?board=' + encodeURIComponent(id)
+      : '#/repos';
+    if (location.hash !== next) app.onNavigate?.(next);
+  }, [app]);
   const [block, setBlock] = useState<BlockId>('repos');
   const [q, setQ] = useState('');
 

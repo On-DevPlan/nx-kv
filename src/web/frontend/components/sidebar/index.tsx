@@ -17,7 +17,7 @@ import { useToast } from '../toast/index.jsx';
 import { useDialog } from '../popup/index.jsx';
 import type { PopMenuItem } from '../popup/index.js';
 import RepoFormModal from '../../page/repos/repo-form-modal.jsx';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, topicOpenKey, allTopicOpenKeys, ACTIVE_KEY } from './model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, rKey, topicOpenKey, allTopicOpenKeys, reposBoardOf, ACTIVE_KEY } from './model.js';
 import type { SideRow, SideTree } from './model.js';
 import { useSidebarDrag } from './use-sidebar-drag.js';
 import { rowMenuItems, addMenuItems } from './row-menu.jsx';
@@ -115,6 +115,15 @@ export default function Sidebar({
   // sfoot 条目清单（#351：常态即可拖拽排序，编辑态已下线）
   const footItems = useFootItems(prefs);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()); // 展开子行的仓库 key
+  // 仓库页的 #/repos?board= 只活在 hash 里（AppRoute 不解析）：自己听 hashchange，
+  // 侧栏才知道要「触发」哪个组的 topic（高亮 + 自动展开）。
+  const [hashNow, setHashNow] = useState(() => (typeof location === 'undefined' ? '' : location.hash));
+  useEffect(() => {
+    const onHash = () => setHashNow(typeof location === 'undefined' ? '' : location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const reposBoardId = reposBoardOf(hashNow);
   // #269：运行中视图默认全展开（要看的是「谁在跑什么」），单行收起记在这里，不动常态的 expanded
   const [activeCollapsed, setActiveCollapsed] = useState<Set<string>>(() => new Set());
   // 搜索时模型会平铺（不按视图过滤），这里也就别套运行中的展开/裁剪口径
@@ -193,15 +202,22 @@ export default function Sidebar({
 
   const isActive = (row: SideRow) => {
     if (row.type === 'repo') return route.view === 'dir' && route.key === row.topicKey;
-    if (row.type === 'board') return route.view === 'group' && route.key === row.id;
+    if (row.type === 'board') {
+      return (route.view === 'group' && route.key === row.id)
+        || (route.view === 'repos' && !!reposBoardId && reposBoardId === row.id);
+    }
     return false;
   };
 
-  // 当前路由所在仓库 / 组自动展开子行（深链 / 总览跳转进来也能看到层级）
+  // 当前路由所在仓库 / 组自动展开子行（深链 / 总览 / 仓库页?board= 跳转进来也能看到层级）
   useEffect(() => {
-    const key = route.key;
-    if (!key) return;
-    const id = route.view === 'dir' ? key : route.view === 'group' ? 'board:' + key : '';
+    const id = route.view === 'dir'
+      ? route.key
+      : route.view === 'group'
+        ? 'board:' + route.key
+        : route.view === 'repos' && reposBoardId
+          ? 'board:' + reposBoardId
+          : '';
     if (!id) return;
     setExpanded((prev) => {
       if (prev.has(id)) return prev;
@@ -209,7 +225,7 @@ export default function Sidebar({
       next.add(id);
       return next;
     });
-  }, [route.view, route.key]);
+  }, [route.view, route.key, reposBoardId]);
 
   const toggleExpanded = useCallback((key: string) => {
     setExpanded((prev) => {

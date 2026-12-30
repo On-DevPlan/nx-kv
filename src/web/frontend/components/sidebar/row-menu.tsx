@@ -63,7 +63,7 @@ export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataCh
   if (row.type === 'board') {
     return [
       { label: '添加成员…', icon: 'users', onClick: () => onAddMembers?.(row) },
-      { label: '在仓库页打开该看板', icon: 'repo', onClick: () => onNavigate?.('#/repos') },
+      { label: '在仓库页打开该看板', icon: 'repo', onClick: () => onNavigate?.('#/repos?board=' + encodeURIComponent(String(row.id || row.key))) },
       'sep',
       {
         label: '删除看板（成员仓库回到未分组）', icon: 'trash', danger: true, onClick: async () => {

@@ -484,6 +484,13 @@ export function allTopicOpenKeys(rows: SideRow[]): string[] {
   return rows.filter((r) => r.type !== 'ns').map(topicOpenKey);
 }
 
+/** 仓库页地址定位的看板 id（#/repos?board=<id>）；不是仓库页或没带 → ''。 */
+export function reposBoardOf(hash: unknown): string {
+  const s = String(hash || '');
+  if (!/^#\/repos(?:\?|$)/.test(s)) return '';
+  return new URLSearchParams(s.split('?')[1] || '').get('board') || '';
+}
+
 /** 任务正文抽一行标题（给侧栏子行用）；带 frontmatter 的任务先剥掉再取 */
 export function taskLabel(t: LocalTask | null | undefined): string {
   // #197：正文无 frontmatter 头

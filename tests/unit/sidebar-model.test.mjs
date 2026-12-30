@@ -5,7 +5,7 @@
 // 「配了显示/不显示但仍然全部显示」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTree, fmtWaitLeft, fmtDeadlineClock, nsVisible, recentRowKeys, topicOpenKey, allTopicOpenKeys, RECENT_KEY, DEFAULT_ACTIVE_DAYS } from '../../src/web/frontend/components/sidebar/model.js';
+import { buildTree, fmtWaitLeft, fmtDeadlineClock, nsVisible, recentRowKeys, topicOpenKey, allTopicOpenKeys, reposBoardOf, RECENT_KEY, DEFAULT_ACTIVE_DAYS } from '../../src/web/frontend/components/sidebar/model.js';
 import { inFlightTasks } from '../../src/web/frontend/modules/board/board-view.js';
 
 const REPOS = [
@@ -263,4 +263,13 @@ test('#293 topicOpenKey / allTopicOpenKeys：仓库认 topicKey（无队列退 k
     { ...base, type: 'board', id: 'b1', key: 'board/b1' },
   ];
   assert.deepEqual(allTopicOpenKeys(rows), ['tk1', 'board:b1']);
+});
+
+test('reposBoardOf：只认仓库页地址里的 board 参数', () => {
+  assert.equal(reposBoardOf('#/repos?board=b_1'), 'b_1');
+  assert.equal(reposBoardOf('#/repos?board=b_1&add=1'), 'b_1');
+  assert.equal(reposBoardOf('#/repos'), '');
+  assert.equal(reposBoardOf('#/group/b_1'), '');
+  assert.equal(reposBoardOf('#/doc?ref=x&board=b_2'), '');
+  assert.equal(reposBoardOf(''), '');
 });

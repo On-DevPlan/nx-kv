@@ -324,7 +324,7 @@ export default function Sidebar({
       items: rowMenuItems({
         row, prefs, patchPrefs, onNavigate,
         onDataChanged: refreshRepos, refreshLocal, toast, dialog,
-        onQuickGroup: rowGroupHost.onQuickGroup, onAddMembers: rowGroupHost.onAddMembers,
+        onQuickGroup: rowGroupHost.onQuickGroup, onQuickJoin: rowGroupHost.onQuickJoin, onAddMembers: rowGroupHost.onAddMembers,
       }),
     });
   };

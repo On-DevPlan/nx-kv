@@ -92,11 +92,11 @@ test('#272 旧存盘没有 pinPrev：取消置顶也能把条目从首位挪走'
   assert.deepEqual(unpinned.namespaces[0].items, ['k/alpha', 'k/beta']);
 });
 
-test('#272 仓库行菜单：打开详情 / 文件资源管理器 / 快速成组 / 置顶（或取消置顶）', () => {
+test('#272 仓库行菜单：打开详情 / 文件资源管理器 / 快速成组 / 快速加入某个组 / 置顶（或取消置顶）', () => {
   const noop = () => {};
   const plain = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: [] }, toast: noop, dialog: async () => null });
   const labels = plain.filter((x) => typeof x === 'object').map((x) => x.label);
-  assert.deepEqual(labels, ['打开详情', '在文件资源管理器中打开', '快速成组（拉入其他仓库）…', '置顶']);
+  assert.deepEqual(labels, ['打开详情', '在文件资源管理器中打开', '快速成组（拉入其他仓库）…', '快速加入某个组…', '置顶']);
   assert.ok(!labels.some((l) => l.includes('归入') || l.includes('移入') || l.includes('移出')));
 
   const pinned = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: ['k/alpha'] }, toast: noop, dialog: async () => null });
@@ -128,6 +128,31 @@ test('#292 快速成组：仓库行点菜单回调拿得到本行；参考仓库
     onQuickGroup: () => {},
   });
   assert.ok(!refItems.some((x) => typeof x === 'object' && x.label.includes('快速成组')), '参考仓库不进组');
+});
+
+test('#305 快速加入某个组：仓库行点菜单回调拿得到本行；参考仓库不出这一项', () => {
+  const hit = [];
+  const items = rowMenuItems({
+    row: { ...repoRow('k/alpha'), name: 'alpha 项目' },
+    prefs: {},
+    toast: () => {},
+    dialog: async () => null,
+    onQuickJoin: (row) => hit.push(row),
+  });
+  const item = items.find((x) => typeof x === 'object' && x.label === '快速加入某个组…');
+  assert.ok(item, '开发仓库有「快速加入某个组」');
+  item.onClick();
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].key, 'k/alpha');
+
+  const refItems = rowMenuItems({
+    row: { ...repoRow('k/ref'), repoType: 'ref' },
+    prefs: {},
+    toast: () => {},
+    dialog: async () => null,
+    onQuickJoin: () => {},
+  });
+  assert.ok(!refItems.some((x) => typeof x === 'object' && x.label.includes('快速加入')), '参考仓库不进组');
 });
 
 test('#292 添加成员：看板行菜单新增入口并把整行交给父级', () => {

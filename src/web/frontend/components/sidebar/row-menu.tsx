@@ -22,6 +22,8 @@ export interface RowMenuArgs {
   dialog: DialogFn;
   /** 仓库行「快速成组」：父级弹建组表单（名称 + 仓库勾选） */
   onQuickGroup?: (row: SideRow) => void;
+  /** 仓库行「快速加入某个组」：父级弹已有看板选择器 */
+  onQuickJoin?: (row: SideRow) => void;
   /** 看板行「添加成员」：父级弹成员选择器 */
   onAddMembers?: (row: SideRow) => void;
 }
@@ -40,7 +42,7 @@ async function openInExplorer(row: SideRow, toast: (msg: string) => void): Promi
 }
 
 /** 仓库行 / 看板行的菜单项 */
-export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog, onQuickGroup, onAddMembers }: RowMenuArgs): PopMenuItem[] {
+export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog, onQuickGroup, onQuickJoin, onAddMembers }: RowMenuArgs): PopMenuItem[] {
   if (row.type === 'repo') {
     const pinned = isPinned(prefs, row);
     return [
@@ -50,7 +52,10 @@ export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataCh
       // 参考仓库不进组（与成员选择器同一口径）
       ...(row.repoType === 'ref'
         ? []
-        : [{ label: '快速成组（拉入其他仓库）…', icon: 'board', onClick: () => onQuickGroup?.(row) }]),
+        : [
+            { label: '快速成组（拉入其他仓库）…', icon: 'board', onClick: () => onQuickGroup?.(row) },
+            { label: '快速加入某个组…', icon: 'users', onClick: () => onQuickJoin?.(row) },
+          ]),
       'sep',
       {
         label: pinned ? '取消置顶' : '置顶',

@@ -1,7 +1,7 @@
 // 开发仓库主表：一行一个开发仓库（RepoRow）+ 行内小组件。
 //
-// **文档列是这行的核心内容**：「查看详情」入口在右侧栏开文档列表——完整文档集
-// （主篇 + 补充 + reference + 组内描述）就地看、就地编辑；行内不再铺 chip 外显。
+// **文档列是这行的核心内容**：「查看全部 N 篇 →」「文档列表 →」在右侧栏开文档列表——完整文档集
+// （主篇 + 补充 + reference + 组内描述）就地看、就地编辑；主篇本身单独成按钮，点了直开正文。
 // 所属分组 chips 点一下 = 筛到那个组（再点取消）；归属的增删走「成员管理」弹窗。
 // 主表只放开发仓库（type=dev）——参考仓库有自己的大面板，两份名单不混。
 // 「参考仓库」列只在全局（本地命名空间）视图出现，且**只显示这一行仓库自己直接
@@ -9,12 +9,13 @@
 import { useEffect, useState } from 'react';
 import { Copyable } from '../../components/ui.jsx';
 import { Button } from '../../components/button/index.jsx';
-import { BindTags, type BindTagItem } from '../../components/bindings/bind-tags.js';
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import Pager, { usePager } from '../../components/pager.jsx';
 import type { RepoRow, BoardRow } from '../../types.js';
 import { IconEdit, IconOpen, IconTrash } from './icons.jsx';
 import { scrollPageTo } from './scroll-row.js';
+import { DocsEntry } from './docs-entry.jsx';
+export { DocsEntry };
 
 /** #219：仓库表一页多少个（行里有文档 chips / 参考 chips，整页只挂这么多行） */
 const REPO_PAGE = 12;
@@ -194,61 +195,17 @@ export interface PendingItem extends BoardMember {
 
 // 路径照搬目录看板的「可扫标签」画法：祖先目录变暗、末段略重，点击复制全文。
 // 纯灰一长串（旧画法）里，人眼要逐字符对比才能找到目录名。
+// 单行省略（#383）：悬停看完整路径，行高不被长路径折行打断；点击仍复制全文。
 function RepoPath({ path }: { path?: string }) {
   const s = String(path || '');
   const cut = s.replace(/\\/g, '/').lastIndexOf('/');
-  if (cut < 0) return <Copyable text={s} title={undefined}>{s}</Copyable>;
+  const tip = s ? `${s}\n点击复制完整路径` : undefined;
+  if (cut < 0) return <Copyable text={s} title={tip}>{s}</Copyable>;
   return (
-    <Copyable text={s} title="点击复制完整路径">
+    <Copyable text={s} title={tip}>
       <span className="anc">{s.slice(0, cut)}</span>
       {s.slice(cut)}
     </Copyable>
-  );
-}
-
-// 文档列入口（查看详情）：**归属 tag 单行**（主篇 + 补充篇）+ 篇数，点击在右侧栏
-// 打开完整文档列表（主篇 / 补充 / reference / 组内）+ 管理动作（标签 / 摘除 / 补充）。
-// #165：名字用**文档标题**（正文首个 # 行），摘要（desc）只在没有标题时兜底——
-// summary 优先会让用户改了标题这行字仍不变，被当成「标题无法修改」。
-// #184 单行钳制：tag 多了不再换行把行撑高——放不下的收进「+N」，点 +N 同进详情；
-// 名字超宽省略号，悬停看全名。未写的主篇显示「＋ 写项目介绍」虚态，点开同样进弹窗创建。
-// 参考仓库面板的名单元格也复用它，所以具名导出。
-export function DocsEntry({ docs, onOpen }: { docs?: RepoDocs | null; onOpen: () => void }) {
-  const main = docs && docs.main;
-  const links = (docs && docs.links) || [];
-  const total = (main ? 1 : 0) + links.length;
-  const tip = main && main.exists
-    ? [main.title, main.summary && `摘要：${main.summary}`].filter(Boolean).join('\n')
-    : '查看完整文档列表（主篇 / 补充 / reference / 组内），可就地编辑';
-  const labelOf = (d: DocBrief, i: number) => d.title || d.desc || `第 ${i + 1} 篇`;
-  const items: BindTagItem[] = [];
-  if (main && main.exists) {
-    items.push({ id: 'main', label: labelOf(main, 0), kind: 'repo', main: true, title: main.title || main.summary || '' });
-  }
-  links.forEach((l, i) => {
-    items.push({
-      id: (l.docId || l.refId || 'link') + ':' + i,
-      label: labelOf(l, i),
-      kind: 'repo',
-      title: String(l.title || l.desc || ''),
-    });
-  });
-  return (
-    <div
-      className="rp-docs-entry"
-      role="button"
-      tabIndex={0}
-      title={tip}
-      onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpen(); }}
-    >
-      {items.length ? (
-        <BindTags items={items} onMore={onOpen} />
-      ) : (
-        <span className="rp-docs-entry-main ghost">＋ 写项目介绍</span>
-      )}
-      <span className="rp-docs-entry-n">{total > 0 ? `${total} 篇 · 查看详情` : '查看详情'}</span>
-    </div>
   );
 }
 
@@ -302,9 +259,9 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
           </strong>
         <span className="mono rp-name-path"><RepoPath path={r.path} /></span>
       </td>
-      {/* 文档列 = 这个仓库全部文档的入口：查看详情 → 右侧栏文档列表 */}
+      {/* 文档列 = 主篇 button +「查看全部 N 篇 →」/「文档列表 →」button（右侧栏文档列表） */}
       <td className="rp-cell-docs">
-        <DocsEntry docs={r.descDocs} onOpen={() => acts.docs(r)} />
+        <DocsEntry docs={r.descDocs} repoKey={r.key} repoName={r.name} onOpen={() => acts.docs(r)} />
       </td>
       {/* #162 所在组列只在 main / default 出现：本仓库属于哪些组；chip 点击跳到该组分支 */}
       {mode === 'group' ? null : (
@@ -355,11 +312,13 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
             unbind: mode === 'group' && filterBoard ? () => acts.unbindBoard?.(r, filterBoard.id) : undefined,
           }}
           titles={{
+            more: '行内操作：' + r.name,
             remote: 'key 与远程 git 地址对齐',
             del: '删除仓库登记（磁盘文件不受影响）',
             unbind: '只从这个分组摘除（不影响仓库本体与其它分组）',
           }}
           hide={{ unbind: !(mode === 'group' && filterBoard) }}
+          moreHeading={'行内操作 · ' + r.name}
         />
       </td>
     </tr>
@@ -401,7 +360,7 @@ export default function RepoTable({ shown, devRepos, mode, filterBoard, refRepoC
 
   return (
     <div className="rp-table-wrap" id="rp-repos">
-      <table className={'rp-table' + (isGroup ? ' rp-table-group' : '')}>
+      <table className={'rp-table rp-table-repos' + (isGroup ? ' rp-table-group' : '')}>
         <thead>
           <tr>
             <th scope="col" style={{ width: isGroup ? '30%' : '22%' }}>仓库</th>

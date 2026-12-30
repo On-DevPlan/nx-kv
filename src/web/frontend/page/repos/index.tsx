@@ -18,6 +18,7 @@ import TransferPanel from '../../components/repos/transfer-panel.jsx';
 import ToolActsBar from '../../components/tool-acts/bar.jsx';
 import { openPanel } from '../../workspace.js';
 import { useApp } from '../../app-context.jsx';
+import { onDocsChanged } from '../../modules/md/doc-bus.js';
 import RepoTable, { repoIdOf } from './repo-table.jsx';
 import { useReposDerive } from './use-repos-derive.js';
 import type {
@@ -86,6 +87,8 @@ export default function ReposView() {
   const refCheckAsked = useRef(false);
   useEffect(() => { loadRepos(); loadBoards(); }, [loadRepos, loadBoards]);
   useEffect(() => { loadDocCount(); }, [loadDocCount, docTick]);
+  // 文档保存 / 新建 / 删除（doc-bus 广播）后重拉仓库清单与文档总数：文档列主篇 chip、篇数即时跟上
+  useEffect(() => onDocsChanged(() => { void loadRepos(); setDocTick((n) => n + 1); }), [loadRepos]);
 
   const reload = useMemo<ReposReload>(() => ({
     repos: loadRepos,
@@ -367,6 +370,7 @@ export default function ReposView() {
           <ToolActsBar
             kind="repos"
             titles={{
+              more: '管理：分组管理 / 参考仓库管理 / 导入导出',
               add: '登记本机开发仓库',
               queues: '补齐仓库/组缺失的队列 topic',
               boards: '分组管理：建组 / 成员 / 组介绍文档',
@@ -390,7 +394,7 @@ export default function ReposView() {
           {branchBoard ? <IconBranch size={14} /> : <IconRepo size={14} />}
         </span>
         <span className="rp-branchbar-name">{branchBoard ? branchBoard.name : branch === BRANCH_DEFAULT ? 'default' : 'main'}</span>
-        {/* 右侧：一个主操作（+ 分组专属 ⋯）+「刷新状态」（#150：其余项已收敛到头部「更多 ▾」）。
+        {/* 右侧：一个主操作（+ 分组专属「本组 ▾」）+「刷新状态」（#150：其余项已收敛到头部「管理 ▾」）。
             计数不在这里重复——区块按钮上已经各报一次，两边都写会让人以为数字不一致。 */}
         <RpSearch value={q} onChange={setQ} count={kw ? repoRows.length + refRows.length + docShown : undefined} />
         <span className="rp-branchbar-acts">
@@ -400,11 +404,15 @@ export default function ReposView() {
                 onClick={() => openBoardDoc(branchBoard)}>
                 <IconDoc size={13} /> 文档 {Number(branchBoard.docCount) || 0} →
               </button>
-              <RowMenu items={[ // #150：只留分组专属动作；分组管理由头部「更多 ▾」承担
-                { label: '添加成员', icon: <IconUsers size={13} />, hint: '往这个分组里加仓库', onPick: () => setImpBoardId(branchBoard.id) },
-                { label: '导出 VSCode 工作区…', icon: <IconOpen size={13} />, hint: '把本组成员（可选含参考仓库）导出成 .code-workspace 下载', onPick: () => setWsExportFor(branchBoard) },
-                { label: '刷新状态', icon: <IconSync size={13} />, hint: '重新检查参考仓库', onPick: () => { loadRefCheck(); toast('已刷新检查结果'); } },
-              ]} />
+              <RowMenu
+                label="本组"
+                title={`当前分组「${branchBoard.name}」的操作`}
+                heading={`当前分组 · ${branchBoard.name}`}
+                items={[ // #150：只留分组专属动作；分组管理由头部「管理 ▾」承担
+                  { label: '添加成员', icon: <IconUsers size={13} />, hint: '往这个分组里加仓库', onPick: () => setImpBoardId(branchBoard.id) },
+                  { label: '导出 VSCode 工作区…', icon: <IconOpen size={13} />, hint: '把本组成员（可选含参考仓库）导出成 .code-workspace 下载', onPick: () => setWsExportFor(branchBoard) },
+                  { label: '刷新状态', icon: <IconSync size={13} />, hint: '重新检查参考仓库', onPick: () => { loadRefCheck(); toast('已刷新检查结果'); } },
+                ]} />
             </>
           ) : (
             <>

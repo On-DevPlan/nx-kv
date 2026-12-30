@@ -116,6 +116,18 @@ export const NAV_ASSETS: SvgAsset[] = [
     els: [c(5.5, 12, 1.4, true), c(12, 12, 1.4, true), c(18.5, 12, 1.4, true)],
   },
   {
+    name: 'sliders',
+    label: '管理',
+    group: 'nav',
+    keys: ['sliders', 'manage', '调整', '管理', '编排', '工具区'],
+    where: '仓库管理页页头「管理 ▾」/ 编排工具区入口',
+    // 三条滑轨：和 ⋯ 区分开——「管理」是全局容器，不是「还有更多」。
+    els: [
+      p('M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3'),
+      p('M1 14h6M9 8h6M17 16h6'),
+    ],
+  },
+  {
     name: 'grip',
     label: '拖拽抓手',
     group: 'nav',

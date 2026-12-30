@@ -197,7 +197,7 @@ export default function RefPanel({
                     title={c ? (c.ok ? '检查通过' : (c.issues || []).join('\n')) : '尚未检查'} /></td>
                   <td className="rp-ref-cell-name">
                     <strong>{r.name}</strong>
-                    <DocsEntry docs={r.descDocs} onOpen={() => onDocs(r)} />
+                    <DocsEntry docs={r.descDocs} repoKey={r.key} repoName={r.name} onOpen={() => onDocs(r)} />
                   </td>
                   <td className="mono rp-ref-cell-remote">
                     <Copyable text={r.remote || ''} title="点击复制远程地址">{r.remote || '（无）'}</Copyable>
@@ -300,12 +300,14 @@ export default function RefPanel({
                         bind: () => openBind(r),
                       }}
                       titles={{
+                        more: '行内操作：' + r.name,
                         sync: '拉取最新（git fetch / pull）',
                         open: '在文件管理器中打开',
                         bind: '管理它绑在哪些组 / 仓库',
                         del: '删除参考仓库登记（磁盘文件不受影响）',
                       }}
                       hide={{ unbind: true }}
+                      moreHeading={'行内操作 · ' + r.name}
                     />
                   </td>
                 </tr>

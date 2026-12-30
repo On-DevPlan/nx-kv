@@ -103,7 +103,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                       title={c ? (c.ok ? '检查通过' : (c.issues || []).join('\n')) : '尚未检查'} />
                     {r.name}
                   </strong>
-                  <DocsEntry docs={r.descDocs} onOpen={() => onDocs(r)} />
+                  <DocsEntry docs={r.descDocs} repoKey={r.key} repoName={r.name} onOpen={() => onDocs(r)} />
                 </td>
                 <td className="mono rp-ref-cell-remote">
                   <Copyable text={r.remote || ''} title="点击复制远程地址">{r.remote || '（无）'}</Copyable>
@@ -180,6 +180,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                       unbind: isGroup && group ? () => onUnbindGroup(r, group.id) : undefined,
                     }}
                     titles={{
+                      more: '行内操作：' + r.name,
                       sync: '拉取最新（git fetch / pull）',
                       open: '在文件管理器中打开',
                       bind: '管理它绑在哪些组 / 仓库',
@@ -187,6 +188,7 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                       unbind: '只从这个分组摘除（不影响其它分组）',
                     }}
                     hide={{ unbind: !(isGroup && group) }}
+                    moreHeading={'行内操作 · ' + r.name}
                   />
                 </td>
               </tr>

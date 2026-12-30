@@ -137,3 +137,50 @@ describe('按实例隐藏（hide）', () => {
     expect(await screen.findByText('移出本组')).toBeInTheDocument();
   });
 });
+
+// #383：页头「管理 ▾」、行内纯图标「⋯」——三层容器各自有名，菜单首行说明作用域
+describe('仓库页工具区文案与菜单结构（#383）', () => {
+  beforeEach(() => {
+    stubFetch();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('页头 kind=repos：more 叫「管理」，菜单首行「全局 · 不随分组变化」，底部入口是编排本页工具区', async () => {
+    render(
+      <ToastProvider>
+        <ToolActsBar kind="repos" titles={{ more: '管理：分组管理 / 参考仓库管理 / 导入导出' }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /管理/ }));
+    expect(await screen.findByText('全局 · 不随分组变化')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /分组管理/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /编排本页工具区/ })).toBeInTheDocument();
+    // 页头不再出现「更多」文案
+    expect(screen.queryByRole('button', { name: /更多/ })).not.toBeInTheDocument();
+  });
+
+  it('行内 kind=repos-row：⋯ 是纯图标（aria-label 取 titles.more），删除带危险色且排在分隔线后', async () => {
+    render(
+      <ToastProvider>
+        <ToolActsBar
+          kind="repos-row"
+          titles={{ more: '行内操作：demo' }}
+          moreHeading="行内操作 · demo"
+        />
+      </ToastProvider>,
+    );
+    // 固定位：编辑 / 打开 / ⋯ 都在栏上
+    expect(screen.getByRole('button', { name: /编辑/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /打开/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '行内操作：demo' }));
+    expect(await screen.findByText('行内操作 · demo')).toBeInTheDocument();
+    const del = screen.getByRole('menuitem', { name: /删除/ });
+    expect(del.className).toContain('danger');
+    expect(screen.getByText('固定位 编辑 · 打开 · ⋯')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /编排行内工具区/ })).toBeInTheDocument();
+  });
+});

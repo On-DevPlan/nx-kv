@@ -120,15 +120,23 @@ test('repos default (#147 + #199): bar has add/queues/more; boards/refs/transfer
   assert.equal(onBarOf('repos', forced.find((x) => x.id === 'add')), true);
 });
 
-test('repos-row default (#148 + #165 + #375): bar has edit/open/del/more; remote + unbind in more（getloop 迁 topic 主页）', () => {
+test('repos-row default (#383): 编辑/打开/⋯ 固定位上栏；删除降级进「⋯」和 remote/unbind 同列', () => {
   const layout = defaultLayout('repos-row');
   const bar = layout.filter((x) => onBarOf('repos-row', x)).map((x) => x.id);
   const more = layout.filter((x) => inMoreOf('repos-row', x)).map((x) => x.id);
-  assert.deepEqual(bar, ['edit', 'open', 'del', 'more']);
-  assert.deepEqual(more, ['remote', 'unbind']);
-  // 更多本身不可收纳；del 可收进更多（编排自由）
-  const hidden = setVisible(layout, 'del', false, 'repos-row');
-  assert.equal(inMoreOf('repos-row', hidden.find((x) => x.id === 'del')), true);
+  assert.deepEqual(bar, ['edit', 'open', 'more']);
+  assert.deepEqual(more, ['remote', 'unbind', 'del']);
+  // 固定位不可隐藏
+  const hideEdit = setVisible(layout, 'edit', false, 'repos-row');
+  assert.equal(onBarOf('repos-row', hideEdit.find((x) => x.id === 'edit')), true);
+  // 删除锁在「更多」：提不上栏；老布局里存过 visible:true 也被 normalizeLayout 纠正回 false
+  const showDel = setVisible(layout, 'del', true, 'repos-row');
+  assert.equal(onBarOf('repos-row', showDel.find((x) => x.id === 'del')), false);
+  assert.equal(inMoreOf('repos-row', showDel.find((x) => x.id === 'del')), true);
+  const old = layout.map((x) => (x.id === 'del' ? { ...x, visible: true } : x.id === 'edit' ? { ...x, visible: false } : x));
+  const fixed = normalizeLayout('repos-row', old);
+  assert.equal(onBarOf('repos-row', fixed.find((x) => x.id === 'del')), false);
+  assert.equal(onBarOf('repos-row', fixed.find((x) => x.id === 'edit')), true);
 });
 
 test('repos: hide transfer → it lands in more menu; restore puts it back on bar', () => {
@@ -168,19 +176,19 @@ test('repo 页隐藏某项后，组页的「更多」与栏同步变化', () => 
 test('开发仓库行 / 参考仓库行共用一份布局（repos-row 作用域）', () => {
   assert.equal(layoutScopeOf('repos-row-ref'), 'repos-row');
   assert.deepEqual(defaultLayout('repos-row'), defaultLayout('repos-row-ref'));
-  // 开发仓库行：编辑/打开/删除上栏，对齐 remote + 移出本组进更多；同步/绑定是参考仓库侧专有
+  // 开发仓库行（#383）：固定位 编辑/打开/⋯ 上栏；对齐 remote + 移出本组 + 删除进「更多」
   const devBar = defaultLayout('repos-row').filter((x) => onBarOf('repos-row', x)).map((x) => x.id);
   const devMore = defaultLayout('repos-row').filter((x) => inMoreOf('repos-row', x)).map((x) => x.id);
-  assert.deepEqual(devBar, ['edit', 'open', 'del', 'more']);
-  assert.deepEqual(devMore, ['remote', 'unbind']);
-  // 参考仓库行：同样的聚合规则——同步/编辑/打开/删除上栏，「绑定…」「移出本组」收进「更多」
+  assert.deepEqual(devBar, ['edit', 'open', 'more']);
+  assert.deepEqual(devMore, ['remote', 'unbind', 'del']);
+  // 参考仓库行：同步 + 固定位 编辑/打开/⋯ 上栏；「绑定…」「移出本组」「删除」收进「更多」
   const refBar = defaultLayout('repos-row-ref').filter((x) => onBarOf('repos-row-ref', x)).map((x) => x.id);
   const refMore = defaultLayout('repos-row-ref').filter((x) => inMoreOf('repos-row-ref', x)).map((x) => x.id);
-  assert.deepEqual(refBar, ['sync', 'edit', 'open', 'del', 'more']);
-  assert.deepEqual(refMore, ['bind', 'unbind']);
-  // 同一份配置：在参考仓库行把「删除」收进更多，开发仓库行同步生效
-  const hidden = setVisible(defaultLayout('repos-row-ref'), 'del', false, 'repos-row-ref');
-  assert.equal(inMoreOf('repos-row', normalizeLayout('repos-row', hidden).find((x) => x.id === 'del')), true);
+  assert.deepEqual(refBar, ['sync', 'edit', 'open', 'more']);
+  assert.deepEqual(refMore, ['bind', 'unbind', 'del']);
+  // 同一份配置：在参考仓库行把「移出本组」提上栏，开发仓库行同步生效
+  const shown = setVisible(defaultLayout('repos-row-ref'), 'unbind', true, 'repos-row-ref');
+  assert.equal(onBarOf('repos-row', normalizeLayout('repos-row', shown).find((x) => x.id === 'unbind')), true);
 });
 
 // #375：组视图的「移出本组」收进行内「更多」——默认在更多、两种行都有、老布局自动补上

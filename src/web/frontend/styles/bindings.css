@@ -66,10 +66,6 @@
 .nb-btn.primary{background:var(--mdw-accent,#2F6F5E);border-color:var(--mdw-accent,#2F6F5E);color:#fff;font-weight:600}
 .nb-btn.primary:hover{background:#275d4e}
 
-/* 仓库表格：文档列改成归属 tag（单行，行高恒定）
-   几何（横排 / 间距 / width）在 repos-admin.css 的 .rp-docs-entry 里定，
-   这里只补「tag 容器吃掉剩余宽度、篇数不许缩」这两条。 */
-.rp-docs-entry .nb-tags{flex:1 1 auto;min-width:0}
-.rp-docs-entry .rp-docs-entry-n{flex:none;white-space:nowrap}
-.rp-docs-entry .nb-tag{font-size:10.5px}
-.rp-docs-entry .nb-tag .name{max-width:110px}
+/* 仓库表格：文档列改成独立按钮（.rp-dc，主篇 chip 是按钮的子节点，#383）
+   几何（横排 / 间距 / width）在 repos-admin.css 的 .rp-dc 里定，这里只收 tag 字号。 */
+.rp-dc .nb-tag{font-size:10.5px}

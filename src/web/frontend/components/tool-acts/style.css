@@ -10,6 +10,12 @@
   border-radius: 8px; box-shadow: 0 8px 24px rgba(20, 22, 26, .12);
 }
 .ta-more-empty { padding: 8px 10px; font-size: 11.5px; color: var(--faint, #8A8578); }
+/* 菜单首行作用域说明（#383）：全局 · 不随分组变化 / 行内操作 · 仓库名 */
+.ta-more-head {
+  padding: 5px 9px 3px; font-family: var(--label, inherit);
+  font-size: 10px; font-weight: 600; letter-spacing: .09em;
+  color: var(--mid, #838A93); white-space: nowrap;
+}
 .ta-more-it {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 10px;
   border: 0; border-radius: 5px; background: none; cursor: pointer; text-align: left;
@@ -19,8 +25,20 @@
 .ta-more-it:hover:not(:disabled) .ic { color: currentColor; }
 .ta-more-it:hover:not(:disabled) { background: var(--soft, #F1F0EC); }
 .ta-more-it:disabled { opacity: .5; cursor: default; }
+.ta-more-it:focus-visible { outline: 2px solid var(--live, #1f7a4d); outline-offset: -2px; }
+/* 危险项（删除）：分隔线之后、危险色，hover 只染浅红底（#383） */
+.ta-more-it.danger, .ta-more-it.danger .ic { color: var(--danger, #b3261e); }
+.ta-more-it.danger:hover:not(:disabled) { background: rgba(179, 38, 30, .07); }
 .ta-more-sep { height: 1px; margin: 4px 6px; background: var(--line, #E4E2DC); }
 .ta-more-cfg { color: var(--ink-2, #4B515A); }
+
+/* 行内「⋯」纯图标入口（#383）：与文字按钮同高；触屏命中区放大到 44×38 */
+.btn.ta-more-ico { width: 30px; padding: 0; }
+.btn.ta-more-ico.is-open { border-color: var(--mid, #838A93); }
+@media (pointer: coarse) {
+  .btn.ta-more-ico { width: 44px; min-height: 38px; }
+  .ta-more-it { height: 36px; font-size: 13px; }
+}
 
 .ta-panel-mask {
   /* #216：从弹窗内的「更多 → 自定义工具栏」打开时也要在最上层 */
@@ -103,6 +121,8 @@
 .tlp-nm { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink, #16181C); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tlp-nm-ico { display: inline-flex; align-items: center; }
 .tlp-nm-ico .ic { color: var(--mid, #838A93); }
+/* 固定位 / 锁进更多的锁图标（#383） */
+.tlp-lock { display: inline-flex; align-items: center; color: var(--mid, #838A93); }
 .tlp-sub { display: block; font-size: 11px; color: var(--mid, #838A93); margin-top: 1px; }
 
 .tlp-foot {

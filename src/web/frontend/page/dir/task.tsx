@@ -301,6 +301,10 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     const target = parseMentionHref(href);
     if (!target) return;
     const m = model || app.model;
+    if (target.kind === 'repo') {
+      const hit = rows.find((t: any) => String(t.repo?.key || '') === target.id);
+      return app.onNavigate?.(hit?.key ? `#/dir/${encodeURIComponent(hit.key)}` : '#/repos');
+    }
     if (target.kind === 'ref') {
       if (!m) return;
       const att = (doc?.attachments || []).find(

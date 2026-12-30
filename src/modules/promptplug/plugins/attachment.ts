@@ -30,7 +30,7 @@ const origin = z.enum(ATTACH_ORIGINS);
 const baseItem = {
   id: z.string().describe('附件 id（kind=folder 时也是 file content 的入参）'),
   kind: kind.describe(KIND_DESC),
-  kindLabel: z.string().describe('类型中文名：附件 / 图片 / 链接 / 任务 / 文档 / 文件夹'),
+  kindLabel: z.string().describe('类型中文名：附件 / 图片 / 链接 / 任务 / 文档 / 文件夹 / 仓库'),
   isImage: z.boolean().describe('是否图片（仅 kind=file 且扩展名或 MIME 命中）'),
   name: z.string().describe('展示名（任务类为「#seq 标题」）'),
   size: z.number().describe('字节数（url/task/ref 为 0）'),
@@ -163,11 +163,13 @@ const folderItem = z.looseObject({
 const repoItem = z.looseObject({
   ...baseItem,
   kind: z.literal('repo').describe(KIND_DESC),
-  repoKey: z.string().describe('仓库 key（如 github.com/org/name）'),
+  repoKey: z.string().describe('仓库 key（归一化，如 github.com/org/name）'),
   repoName: z.string().describe('仓库名'),
   repoDesc: z.string().describe('仓库一句话描述'),
   repoType: z.string().describe('ref（参考仓库）/ dev（开发仓库）'),
   typeLabel: z.string().describe('类型中文名：参考仓库 / 开发仓库 / 仓库'),
+  repoId: z.string().describe('标识 repo:<归一化 key>（提示词里的仓库引用标识）'),
+  repoUri: z.string().describe('内部资源地址 nxkv://repo/<归一化 key>'),
   localPath: z.string().describe('checkout 的绝对路径（读源码从这里开始）'),
   path: z.string().describe('= localPath（旧写法）'),
   exists: z.boolean().describe('checkout 目录是否还在盘上'),
@@ -179,6 +181,8 @@ const repoItem = z.looseObject({
   docCmd: z.string().describe('列出仓库文档的命令：nx-kv repo doc list --id <key>'),
   repo: z.looseObject({
     key: z.string(),
+    id: z.string().describe('= repo:<归一化 key>（提示词标识）'),
+    uri: z.string().describe('= nxkv://repo/<归一化 key>'),
     name: z.string(),
     desc: z.string(),
     repoType: z.string(),
@@ -225,7 +229,7 @@ const BUILTIN: TemplateText = {
 
 附件清单：
 {{#each attach.list}}
-  - [{{originLabel}}] {{kindLabel}} {{name}}{{#if sizeText}}（{{sizeText}}）{{/if}}：{{#if file}}{{#if file.exists}}{{file.localPath}}{{else}}未同步到本地（fileId {{file.fileId}}）{{/if}}{{/if}}{{#if url}}{{url.href}}{{/if}}{{#if task}}{{#if task.resolved}}#{{task.seq}} {{task.title}} · 地址 {{task.address}}（{{task.statusLabel}}）{{else}}地址 {{task.address}}（{{task.statusLabel}}）{{/if}}{{/if}}{{#if ref}}{{ref.title}}{{/if}}{{#if folder}}{{folder.absPath}}{{#if folder.missing}}（目录已不在）{{/if}}{{/if}}{{#if repo}}{{repo.typeLabel}} {{repo.key}}{{#if repo.localPath}} · {{repo.localPath}}{{/if}}{{#if repo.missing}}（checkout 已不在）{{/if}}{{/if}}{{#if mandatory}}〔必须访问〕{{/if}}{{#if note}}  # {{note}}{{/if}}
+  - [{{originLabel}}] {{kindLabel}} {{name}}{{#if sizeText}}（{{sizeText}}）{{/if}}：{{#if file}}{{#if file.exists}}{{file.localPath}}{{else}}未同步到本地（fileId {{file.fileId}}）{{/if}}{{/if}}{{#if url}}{{url.href}}{{/if}}{{#if task}}{{#if task.resolved}}#{{task.seq}} {{task.title}} · 地址 {{task.address}}（{{task.statusLabel}}）{{else}}地址 {{task.address}}（{{task.statusLabel}}）{{/if}}{{/if}}{{#if ref}}{{ref.title}}{{/if}}{{#if folder}}{{folder.absPath}}{{#if folder.missing}}（目录已不在）{{/if}}{{/if}}{{#if repo}}{{repo.typeLabel}} {{repo.id}}{{#if repo.localPath}} · {{repo.localPath}}{{/if}} · {{repo.uri}}{{#if repo.missing}}（checkout 已不在）{{/if}}{{/if}}{{#if mandatory}}〔必须访问〕{{/if}}{{#if note}}  # {{note}}{{/if}}
 {{/each}}
 {{#if attach.hasMandatory}}
 必须访问（内部资源，逐条执行，不得跳过）：

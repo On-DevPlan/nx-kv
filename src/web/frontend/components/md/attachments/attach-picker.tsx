@@ -12,6 +12,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
   endpointOf,
   loadAllDocs,
+  loadAllRepos,
   loadScopeDocs,
   normAttachment,
   searchTopicTasks,
@@ -23,6 +24,7 @@ import type {
   AttachHostRef,
   DocOption,
   MentionScope,
+  RepoOption,
   TaskOption,
   TaskSearchRow,
 } from './attach-common.js';
@@ -99,6 +101,7 @@ export function useAttachPicker({
   const [attsLoaded, setAttsLoaded] = useState(false);
   const [docs, setDocs] = useState<DocOption[]>([]);
   const [allDocs, setAllDocs] = useState<DocOption[]>([]);
+  const [repos, setRepos] = useState<RepoOption[]>([]);
   // 任务搜索走服务端 SQL（关键字 + 分页 + 最新排序）；无 topicKey（组域）时退回本地候选。
   const [taskRows, setTaskRows] = useState<TaskSearchRow[]>([]);
   const [taskTotal, setTaskTotal] = useState(0);
@@ -223,12 +226,12 @@ export function useAttachPicker({
 
   const items = useMemo<MentionItem[]>(
     () => buildMentionItems(
-      { tasks: taskPool, docs: docPool, attachments: attachmentPool },
+      { tasks: taskPool, repos, docs: docPool, attachments: attachmentPool },
       menu?.query || '',
       { tasks: TASK_LIMIT },
       { tasksPreFiltered },
     ),
-    [taskPool, docPool, attachmentPool, menu?.query, tasksPreFiltered],
+    [taskPool, repos, docPool, attachmentPool, menu?.query, tasksPreFiltered],
   );
 
   const active = items.length ? Math.min(Math.max(0, menu?.active ?? 0), items.length - 1) : 0;
@@ -248,6 +251,7 @@ export function useAttachPicker({
     if (fresh) {
       void loadAtts();
       void loadDocs();
+      void loadAllRepos().then(setRepos).catch(() => setRepos([]));
     }
   }, [loadAtts, loadDocs]);
 
@@ -339,7 +343,7 @@ function MentionLabel({ text, query }: { text: string; query: string }) {
   );
 }
 
-const KIND_BADGE: Record<MentionKind, string> = { task: '任', doc: '文', attachment: '件' };
+const KIND_BADGE: Record<MentionKind, string> = { task: '任', repo: '仓', doc: '文', attachment: '件' };
 
 export default function AttachPicker({
   items,
@@ -407,7 +411,7 @@ export default function AttachPicker({
 
   const counts = items.reduce<Record<MentionKind, number>>(
     (acc, it) => { acc[it.kind] += 1; return acc; },
-    { task: 0, doc: 0, attachment: 0 },
+    { task: 0, repo: 0, doc: 0, attachment: 0 },
   );
   let lastKind: MentionKind | null = null;
 
@@ -418,8 +422,8 @@ export default function AttachPicker({
           ref={inputRef}
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          placeholder="搜索任务 / 文档 / 附件…"
-          aria-label="搜索任务、文档或附件"
+          placeholder="搜索任务 / 仓库 / 文档 / 附件…"
+          aria-label="搜索任务、仓库、文档或附件"
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
@@ -447,7 +451,7 @@ export default function AttachPicker({
         <div className="mdw-atpick-empty">搜索任务…</div>
       ) : !items.length ? (
         <div className="mdw-atpick-empty">
-          {query ? '没有匹配的任务、文档或附件' : '本主题还没有可引用的任务或文档'}
+          {query ? '没有匹配的任务、仓库、文档或附件' : '本主题还没有可引用的任务、仓库或文档'}
         </div>
       ) : (
         <div className="mdw-atpick-list" ref={listRef}>

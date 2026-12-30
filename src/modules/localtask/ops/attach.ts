@@ -191,6 +191,7 @@ export interface AttachToTaskOptions {
  *   --task <seq>       同主题下的另一条任务（kind=task，nxkv://task/<id>）
  *   --ref <路径|id>    文档库里的 ref（kind=ref，nxkv://ref/<refId>）
  *   --folder <目录>    本地文件夹（kind=folder，nxkv://folder/<attId>；只登记路径，不复制目录内容）
+ *   --repo <仓库>      已登记仓库（kind=repo，nxkv://repo/<归一化 key>；只登记指针，交付强制读源码）
  */
 export async function attachToTask({
   id, cwd, key, path, fileId, name, kind, url, task, ref, folder, repo, note, noEmbed, inline,
@@ -355,7 +356,9 @@ export async function attachToTask({
     attachmentId = rec.id;
     displayName = displayName || rec.name;
     resolvedKind = 'repo';
-    markdown = `[${displayName}](nxkv://repo/${rec.id})`;
+    // 正文里用归一化 key 当标识（repo:<key> / nxkv://repo/<key>），不是附件行 id
+    const repoKey = String(info.key || repo);
+    markdown = `[${displayName}](nxkv://repo/${repoKey})`;
   }
 
   if (!attachmentId) {

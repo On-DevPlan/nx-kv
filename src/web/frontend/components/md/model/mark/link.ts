@@ -1,5 +1,5 @@
 // 链接渲染（镜像 milkdown preset-commonmark mark/link；nx-kv 口径按 href 形态分派）。
-// 目标形态优先级：附件 fileId → nxkv 内部资源（task/ref，#168 标题映射）→ http(s) 外链
+// 目标形态优先级：附件 fileId → nxkv 内部资源（task/ref/repo，#168 标题映射）→ http(s) 外链
 // （新标签 + noopener，#142）→ 其余形态不产出链接，按字面文本显示（与旧渲染器一致：
 // 非法目标当初就不该成链）。
 import type { Link } from 'mdast';
@@ -33,7 +33,7 @@ export function renderLink(node: Link, ctx: RenderCtx): string {
   if (looksLikeFileId(href)) {
     return `<a class="md-att" href="/api/file/content/${href}" download="${esc(text)}" title="附件：${esc(text)}">${label}</a>`;
   }
-  if (/^nxkv:\/\/(?:task|ref)\//i.test(href)) {
+  if (/^nxkv:\/\/(?:task|ref|repo)\//i.test(href)) {
     return `<a class="md-wl" data-nxkv="${esc(href)}" title="内部资源：${esc(href)}">${refTitleOf(href, label, ctx)}</a>`;
   }
   if (/^https?:\/\//.test(href)) {

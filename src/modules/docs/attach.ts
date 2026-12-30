@@ -12,6 +12,7 @@ import {
   linkAttachment,
   listRefAttachments,
   registerFolder,
+  registerRepoAttachment,
   unlinkAttachment,
   upsertFileAttachment,
 } from '../../core/attachmentdb.js';
@@ -81,6 +82,8 @@ export interface AttachToDocCtx {
   doc?: unknown;
   /** 本地文件夹（登记为 kind=folder，只存路径） */
   folder?: unknown;
+  /** 已登记仓库（登记为 kind=repo，只存指针；交付时强制参考源码） */
+  repo?: unknown;
   noEmbed?: unknown;
   [key: string]: unknown;
 }
@@ -181,10 +184,43 @@ export async function attachToDoc(ctx: AttachToDocCtx): Promise<AttachToDocResul
     displayName = displayName || rec.name;
     kind = 'folder';
     markdown = `[${displayName}](nxkv://folder/${rec.id})`;
+  } else if (ctx.repo) {
+    const { reposBridge } = await import('./repos-bridge.js');
+    const { getRepo } = await reposBridge();
+    let info: any = null;
+    try {
+      info = await getRepo(ctx.repo);
+    } catch {
+      throw badInput(`仓库未登记或不存在: ${String(ctx.repo)}——先 nx-kv repo list 确认，或 nx-kv repo add 登记`);
+    }
+    let docs: string[] = [];
+    try {
+      const { listRepoDocs } = await import('./refs.js');
+      const dv: any = await listRepoDocs(String(info.path || info.key || ctx.repo));
+      docs = [dv?.main?.refId, ...((dv?.extras || []).map((x: any) => x?.refId))].filter(Boolean) as string[];
+    } catch {
+      docs = [];
+    }
+    const rec = tx(
+      (conn) => registerRepoAttachment(conn, {
+        key: info.key || String(ctx.repo),
+        name: info.name || '',
+        desc: info.desc || '',
+        repoType: info.type || '',
+        localPath: info.path || '',
+        branch: info.branch || '',
+        docs,
+      }),
+      { db, mode: 'IMMEDIATE' }
+    );
+    attachmentId = rec.id;
+    displayName = displayName || rec.name;
+    kind = 'repo';
+    markdown = `[${displayName}](nxkv://repo/${String(info.key || ctx.repo)})`;
   }
 
   if (!attachmentId) {
-    throw badInput('需要 --path / --fileId / --url / --task / --doc / --folder 之一');
+    throw badInput('需要 --path / --fileId / --url / --task / --doc / --folder / --repo 之一');
   }
 
   const noEmbed = !!(ctx.noEmbed ?? ctx['no-embed']);

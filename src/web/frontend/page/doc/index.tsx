@@ -531,7 +531,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
             attachHost={{
               host: 'doc',
               refId: docId,
-              allow: { file: true, url: true, folder: true, task: true, ref: true, repo: false },
+              allow: { file: true, url: true, folder: true, task: true, ref: true, repo: true },
               taskOptions: mention.taskOptions,
               scope: mention.scope,
               onOpenTask: (topicKey, seq) => {

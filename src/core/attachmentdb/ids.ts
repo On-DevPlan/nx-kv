@@ -25,7 +25,7 @@ const MD_LINK_RE = /!?\[([^\]]*)\]\(\s*([^)\s]+)\s*\)/g;
 const NXKV_TASK_RE = /^nxkv:\/\/task\/(\d+)$/i;
 const NXKV_REF_RE = /^nxkv:\/\/ref\/([A-Za-z0-9_-]+)$/i;
 const NXKV_FOLDER_RE = /^nxkv:\/\/folder\/([A-Za-z0-9_-]+)$/i;
-const NXKV_REPO_RE = /^nxkv:\/\/repo\/([A-Za-z0-9_-]+)$/i;
+const NXKV_REPO_RE = /^nxkv:\/\/repo\/([^)\s]+)$/i;
 
 const sha1 = (s: unknown): string => createHash('sha1').update(String(s), 'utf8').digest('hex');
 
@@ -110,6 +110,8 @@ export function metaOf(row?: any): Record<string, unknown> {
  *   file：markdown 目标就是 fileId；
  *   task：nxkv://task/<全局 tasks.id>；
  *   ref：nxkv://ref/<ref_id>；
+ *   folder：nxkv://folder/<attId>；
+ *   repo：nxkv://repo/<归一化仓库 key>（也兼容旧的 att_repo_<hash> id）；
  *   url：markdown 目标是 http(s) 绝对地址。
  * 其它链接（相对路径、锚点、普通 wiki 双链）不落资源表。
  */

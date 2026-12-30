@@ -3,22 +3,26 @@
 // 放 .js 而不是 .jsx：node 单测能直接 import（.jsx 加载不了）。
 // 面板组件（components/md/attachments/attach-picker.jsx）只做交互。
 import { embedMarkdown } from '../../../../shared/attach.js';
+import { normalizeKey } from '../../../../shared/repo-key.js';
 
 // 触发判定与编辑器插件共用一份（shared 同构、零依赖）
 export { mentionQueryAt } from '../../../../shared/mention.js';
 
-/** 正文内部链接的目标（task / ref）。 */
+/** 正文内部链接的目标（task / ref / repo）。 */
 export type MentionHref =
   | { kind: 'task'; id: number }
-  | { kind: 'ref'; id: string };
+  | { kind: 'ref'; id: string }
+  | { kind: 'repo'; id: string };
 
-/** 解析 nxkv://task/<全局 id> / nxkv://ref/<refId>；其余返回 null。 */
+/** 解析 nxkv://task/<全局 id> / nxkv://ref/<refId> / nxkv://repo/<归一化 key>；其余返回 null。 */
 export function parseMentionHref(href: unknown): MentionHref | null {
   const s = String(href ?? '').trim();
   const task = /^nxkv:\/\/task\/(\d+)$/i.exec(s);
   if (task) return { kind: 'task', id: Number(task[1]) };
   const ref = /^nxkv:\/\/ref\/([^)\s]+)$/i.exec(s);
   if (ref) return { kind: 'ref', id: String(ref[1]) };
+  const repo = /^nxkv:\/\/repo\/([^)\s]+)$/i.exec(s);
+  if (repo) return { kind: 'repo', id: normalizeKey(repo[1]) };
   return null;
 }
 
@@ -54,6 +58,15 @@ export function embedForDoc(d: { ref?: string; refId?: string; title?: string; d
   return `[${name.replace(/[[\]]/g, '')}](nxkv://ref/${refId})`;
 }
 
+/** 仓库引用 → 正文语法（nxkv://repo/<归一化 key>）。 */
+export function embedForRepo(r: { key?: string; name?: string; desc?: string } | null | undefined): string {
+  if (!r) return '';
+  const key = normalizeKey(r.key);
+  if (!key) return '';
+  const name = mentionLabel(r.name || key);
+  return `[${name.replace(/[[\]]/g, '')}](nxkv://repo/${key})`;
+}
+
 /**
  * @ 引用用到的附件字段（归一化后的附件，见 components/md/attachments/attach-common 的
  * normAttachment；字段来自服务端清单，按索引放行）。
@@ -69,6 +82,7 @@ export interface MentionAttachment {
   href?: string;
   taskId?: string | number;
   refId?: string;
+  repoKey?: string;
   [k: string]: any;
 }
 
@@ -97,6 +111,10 @@ export function embedForAttachment(a?: MentionAttachment | null): string {
   if (a.kind === 'ref') {
     const rid = a.refId ?? a.meta?.refId ?? a.targetKey ?? '';
     return rid ? `[${name}](nxkv://ref/${rid})` : (a.href ? `[${name}](${a.href})` : '');
+  }
+  if (a.kind === 'repo') {
+    const key = normalizeKey(a.repoKey ?? a.meta?.repoKey ?? a.targetKey ?? '');
+    return key ? `[${name}](nxkv://repo/${key})` : '';
   }
   return '';
 }

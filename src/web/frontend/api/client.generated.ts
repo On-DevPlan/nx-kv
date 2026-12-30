@@ -272,7 +272,7 @@ export interface ApiClient {
   scan(input?: z.input<InstanceType<typeof RepoScanAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof RepoScanAction>['run']>>>;
 /** 修改仓库路径 / 名称 / 备注 / 类型 / 远程地址 / key；--get-loop* 配置项目级「持续 get」（waitgoal：该项目 get 无任务时阻塞等人回填；指令文案在 设置 → 提示词模板 → 持续 get，仓库侧只有开关 + 分钟）。描述已改为文档，不再经这里改 */
   repoUpdate(input: z.input<InstanceType<typeof RepoUpdateAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof RepoUpdateAction>['run']>>>;
-/** 给文档挂资源：--path / --fileId / --url / --task / --doc / --folder 之一；默认追加进正文，--no-embed 只挂附件区（不写正文） */
+/** 给文档挂资源：--path / --fileId / --url / --task / --doc / --folder / --repo 之一；默认追加进正文，--no-embed 只挂附件区（不写正文） */
   attach(input: z.input<InstanceType<typeof DocsAttachAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DocsAttachAction>['run']>>>;
 /** 这篇文档用了哪些资源（ref_attach：图片/文件/URL/内部 task、ref 引用） */
   attachments(input: z.input<InstanceType<typeof DocsAttachmentsAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof DocsAttachmentsAction>['run']>>>;
@@ -810,7 +810,7 @@ export function createApiClient(transport: Transport): ApiClient {
     async attach(input: z.input<InstanceType<typeof DocsAttachAction>['_input']>) {
       const inp = input ?? ({} as z.input<InstanceType<typeof DocsAttachAction>['_input']>);
       const path = `/api/docs/attach`;
-      const body = { "ref": inp["ref"], "path": inp["path"], "fileId": inp["fileId"], "url": inp["url"], "task": inp["task"], "doc": inp["doc"], "folder": inp["folder"], "name": inp["name"], "noEmbed": inp["noEmbed"], "no-embed": inp["no-embed"] };
+      const body = { "ref": inp["ref"], "path": inp["path"], "fileId": inp["fileId"], "url": inp["url"], "task": inp["task"], "doc": inp["doc"], "folder": inp["folder"], "repo": inp["repo"], "name": inp["name"], "noEmbed": inp["noEmbed"], "no-embed": inp["no-embed"] };
       return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof DocsAttachAction>['run']>>;
     },
     // action: docs.attachments

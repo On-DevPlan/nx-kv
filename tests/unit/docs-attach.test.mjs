@@ -58,6 +58,21 @@ test('docs attach --no-embed：本机图片落附件区，可查本地路径', a
   assert.ok(existsSync(a.localPath), '应带真实本地路径');
 });
 
+test('#306 docs attach --repo：登记 repo 指针并嵌入 nxkv://repo/<key>', async () => {
+  const repos = await import('../../src/modules/repos/service.js');
+  const checkout = mkdtempSync(join(sb, 'doc-repo-'));
+  await repos.addRepo({ path: checkout, key: 'demo/doc-repo', type: 'ref', name: 'doc-repo' });
+  const refId = await seedDoc('ref_cccccccccccccccc', '# C');
+  const r = await action('docs.attach').run({ ref: docId(refId), repo: 'demo/doc-repo' });
+  assert.equal(r.kind, 'repo');
+  const body = await store.readOwnDoc(refId);
+  assert.match(body, /\[doc-repo\]\(nxkv:\/\/repo\/demo\/doc-repo\)/);
+  const listed = await action('docs.attachments').run({ ref: docId(refId) });
+  const hit = listed.attachments.find((a) => a.id === r.attachmentId);
+  assert.ok(hit && hit.kind === 'repo');
+  assert.equal(hit.targetKey, 'demo/doc-repo');
+});
+
 test('#189 docs detach 只解除关联：资源行与字节都留在孤儿池', async () => {
   const refId = 'ref_aaaaaaaaaaaaaaaa';
   const src = join(sb, '回收.pdf');

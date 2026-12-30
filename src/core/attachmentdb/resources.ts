@@ -10,6 +10,7 @@ import {
 } from './ids.js';
 import type { AttachmentRef } from './ids.js';
 import { ensureFolderAttachment } from './folder.js';
+import { ensureRepoAttachment } from './repo.js';
 import { taskTopicColumn } from './query.js';
 
 /** 任务标题 = 正文首个非空行，去 # 前缀，截 80 字（core 最底层不能 import shared，
@@ -250,5 +251,6 @@ export function ensureAttachment(conn: any, ref: AttachmentRef | null | undefine
   }
   if (ref.kind === 'ref') return ensureRefAttachment(conn, { refId: ref.targetRefId, name: ref.name, atMs });
   if (ref.kind === 'folder') return ensureFolderAttachment(conn, { id: ref.targetFolderId, name: ref.name, atMs });
+  if (ref.kind === 'repo') return ensureRepoAttachment(conn, { id: ref.targetRepoId, name: ref.name, atMs });
   return null;
 }

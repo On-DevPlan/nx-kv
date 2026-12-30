@@ -28,7 +28,7 @@ export function DocAttachBody({ refId, writable, taskOptions, refreshToken, onCh
     <AttachArea
       host="doc"
       refId={refId}
-      allow={{ file: true, url: true, folder: true, task: true, ref: true, repo: false }}
+      allow={{ file: true, url: true, folder: true, task: true, ref: true, repo: true }}
       taskOptions={taskOptions || []}
       refreshToken={refreshToken}
       disabled={!writable}

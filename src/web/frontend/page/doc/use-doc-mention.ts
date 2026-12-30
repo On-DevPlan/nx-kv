@@ -1,6 +1,6 @@
 // 文档页的 @ 引用导航与搜索范围：
 //   · 范围 = 当前文档的归属（仓库 / 组）——文档按 docs.bindings 宿主视图，任务取面板快照；
-//   · 点击正文里的 nxkv://task|ref → 开对应任务页 / 文档页。
+//   · 点击正文里的 nxkv://task|ref|repo → 开对应任务页 / 文档页 / 仓库队列。
 // 从 page/doc/index.tsx 抽出（单文件行数门禁）。
 import { useCallback, useMemo } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
@@ -82,6 +82,11 @@ export function useDocMention({
   const openMention = useCallback((href: string) => {
     const target = parseMentionHref(href);
     if (!target) return;
+    if (target.kind === 'repo') {
+      const topicHit = (app.rows || []).find((t: any) => String(t.repo?.key || '') === target.id);
+      app.onNavigate?.(topicHit?.key ? `#/dir/${encodeURIComponent(topicHit.key)}` : '#/repos');
+      return;
+    }
     if (target.kind === 'ref') {
       openDoc(target.id);
       return;

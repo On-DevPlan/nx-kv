@@ -127,18 +127,22 @@ function renderItem(
         )}
         <span className="att-item-meta">
           {a.sizeText ? <span>{a.sizeText}</span> : null}
-          {a.kind === 'folder' && a.absPath ? (
+          {a.kind === 'folder' || a.kind === 'repo' ? (
             <button
               type="button"
               className="att-note local-path-link"
-              data-local-path={a.absPath}
-              aria-label={`在文件资源管理器中打开 ${a.absPath}`}
-              title={`在文件资源管理器中打开：${a.absPath}`}
-              onClick={() => onOpenLocalPath?.(a.absPath!)}
+              data-local-path={a.localPath || a.absPath}
+              aria-label={`在文件资源管理器中打开 ${a.localPath || a.absPath}`}
+              title={`在文件资源管理器中打开：${a.localPath || a.absPath}`}
+              onClick={() => onOpenLocalPath?.(a.localPath || a.absPath || '')}
             >
-              {a.absPath}{a.missing ? ' · 目录已不在' : ''}
+              {a.localPath || a.absPath}{a.missing ? (a.kind === 'repo' ? ' · checkout 已不在' : ' · 目录已不在') : ''}
             </button>
-          ) : a.kind === 'folder' ? (
+          ) : null}
+          {a.kind === 'repo' && !a.localPath ? (
+            <span className="att-note">（路径为空）{a.missing ? ' · checkout 已不在' : ''}</span>
+          ) : null}
+          {a.kind === 'folder' && !a.absPath ? (
             <span className="att-note">（路径为空）{a.missing ? ' · 目录已不在' : ''}</span>
           ) : null}
           {a.note ? <span className="att-note">{a.note}</span> : null}

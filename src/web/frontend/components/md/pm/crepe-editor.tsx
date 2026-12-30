@@ -328,14 +328,14 @@ export default function CrepeEditor({
     };
     host.addEventListener('dblclick', onDbl);
 
-    // 正文里的 nxkv:// 引用（@ 插入的任务 / 文档）：点击 = 跳转，而不是让浏览器
+    // 正文里的 nxkv:// 引用（@ 插入的任务 / 文档 / 仓库）：点击 = 跳转，而不是让浏览器
     // 处理不认识的协议。捕获阶段先于 ProseMirror 的点击逻辑。
     const onMentionClick = (e: MouseEvent) => {
       const t = e.target as Element | null;
       const a = t?.closest?.('a[data-nxkv], a[href]');
       if (!a || !host.contains(a)) return;
       const href = a.getAttribute('href') || a.getAttribute('data-nxkv') || '';
-      if (!/^nxkv:\/\/(?:task|ref)\//i.test(href)) return;
+      if (!/^nxkv:\/\/(?:task|ref|repo)\//i.test(href)) return;
       e.preventDefault();
       e.stopPropagation();
       onOpenMentionRef.current?.(href);

@@ -924,7 +924,7 @@
           "action": {
             "id": "docs.attach",
             "module": "docs",
-            "summary": "给文档挂资源：--path / --fileId / --url / --task / --doc / --folder 之一；默认追加进正文，--no-embed 只挂附件区（不写正文）",
+            "summary": "给文档挂资源：--path / --fileId / --url / --task / --doc / --folder / --repo 之一；默认追加进正文，--no-embed 只挂附件区（不写正文）",
             "usage": "docs attach",
             "http": "POST /api/docs/attach"
           },

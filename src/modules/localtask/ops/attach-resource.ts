@@ -285,7 +285,9 @@ export function resourceOf(row: any, lookups: ResourceLookups = {}): any {
     const getCmd = `nx-kv repo get --id ${repoKey}`;
     const docCmd = `nx-kv repo doc list --id ${repoKey}`;
     const typeLabel = repoType === 'ref' ? '参考仓库' : repoType === 'dev' ? '开发仓库' : '仓库';
-    const locator = `${repoName}（${typeLabel}${localPath ? ` · ${localPath}` : ''}）`;
+    const repoId = `repo:${repoKey}`;
+    const repoUri = `nxkv://repo/${repoKey}`;
+    const locator = `${repoName}（${typeLabel} · ${repoId}${localPath ? ` · ${localPath}` : ''}）`;
     return {
       ...base,
       name: repoName,
@@ -294,6 +296,8 @@ export function resourceOf(row: any, lookups: ResourceLookups = {}): any {
       repoDesc,
       repoType,
       typeLabel,
+      repoId,
+      repoUri,
       localPath,
       exists,
       missing,
@@ -307,8 +311,8 @@ export function resourceOf(row: any, lookups: ResourceLookups = {}): any {
       cmd: getCmd,
       locator,
       usage: missing
-        ? `这是${typeLabel}附件 ${repoKey}，但本地 checkout 不可访问（${localPath || '路径为空'}）：先 ${getCmd} 确认登记信息，再按 gitRepoRoot 重新 checkout`
-        : `这是${typeLabel}附件 ${repoKey}（不是副本，字节就在 ${localPath}）：先用 ${getCmd} 确认元数据，实现前必须读该仓库源码（关键文件用 Read 打开 ${localPath}）；已整理文档用 ${docCmd} 列出后用 nx-kv docs get --ref <refId> 读取`,
+        ? `这是${typeLabel}附件 ${repoId}（${repoUri}），但本地 checkout 不可访问（${localPath || '路径为空'}）：先 ${getCmd} 确认登记信息，再按 gitRepoRoot 重新 checkout`
+        : `这是${typeLabel}附件 ${repoId}（${repoUri}，不是副本，字节就在 ${localPath}）：先用 ${getCmd} 确认元数据，实现前必须读该仓库源码（关键文件用 Read 打开 ${localPath}）；已整理文档用 ${docCmd} 列出后用 nx-kv docs get --ref <refId> 读取`,
     };
   }
 

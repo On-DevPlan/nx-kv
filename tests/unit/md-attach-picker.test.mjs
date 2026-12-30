@@ -33,11 +33,12 @@ test('mentionQueryAt：不是 @ / 中间有空格不触发', () => {
   assert.equal(mentionQueryAt('看 @任务 标题'), null);
 });
 
-test('parseMentionHref：task 取全局 id、ref 取 refId，其余不认', () => {
+test('parseMentionHref：task 取全局 id、ref 取 refId、repo 取归一化 key', () => {
   assert.deepEqual(parseMentionHref('nxkv://task/42'), { kind: 'task', id: 42 });
   assert.deepEqual(parseMentionHref('nxkv://ref/ref_9'), { kind: 'ref', id: 'ref_9' });
+  assert.deepEqual(parseMentionHref('nxkv://repo/GitHub.com/Org/Name'), { kind: 'repo', id: 'github.com/org/name' });
   assert.equal(parseMentionHref('https://x.com/1'), null);
-  assert.equal(parseMentionHref('nxkv://repo/1'), null);
+  assert.equal(parseMentionHref('nxkv://folder/att_folder_1'), null);
 });
 
 test('embedForAttachment：图片用 ![]()、文件用 []()（fileId）', () => {
@@ -51,7 +52,7 @@ test('embedForAttachment：图片用 ![]()、文件用 []()（fileId）', () => 
   );
 });
 
-test('embedForAttachment：URL / 任务 / 文档引用', () => {
+test('embedForAttachment：URL / 任务 / 文档 / 仓库引用', () => {
   assert.equal(
     embedForAttachment({ kind: 'url', url: 'https://example.com', name: '链接' }),
     '[链接](https://example.com)'
@@ -63,6 +64,10 @@ test('embedForAttachment：URL / 任务 / 文档引用', () => {
   assert.equal(
     embedForAttachment({ kind: 'ref', refId: 'r_9', name: '设计文档' }),
     '[设计文档](nxkv://ref/r_9)'
+  );
+  assert.equal(
+    embedForAttachment({ kind: 'repo', repoKey: 'GitHub.com/Org/Name', name: 'nx-kv' }),
+    '[nx-kv](nxkv://repo/github.com/org/name)'
   );
 });
 
@@ -85,7 +90,34 @@ test('embedForTask / embedForDoc：用全局 task id 与 refId', () => {
   );
 });
 
-test('buildMentionItems：任务 → 文档 → 附件三段，任务搜索复用 topic 口径', () => {
+test('buildMentionItems：任务 → 仓库 → 文档 → 附件四段，仓库名可被搜到并生成 nxkv://repo/<key>', () => {
+  const items = buildMentionItems({
+    tasks: [
+      { id: 2, taskId: 102, text: '# 侧边栏分页' },
+      { id: 3, taskId: 103, text: '# 别的任务' },
+    ],
+    repos: [
+      { key: 'github.com/org/sidebar-kit', name: '侧边栏组件库', desc: '侧边栏参考实现', type: 'ref' },
+      { key: 'github.com/org/other', name: '别的仓库', desc: '无关', type: 'dev' },
+    ],
+    docs: [{ ref: 'ref:r1', title: '侧边栏设计稿', desc: '布局' }],
+    attachments: [
+      { id: 'a1', kind: 'file', name: '侧边栏.png', title: '侧边栏.png' },
+      { id: 'a2', kind: 'task', taskId: 103, seq: 3, title: '已挂任务' },
+      { id: 'a3', kind: 'repo', repoKey: 'github.com/org/sidebar-kit', name: '侧边栏组件库' },
+    ],
+  }, '侧边栏');
+  assert.deepEqual(items.map((x) => x.kind), ['task', 'repo', 'doc', 'attachment']);
+  assert.equal(items[0].embed, '[#2 侧边栏分页](nxkv://task/102)');
+  assert.equal(items[1].label, '侧边栏组件库');
+  assert.equal(items[1].embed, '[侧边栏组件库](nxkv://repo/github.com/org/sidebar-kit)');
+  assert.equal(items[1].already, true, '已挂的 repo 附件在仓库段标已引用');
+  assert.equal(items[2].embed, '[侧边栏设计稿](nxkv://ref/r1)');
+  // 已挂过的 task / repo 附件不进通用附件区
+  assert.ok(!items.some((x) => x.kind === 'attachment' && (x.attachment.id === 'a2' || x.attachment.id === 'a3')));
+});
+
+test('buildMentionItems：仓库池为空时保持原有三段顺序', () => {
   const items = buildMentionItems({
     tasks: [
       { id: 2, taskId: 102, text: '# 侧边栏分页' },

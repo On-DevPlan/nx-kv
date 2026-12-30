@@ -15,7 +15,7 @@ export const DEFAULT_ATTACH_TEMPLATE = [
   '',
   '附件清单：',
   '{{#each attach.list}}',
-  '  - [{{originLabel}}] {{kindLabel}} {{name}}{{#if sizeText}}（{{sizeText}}）{{/if}}：{{#if file}}{{#if file.exists}}{{file.localPath}}{{else}}未同步到本地（fileId {{file.fileId}}）{{/if}}{{/if}}{{#if url}}{{url.href}}{{/if}}{{#if task}}{{#if task.resolved}}#{{task.seq}} {{task.title}} · 地址 {{task.address}}（{{task.statusLabel}}）{{else}}地址 {{task.address}}（{{task.statusLabel}}）{{/if}}{{/if}}{{#if ref}}{{ref.title}}{{/if}}{{#if folder}}{{folder.absPath}}{{#if folder.missing}}（目录已不在）{{/if}}{{/if}}{{#if repo}}{{repo.typeLabel}} {{repo.key}}{{#if repo.localPath}} · {{repo.localPath}}{{/if}}{{#if repo.missing}}（checkout 已不在）{{/if}}{{/if}}{{#if mandatory}}〔必须访问〕{{/if}}{{#if note}}  # {{note}}{{/if}}',
+  '  - [{{originLabel}}] {{kindLabel}} {{name}}{{#if sizeText}}（{{sizeText}}）{{/if}}：{{#if file}}{{#if file.exists}}{{file.localPath}}{{else}}未同步到本地（fileId {{file.fileId}}）{{/if}}{{/if}}{{#if url}}{{url.href}}{{/if}}{{#if task}}{{#if task.resolved}}#{{task.seq}} {{task.title}} · 地址 {{task.address}}（{{task.statusLabel}}）{{else}}地址 {{task.address}}（{{task.statusLabel}}）{{/if}}{{/if}}{{#if ref}}{{ref.title}}{{/if}}{{#if folder}}{{folder.absPath}}{{#if folder.missing}}（目录已不在）{{/if}}{{/if}}{{#if repo}}{{repo.typeLabel}} {{repo.id}}{{#if repo.localPath}} · {{repo.localPath}}{{/if}} · {{repo.uri}}{{#if repo.missing}}（checkout 已不在）{{/if}}{{/if}}{{#if mandatory}}〔必须访问〕{{/if}}{{#if note}}  # {{note}}{{/if}}',
   '{{/each}}',
   '{{#if attach.hasMandatory}}',
   '必须访问（内部资源，逐条执行，不得跳过）：',
@@ -180,10 +180,12 @@ function ctxItemOf(a: any): any {
     const getCmd = String(a.getCmd || `nx-kv repo get --id ${repoKey}`);
     const docCmd = String(a.docCmd || `nx-kv repo doc list --id ${repoKey}`);
     const typeLabel = repoType === 'ref' ? '参考仓库' : repoType === 'dev' ? '开发仓库' : '仓库';
-    const repo = { key: repoKey, name: repoName, desc: repoDesc, repoType, typeLabel, localPath, exists, missing, branch, docs, docCount: docs.length, getCmd, docCmd, cmd: getCmd };
+    const repoId = `repo:${repoKey}`;
+    const repoUri = `nxkv://repo/${repoKey}`;
+    const repo = { key: repoKey, id: repoId, uri: repoUri, name: repoName, desc: repoDesc, repoType, typeLabel, localPath, exists, missing, branch, docs, docCount: docs.length, getCmd, docCmd, cmd: getCmd };
     const usage = String(a.usage || (missing
-      ? `这是${typeLabel}附件 ${repoKey}，但本地 checkout 不可访问（${localPath || '路径为空'}）：先 ${getCmd} 确认登记信息`
-      : `这是${typeLabel}附件 ${repoKey}（不是副本，字节就在 ${localPath}）：先用 ${getCmd} 确认元数据，再读源码`));
+      ? `这是${typeLabel}附件 ${repoId}（${repoUri}），但本地 checkout 不可访问（${localPath || '路径为空'}）：先 ${getCmd} 确认登记信息`
+      : `这是${typeLabel}附件 ${repoId}（${repoUri}，不是副本，字节就在 ${localPath}）：先用 ${getCmd} 确认元数据，再读源码`));
     return {
       ...item,
       name: repoName,
@@ -192,6 +194,8 @@ function ctxItemOf(a: any): any {
       repoDesc,
       repoType,
       typeLabel,
+      repoId,
+      repoUri,
       localPath,
       path: localPath,
       exists,
@@ -206,10 +210,10 @@ function ctxItemOf(a: any): any {
       // #184：仓库是系统内部资源——实现必须参考源码，禁止臆测
       mandatory: true,
       access: missing
-        ? `${typeLabel} ${repoKey} 的本地 checkout 不在（${localPath || '路径为空'}）：先 ${getCmd} 确认登记，再按 gitRepoRoot 重新 checkout 后才能参考源码`
-        : `实现必须参考该仓库源码（路径 ${localPath}），禁止凭记忆臆测 API / 文件结构：先 ${getCmd} 确认仓库元数据，再列 ${localPath} 结构、用 Read 读关键文件；已整理文档用 ${docCmd} 列出后用 nx-kv docs get --ref <refId> 读取`,
+        ? `${typeLabel} ${repoId}（${repoUri}）的本地 checkout 不在（${localPath || '路径为空'}）：先 ${getCmd} 确认登记，再按 gitRepoRoot 重新 checkout 后才能参考源码`
+        : `实现必须参考该仓库源码（标识 ${repoId}，绝对路径 ${localPath}，${repoUri}），禁止凭记忆臆测 API / 文件结构：先 ${getCmd} 确认仓库元数据，再列 ${localPath} 结构、用 Read 读关键文件；已整理文档用 ${docCmd} 列出后用 nx-kv docs get --ref <refId> 读取`,
       cmd: String(a.cmd !== undefined ? a.cmd : getCmd),
-      locator: String(a.locator || `${repoName}（${typeLabel}${localPath ? ` · ${localPath}` : ''}）`),
+      locator: String(a.locator || `${repoName}（${typeLabel} · ${repoId}${localPath ? ` · ${localPath}` : ''}）`),
       needsSync: false,
     };
   }

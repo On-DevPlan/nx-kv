@@ -1,8 +1,9 @@
-// 参考仓库附件的登记（#184）：附件是**指针**，字节留在原 checkout 里（不 clone / 不复制）。
+// 仓库附件的登记（#184）：附件是**指针**，字节留在原 checkout 里（不 clone / 不复制）。
 //
 // 与 folder 的区别是语义：repo 必须已在本机登记（repo get 能取到 key / type / 文档），
-// 因此这里只认 key，并要求调用方先把仓库元数据查好一起写进 meta —— 交付时模板直接
-// 从 meta 读，不必每次回查仓库表（但 localPath 的 exists 仍按盘上现况判定）。
+// 因此正文引用 nxkv://repo/<归一化 key> 与 CLI / 面板挂载都按 key 定位到 repos 表，
+// 再按 repoAttachmentId 去重登记；交付时模板直接读 meta，不必每次回查仓库表
+// （但 localPath 的 exists 仍按盘上现况判定）。
 import { existsSync } from 'node:fs';
 import { badInput, conflict } from '../errors.js';
 import { repoAttachmentId } from './ids.js';
@@ -22,13 +23,35 @@ export interface RegisterRepoAttachInput {
   atMs?: number;
 }
 
+/** core 不能 import shared/repo-key（分层单向），这里保持同一归一规则的最小副本。 */
+export function normalizeRepoKey(k: unknown): string {
+  return String(k || '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[<>:"\\|?*\x00-\x1f]/g, '-')
+    .replace(/\.git$/i, '')
+    .replace(/\/{2,}/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+    .slice(0, 160)
+    .toLowerCase();
+}
+
+function parseExt(raw: unknown): Record<string, any> {
+  try {
+    const v = JSON.parse(String(raw || '{}'));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * 登记（或复用）一条仓库附件。按 key 幂等：同一仓库重挂复用同一行，只刷新元数据。
  */
 export function registerRepoAttachment(conn: any, {
   key, name = '', desc = '', repoType = '', localPath = '', branch = '', docs = [], atMs = Date.now(),
 }: RegisterRepoAttachInput = {}): { id: string; name: string; localPath: string } {
-  const repoKey = String(key || '').trim();
+  const repoKey = normalizeRepoKey(key);
   if (!repoKey) throw badInput('repo 附件需要仓库 key（先用 nx-kv repo add 登记）');
   const absPath = String(localPath || '');
   const displayName = String(name || '').trim() || repoKey;
@@ -72,23 +95,63 @@ export function registerRepoAttachment(conn: any, {
   return { id, name: displayName, localPath: absPath };
 }
 
-/** 正文里出现 nxkv://repo/<id> 时：行必须已存在，否则不认这条引用。 */
+/** 仓库已绑定的文档 refId（读 ref_bindings；core 不引 docs 模块）。 */
+function repoDocIds(conn: any, repoKey: string): string[] {
+  try {
+    return (conn.all(
+      "SELECT ref_id AS refId FROM ref_bindings WHERE repo_key = :key AND type = 'repo' ORDER BY position",
+      { key: repoKey }
+    ) as Array<{ refId?: string }>).map((r) => String(r.refId || '')).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 正文里出现 nxkv://repo/<归一化 key>（或旧的 att_repo_<hash> id）时：
+ * 仓库已登记 → 幂等登记/复用 repo 附件；否则返回 null（不编造空指针）。
+ */
 export function ensureRepoAttachment(conn: any, { id, name = '', atMs = Date.now() }: {
   id?: string | null; name?: string; atMs?: number;
 } = {}): string | null {
-  const attId = String(id || '').trim();
-  if (!attId) return null;
-  const row = conn.get(
+  const raw = String(id || '').trim();
+  if (!raw) return null;
+  // 旧正文里写的是附件 id：行还在就沿用（兼容 #184 存量数据）
+  const byId = conn.get(
     "SELECT id, name FROM attachments WHERE id = :id AND kind = 'repo' AND deleted_at IS NULL",
-    { id: attId },
+    { id: raw }
+  );
+  if (byId) {
+    if (name && !byId.name) {
+      conn.run('UPDATE attachments SET name = :name, updated_at = :at WHERE id = :id', {
+        id: byId.id, name: String(name), at: atMs,
+      });
+    }
+    return String(byId.id);
+  }
+  const repoKey = normalizeRepoKey(raw);
+  if (!repoKey) return null;
+  const byKey = conn.get(
+    "SELECT id FROM attachments WHERE kind = 'repo' AND deleted_at IS NULL AND (dedupe_key = :dedupe OR target_key = :key) ORDER BY updated_at DESC LIMIT 1",
+    { dedupe: `repo:${repoKey}`, key: repoKey }
+  );
+  if (byKey) return String(byKey.id);
+  const row = conn.get(
+    "SELECT key, name, description, path, ext FROM repos WHERE key = :key AND type <> 'group' AND deleted_at IS NULL",
+    { key: repoKey }
   );
   if (!row) return null;
-  if (name && !row.name) {
-    conn.run('UPDATE attachments SET name = :name, updated_at = :at WHERE id = :id', {
-      id: attId, name: String(name), at: atMs,
-    });
-  }
-  return attId;
+  const ext = parseExt(row.ext);
+  const rec = registerRepoAttachment(conn, {
+    key: repoKey,
+    name: row.name || repoKey,
+    desc: row.description || '',
+    repoType: ext.ext_legacy_type || 'dev',
+    localPath: row.path || '',
+    docs: repoDocIds(conn, repoKey),
+    atMs,
+  });
+  return rec.id;
 }
 
 /** 盘上是否还有这个 checkout（交付时现判，不用登记时的快照）。 */

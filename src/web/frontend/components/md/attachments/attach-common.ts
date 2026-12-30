@@ -109,6 +109,16 @@ export interface DocOption {
   name?: string;
 }
 
+/** 可 @ 引用的仓库（GET /api/repos 的一行）。 */
+export interface RepoOption {
+  /** 归一化仓库 key（正文里 nxkv://repo/<key> 与提示词标识 repo:<key>） */
+  key: string;
+  name?: string;
+  desc?: string;
+  type?: string;
+  path?: string;
+}
+
 /**
  * @ 搜索范围（当前主题）：
  *   topicKey 给定时任务直接用该队列；否则由 repoKey / groupKey 从面板快照里取。
@@ -179,6 +189,21 @@ export async function loadAllDocs(): Promise<DocOption[]> {
       seen.add(d.ref);
       return true;
     });
+}
+
+/** 全局仓库清单，供 @ 面板按所有仓库名引用（不限于已挂载的附件）。 */
+export async function loadAllRepos(): Promise<RepoOption[]> {
+  const r = await api<RepoOption[] | { repos?: RepoOption[] }>('/api/repos');
+  const arr = Array.isArray(r) ? r : (r && Array.isArray(r.repos) ? r.repos : []);
+  return arr
+    .map((x) => ({
+      key: String(x.key || '').trim(),
+      name: String(x.name || x.key || '').trim(),
+      desc: String(x.desc || ''),
+      type: String(x.type || 'dev'),
+      path: String(x.path || ''),
+    }))
+    .filter((x) => !!x.key);
 }
 
 /** 主题任务搜索的一行（localtask.search 轻量出参）。 */
@@ -287,6 +312,9 @@ export function normAttachment(a: Attachment): NormalizedAttachment {
     topicKey: String(a.topicKey || meta.topicKey || a.targetKey || ''),
     seq: Number(a.seq ?? a.targetSeq ?? meta.seq) || 0,
     refId: String(a.refId || meta.refId || (a.kind === 'ref' ? a.targetKey || '' : '')),
+    repoKey: String(a.repoKey || meta.repoKey || (a.kind === 'repo' ? a.targetKey || '' : '')),
+    localPath: String(a.localPath || a.absPath || meta.localPath || ''),
+    missing: !!a.missing,
     title: String(a.title || a.name || ''),
     targetSeq: a.targetSeq ?? (a.meta && a.meta.seq) ?? null,
     targetKey: a.targetKey || (a.meta && a.meta.topicKey) || '',
@@ -295,7 +323,7 @@ export function normAttachment(a: Attachment): NormalizedAttachment {
   };
 }
 
-const KIND_BADGE: Record<string, string> = { image: '图片', file: '文件', url: '链接', task: '任务', ref: '文档', folder: '文件夹' };
+const KIND_BADGE: Record<string, string> = { image: '图片', file: '文件', url: '链接', task: '任务', ref: '文档', folder: '文件夹', repo: '仓库' };
 export const badgeOf = (kind: string | undefined) => KIND_BADGE[kind || ''] || '附件';
 
 /** 任务侧/文档侧的列表与关系接口（同一套字段，只换 URL）。 */

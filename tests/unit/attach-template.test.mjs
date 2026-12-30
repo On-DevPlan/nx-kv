@@ -168,6 +168,8 @@ test('#184 repo 附件的 ctx：key / 类型 / 本地路径 / 文档与命令齐
   assert.equal(it.repo.cmd, 'nx-kv repo get --id github.com/eqarx/agentdaw');
   assert.equal(it.repo.docCount, 1);
   assert.equal(it.mandatory, true, 'repo 是内部资源');
+  assert.equal(it.repo.id, 'repo:github.com/eqarx/agentdaw');
+  assert.equal(it.repo.uri, 'nxkv://repo/github.com/eqarx/agentdaw');
   assert.match(it.access, /禁止凭记忆臆测/, '强制参考源码');
 });
 
@@ -181,7 +183,9 @@ test('#184 强制访问段：内部资源进「必须访问」清单，外部资
   const text = attachmentInstruction([REPO_ATT, taskAtt, plainFile]);
   assert.match(text, /必须访问/);
   assert.match(text, /未访问不得直接开始实现或交付/);
-  assert.match(text, /参考仓库 github\.com\/eqarx\/agentdaw/);
+  assert.match(text, /参考仓库 repo:github\.com\/eqarx\/agentdaw/);
+  assert.match(text, /nxkv:\/\/repo\/github\.com\/eqarx\/agentdaw/);
+  assert.match(text, /绝对路径 D:\/a_other\/nxkvrepo\/agentdaw/);
   assert.ok(text.indexOf('必须访问（内部资源') > 0);
 });
 

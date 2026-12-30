@@ -129,6 +129,12 @@ test('repos-row default (#383): 编辑/打开/⋯ 固定位上栏；删除降级
   // 固定位不可隐藏
   const hideEdit = setVisible(layout, 'edit', false, 'repos-row');
   assert.equal(onBarOf('repos-row', hideEdit.find((x) => x.id === 'edit')), true);
+  // 「打开」默认上栏，但可自定义显隐：取消勾选 → 收进「⋯」，再勾上 → 回栏
+  const hideOpen = setVisible(layout, 'open', false, 'repos-row');
+  assert.equal(onBarOf('repos-row', hideOpen.find((x) => x.id === 'open')), false);
+  assert.equal(inMoreOf('repos-row', hideOpen.find((x) => x.id === 'open')), true);
+  const showOpen = setVisible(hideOpen, 'open', true, 'repos-row');
+  assert.equal(onBarOf('repos-row', showOpen.find((x) => x.id === 'open')), true);
   // 删除锁在「更多」：提不上栏；老布局里存过 visible:true 也被 normalizeLayout 纠正回 false
   const showDel = setVisible(layout, 'del', true, 'repos-row');
   assert.equal(onBarOf('repos-row', showDel.find((x) => x.id === 'del')), false);

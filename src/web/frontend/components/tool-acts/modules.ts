@@ -23,7 +23,7 @@ export interface ToolModule {
   danger?: boolean;
   /** 锁末位（主按钮之类不可被挪到后面） */
   lockLast?: boolean;
-  /** 固定位（#383）：不可隐藏、不可拖走，编排面板里显示锁（仓库行的 编辑 / 打开 / ⋯） */
+  /** 固定位（#383）：不可隐藏、不可拖走，编排面板里显示锁（仓库行的 编辑 / ⋯） */
   pinned?: boolean;
   /** 锁进「更多」（#383）：不可上栏、不可隐藏——删除这类危险动作不和主操作并排 */
   lockMore?: boolean;
@@ -125,12 +125,13 @@ export const REPOS_MODULES: ToolModule[] = [
 // #216：同步/打开/编辑上栏，绑定… 收进「更多」；「对齐 remote」是开发仓库专有（only），
 // 参考仓库侧不渲染。
 // #375：组视图的「移出本组」也收进「更多」——只在分组视图有意义，页面侧按实例 hide。
-// #383：编辑 / 打开 / ⋯ 是固定位（不可隐藏、不可拖走）；删除从栏上降级进「⋯」底部（lockMore
-// + danger），对齐 remote / 移出本组同列——危险项永远不和主操作并排。
+// #383：编辑 / ⋯ 是固定位（不可隐藏、不可拖走），「打开」默认上栏但可自定义显隐（用户可在
+// 编排面板取消，收进「⋯」）；删除从栏上降级进「⋯」底部（lockMore + danger），对齐 remote /
+// 移出本组同列——危险项永远不和主操作并排。
 export const REPOS_ROW_MODULES: ToolModule[] = [
   { id: 'sync', label: '同步', icon: 'refresh', section: 'bar', only: ['repos-row-ref'] },
   { id: 'edit', label: '编辑', icon: 'edit', section: 'bar', noHide: true, pinned: true },
-  { id: 'open', label: '打开', icon: 'open', section: 'bar', noHide: true, pinned: true },
+  { id: 'open', label: '打开', icon: 'open', section: 'bar' },
   { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true, pinned: true, iconOnly: true },
   { id: 'remote', label: '对齐 remote', icon: 'remote', section: 'more', menuGroup: 'repo', only: ['repos-row'] },
   { id: 'bind', label: '绑定…', icon: 'link', section: 'more', menuGroup: 'repo', only: ['repos-row-ref'] },

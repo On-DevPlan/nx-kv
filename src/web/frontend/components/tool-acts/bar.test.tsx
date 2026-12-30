@@ -173,14 +173,14 @@ describe('仓库页工具区文案与菜单结构（#383）', () => {
         />
       </ToastProvider>,
     );
-    // 固定位：编辑 / 打开 / ⋯ 都在栏上
+    // 默认：编辑 / 打开 / ⋯ 都在栏上；编辑与 ⋯ 是固定位，「打开」可自定义显隐
     expect(screen.getByRole('button', { name: /编辑/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /打开/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '行内操作：demo' }));
     expect(await screen.findByText('行内操作 · demo')).toBeInTheDocument();
     const del = screen.getByRole('menuitem', { name: /删除/ });
     expect(del.className).toContain('danger');
-    expect(screen.getByText('固定位 编辑 · 打开 · ⋯')).toBeInTheDocument();
+    expect(screen.getByText('固定位 编辑 · ⋯')).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /编排行内工具区/ })).toBeInTheDocument();
   });
 });

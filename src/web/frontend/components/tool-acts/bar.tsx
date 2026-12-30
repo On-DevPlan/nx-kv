@@ -208,7 +208,7 @@ export default function ToolActsBar({
             );
           })}
           <div className="ta-more-sep" />
-          {rowScope ? <div className="ta-more-head">固定位 编辑 · 打开 · ⋯</div> : null}
+          {rowScope ? <div className="ta-more-head">固定位 编辑 · ⋯</div> : null}
           <button
             type="button"
             role="menuitem"

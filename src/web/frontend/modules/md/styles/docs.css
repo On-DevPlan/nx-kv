@@ -267,6 +267,7 @@
 .rp-doclink-tag{font-size:9.5px;padding:0 5px;border-radius:8px;background:rgba(158,76,0,.14)}
 
 /* 预览提示词弹层（任务 #65）：交付原文 + 段落来源 + 开关状态 */
+.mdw-prev-meta{margin:0 0 6px;font-size:11.5px;color:var(--mid,#838A93);text-align:right}
 .mdw-prev-body{
   margin:0 0 10px;max-height:52vh;overflow:auto;padding:10px 12px;border-radius:8px;
   border:1px solid var(--line,#E4E2DC);background:var(--soft,#F1F0EC);

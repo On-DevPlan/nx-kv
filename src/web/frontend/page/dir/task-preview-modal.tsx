@@ -35,6 +35,7 @@ export function PreviewModal({ state, onClose }: PreviewModalProps) {
     }
   };
   const sw = data?.switches || {};
+  const rendered = String(data?.rendered || '');
   const swLine = data
     ? [
         `ack ${sw.ack?.on ? `开（${sw.ack.count} 条）` : '关'}`,
@@ -74,7 +75,8 @@ export function PreviewModal({ state, onClose }: PreviewModalProps) {
       )}
       {data && (
         <>
-          <pre className='mdw-prev-body'>{data.rendered || ''}</pre>
+          <div className='mdw-prev-meta'>共 {rendered.length} 字</div>
+          <pre className='mdw-prev-body'>{rendered}</pre>
           {data.segments?.length ? (
             <details className='mdw-prev-seg'>
               <summary>段落来源（{data.segments.length} 段）</summary>

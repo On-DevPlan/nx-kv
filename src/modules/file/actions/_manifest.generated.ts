@@ -8,6 +8,7 @@ import type { ActionBase } from '../../../runtime/action-base.js';
 import type { Container } from '../../../runtime/container.js';
 import { FileContentAction } from './file-content.js';
 import { FileGetAction } from './file-get.js';
+import { FileOpenPathAction } from './file-open-path.js';
 import { FileOrphansAction } from './file-orphans.js';
 import { FilePruneAction } from './file-prune.js';
 import { FileUploadAction } from './file-upload.js';
@@ -16,6 +17,7 @@ import { FileUploadAction } from './file-upload.js';
 export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
   FileContentAction,
   FileGetAction,
+  FileOpenPathAction,
   FileOrphansAction,
   FilePruneAction,
   FileUploadAction,
@@ -24,6 +26,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
 // 再导出类本身：前端 apiclient 的返回类型从这里 type-only 引用（实现即契约）。
 export { FileContentAction };
 export { FileGetAction };
+export { FileOpenPathAction };
 export { FileOrphansAction };
 export { FilePruneAction };
 export { FileUploadAction };

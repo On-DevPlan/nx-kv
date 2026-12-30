@@ -41,6 +41,7 @@ import type {
 import type {
   FileContentAction,
   FileGetAction,
+  FileOpenPathAction,
   FileOrphansAction,
   FilePruneAction,
   FileUploadAction,
@@ -445,6 +446,8 @@ export interface ApiClient {
   content(input: z.input<InstanceType<typeof FileContentAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof FileContentAction>['run']>>>;
 /** 查单个附件的元数据与本机路径 */
   fileGet(input: z.input<InstanceType<typeof FileGetAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof FileGetAction>['run']>>>;
+/** 在系统文件资源管理器中打开本机路径 */
+  openPath(input: z.input<InstanceType<typeof FileOpenPathAction>['_input']>): Promise<Awaited<ReturnType<InstanceType<typeof FileOpenPathAction>['run']>>>;
 /** 列出无主资源（没有任何任务/文档关系边；删任务、删文档、删正文行之后用） */
   fileOrphans(): Promise<Awaited<ReturnType<InstanceType<typeof FileOrphansAction>['run']>>>;
 /** 回收无主资源（DB 行 + 附件根目录内的本机/镜像字节；仍被引用的不删） */
@@ -1544,6 +1547,13 @@ export function createApiClient(transport: Transport): ApiClient {
       const query = q.toString();
       if (query) path += path.includes('?') ? '&' + query : '?' + query;
       return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof FileGetAction>['run']>>;
+    },
+    // action: file.openPath
+    async openPath(input: z.input<InstanceType<typeof FileOpenPathAction>['_input']>) {
+      const inp = input ?? ({} as z.input<InstanceType<typeof FileOpenPathAction>['_input']>);
+      const path = `/api/file/open-path`;
+      const body = { "path": inp["path"] };
+      return (await transport.request("POST", path, body)) as Awaited<ReturnType<InstanceType<typeof FileOpenPathAction>['run']>>;
     },
     // action: file.orphans
     async fileOrphans() {

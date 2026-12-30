@@ -1,5 +1,6 @@
 // 链节点旁路：只读展示 history 快照（不占编辑文档）。
 import { renderMarkdownHtml } from './task-utils.js';
+import { useLocalPathOpener } from '../../components/md/local-path-link.js';
 import type { HistorySnapshot } from './task-utils.js';
 
 /** 快照类型 → 中文标签。 */
@@ -12,6 +13,7 @@ interface HistoryViewProps {
 }
 
 export function HistoryView({ historyId, historyNode, closeBesideSelf }: HistoryViewProps) {
+  const openLocalPath = useLocalPathOpener();
   const kindLab = KIND_LAB[String(historyNode?.kind ?? '')] || '节点';
   const html = historyNode
     ? renderMarkdownHtml(historyNode.text || '', historyNode.attachments || [])
@@ -44,6 +46,11 @@ export function HistoryView({ historyId, historyNode, closeBesideSelf }: History
             </div>
             <article
               className="md-body"
+              onClick={(e) => {
+                const hit = (e.target as HTMLElement | null)?.closest?.('[data-local-path]');
+                const target = hit?.getAttribute('data-local-path');
+                if (target) void openLocalPath(target);
+              }}
               dangerouslySetInnerHTML={{ __html: html || '<p class="muted">（空）</p>' }}
             />
           </>

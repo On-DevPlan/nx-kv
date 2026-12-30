@@ -9,6 +9,7 @@ import { useToast } from '../../toast/index.jsx';
 import { api } from '../../../api/client.js';
 import { openAttachmentPreview } from '../../../modules/md/lightbox.js';
 import { uploadOne, droppedFiles } from '../../attach/upload.js';
+import { useLocalPathOpener } from '../local-path-link.js';
 import AttachModal from './attach-modal.jsx';
 import {
   AREA_LABEL,
@@ -61,6 +62,7 @@ interface ItemActions {
   onOpenDoc?: (locator: string) => void;
   onEditNote?: (a: NormalizedAttachment) => void;
   onReplace?: (a: NormalizedAttachment) => void;
+  onOpenLocalPath?: (path: string) => void;
 }
 
 interface AttachAreaProps {
@@ -84,7 +86,10 @@ interface AttachAreaProps {
   onOpenDoc?: (locator: string) => void;
 }
 
-function renderItem(a: NormalizedAttachment, { onRemove, onPreview, onOpenTask, onOpenDoc, onEditNote, onReplace }: ItemActions) {
+function renderItem(
+  a: NormalizedAttachment,
+  { onRemove, onPreview, onOpenTask, onOpenDoc, onEditNote, onReplace, onOpenLocalPath }: ItemActions,
+) {
   const src = a.kind === 'image' ? contentUrl(a.id) : '';
   return (
     <div className={`att-item att-kind-${a.kind}`} key={a.id}>
@@ -122,11 +127,19 @@ function renderItem(a: NormalizedAttachment, { onRemove, onPreview, onOpenTask, 
         )}
         <span className="att-item-meta">
           {a.sizeText ? <span>{a.sizeText}</span> : null}
-          {/* 文件夹（#133）：目录内容不在库里，只有绝对路径 —— 显示出来才知道挂的是哪个目录 */}
-          {a.kind === 'folder' ? (
-            <span className="att-note" title={a.absPath || ''}>
-              {a.absPath || '（路径为空）'}{a.missing ? ' · 目录已不在' : ''}
-            </span>
+          {a.kind === 'folder' && a.absPath ? (
+            <button
+              type="button"
+              className="att-note local-path-link"
+              data-local-path={a.absPath}
+              aria-label={`在文件资源管理器中打开 ${a.absPath}`}
+              title={`在文件资源管理器中打开：${a.absPath}`}
+              onClick={() => onOpenLocalPath?.(a.absPath!)}
+            >
+              {a.absPath}{a.missing ? ' · 目录已不在' : ''}
+            </button>
+          ) : a.kind === 'folder' ? (
+            <span className="att-note">（路径为空）{a.missing ? ' · 目录已不在' : ''}</span>
           ) : null}
           {a.note ? <span className="att-note">{a.note}</span> : null}
         </span>
@@ -170,6 +183,7 @@ export default function AttachArea({
   onOpenDoc,
 }: AttachAreaProps) {
   const toast = useToast();
+  const openLocalPath = useLocalPathOpener((msg) => toast(`打开路径失败：${msg}`));
   const { dialog, node: dialogNode } = useDialog();
   const [list, setList] = useState<NormalizedAttachment[]>([]);
   const [loading, setLoading] = useState(false);
@@ -363,14 +377,14 @@ export default function AttachArea({
       {inline.length ? (
         <div className="att-section">
           <div className="att-section-head">{AREA_LABEL.inline}<span className="att-section-hint">随正文行删除</span></div>
-          {inline.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
+          {inline.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, onOpenLocalPath: openLocalPath, key: a.id }))}
         </div>
       ) : null}
 
       {area.length ? (
         <div className="att-section">
           <div className="att-section-head">{AREA_LABEL.area}<span className="att-section-hint">独立保存</span></div>
-          {area.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, key: a.id }))}
+          {area.map((a) => renderItem(a, { onRemove: setRemoveOf, onPreview: openPreview, onOpenTask, onOpenDoc, onEditNote: host === 'task' ? editNote : undefined, onReplace: startReplace, onOpenLocalPath: openLocalPath, key: a.id }))}
         </div>
       ) : null}
 

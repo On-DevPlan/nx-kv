@@ -3,6 +3,7 @@
 //   · 上传 → core/localatt（不碰网）
 //   · 预览 / 取本体 → 读本机文件
 //   · 无主资源清单与回收 → attachments 表
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { badInput, notFound } from '../../core/errors.js';
@@ -11,6 +12,8 @@ import { localDir, localReadStream, localResolve, localUpload } from '../../core
 import { getDb } from '../../core/db/index.js';
 import { attachmentsRootFromEnv } from '../../core/paths.js';
 import { listOrphans, pruneOrphans } from '../../core/attachmentdb.js';
+import { openPath } from '../../core/open.js';
+import { resolveLocalPath } from '../../shared/local-path.js';
 
 /** 上传结果。 */
 export interface UploadView {
@@ -139,6 +142,15 @@ export async function getFileAction(fileId: string): Promise<FileInfoView> {
     localPath: hit.path,
     storage: 'local',
   };
+}
+
+/** 按本机路径打开系统文件资源管理器（file:// 协议与盘符/绝对路径统一收口）。 */
+export async function openLocalPath(input: unknown): Promise<{ opened: string }> {
+  const resolved = resolveLocalPath(input);
+  if (!resolved) throw badInput('不是有效的本机路径，或包含非本机的网络地址');
+  if (!existsSync(resolved)) throw notFound('路径不存在: ' + resolved);
+  openPath(resolved);
+  return { opened: resolved };
 }
 
 /** 无主资源清单：没有任何任务/文档关系边。 */

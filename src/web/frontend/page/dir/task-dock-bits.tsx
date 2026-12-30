@@ -3,7 +3,8 @@
 // 抽出来的唯一目的就是「同一套 mdw-* 类名与文案只有一处」：两个宿主的差别只是
 // 反馈块要不要给动作按钮——评论 / 反馈编辑页已经在写反馈，再点「反馈」会叠开
 // 第二个编辑页把当前草稿顶掉。
-import type { RefObject } from 'react';
+import type { MouseEvent, RefObject } from 'react';
+import { useLocalPathOpener } from '../../components/md/local-path-link.js';
 import { fmtSec } from './task-utils.js';
 import type { ChainApiItem, GoalLogState } from './task-utils.js';
 import type { LocalTask } from '../../types.js';
@@ -70,6 +71,12 @@ export function TaskReviewBody({
   reviewBarRef,
   actions = true,
 }: TaskReviewBodyProps) {
+  const openLocalPath = useLocalPathOpener();
+  const onReviewClick = (e: MouseEvent<HTMLDivElement>) => {
+    const hit = (e.target as HTMLElement | null)?.closest?.('[data-local-path]');
+    const target = hit?.getAttribute('data-local-path');
+    if (target) void openLocalPath(target);
+  };
   if (!taskRow?.completedAt) return <div className="mdw-dock-empty">还没有完成总结</div>;
   return (
     <div className="mdw-review" ref={reviewBarRef}>
@@ -81,6 +88,7 @@ export function TaskReviewBody({
           <div
             className="mdw-review-sum"
             title="agent 做完后的总结"
+            onClick={onReviewClick}
             dangerouslySetInnerHTML={{ __html: ackHtml }}
           />
         ) : null}

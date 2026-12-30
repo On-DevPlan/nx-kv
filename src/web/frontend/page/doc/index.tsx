@@ -2,6 +2,7 @@
 // 正文真相在库内 ref_bodies：GET /api/docs/item 拉正文，PATCH 写库，不落盘。
 // 双链 [[..]] 点击开目标文档页签（openPanel 去重）；解析规则与后端共用 core/wikilink.js。
 // 外部绑定（path:）登记在册 = 我的文档集；只有目录绑定（dir）仍是只读清单。
+import type { MouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Actions } from 'flexlayout-react';
 import type { Model } from 'flexlayout-react';
@@ -31,6 +32,7 @@ import DocCrumbs from '../../components/layout/doc-crumbs.jsx';
 import { IntroRail } from '../../components/Introduction/index.jsx';
 import { uploadMany, snippetsOf } from '../../components/attach/upload.js';
 import { extractMdHeadings, insertAttachmentSnippet, renderMarkdownHtml } from '../../modules/md/md-parse.js';
+import { linkifyLocalPathsInHtml, useLocalPathOpener } from '../../components/md/local-path-link.js';
 import { docTitleFromMd, hasDocTitleLine, setDocTitleInMd } from '../../../../shared/doc-title.js';
 import { clearHistory, pushHistory } from '../../modules/md/md-history.js';
 import { notifyDocsChanged } from '../../modules/md/doc-bus.js';
@@ -54,11 +56,14 @@ interface EditorApi {
 }
 
 // md-render 仍未类型化（attachments 默认值 = [] 让参数退化成 never[]），本页唯一断言点。
-const renderDocHtml = renderMarkdownHtml as unknown as (
-  src: string | undefined,
-  attachments?: Attachment[],
-  knownNames?: Set<string> | null,
-) => string;
+const renderDocHtml = ((src: string | undefined, attachments?: Attachment[], knownNames?: Set<string> | null) =>
+  linkifyLocalPathsInHtml(
+    (renderMarkdownHtml as unknown as (s: string, a?: Attachment[], k?: Set<string> | null) => string)(
+      src || '',
+      attachments,
+      knownNames,
+    ),
+  )) as (src: string | undefined, attachments?: Attachment[], knownNames?: Set<string> | null) => string;
 
 export default function DocPanel({ docId, repoKey, boardKey, boardName, model, tabId }: {
   docId?: string;
@@ -69,6 +74,7 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   tabId?: string;
 }) {
   const toast = useToast();
+  const openLocalPath = useLocalPathOpener((msg) => toast(`打开路径失败：${msg}`));
   const app = useApp();
   const { dialog, node: dialogNode } = useDialog();
   const histRef = useRef<Map<string, unknown>>(new Map());
@@ -461,7 +467,12 @@ export default function DocPanel({ docId, repoKey, boardKey, boardName, model, t
   }
 
   return (
-    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={mention.onShellClick} ref={(el) => { panelRef(el); rootRef.current = el; }}>
+    <div className="mdw docp" data-mode={writable ? 'split' : 'read'} onClick={(e: MouseEvent<HTMLElement>) => {
+      const hit = (e.target as HTMLElement | null)?.closest?.('[data-local-path]');
+      const target = hit?.getAttribute('data-local-path');
+      if (target) void openLocalPath(target);
+      else mention.onShellClick(e);
+    }} ref={(el) => { panelRef(el); rootRef.current = el; }}>
       <div className="mdw-main">
         {/* 页头：编辑页唯一的 maincontent DocPanel——面包屑 / 标题·路径 / 更多 · 保存 一条线，
             下面是编辑器本体。 */}

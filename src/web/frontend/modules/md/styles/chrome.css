@@ -206,6 +206,14 @@
 .att-item-meta .att-note{
   font-family:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
+/* 本机路径协议链接（#411）：沿用 accent token，不用侧边高亮 / 黑底块 */
+.local-path-link{
+  padding:0;border:0;background:none;cursor:pointer;font:inherit;
+  color:var(--mdw-accent,#2F6F5E);text-decoration:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;vertical-align:baseline;
+}
+.local-path-link:hover{text-decoration:underline}
+.local-path-link:focus-visible{outline:1px solid var(--mdw-accent,#2F6F5E);outline-offset:2px;border-radius:2px}
 .att-item-acts{flex:none;display:flex;gap:8px}
 .att-act{font-size:11px;color:var(--mid,#838A93);text-decoration:none;white-space:nowrap}
 .att-act:hover{color:var(--mdw-accent,#2F6F5E);text-decoration:underline}

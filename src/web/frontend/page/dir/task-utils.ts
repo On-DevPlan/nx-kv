@@ -12,6 +12,7 @@ import type { AppValue } from '../../app-context.jsx';
 import type { BoardRow, LocalTask, LocalTopic } from '../../types.js';
 import { findGroupTask as findGroupTaskRaw, sortTasksForDisplay as sortTasksForDisplayRaw } from '../../modules/board/board-view.js';
 import { renderMarkdownHtml as renderMarkdownHtmlRaw } from '../../modules/md/md-parse.js';
+import { linkifyLocalPathsInHtml } from '../../components/md/local-path-link.js';
 
 /** 秒 → 人读（check 日志的已用/剩余）。 */
 export function fmtSec(v: unknown): string {
@@ -33,11 +34,14 @@ export interface GroupResolved {
 // 推断成 `never[]`，调用点传真实数组会被拒。这里按**实际契约**声明一次，
 // 让本目录的调用点正常使用——等那些模块类型化后，桥接自动退化为恒等。
 
-export const renderMarkdownHtml = renderMarkdownHtmlRaw as unknown as (
-  src: string,
-  attachments?: Attachment[],
-  knownNames?: string[] | null,
-) => string;
+export const renderMarkdownHtml = ((src: string, attachments?: Attachment[], knownNames?: string[] | null) =>
+  linkifyLocalPathsInHtml(
+    (renderMarkdownHtmlRaw as unknown as (s: string, a?: Attachment[], k?: string[] | null) => string)(
+      src,
+      attachments,
+      knownNames,
+    ),
+  )) as (src: string, attachments?: Attachment[], knownNames?: string[] | null) => string;
 
 export const sortTasksForDisplay = sortTasksForDisplayRaw as unknown as (
   tasks: LocalTask[],

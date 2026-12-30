@@ -2304,6 +2304,21 @@
           "children": []
         },
         {
+          "name": "open-path",
+          "path": [
+            "file",
+            "open-path"
+          ],
+          "action": {
+            "id": "file.openPath",
+            "module": "file",
+            "summary": "在系统文件资源管理器中打开本机路径",
+            "usage": "file open-path",
+            "http": "POST /api/file/open-path"
+          },
+          "children": []
+        },
+        {
           "name": "orphans",
           "path": [
             "file",

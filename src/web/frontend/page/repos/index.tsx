@@ -556,8 +556,8 @@ export default function ReposView() {
         <BindRepoModal
           repo={bindRepoFor}
           refRepos={refRepos}
-          boardList={boardList}
-          currentRefs={groupRefReposByRepo.get(bindRepoFor.key) || []}
+          currentRefs={refRepoChipsByRepo.get(bindRepoFor.key) || []}
+          sharedRefs={groupRefReposByRepo.get(bindRepoFor.key) || []}
           onClose={() => setBindRepoFor(null)}
           onSaved={() => { reload.all(); setDocTick((n) => n + 1); }}
         />

@@ -1,6 +1,5 @@
-// 绑定关系弹窗：dev 侧绑定（一个开发仓库所属组挂哪些参考）。
-// v4 语义：参考仓库绑定在「组」上，组内所有仓库共享；仓库不属于任何组时无处可挂。
-// 组级绑定描述已归档成参考仓库的一篇文档（见仓库管理页「文档列表」入口），这里只管绑定。
+// 绑定关系弹窗：开发仓库侧绑定（把参考仓库绑到「这个仓库」自己，仓库级）。
+// 组级绑定（组内共享）在参考仓库面板的「绑定…」里管；两类并存、互不折算。
 import { useState } from 'react';
 import { bindRef } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
@@ -8,19 +7,19 @@ import { Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';
 import { ListSearch } from '../../components/list-search.jsx';
 import { filterByKeyword } from '../../modules/list-filter.js';
-import type { BoardRecord, RepoRecord } from './repo-table.js';
+import type { GroupRefChip, RepoRecord } from './repo-table.js';
 
-export default function BindRepoModal({ repo, refRepos, boardList, currentRefs, onClose, onSaved }: {
+export default function BindRepoModal({ repo, refRepos, currentRefs, sharedRefs, onClose, onSaved }: {
   repo: RepoRecord;
   refRepos: RepoRecord[];
-  boardList: BoardRecord[];
   currentRefs: { key: string }[];
+  /** 所属组绑定的参考（组内共享，只读提示，不在本弹窗改） */
+  sharedRefs?: GroupRefChip[];
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
   const guard = useGuard();
   const toast = useToast();
-  const groups = boardList.filter((b) => (b.repos || []).some((x) => x.key === repo.key));
   const [sel, setSel] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const x of currentRefs || []) init[x.key] = true;
@@ -30,21 +29,21 @@ export default function BindRepoModal({ repo, refRepos, boardList, currentRefs, 
   const [q, setQ] = useState('');
   const shownRefRepos = filterByKeyword(refRepos, q, (r) => [r.name, r.key, r.desc]);
 
-  // 保存 = 对比该仓库所属组当前挂的参考，加/摘各一批（逐组打）
+  // 保存 = 对比本仓库当前的仓库级绑定，加/摘各一批（只动仓库级）
   const save = () => guard(async () => {
-    if (!groups.length) {
-      toast('这个仓库不属于任何组 —— 参考绑定挂在组上；先把它加入组');
+    if (!repo.key) {
+      toast('这个仓库还没有 key，无法绑定');
       return;
     }
     const current = new Set((currentRefs || []).map((x) => x.key));
     const want = new Set(Object.keys(sel).filter((k) => sel[k]));
     for (const rid of want) {
       if (current.has(rid)) continue;
-      for (const g of groups) await bindRef({ id: rid, board: [g.id] });
+      await bindRef({ id: rid, repo: [repo.key] });
     }
     for (const rid of current) {
       if (want.has(rid)) continue;
-      for (const g of groups) await bindRef({ id: rid, board: [g.id], remove: true });
+      await bindRef({ id: rid, repo: [repo.key], remove: true });
     }
     onClose();
     await onSaved();
@@ -55,7 +54,7 @@ export default function BindRepoModal({ repo, refRepos, boardList, currentRefs, 
       <div className="form-grid">
         <div className="form-field">
           <div className="form-hint">
-            参考仓库绑定在组上，勾选 = 绑到「{repo.name}」所属的组，组内所有仓库共享。仓库不属于任何组时请先把它加入组。
+            勾选 = 绑定到「{repo.name}」这个仓库自己（仓库级，只对它生效，不写组）。
           </div>
           <div className="rp-pick-list">
             <div className="rp-pick-group">
@@ -82,11 +81,11 @@ export default function BindRepoModal({ repo, refRepos, boardList, currentRefs, 
                 : !shownRefRepos.length ? <span className="muted">（没有匹配的参考仓库）</span> : null}
             </div>
           </div>
-          {!groups.length ? (
-            <div className="form-hint rp-ref-warn">这个仓库不属于任何组，保存会被拒绝 —— 先把它加入组。</div>
-          ) : (
-            <div className="form-hint">将写入：{groups.map((g) => g.name).join('、')}</div>
-          )}
+          {sharedRefs && sharedRefs.length ? (
+            <div className="form-hint">
+              组内共享的参考（组级，去对应组或参考仓库面板里改）：{sharedRefs.map((x) => x.name).join('、')}
+            </div>
+          ) : null}
         </div>
         <div className="form-acts">
           <Button  onClick={onClose}>取消</Button>

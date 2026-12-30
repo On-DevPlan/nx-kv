@@ -23,6 +23,12 @@ export interface ToolModule {
   danger?: boolean;
   /** 锁末位（主按钮之类不可被挪到后面） */
   lockLast?: boolean;
+  /** 固定位（#383）：不可隐藏、不可拖走，编排面板里显示锁（仓库行的 编辑 / ⋯） */
+  pinned?: boolean;
+  /** 锁进「更多」（#383）：不可上栏、不可隐藏——删除这类危险动作不和主操作并排 */
+  lockMore?: boolean;
+  /** 「更多」按钮渲染成纯图标（文案由 titles.more 给，如「行内操作：仓库名」） */
+  iconOnly?: boolean;
   /** 显式默认进「更多」 */
   defaultInMore?: boolean;
   /** 只在这些 kind 存在（缺省 = 本作用域所有 kind 都有）；#216 共享配置用 */
@@ -103,31 +109,34 @@ export const DOC_MODULES: ToolModule[] = [
   { id: 'list', label: '文字列表', icon: 'list', section: 'more', menuGroup: 'view' },
 ];
 
-// 仓库管理页头部（#145/#147）：默认只留「登记仓库 · 更多」（与 task/doc 同构——
-// 次级动作默认收进更多，可在编排里拖上工具栏/调顺序）。
+// 仓库管理页头部（#145/#147）：默认只留「登记仓库 · 刷新队列 · 管理」。
+// #383：more 改叫「管理」（sliders 图标）——它装的是全局管理动作（分组 / 参考仓库 / 导入导出），
+// 和行内「⋯」、组条「本组 ▾」是三层不同容器，不再都叫「更多」。
 export const REPOS_MODULES: ToolModule[] = [
   { id: 'add', label: '登记仓库', icon: 'plus', section: 'primary', noHide: true },
   { id: 'queues', label: '刷新队列', icon: 'refresh', section: 'bar' },
-  { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
+  { id: 'more', label: '管理', icon: 'sliders', section: 'bar', noHide: true },
   { id: 'boards', label: '分组管理', icon: 'board', section: 'more', menuGroup: 'manage' },
   { id: 'refs', label: '参考仓库管理', icon: 'repo-ref', section: 'more', menuGroup: 'manage' },
   { id: 'transfer', label: '导入导出', icon: 'transfer', section: 'more', menuGroup: 'manage' },
 ];
 
 // 仓库表**行内**动作（#148）：开发仓库（repos-row）与参考仓库（repos-row-ref）共用一份布局。
-// #216：同步/打开/编辑/删除上栏，绑定… 收进「更多」；「对齐 remote」是开发仓库专有（only），
+// #216：同步/打开/编辑上栏，绑定… 收进「更多」；「对齐 remote」是开发仓库专有（only），
 // 参考仓库侧不渲染。
-// #375：组视图的「移出本组」也收进「更多」——只在分组视图有意义，页面侧按实例 hide，
-// 编排里仍是普通模块项（可拖上栏）。
+// #375：组视图的「移出本组」也收进「更多」——只在分组视图有意义，页面侧按实例 hide。
+// #383：编辑 / ⋯ 是固定位（不可隐藏、不可拖走），「打开」默认上栏但可自定义显隐（用户可在
+// 编排面板取消，收进「⋯」）；删除从栏上降级进「⋯」底部（lockMore + danger），对齐 remote /
+// 移出本组同列——危险项永远不和主操作并排。
 export const REPOS_ROW_MODULES: ToolModule[] = [
   { id: 'sync', label: '同步', icon: 'refresh', section: 'bar', only: ['repos-row-ref'] },
-  { id: 'edit', label: '编辑', icon: 'edit', section: 'bar' },
+  { id: 'edit', label: '编辑', icon: 'edit', section: 'bar', noHide: true, pinned: true },
   { id: 'open', label: '打开', icon: 'open', section: 'bar' },
-  { id: 'del', label: '删除', icon: 'trash', section: 'bar', danger: true },
-  { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true },
+  { id: 'more', label: '更多', icon: 'dots', section: 'bar', noHide: true, pinned: true, iconOnly: true },
   { id: 'remote', label: '对齐 remote', icon: 'remote', section: 'more', menuGroup: 'repo', only: ['repos-row'] },
   { id: 'bind', label: '绑定…', icon: 'link', section: 'more', menuGroup: 'repo', only: ['repos-row-ref'] },
   { id: 'unbind', label: '移出本组', icon: 'unlink', section: 'more', menuGroup: 'repo' },
+  { id: 'del', label: '删除', icon: 'trash', section: 'more', menuGroup: 'repo', danger: true, lockMore: true },
 ];
 
 /** 布局作用域：#216 同作用域 = 同一份 localStorage 配置。 */
@@ -275,7 +284,8 @@ function scopeDefaultInMore(kind: string, id: string): boolean {
 function scopeOnBarOf(kind: string, item: LayoutItem): boolean {
   const m = (SCOPE_META[layoutScopeOf(kind)] || {})[item.id];
   if (!m) return false;
-  if (m.noHide) return true;
+  if (m.noHide || m.pinned) return true;
+  if (m.lockMore) return false;
   if (item.visible !== undefined) return item.visible !== false;
   return !scopeDefaultInMore(kind, item.id);
 }
@@ -284,17 +294,27 @@ function scopeOnBarOf(kind: string, item: LayoutItem): boolean {
 export function onBarOf(kind: string, item: LayoutItem): boolean {
   if (!availableIn(kind, item.id)) return false;
   const m = metaOf(kind, item.id);
-  if (m.noHide) return true;
+  if (m.noHide || m.pinned) return true;
+  if (m.lockMore) return false;
   if (item.visible !== undefined) return item.visible !== false;
   return !defaultInMore(kind, item.id);
 }
 
-/** 是否出现在「更多」菜单（工具栏已显示的不重复；noHide 项不进菜单） */
+/** 是否出现在「更多」菜单（工具栏已显示的不重复；noHide / 固定位不进菜单；lockMore 恒在菜单） */
 export function inMoreOf(kind: string, item: LayoutItem): boolean {
   if (item.id === 'more') return false;
   if (!availableIn(kind, item.id)) return false;
-  if (metaOf(kind, item.id).noHide) return false;
+  const m = metaOf(kind, item.id);
+  if (m.noHide || m.pinned) return false;
+  if (m.lockMore) return true;
   return !onBarOf(kind, item);
+}
+
+/** 默认显隐（并集表口径）：固定位恒显示、锁进更多恒收起，其余看 section 是否 more。 */
+function defaultVisible(kind: string, m: ToolModule): boolean {
+  if (m.noHide || m.pinned) return true;
+  if (m.lockMore) return false;
+  return !scopeDefaultInMore(kind, m.id);
 }
 
 export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefined): LayoutItem[] {
@@ -309,14 +329,12 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
     if (!known.has(x.id) && !(isPluginActionId(x.id) && !pluginModulesLoaded())) continue;
     seen.add(x.id);
     const m = metaOf(kind, x.id);
-    out.push(m.noHide ? { ...x, visible: true } : x);
+    // 固定位 / 锁进更多：老布局里存过的隐藏或上栏状态按新口径纠正（#383）
+    out.push(m.noHide || m.pinned ? { ...x, visible: true } : m.lockMore ? { ...x, visible: false } : x);
   }
   for (const m of mods) {
     if (seen.has(m.id)) continue;
-    out.push({
-      id: m.id,
-      visible: m.noHide ? true : !scopeDefaultInMore(kind, m.id),
-    });
+    out.push({ id: m.id, visible: defaultVisible(kind, m) });
   }
   // more 尽量靠后（主按钮等可在其前）
   const moreIdx = out.findIndex((x) => x.id === 'more');
@@ -340,10 +358,7 @@ export function normalizeLayout(kind: string, list: LayoutItem[] | null | undefi
 export function defaultLayout(kind: string): LayoutItem[] {
   return normalizeLayout(
     kind,
-    scopeModules(layoutScopeOf(kind)).map((m) => ({
-      id: m.id,
-      visible: m.noHide ? true : !scopeDefaultInMore(kind, m.id),
-    }))
+    scopeModules(layoutScopeOf(kind)).map((m) => ({ id: m.id, visible: defaultVisible(kind, m) }))
   );
 }
 
@@ -361,6 +376,7 @@ export function moveItem(layout: LayoutItem[], id: string, dir: number): LayoutI
 }
 
 export function setVisible(layout: LayoutItem[], id: string, visible: boolean, kind: string): LayoutItem[] {
-  if (metaOf(kind, id).noHide) return layout;
+  const m = metaOf(kind, id);
+  if (m.noHide || m.pinned || m.lockMore) return layout;
   return layout.map((x) => (x.id === id ? { ...x, visible: !!visible } : x));
 }

@@ -350,9 +350,15 @@ export interface RowMenuItem {
 /** RowMenu 入参（items 容许空项，内部过滤）。 */
 export interface RowMenuProps {
   items?: Array<RowMenuItem | null | undefined | false>;
+  /** 带文字的触发器（如组条「本组 ▾」）；缺省是纯图标 ⋯（#383） */
+  label?: string;
+  /** 菜单首行说明（如「当前分组 · voice-chat」） */
+  heading?: string;
+  /** 触发器悬浮提示 / 纯图标时的 aria-label */
+  title?: string;
 }
 
-export function RowMenu({ items = [] }: RowMenuProps) {
+export function RowMenu({ items = [], label = '', heading = '', title = '' }: RowMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement | null>(null);
 
@@ -368,15 +374,18 @@ export function RowMenu({ items = [] }: RowMenuProps) {
     <span className="rowmenu" ref={ref}>
       <button
         type="button"
-        className="rowmenu-btn"
-        aria-label="更多操作"
+        className={'rowmenu-btn' + (label ? ' has-label' : '')}
+        aria-label={label ? undefined : (title || '更多操作')}
+        title={title || (label ? `${label}操作` : undefined)}
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <Icon name="dots" size={13} />
+        {label ? <>{label}<Icon name="chevron-down" size={12} /></> : <Icon name="dots" size={13} />}
       </button>
       {open ? (
         <span className="pp-menu rowmenu-pop" role="menu">
+          {heading ? <div className="pp-menu-heading" role="presentation">{heading}</div> : null}
           {list.map((it) => (
             <button
               key={it.label}

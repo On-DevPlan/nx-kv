@@ -46,41 +46,104 @@
 .rp-boards-unassigned { margin-top: 10px; color: var(--mid); font-size: 12px; }
 .rp-boards-unassigned b { font-family: var(--mono); }
 
-/* 文档列入口（DocsEntry）：归属 tag 单行 + 篇数，点击打开右侧「文档列表」。
-   #189：**必须横排**——原先是 column（tag 一行、篇数一行），仓库行会被撑成两行、
-   行高参差；而且 column 下 tag 容器按内容宽度收敛，单篇就会被钳成「+1」。 */
-.rp-docs-entry {
+/* 文档列入口（DocsEntry，#383）：三个独立按钮——① 主篇 chip（点开主篇正文）或虚线
+   CTA「写项目介绍」（真的新建主篇并进编辑）②「查看全部 N 篇 →」（N = 可读篇数，点开右侧栏
+   文档列表）③ 无文档时弱化为「文档列表 →」。整块不再带 role="button"，也没有嵌套按钮。
+   单行横排：放不下时整行换行（flex-wrap），不再把行高撑得参差。 */
+.rp-dc {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
   max-width: 100%;
+}
+.rp-dc-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px 2px 2px;
+  margin-left: -2px;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   font: inherit;
-  text-align: left;
+  color: var(--ink);
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 6px;
+  transition: background-color 0.12s;
 }
-.rp-docs-entry:hover { background: var(--soft); }
-.rp-docs-entry-main {
+.rp-dc-main:hover { background: var(--soft); }
+.rp-dc-main:hover .nb-tag { border-color: var(--mid); }
+.rp-dc-main:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+.rp-dc-main .nb-tag { max-width: 100%; }
+.rp-dc-go { flex: none; display: inline-flex; color: var(--mid); }
+.rp-dc-main:hover .rp-dc-go { color: var(--ink); }
+.rp-dc-all {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--live);
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s, color 0.12s;
+}
+.rp-dc-all:hover { background: color-mix(in srgb, var(--live) 10%, var(--paper)); }
+.rp-dc-all:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.rp-dc-all b { font-weight: 700; }
+.rp-dc-all.is-muted { color: var(--mid); font-weight: 500; }
+.rp-dc-all.is-muted:hover { color: var(--ink); background: var(--soft); }
+.rp-dc-ar { font-family: var(--mono); font-size: 11px; }
+.rp-dc-write {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px 0 8px;
+  border: 1px dashed color-mix(in srgb, var(--ink-2) 32%, var(--paper));
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.rp-dc-write:hover:not(:disabled) {
+  border-color: var(--live);
+  color: var(--live);
+  background: color-mix(in srgb, var(--live) 10%, var(--paper));
+}
+.rp-dc-write:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+.rp-dc-write:disabled { opacity: 0.55; cursor: default; }
+
+/* 主表：路径挪到仓库名下（原来单列一列太散）；单行省略，悬停看完整路径（点击仍复制全文）。 */
+.rp-name-path { display: block; font-size: 11px; margin-top: 2px; min-width: 0; max-width: 100%; }
+.rp-name-path .copyable {
+  display: block;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.rp-docs-entry-main.ghost { color: var(--mid); font-style: italic; }
-.rp-docs-entry:hover .rp-docs-entry-main { color: var(--ink); }
-.rp-docs-entry-n { font-size: 10.5px; color: var(--mid); }
-.rp-docs-entry:hover .rp-docs-entry-n { color: #2F6F5E; }
-
-/* 主表：路径挪到仓库名下（原来单列一列太散） */
-.rp-name-path { display: block; font-size: 11px; margin-top: 2px; }
-.rp-cell-docs { vertical-align: top; }
+.rp-name-path .anc { color: var(--mid); }
+/* 仓库主表行高恒定：单元格垂直居中（参考表 .rp-table-ref 多行 chips 保持顶对齐） */
+.rp-table-repos td { vertical-align: middle; }
+.rp-cell-docs { vertical-align: middle; }
 .rp-cell-groups { vertical-align: top; }
 .rp-group-chip {
   font: inherit;

@@ -36,15 +36,24 @@
   display: inline-flex; align-items: center; justify-content: center;
 }
 .rowmenu-btn:hover, .rowmenu-btn[aria-expanded="true"] { background: var(--soft-2); color: var(--ink); }
+/* 带文字标签的触发器（#383 组条「本组 ▾」）：不再是匿名省略号 */
+.rowmenu-btn.has-label {
+  width: auto; height: 28px; padding: 0 8px; gap: 3px;
+  font-size: 12px; font-weight: 600; color: var(--ink-2);
+}
+.rowmenu-btn.has-label .ic { width: 12px; height: 12px; }
+.rowmenu-btn.has-label:hover, .rowmenu-btn.has-label[aria-expanded="true"] { color: var(--ink); background: var(--soft); border-radius: var(--radius-sm); }
 /* 下拉弹层视觉走 popup 的 .pp-menu（RowMenu 渲染 .rowmenu-pop.pp-menu，
    这里只留锚定定位，z-index 让位于菜单内部规则） */
 .rowmenu-pop.pp-menu { position: absolute; right: 0; top: calc(100% + 4px); left: auto; }
 
 /* ---- 仓库页（repos 视图）---- */
-/* 行操作 hover 浮现：26 行 × 3 钮常驻是纯噪音；占位不变，tr:focus-within 保键盘 */
-.rp-page .rp-acts { opacity: 0.38; transition: opacity 0.12s; }
-.rp-page tr:hover .rp-acts, .rp-page tr:focus-within .rp-acts { opacity: 1; }
-@media (hover: none) { .rp-page .rp-acts { opacity: 1; } }
+/* 行操作常驻可读（#383）：删掉旧版整列 opacity:.38 的淡化（静止时像禁用、跳行 flash 也看不清），
+   改成语义色弱化——静止 --ink-2、悬停整行加深、键盘 focus-visible 给 2px 绿描边。 */
+.rp-page .rp-acts .btn:not(.danger) { color: var(--ink-2, #4B515A); }
+.rp-page tr:hover .rp-acts .btn:not(.danger),
+.rp-page tr:focus-within .rp-acts .btn:not(.danger) { color: var(--ink, #16181C); }
+.rp-page .rp-acts .btn:focus-visible { outline: 2px solid var(--live, #1f7a4d); outline-offset: 1px; }
 /* #152/#143：行内动作改成编排工具区后按钮变宽。原先是「不换行 + 行内横向滚动」，
    结果每行底部都多一条灰滑块（比换行难看得多）。现在：**允许换行**，不横向滚动；
    操作列宽由表头定死（300px）。 */

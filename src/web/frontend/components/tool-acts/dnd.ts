@@ -12,8 +12,9 @@ export interface MoveTarget {
 }
 
 export function isLocked(kind: string, id: string): boolean {
-  // 主按钮 / 「更多」入口：不可拖离工具栏语义由 noHide 管；主按钮还可锁末位
-  return !!metaOf(kind, id).lockLast;
+  // 锁末位 / 固定位（pinned）/ 锁进更多（lockMore）：都不可拖、不可换位（#383）
+  const m = metaOf(kind, id);
+  return !!m.lockLast || !!m.pinned || !!m.lockMore;
 }
 
 export function setFlag(layout: LayoutItem[], id: string, patch: Partial<LayoutItem>): LayoutItem[] {
@@ -46,7 +47,8 @@ export function moveModule(kind: string, layout: LayoutItem[], { id, anchorId = 
     const moreAt = rest.findIndex((x) => x.id === 'more');
     at = moreAt >= 0 ? moreAt : rest.length;
   }
-  const floor = rest.findIndex((x) => isLocked(kind, x.id));
+  // 只有「锁末位」给落点封顶；固定位（pinned）不封顶，否则从「更多」拖上栏会被夹回去（#383）
+  const floor = rest.findIndex((x) => !!metaOf(kind, x.id).lockLast);
   if (floor >= 0 && at > floor) at = floor;
   const next = rest.slice();
   next.splice(at, 0, item);

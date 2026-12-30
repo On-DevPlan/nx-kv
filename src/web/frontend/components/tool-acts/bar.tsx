@@ -25,8 +25,27 @@ export interface ToolActsBarProps {
   hide?: Record<string, boolean | undefined>;
   /** 插件动作点击时传给插件的页面上下文（主题定位）。 */
   pluginCtx?: PretaskContext;
+  /** 「更多」菜单首行的作用域说明（如「全局 · 不随分组变化」「行内操作 · 仓库名」） */
+  moreHeading?: string;
   className?: string;
 }
+
+/** 「更多」容器 / 编排入口的文案：三层动作各自有名（#383，页头 管理 ▾ / 组条 本组 ▾ / 行内 ⋯）。 */
+interface MenuCopy {
+  /** 菜单底部编排入口文案 */
+  entry: string;
+  /** 编排面板标题（与入口同名） */
+  panel: string;
+  /** 菜单首行说明（调用方 moreHeading 缺省时用它） */
+  head: string;
+  icon: string;
+}
+const SCOPE_MENU: Record<string, MenuCopy> = {
+  repos: { entry: '编排本页工具区…', panel: '本页工具区', head: '全局 · 不随分组变化', icon: 'sliders' },
+  'repos-row': { entry: '编排行内工具区…', panel: '行内工具区', head: '', icon: 'sliders' },
+  'repos-row-ref': { entry: '编排行内工具区…', panel: '行内工具区', head: '', icon: 'sliders' },
+};
+const DEFAULT_MENU: MenuCopy = { entry: '自定义工具栏…', panel: '自定义工具栏', head: '', icon: 'gear' };
 
 /**
  * @param {'dir'|'group'|'task'|'doc'|'repos'|'repos-row'|'repos-row-ref'} kind
@@ -47,9 +66,13 @@ export default function ToolActsBar({
   labels = {},
   hide = {},
   pluginCtx,
+  moreHeading,
   className = '',
 }: ToolActsBarProps) {
   const { layout, setLayout } = useToolActsLayout(kind);
+  const menu = SCOPE_MENU[kind] || DEFAULT_MENU;
+  const headLine = moreHeading !== undefined ? moreHeading : menu.head;
+  const rowScope = kind === 'repos-row' || kind === 'repos-row-ref';
   const [moreOpen, setMoreOpen] = useState(false);
   const [morePos, setMorePos] = useState<{ top: number; right: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -113,13 +136,17 @@ export default function ToolActsBar({
 
   const renderOne = (id: string) => {
     if (id === 'more') {
+      const mm = metaOf(kind, id);
+      const iconOnly = !!mm.iconOnly;
+      const tip = titles.more || '更多操作';
       return (
         <button
           key="more"
           ref={moreBtnRef}
           type="button"
-          className={'btn small ghost' + (moreOpen ? ' is-open' : '')}
-          title={titles.more || '更多操作'}
+          className={'btn small ghost' + (iconOnly ? ' ta-more-ico' : '') + (moreOpen ? ' is-open' : '')}
+          title={tip}
+          aria-label={iconOnly ? tip : undefined}
           aria-haspopup="menu"
           aria-expanded={moreOpen}
           onClick={(e) => {
@@ -128,8 +155,8 @@ export default function ToolActsBar({
             setMoreOpen((v) => !v);
           }}
         >
-          <Icon name="dots" />
-          {labelOf('more')} ▾
+          <Icon name={mm.icon || 'dots'} />
+          {iconOnly ? null : `${labelOf('more')} ▾`}
         </button>
       );
     }
@@ -151,20 +178,22 @@ export default function ToolActsBar({
           role="menu"
           style={{ top: morePos.top, right: morePos.right }}
         >
+          {headLine ? <div className="ta-more-head">{headLine}</div> : null}
           {moreItems.length === 0 && (
             <div className="ta-more-empty">没有收纳的工具</div>
           )}
           {moreItems.map((x, i) => {
             const m = metaOf(kind, x.id);
-            // 插件动作与宿主项之间一条分隔线（插件动作默认排在宿主项之后）。
-            const sep = isPluginItem(x.id) && moreItems.slice(0, i).some((y) => !isPluginItem(y.id));
+            const prev = i > 0 ? metaOf(kind, moreItems[i - 1]!.id) : null;
+            // 分段：插件动作与宿主项之间 / 危险项（如删除）之前各一条分隔线
+            const sep = !!prev && ((isPluginItem(x.id) && !prev.pluginId) || (!!m.danger && !prev.danger));
             return (
               <Fragment key={x.id}>
                 {sep ? <div className="ta-more-sep" /> : null}
                 <button
                   type="button"
                   role="menuitem"
-                  className="ta-more-it"
+                  className={'ta-more-it' + (m.danger ? ' danger' : '')}
                   disabled={!!disabled[x.id]}
                   title={titleOf(x.id)}
                   onClick={(e) => {
@@ -179,6 +208,7 @@ export default function ToolActsBar({
             );
           })}
           <div className="ta-more-sep" />
+          {rowScope ? <div className="ta-more-head">固定位 编辑 · ⋯</div> : null}
           <button
             type="button"
             role="menuitem"
@@ -188,8 +218,8 @@ export default function ToolActsBar({
               setPanelOpen(true);
             }}
           >
-            <Icon name="gear" />
-            自定义工具栏…
+            <Icon name={menu.icon} />
+            {menu.entry}
           </button>
         </div>,
         document.body
@@ -200,6 +230,7 @@ export default function ToolActsBar({
           <div className="ta-panel-wrap" onClick={(e) => e.stopPropagation()}>
             <ToolActsLayoutPanel
               kind={kind}
+              title={menu.panel}
               layout={layout}
               setLayout={setLayout}
               onClose={() => setPanelOpen(false)}

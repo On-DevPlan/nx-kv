@@ -1,5 +1,5 @@
 // @ 面板的候选构建（纯函数）：当前主题任务 + 文档 + 其余附件 → 分组条目。
-// 搜索口径复用两处现成引擎：任务 = modules/board/task-search，文档/附件 = modules/list-filter。
+// 任务搜索复用 board/task-search 口径；文档 / 附件按 list-filter 的关键词口径过滤。
 import { filterTasks } from '../board/task-search.js';
 import { filterByKeyword } from '../list-filter.js';
 import { embedForAttachment, embedForDoc, embedForTask, taskLabelOf } from './attach-mention.js';
@@ -93,6 +93,16 @@ export interface BuildOptions {
   tasksPreFiltered?: boolean;
 }
 
+/** 文档池二选一：有关键字搜全局文档库；空查询只给当前归属范围的文档。 */
+export function docPoolForQuery(
+  scopeDocs: readonly DocOption[],
+  libraryDocs: readonly DocOption[],
+  query: string,
+): DocOption[] {
+  const base = String(query || '').trim() && libraryDocs.length ? libraryDocs : scopeDocs;
+  return [...base];
+}
+
 /**
  * 构建面板条目：按任务 → 文档 → 附件排序，各自限条数。
  * 任务/文档池不足时由存量附件补齐（already 标记）；其余附件（图片/文件/URL/目录/仓库）单列。
@@ -133,7 +143,7 @@ export function buildMentionItems(
     .filter((x): x is NonNullable<typeof x> => !!x)
     .slice(0, cap.tasks);
 
-  const docs = filterByKeyword([...expanded.docs, ...expanded.extraDocs], q, (d) => [d.title, d.desc, d.sub, d.ref])
+  const docs = filterByKeyword([...expanded.docs, ...expanded.extraDocs], q, (d) => [d.title, d.desc])
     .map((d) => {
       const embed = embedForDoc(d);
       if (!embed) return null;

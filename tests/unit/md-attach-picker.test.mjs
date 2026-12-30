@@ -8,7 +8,11 @@ import {
   padEmbed,
   parseMentionHref,
 } from '../../src/web/frontend/modules/md/attach-mention.js';
-import { buildMentionItems, highlightParts } from '../../src/web/frontend/modules/md/attach-picker-model.js';
+import {
+  buildMentionItems,
+  docPoolForQuery,
+  highlightParts,
+} from '../../src/web/frontend/modules/md/attach-picker-model.js';
 
 // #108 / #248：md 编辑器里打 @ 唤起引用面板（任务 / 文档 / 附件）。
 
@@ -111,6 +115,31 @@ test('buildMentionItems：空查询给默认候选，存量 task/ref 附件补�
   }, '');
   assert.deepEqual(items.map((x) => x.kind), ['task', 'doc']);
   assert.ok(items.every((x) => x.already));
+});
+
+test('docPoolForQuery：空查询只给当前范围，输入关键字切到全局文档库', () => {
+  const scope = [{ ref: 'ref:r1', title: '本地文档', desc: '本地' }];
+  const library = [
+    { ref: 'ref:r1', title: '本地文档', desc: '本地' },
+    { ref: 'ref:r9', title: '47线上服务器', desc: 'ssh 47.110.80.47' },
+  ];
+  assert.deepEqual(docPoolForQuery(scope, library, '').map((d) => d.ref), ['ref:r1']);
+  assert.deepEqual(docPoolForQuery(scope, library, '   ').map((d) => d.ref), ['ref:r1']);
+  assert.deepEqual(docPoolForQuery(scope, library, '47').map((d) => d.ref), ['ref:r1', 'ref:r9']);
+  // 全局库没取到就退回当前范围，不让关键字搜索变空
+  assert.deepEqual(docPoolForQuery(scope, [], '47').map((d) => d.ref), ['ref:r1']);
+});
+
+test('buildMentionItems：文档只按标题 + desc 命中关键字', () => {
+  const docs = [
+    { ref: 'ref:r1', title: '部署手册', desc: '47 线上服务器' },
+    { ref: 'ref:r2', title: '别的文档', desc: '无关' },
+  ];
+  const hitDesc = buildMentionItems({ tasks: [], docs, attachments: [] }, '47');
+  assert.deepEqual(hitDesc.map((x) => x.doc.ref), ['ref:r1']);
+  const hitTitle = buildMentionItems({ tasks: [], docs, attachments: [] }, '部署');
+  assert.deepEqual(hitTitle.map((x) => x.doc.ref), ['ref:r1']);
+  assert.equal(buildMentionItems({ tasks: [], docs, attachments: [] }, 'ref:r2').length, 0);
 });
 
 test('highlightParts：大小写不敏感、命中段单独标记', () => {

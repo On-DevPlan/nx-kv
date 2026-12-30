@@ -157,6 +157,30 @@ export async function loadScopeDocs(scope?: MentionScope | null): Promise<DocOpt
     });
 }
 
+/** 全局文档库（标题 / desc / refId），供 @ 面板有关键字时按标题 + desc 搜全库。 */
+export async function loadAllDocs(): Promise<DocOption[]> {
+  const r = await api<{ docs?: Array<Record<string, any>> }>('/api/docs');
+  const seen = new Set<string>();
+  return (r.docs || [])
+    .map((d) => {
+      const refId =
+        String(d.refId || '').replace(/^ref:/i, '') || String(d.docId || '').replace(/^ref:/i, '');
+      const title = String(d.name || d.title || d.desc || refId);
+      const desc = String(d.desc || '');
+      return {
+        ref: refId ? 'ref:' + refId : '',
+        title,
+        sub: desc && desc !== title ? desc : undefined,
+        desc,
+      };
+    })
+    .filter((d) => {
+      if (!d.ref || seen.has(d.ref)) return false;
+      seen.add(d.ref);
+      return true;
+    });
+}
+
 /** 主题任务搜索的一行（localtask.search 轻量出参）。 */
 export interface TaskSearchRow {
   id: number;

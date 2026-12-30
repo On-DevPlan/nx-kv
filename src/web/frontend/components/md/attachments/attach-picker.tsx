@@ -1,7 +1,7 @@
 // @ 引用选择面板（#108 / #248）：圆角下拉 + 搜索框，候选 = 当前主题的任务 + 文档 + 其余附件。
 //
-// 任务搜索复用 topic 页的 filterTasks；文档按当前主题的归属视图（仓库 / 组）取；附件沿用
-// 面板清单。选中后由调用方插入标准附件引用语法（shared/attach.js 口径），正文保存时
+// 任务按当前主题搜；文档空查询取归属视图（仓库 / 组），输入关键字改搜全局文档库（标题 + desc）；
+// 附件沿用面板清单。选中后由调用方插入标准附件引用语法（shared/attach.js 口径），正文保存时
 // syncTaskAttachments / syncRefAttachments 把引用落成 inline 关系——与图片同一路径。
 //
 // 状态机（取数 / 过滤 / 键盘）在 useAttachPicker；本组件只做渲染与弹窗。
@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
   endpointOf,
+  loadAllDocs,
   loadScopeDocs,
   normAttachment,
   searchTopicTasks,
@@ -27,6 +28,7 @@ import type {
 } from './attach-common.js';
 import {
   buildMentionItems,
+  docPoolForQuery,
   highlightParts,
   MENTION_SECTION_LABEL,
   taskStatusLabel,
@@ -96,6 +98,7 @@ export function useAttachPicker({
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [attsLoaded, setAttsLoaded] = useState(false);
   const [docs, setDocs] = useState<DocOption[]>([]);
+  const [allDocs, setAllDocs] = useState<DocOption[]>([]);
   // 任务搜索走服务端 SQL（关键字 + 分页 + 最新排序）；无 topicKey（组域）时退回本地候选。
   const [taskRows, setTaskRows] = useState<TaskSearchRow[]>([]);
   const [taskTotal, setTaskTotal] = useState(0);
@@ -165,12 +168,17 @@ export function useAttachPicker({
   }, [hostKey]);
 
   const loadDocs = useCallback(async () => {
-    if (host?.docOptions) { setDocs(host.docOptions); return; }
-    if (!host?.scope) { setDocs([]); return; }
     try {
-      setDocs(await loadScopeDocs(host.scope));
+      if (host?.docOptions) setDocs(host.docOptions);
+      else if (host?.scope) setDocs(await loadScopeDocs(host.scope));
+      else setDocs([]);
     } catch {
       setDocs([]);
+    }
+    try {
+      setAllDocs(await loadAllDocs());
+    } catch {
+      setAllDocs([]);
     }
   }, [hostKey, scopeKey]);
 
@@ -201,11 +209,12 @@ export function useAttachPicker({
 
   /** 任务分页：把下一页追加到当前结果后面。 */
   const docPool = useMemo<DocOption[]>(() => {
-    const src = host?.docOptions && host.docOptions.length ? host.docOptions : docs;
+    const scoped = host?.docOptions && host.docOptions.length ? host.docOptions : docs;
+    const src = docPoolForQuery(scoped, allDocs, menu?.query || '');
     const ex = host?.scope?.excludeRefId;
     if (ex == null) return src;
     return src.filter((d) => String(d.ref || '').replace(/^ref:/i, '') !== String(ex).replace(/^ref:/i, ''));
-  }, [hostKey, docs]);
+  }, [hostKey, docs, allDocs, menu?.query]);
 
   const attachmentPool = useMemo<Attachment[]>(() => {
     const src = host && attsLoaded ? atts : (itemsOverride || []);

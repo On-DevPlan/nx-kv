@@ -98,6 +98,7 @@ const finalSixthGoal = {
   elapsedSec: 6480, durationSec: 7200, remainingSec: 720, overtimeSec: 0,
   reached: false, blocked: false, goalKey: 'task:nx-kv:302', extra: '',
   check: '', statusLine: '',
+  // 两条 check 才有「相邻两次 check 之间的间隔」→ checksLeft = ceil(720/720) = 1（单条 check 按新口径不出该行）
   checks: [{
     at: '2026-12-06 09:48:00', elapsedSec: 5280, remainingSec: 1920,
     overtimeSec: 0, reached: false, summary: '第 6 轮：补齐回归与文档',

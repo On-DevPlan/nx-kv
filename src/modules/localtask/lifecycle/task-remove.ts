@@ -242,6 +242,7 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
   const missing: number[] = [];
   const skipped: Array<Record<string, any>> = [];
   const blocked: Array<Record<string, any>> = [];
+  const forcedNote = new Map<number, string>();
   const goalClosed: Array<{ id: number; feedback: string }> = [];
   if (wantStatus === 'done') {
     for (const want of wants) {
@@ -263,6 +264,8 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
           remainingHuman: formatDuration(state.remainingSec),
           hint: '任务带时间目标且未到点——先让 agent 继续推进；确需提前收口用 force 强制完成',
         });
+      } else if (!state.reached) {
+        forcedNote.set(want, `【强制提前收口｜时间目标剩余 ${formatDuration(state.remainingSec)}】`);
       }
     }
   }
@@ -294,10 +297,11 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
         continue;
       }
       if (blockedIds.has(want)) continue;
-      const feedback =
+      const rawFeedback =
         wantStatus === 'done'
           ? String(summary ?? '').trim() || defaultFeedback(st === 'claimed', cur.task.claimedByName)
           : '';
+      const feedback = forcedNote.has(want) ? `${forcedNote.get(want)}${rawFeedback}` : rawFeedback;
       const ok = tasksRepo.closeOpenTask(topicId!, want, { status: wantStatus, feedback });
       if (!ok) {
         // 并发：本轮校验通过、写时状态已被别处改掉（守卫拦下）
@@ -319,6 +323,10 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
       /* 留痕失败不回滚已收口的结果 */
     }
   }
+  // 事务内外状态可能变化：已被关闭 / 跳过的（并发收口）不再算被门禁拦下
+  const blockedFinal = blocked.filter(
+    (b) => !closed.some((c) => Number(c.id) === b.id) && !skipped.some((s) => Number(s.id) === b.id)
+  );
   return {
     status: 'ok',
     key,
@@ -329,7 +337,7 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
     claimedClosed,
     missing,
     skipped,
-    blocked,
+    blocked: blockedFinal,
     count: closed.length,
   };
 }

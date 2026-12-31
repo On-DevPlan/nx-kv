@@ -30,7 +30,9 @@ export class LocaltaskCloseManyAction extends ActionBase<typeof input> {
       const claimed: any = d.claimedClosed?.length ? `，其中 ${d.claimedClosed.length} 条已领取` : '';
       const head: any = d.count
         ? `已在主题「${d.name}」${verb} ${d.count} 条未结束任务${claimed}（${done}）`
-        : `主题「${d.name}」没有可${verb}的任务`;
+        : d.blocked?.length
+          ? `主题「${d.name}」的任务未${verb}`
+          : `主题「${d.name}」没有可${verb}的任务`;
       const skip: any = d.skipped.length
         ? `；跳过 ${d.skipped.map((x: any) => `#${x.id}(${x.status})`).join(' ')}`
         : '';

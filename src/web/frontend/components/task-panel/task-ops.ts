@@ -281,7 +281,9 @@ export async function runBatchComplete(deps: TaskOpsDeps, groups: ScopeIds[]): P
         claimed += r.claimedClosed?.length || 0;
       }
     } else {
-      deps.toast(`时间未到，未完成：${details}`);
+      deps.toast(
+        `${count ? `已标为完成 ${count} 条任务；` : ''}时间未到，未完成：${details}`,
+      );
       deps.refresh?.();
       return true;
     }

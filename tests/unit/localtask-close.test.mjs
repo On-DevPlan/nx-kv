@@ -168,8 +168,12 @@ test('closeTasks：force=true 提前收口并在时间目标日志补记最终 c
   assert.equal(res.count, 1);
   assert.equal(res.blocked.length, 0);
   assert.equal((await row(id)).status, 'done');
+  const r = await row(id);
+  assert.match(r.feedback, /强制提前收口/, '强制完成要可自识别（区别于到点正常收口）');
+  assert.match(r.feedback, /用户要求提前收口/, '保留用户写的总结');
   const log = await getTaskGoalLog({ topicKey: key, taskId: id });
   assert.equal(log.count, 1);
-  assert.equal(log.entries[0].summary, '用户要求提前收口');
+  assert.match(log.entries[0].summary, /强制提前收口/);
+  assert.match(log.entries[0].summary, /用户要求提前收口/);
   assert.equal(log.entries[0].reached, false, '强制收口仍如实记录未到点');
 });

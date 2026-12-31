@@ -45,6 +45,20 @@ function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; ta
   }
 }
 
+// 任务级 goal 门禁的唯一入口：completeTask（agent done）与 closeTasks（面板收口）共用同一份判定。
+// 动态 import——claim/wait.ts 静态引用本模块，这里走动态避免环。
+const loadGoals = () => import('../../goals/taskgoal.js');
+
+export async function taskGoalStateOf(key: string, taskId: number): Promise<Record<string, any>> {
+  const { taskGoalState } = await loadGoals();
+  return taskGoalState({ topicKey: key, taskId });
+}
+
+export async function recordTaskCheckOf(key: string, taskId: number, summary: string): Promise<Record<string, any>> {
+  const { recordTaskCheck } = await loadGoals();
+  return recordTaskCheck({ topicKey: key, taskId, summary });
+}
+
 /** 派生一条反馈任务（用户的修改反馈 / 重做 / 划选评论）。 */
 export async function feedbackTask(params: any = {}): Promise<Record<string, any>> {
   return deriveFeedback(params);
@@ -128,9 +142,7 @@ export async function completeTask({ cwd: rawCwd, key: rawKey, id, summary: rawS
   }
   let goal: Record<string, any> | null = null;
   if (task.timegoal) {
-    // 门禁：查任务级 goal。动态 import——claim/wait.ts 静态引用本模块，这里走动态避免环。
-    const { taskGoalState, recordTaskCheck } = await import('../../goals/taskgoal.js');
-    const st = await taskGoalState({ topicKey: key, taskId: want });
+    const st = await taskGoalStateOf(key, want);
     if (st.hasGoal && !st.reached) {
       // timecheck-ondone 提示模板取不到就退回内置 hint，不挡业务结果。
       const guard = renderDoneGuard({
@@ -155,7 +167,7 @@ export async function completeTask({ cwd: rawCwd, key: rawKey, id, summary: rawS
     }
     if (st.hasGoal) {
       // #92：done 只携带 summary——日志最终一条 = 完成总结（progress 是伪概念）
-      const rec = await recordTaskCheck({ topicKey: key, taskId: want, summary });
+      const rec = await recordTaskCheckOf(key, want, summary);
       goal = { recorded: rec.recorded, reached: true, checkedAt: rec.checkedAt };
     } else {
       // goal 已被保留期清理（任务拖了 7 天以上才标完成）→ 放行 + 说明：

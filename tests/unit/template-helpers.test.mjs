@@ -80,18 +80,20 @@ test('字符串与时间：includes / length / default / formatDuration', () => 
   assert.match(r('{{formatDuration 5400}}'), /1\.5\s*小时|90\s*分钟/);
 });
 
-test('checksLeft：剩余秒数 ÷ 之前各轮 check 的最长间隔（向上取整）；无历史/坏输入 → NaN', () => {
-  const checks = [{ elapsedSec: 300 }, { elapsedSec: 900 }, { elapsedSec: 1500 }]; // 间隔 300 / 600 / 600 → 最长 600
+test('checksLeft：剩余秒数 ÷ 各轮 check 之间的最长有效间隔（向上取整）；无有效间隔/坏输入 → NaN', () => {
+  const checks = [{ elapsedSec: 300 }, { elapsedSec: 900 }, { elapsedSec: 1500 }]; // 相邻差 600 / 600 → 最长有效 600
   assert.equal(r('{{checksLeft 3600 checks}}', { checks }), '6');
   assert.equal(r('{{checksLeft 601 checks}}', { checks }), '2', '不满一次也按一次算');
   assert.equal(r('{{checksLeft 0 checks}}', { checks }), '0');
   assert.equal(r('{{checksLeft 3600 missing}}'), 'NaN', '没有 check 历史');
   assert.equal(r('{{checksLeft 3600 empty}}', { empty: [] }), 'NaN');
+  assert.equal(r('{{checksLeft 3600 one}}', { one: [{ elapsedSec: 5 }] }), 'NaN', '只有一次 check 没有间隔');
+  assert.equal(r('{{checksLeft 3600 spam}}', { spam: [{ elapsedSec: 5 }, { elapsedSec: 15 }, { elapsedSec: 25 }] }), 'NaN', '10 分钟内重复检查不算有效节奏');
   assert.equal(r('{{checksLeft 3600 zero}}', { zero: [{ elapsedSec: 0 }] }), 'NaN', '间隔为 0 不能除');
   assert.equal(r('{{checksLeft 3600 bad}}', { bad: [{ elapsedSec: 60 }, { elapsedSec: 'x' }] }), 'NaN');
   assert.equal(
     r('{{#if (gt (checksLeft goal.remainingSec goal.checks) 0)}}还差 {{checksLeft goal.remainingSec goal.checks}} 次{{/if}}', {
-      goal: { remainingSec: 1800, checks: [{ elapsedSec: 600 }] },
+      goal: { remainingSec: 1800, checks: [{ elapsedSec: 300 }, { elapsedSec: 900 }] },
     }),
     '还差 3 次'
   );

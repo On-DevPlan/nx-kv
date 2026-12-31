@@ -214,15 +214,19 @@ const HELPER_DEFS: Record<string, HelperFn> = {
   // —— 时间 ——
   // 秒 → 人话（与交付文本里的「剩余 / 已过」同一套措辞）
   formatDuration: (sec) => formatDuration(sec),
-  // checksLeft(remainingSec, checks)：按「之前各轮 check 的最长间隔」算剩余时间至少还差几次 check。
-  // 间隔取 checks 的 elapsedSec 相邻差（首轮 = 自起点到第一次 check）；没历史 / 间隔 ≤0 → NaN。
+  // checksLeft(remainingSec, checks)：按之前各轮 check 之间的最长间隔估算还差几次（向上取整）。
+  // 只取相邻两次 check 的 elapsedSec 差；不足两次 check 或间隔 < 600s（与「10 分钟内重复检查」同阈值，
+  // 含领取后立刻 check 的首轮）都不算有效节奏 → NaN，模板整行不出，避免算出上千次把 agent 逼去刷 check。
   checksLeft: (remainingSec, checks) => {
     const remaining = toNum(remainingSec);
-    if (remaining === null || !Array.isArray(checks) || checks.length === 0) return 'NaN';
+    if (remaining === null || !Array.isArray(checks) || checks.length < 2) return 'NaN';
     const secs = checks.map((c) => toNum((c as { elapsedSec?: unknown } | null)?.elapsedSec));
     if (secs.some((n) => n === null)) return 'NaN';
-    let gap = secs[0] as number;
-    for (let i = 1; i < secs.length; i++) gap = Math.max(gap, (secs[i] as number) - (secs[i - 1] as number));
+    let gap = 0;
+    for (let i = 1; i < secs.length; i++) {
+      const d = (secs[i] as number) - (secs[i - 1] as number);
+      if (d >= 600) gap = Math.max(gap, d);
+    }
     if (!(gap > 0)) return 'NaN';
     if (remaining <= 0) return '0';
     return numOut(Math.ceil(remaining / gap));

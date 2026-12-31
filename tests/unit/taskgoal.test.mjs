@@ -57,6 +57,8 @@ test('add --duration：任务记录带 timegoal 声明；领取交付带 check �
   assert.equal(r.status, 'ok');
   assert.match(r.instruction, /timegoal check --task task:/, '交付文本带任务级 check 指令');
   assert.match(r.instruction, /localtask done --id 1/, '交付文本带完成指令');
+  assert.doesNotMatch(r.instruction, /剩余 。/, '交付里的「剩余」必须有人话时长（remainingHuman 已补齐）');
+  assert.match(r.instruction, /剩余 \d+(\.\d+)? (秒|分钟|小时)/);
   assert.match(r.instruction, /重点看表单/, '发布方附加要求随指令固化');
 
   // done 门禁：未到点 → blocked（业务结果，不是抛错）

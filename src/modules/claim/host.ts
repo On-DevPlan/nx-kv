@@ -75,6 +75,11 @@ export function enrichGoalTiming(g: any): any {
   if (Number.isFinite(Number(g.elapsedSec))) {
     g.elapsedHuman = g.elapsedHuman || formatDuration(Number(g.elapsedSec));
   }
+  // 任务级 ctx（ensureTaskGoal）只有 remainingSec 没有 remainingHuman，模板写「剩余 {{goal.remainingHuman}}」
+  // 会渲成空白——这里与目录级（readGoalCtx）对齐补齐。
+  if (g.remainingHuman === undefined && Number.isFinite(remainingSec)) {
+    g.remainingHuman = reached ? '' : formatDuration(remainingSec);
+  }
   return g;
 }
 

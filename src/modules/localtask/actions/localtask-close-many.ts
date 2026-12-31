@@ -14,6 +14,7 @@ const input = z.object({
   key: z.string().optional(),
   status: z.string().optional().describe("done（标为完成，默认）或 cancelled（取消）"),
   summary: z.string().optional().describe("完成总结（status=done 时可选）"),
+  force: z.boolean().optional().describe("忽略任务级时间目标门禁强制完成（仅 status=done；默认 false：未到点会拦进 blocked 不关闭）"),
 });
 
 export class LocaltaskCloseManyAction extends ActionBase<typeof input> {
@@ -21,7 +22,7 @@ export class LocaltaskCloseManyAction extends ActionBase<typeof input> {
     id: 'localtask.close-many',
     cli: ['localtask', 'close-many'],
     http: ['POST', '/api/localtasks/items/close'],
-    summary: '批量收口还没结束的任务（按 --ids，定位到 --cwd 主题或 --key）：不要求先领取；--status done 写完成总结，cancelled 只改状态；待领取与已领取都能收（已领取的 agent 侧回执会被忽略），已完成/已取消跳过',
+    summary: '批量收口还没结束的任务（按 --ids，定位到 --cwd 主题或 --key）：不要求先领取；--status done 写完成总结，cancelled 只改状态；待领取与已领取都能收（已领取的 agent 侧回执会被忽略），已完成/已取消跳过；带时间目标且未到点的任务默认拦下（--force 强制完成）',
     input,
     render: (d: any) => {
       const done: any = d.closed.map((x: any) => `#${x.id}`).join(' ');
@@ -34,7 +35,10 @@ export class LocaltaskCloseManyAction extends ActionBase<typeof input> {
         ? `；跳过 ${d.skipped.map((x: any) => `#${x.id}(${x.status})`).join(' ')}`
         : '';
       const miss: any = d.missing.length ? `；未找到 #${d.missing.join(' #')}` : '';
-      return head + skip + miss;
+      const gate: any = d.blocked?.length
+        ? `；时间未到拦下 ${d.blocked.map((x: any) => `#${x.id}(剩 ${x.remainingHuman || '—'})`).join(' ')}（确需提前收口加 --force）`
+        : '';
+      return head + skip + miss + gate;
     },
   })
   override async run(ctx: ActionInput<this['_input']>) {
@@ -45,6 +49,7 @@ export class LocaltaskCloseManyAction extends ActionBase<typeof input> {
           key: ctx.key,
           status: ctx.status,
           summary: ctx.summary,
+          force: ctx.force,
         });
   
   }

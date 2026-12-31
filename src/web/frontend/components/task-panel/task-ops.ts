@@ -243,13 +243,48 @@ export async function runBatchComplete(deps: TaskOpsDeps, groups: ScopeIds[]): P
   let count = 0;
   let skipped = 0;
   let claimed = 0;
+  type BlockedItem = { id: number | string; remainingHuman?: string };
+  const blockedItems: BlockedItem[] = [];
+  const blockedGroups: Array<{ scope: TaskScope; ids: number[] }> = [];
   for (const g of groups) {
     const res = await guard(deps, () => closeManyTasks({ ...g.scope, ids: g.ids, status: 'done' }));
     if (res === false) return false;
-    const r = res as { count?: number; skipped?: unknown[]; claimedClosed?: unknown[] };
+    const r = res as {
+      count?: number;
+      skipped?: unknown[];
+      claimedClosed?: unknown[];
+      blocked?: BlockedItem[];
+    };
     count += r.count ?? 0;
     skipped += r.skipped?.length || 0;
     claimed += r.claimedClosed?.length || 0;
+    if (r.blocked?.length) {
+      blockedItems.push(...r.blocked);
+      blockedGroups.push({ scope: g.scope, ids: r.blocked.map((b) => Number(b.id)) });
+    }
+  }
+  if (blockedItems.length) {
+    const details = blockedItems.map((b) => `#${b.id}（剩 ${b.remainingHuman || '—'}）`).join('、');
+    const force = await deps.dialog({
+      title: `${blockedItems.length} 条任务时间未到`,
+      message: `带时间目标且未到点的任务默认不会完成：${details}。确认强制完成？（会跳过时间门禁并补记最终 check）`,
+      danger: true,
+      okText: '强制完成',
+    });
+    if (force) {
+      for (const g of blockedGroups) {
+        const res = await guard(deps, () => closeManyTasks({ ...g.scope, ids: g.ids, status: 'done', force: true }));
+        if (res === false) return false;
+        const r = res as { count?: number; skipped?: unknown[]; claimedClosed?: unknown[] };
+        count += r.count ?? 0;
+        skipped += r.skipped?.length || 0;
+        claimed += r.claimedClosed?.length || 0;
+      }
+    } else {
+      deps.toast(`时间未到，未完成：${details}`);
+      deps.refresh?.();
+      return true;
+    }
   }
   deps.toast(
     `已标为完成 ${count} 条任务${claimed ? `（含 ${claimed} 条已领取）` : ''}${skipped ? `，跳过 ${skipped} 条` : ''}`,

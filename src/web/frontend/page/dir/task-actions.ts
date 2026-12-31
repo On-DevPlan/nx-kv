@@ -281,7 +281,23 @@ export function useTaskActions({
           okText: '标为完成',
         });
         if (summary === null || summary === undefined) return;
-        await closeManyTasks({ ...scope, ids: [Number(task)], status: 'done', summary: String(summary).trim() });
+        const doneSummary = String(summary).trim();
+        const res = await closeManyTasks({ ...scope, ids: [Number(task)], status: 'done', summary: doneSummary });
+        const blocked = res?.blocked || [];
+        if (blocked.length) {
+          const b = blocked[0]!;
+          const force = await dialog({
+            title: `时间未到，仍要强制完成「${title}」？`,
+            message: `该任务带时间目标，截止 ${b.deadline || '—'}，剩余 ${b.remainingHuman || '—'}。强制完成会跳过时间门禁，并在时间目标日志里补记一条最终 check。`,
+            danger: true,
+            okText: '强制完成',
+          });
+          if (!force) {
+            refreshLocal?.();
+            return;
+          }
+          await closeManyTasks({ ...scope, ids: [Number(task)], status: 'done', summary: doneSummary, force: true });
+        }
         // 完成即终态，本地草稿不再有「未保存」意义——不清会挂着过期提示
         setDirty(false);
         toast(`已标为完成 #${task}`);

@@ -29,6 +29,15 @@ export interface TaskBulkResult {
   missing?: Array<number | string>;
   /** closeMany 专用：本轮收口里「原本已被领取」的编号（#184 面板提示用）。 */
   claimedClosed?: Array<number | string>;
+  /** closeMany 专用：带时间目标且未到点、被门禁拦下的任务（force=true 可强制完成）。 */
+  blocked?: Array<{
+    id: number | string;
+    reason?: string;
+    deadline?: string;
+    remainingSec?: number;
+    remainingHuman?: string;
+    hint?: string;
+  }>;
 }
 
 /** 队列内调序（PATCH /api/localtasks/reorder；beforeId / afterId 二选一）。 */
@@ -116,7 +125,7 @@ export function cancelManyTasks(body: TaskScope & { ids: unknown[] }): Promise<T
 
 /** 批量收口（POST /api/localtasks/items/close；status=done|cancelled）。 */
 export function closeManyTasks(
-  body: TaskScope & { ids: unknown[]; status: string; summary?: string },
+  body: TaskScope & { ids: unknown[]; status: string; summary?: string; force?: boolean },
 ): Promise<TaskBulkResult> {
   return api('/api/localtasks/items/close', { method: 'POST', body });
 }

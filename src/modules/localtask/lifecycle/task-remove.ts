@@ -1,9 +1,11 @@
 // 任务的删/批量删/恢复/排序：软删除（deletedAt + trashIndex）与 purge 彻底摘除两套词汇。
 // 写入走 repo.tasks / repo.topics 的窄方法。
 import { badInput, notFound as notFoundImpl } from '../../../core/errors.js';
+import { formatDuration } from '../../../core/instruction-template.js';
 import { normalizeCwd, resolveTaskKey } from '../paths.js';
 import { openLocaltaskStore as openStore, topics as topicsRepo, tasks as tasksRepo, txw as tx } from '../infra/repo/index.js';
 import { normalizeTask, topicView } from './task-view.js';
+import { recordTaskCheckOf, taskGoalStateOf } from './task-lifecycle.js';
 
 /** 任务操作的公共入参（--cwd/--key + id(s)）。 */
 export interface TaskOpAddress {
@@ -150,6 +152,8 @@ export interface CancelCloseTaskInput {
   ids?: unknown;
   status?: string;
   summary?: string;
+  /** closeTasks 专用：忽略任务级时间目标门禁强制完成（默认 false，未到点会被拦进 blocked） */
+  force?: boolean;
 }
 
 /**
@@ -213,8 +217,11 @@ export async function cancelTasks({ cwd: rawCwd, key: rawKey, ids }: CancelClose
  * - status=done：写完成总结与完成时刻
  * - status=cancelled：只改状态（与 cancelTasks 同口径，原文留档）
  * 已完成、已取消、已删除、已迁移都跳过（终态幂等：重复点不会改写历史）。
+ *
+ * 时间目标门禁与 `completeTask` 同口径：带任务级 goal 且未到点的任务默认拦进 `blocked`
+ * （不关闭）；`force=true` 才强制收口，并在 goal_checks 补一条最终 check 留痕。
  */
-export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done', summary = '' }: CancelCloseTaskInput = {}): Promise<Record<string, any>> {
+export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done', summary = '', force = false }: CancelCloseTaskInput = {}): Promise<Record<string, any>> {
   const wantStatus = String(status ?? 'done');
   if (wantStatus !== 'done' && wantStatus !== 'cancelled') {
     throw badInput('--status 只接受 done / cancelled');
@@ -234,6 +241,32 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
   const claimedClosed: number[] = [];
   const missing: number[] = [];
   const skipped: Array<Record<string, any>> = [];
+  const blocked: Array<Record<string, any>> = [];
+  const goalClosed: Array<{ id: number; feedback: string }> = [];
+  if (wantStatus === 'done') {
+    for (const want of wants) {
+      const cur = topicId ? tasksRepo.getTaskRow(topicId, want) : null;
+      if (!cur) continue;
+      const st = String(cur.task.status ?? '');
+      const open = !cur.task.migratedTo && !cur.task.deletedAt && (st === 'pending' || st === 'claimed');
+      if (!open || !cur.task.timegoal) continue;
+      const state = await taskGoalStateOf(key, want);
+      if (!state.hasGoal) continue;
+      if (!state.reached && !force) {
+        blocked.push({
+          id: want,
+          reason: 'goal_not_reached',
+          status: st,
+          deadline: state.goal.deadline,
+          durationSec: state.goal.durationSec,
+          remainingSec: state.remainingSec,
+          remainingHuman: formatDuration(state.remainingSec),
+          hint: '任务带时间目标且未到点——先让 agent 继续推进；确需提前收口用 force 强制完成',
+        });
+      }
+    }
+  }
+  const blockedIds = new Set(blocked.map((b) => b.id));
   // 默认完成总结按「收口前的状态」区分：用户自己没写总结时，事后看反馈要能分清
   // 是「队列里没人领就已经做完」还是「agent 正在跑、用户从面板直接拍板」。
   const defaultFeedback = (wasClaimed: boolean, claimedByName: string): string => {
@@ -260,6 +293,7 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
         });
         continue;
       }
+      if (blockedIds.has(want)) continue;
       const feedback =
         wantStatus === 'done'
           ? String(summary ?? '').trim() || defaultFeedback(st === 'claimed', cur.task.claimedByName)
@@ -270,12 +304,21 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
         skipped.push({ id: want, status: st, reason: 'raced' });
         continue;
       }
+      if (wantStatus === 'done' && cur.task.timegoal) goalClosed.push({ id: want, feedback });
       closed.push(normalizeTask(tasksRepo.getTaskRow(topicId!, want)!.task));
       if (st === 'claimed') claimedClosed.push(want);
     }
     if (closed.length) topicsRepo.updateTopic(key, { bumpRevision: true });
     return true;
   });
+  // 到点/强制收口后补一条最终 check（与 completeTask 到点 done 的记录器语义一致）
+  for (const g of goalClosed) {
+    try {
+      await recordTaskCheckOf(key, g.id, g.feedback);
+    } catch {
+      /* 留痕失败不回滚已收口的结果 */
+    }
+  }
   return {
     status: 'ok',
     key,
@@ -286,6 +329,7 @@ export async function closeTasks({ cwd: rawCwd, key: rawKey, ids, status = 'done
     claimedClosed,
     missing,
     skipped,
+    blocked,
     count: closed.length,
   };
 }

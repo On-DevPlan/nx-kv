@@ -130,3 +130,46 @@ test('closeTasks：--status cancelled 对已领取的任务也生效（CLI 侧�
   assert.equal(r.feedback, '现状');
   assert.ok(!r.doneAt, '取消不算完成，不写完成时刻');
 });
+
+test('closeTasks：时间目标未到点默认拦进 blocked（不关闭）；force 才强制完成并补记最终 check', async () => {
+  await svc.resetLocaltaskStore();
+  const { waitForTask } = await import('../../src/modules/claim/wait.js');
+  await svc.addTask({ cwd: dir, text: '带时间目标的任务', timegoal: { duration: '1h', prompt: '推进' } });
+  const delivered = await waitForTask({ cwd: dir, summary: '开干', timeoutSec: 1, open: false });
+  assert.equal(delivered.status, 'ok');
+  const id = delivered.task.id;
+
+  // 面板「标为完成」不传 force → 与 localtask done 同一道门禁：拦下、不关闭
+  const blockedRes = await svc.closeTasks({ cwd: dir, ids: [id], status: 'done' });
+  assert.equal(blockedRes.count, 0);
+  assert.equal(blockedRes.blocked.length, 1);
+  assert.equal(blockedRes.blocked[0].id, id);
+  assert.equal(blockedRes.blocked[0].reason, 'goal_not_reached');
+  assert.ok(blockedRes.blocked[0].remainingSec > 0);
+  assert.match(blockedRes.blocked[0].remainingHuman, /小时|分钟|秒/);
+  assert.equal((await row(id)).status, 'claimed', '被拦下的任务保持 claimed');
+
+  // 取消不参与完成门禁
+  const cancelled = await svc.closeTasks({ cwd: dir, ids: [id], status: 'cancelled' });
+  assert.equal(cancelled.count, 1);
+  assert.equal((await row(id)).status, 'cancelled');
+});
+
+test('closeTasks：force=true 提前收口并在时间目标日志补记最终 check', async () => {
+  await svc.resetLocaltaskStore();
+  const { waitForTask } = await import('../../src/modules/claim/wait.js');
+  const { getTaskGoalLog } = await import('../../src/modules/goals/timegoal.js');
+  await svc.addTask({ cwd: dir, text: '被用户强制的任务', timegoal: { duration: '1h', prompt: '' } });
+  const delivered = await waitForTask({ cwd: dir, summary: '开干', timeoutSec: 1, open: false });
+  assert.equal(delivered.status, 'ok');
+  const id = delivered.task.id;
+
+  const res = await svc.closeTasks({ cwd: dir, ids: [id], status: 'done', summary: '用户要求提前收口', force: true });
+  assert.equal(res.count, 1);
+  assert.equal(res.blocked.length, 0);
+  assert.equal((await row(id)).status, 'done');
+  const log = await getTaskGoalLog({ topicKey: key, taskId: id });
+  assert.equal(log.count, 1);
+  assert.equal(log.entries[0].summary, '用户要求提前收口');
+  assert.equal(log.entries[0].reached, false, '强制收口仍如实记录未到点');
+});

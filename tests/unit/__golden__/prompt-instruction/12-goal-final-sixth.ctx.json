@@ -25,6 +25,14 @@
     "statusLine": "",
     "checks": [
       {
+        "at": "2026-12-06 09:48:00",
+        "elapsedSec": 5280,
+        "remainingSec": 1920,
+        "overtimeSec": 0,
+        "reached": false,
+        "summary": "第 6 轮：补齐回归与文档"
+      },
+      {
         "at": "2026-12-06 10:00:00",
         "elapsedSec": 6000,
         "remainingSec": 1200,

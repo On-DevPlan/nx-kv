@@ -143,3 +143,51 @@ test('真未知命令仍报未知命令（不误判成组 help）', async () => 
   assert.match(out, /未知命令: nosuch/);
   assert.doesNotMatch(out, /缺少子命令/);
 });
+
+// ---- 多词帮助主题（`help localtask get` / `localtask help get`）----
+// 失败路径的 runStep 已在上文定义（同文件共用，不重复声明）。
+
+test('helpTopicTokens：字符串 / 数组 / 空白同一口径', async () => {
+  const { helpTopicTokens } = await import('../../src/runtime/help.js');
+  assert.deepEqual(helpTopicTokens('localtask get'), ['localtask', 'get']);
+  assert.deepEqual(helpTopicTokens(['localtask', 'get']), ['localtask', 'get']);
+  assert.deepEqual(helpTopicTokens('  '), []);
+  assert.deepEqual(helpTopicTokens(undefined), []);
+});
+
+test('commandByTopicPath：完整命令路径与别名都能点名一条命令', async () => {
+  const { commandByTopicPath } = await import('../../src/runtime/help.js');
+  assert.equal(commandByTopicPath(ALL_COMMANDS, ['localtask', 'get'])?.id, 'localtask.get');
+  // 首段同名但不是完整路径 → 不命中（交给组表分支）
+  assert.equal(commandByTopicPath(ALL_COMMANDS, ['localtask']), undefined);
+  assert.equal(commandByTopicPath(ALL_COMMANDS, ['localtask', 'nosuch']), undefined);
+});
+
+test('CLI: 多词主题 `help localtask get` 与 `localtask get --help` 同一份详情', async () => {
+  const a = await run(['help', 'localtask', 'get']);
+  const b = await run(['localtask', 'get', '--help']);
+  assert.equal(a, b, '三处入口必须走同一份渲染');
+  assert.match(a, /^用法: nx-kv localtask get/);
+  assert.match(a, /选项:/);
+});
+
+test('CLI: `localtask help get` 与 `localtask get --help` 同义；`localtask help` 是组表', async () => {
+  const detail = await run(['localtask', 'help', 'get']);
+  assert.match(detail, /^用法: nx-kv localtask get/);
+  const group = await run(['localtask', 'help']);
+  assert.match(group, /本地任务/);
+  assert.match(group, /nx-kv localtask done/);
+  assert.doesNotMatch(group, /未知命令/);
+});
+
+test('CLI: 收位置参数的命令里 help 仍是参数值（不当求助词）', async () => {
+  const r = await runStep(['docs', 'get', 'help', '--json']);
+  assert.match(r.out, /文档不存在: help/);
+  assert.doesNotMatch(r.out, /用法: nx-kv docs get/);
+});
+
+test('CLI: 未知多词主题仍报未知帮助主题（不静默当组表）', async () => {
+  const r = await runStep(['help', 'localtask', 'nosuch', '--json']);
+  assert.match(r.out, /未知帮助主题: localtask nosuch/);
+  assert.equal(r.code, 1);
+});

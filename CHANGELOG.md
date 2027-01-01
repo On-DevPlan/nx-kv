@@ -2,7 +2,20 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased] - 2027-01-01 CLI action 层：没带参数不直接拒绝
+## [Unreleased] - 2027-01-01 CLI action 层：没带参数不直接拒绝 + 多词 help 主题
+
+### Changed
+
+- **多词 help 主题**：`help` 的 `topic` 改为尾部收参（rest），`nx-kv help localtask get`、
+  `nx-kv localtask help get` 与 `nx-kv localtask get --help` 现在是**同一份**单条详情；
+  只写组名（`help localtask` / `localtask help`）仍给该组骨架表。
+  解析顺序：完整命令路径（含别名）→ 模块 id → 命令组首段 → action id，未知多词主题
+  仍报「未知帮助主题」。
+
+  收位置参数的命令里 `help` 仍是参数值（`nx-kv docs get help` 查的是名为 help 的文档，
+  不是求助）：只有当 `help` 之前的 token 解析不出「收位置参数的命令」时才当求助词。
+
+## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed
 

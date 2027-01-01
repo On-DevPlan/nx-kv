@@ -20,7 +20,7 @@ import {
 } from './spec.js';
 import { normalizeCliValue, parseZodInput, type FieldDesc } from './zod-bridge.js';
 import type { ZodBoundAction } from './action-decorator.js';
-import { helpEntries, renderHelp, printCommandHelp } from './help.js';
+import { helpEntries, renderHelp, renderHelpTopic, printCommandHelp } from './help.js';
 import { publishCommandTable } from '../core/command-table.js';
 import { booleanNamesOf, mapPositionals, mapZodTokens, scanTokens } from './args.js';
 import { cmdServe, type ServeCtx } from './serve.js';
@@ -58,14 +58,16 @@ const BUILTINS: AnyAction[] = [
   {
     id: 'help',
     cli: ['help'],
-    summary: '显示帮助（可跟模块名或命令组，如 nx-kv help todo）',
-    args: [{ name: 'topic', required: false }] as ArgSpecInput[],
+    summary: '显示帮助；可跟模块 / 命令组 / 完整命令路径（多词，如 `nx-kv help localtask get`）',
+    // topic 是尾部收参（rest）：多词主题 `help localtask get` 的两段都要收进来，
+    // 否则会被当成「多余的位置参数」拒绝。
+    args: [{ name: 'topic', required: false, rest: true }] as ArgSpecInput[],
     // 走标准 action 形态：--json 时 emit 会序列化返回的条目，
     // 于是 `help --json` 输出的是可解析的命令表而非帮助文本
     run: (ctx) => helpEntries(ALL_COMMANDS, (ctx as { topic?: unknown }).topic).map(entryOf),
-    // render 需要的是 action 对象（骨架用法从声明现算），entries 是纯文本视图给不出——
-    // 所以按同一份 topic 从命令表重新过滤，而不是把 entries 转回去
-    render: (_entries, ctx) => renderHelp(ALL_COMMANDS, (ctx as { topic?: unknown }).topic, VERSION),
+    // 渲染与 `<命令> --help` / `<组> --help` 同一出口（renderHelpTopic）：
+    // 完整命令路径给单条详情，模块 / 命令组给骨架表。
+    render: (_entries, ctx) => renderHelpTopic(ALL_COMMANDS, (ctx as { topic?: unknown }).topic, VERSION),
   },
   // render 让 `nx-kv version` 输出裸版本号（脚本里可 `V=$(nx-kv version)`），
   // 而 `--json` 仍走序列化，保持机器可读
@@ -339,6 +341,33 @@ export class CliApp {
     const wantHelp = target.includes('--help');
     if (wantHelp) target = target.filter((t) => t !== '--help');
 
+    // 尾随 / 中缀 help 词也是求助：`nx-kv localtask help get` ≡ `localtask get --help`。
+    // 只有当 help **之前**的 token 解析不出「收位置参数的命令」时才当求助词——
+    // 否则 `localtask add help` 里的 help 是任务正文，`localtask get help` 里的 help
+    // 是 topic（get 不收位置参数，故仍按求助处理）。
+    let helpWord: string[] | null = null;
+    const helpAt = target.indexOf('help');
+    if (helpAt > 0) {
+      const prefix = target.slice(0, helpAt);
+      const prefixHit = resolveCommand(prefix);
+      const takesPositional = prefixHit
+        ? argSpecsOf(prefixHit.cmd).length > 0 || Boolean(prefixHit.cmd.restArg)
+        : false;
+      if (!prefixHit || !takesPositional) helpWord = [...prefix, ...target.slice(helpAt + 1)];
+    }
+
+    // 求助统一出口：`--help` / help 词都收敛到 renderHelpTopic（概览 / 单条 / 组表）。
+    // 主题始终是「去掉求助词之后的全部 token」，所以多词主题（`localtask get`）
+    // 能精确命中单条命令，而不是只认首段。
+    if (wantHelp || helpWord) {
+      try {
+        console.log(renderHelpTopic(this.commands, helpWord ?? target, VERSION));
+        return;
+      } catch {
+        /* 不是已知帮助主题 → 落回正常分发（错误信息更贴近用户输入） */
+      }
+    }
+
     // 失败指路（wizardHintFor）要用：命中的命令与剩余 token 只在 try 里算得出来。
     let failedCmd: AnyAction | null = null;
     let failedTail: readonly string[] = [];
@@ -357,16 +386,6 @@ export class CliApp {
         if (!target.length) {
           console.log(renderHelp(this.commands, undefined, VERSION));
           return;
-        }
-        if (wantHelp) {
-          // 组级求助：nx-kv localtask --help → 列出该命令组的子命令
-          try {
-            helpEntries(this.commands, target[0]);
-            console.log(renderHelp(this.commands, target[0], VERSION));
-            return;
-          } catch {
-            /* 不是已知帮助主题 → 落回未知命令报错 */
-          }
         }
         // 已知命令组 / 模块 / 单条命令但没带齐参数（如 `nx-kv localtask`）：
         // 不当作「未知命令」直接拒绝，直接给出该命令（组）的 --help 结果，

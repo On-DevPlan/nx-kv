@@ -45,17 +45,44 @@ export function shortUsageOf(action: AnyAction): string {
   return parts.join(' ');
 }
 
-/** 解析帮助主题。既接受模块 id（repos），也接受命令组（repo）——
- *  用户脑子里想的是「repo 相关的东西」，不会去记内部模块名。
+/** 帮助主题归一成 token 列表：`'localtask get'` / `['localtask','get']` / undefined 同一口径。
+ *  多词主题（`localtask help get`、`help localtask get`）靠它拆开，再逐段比对命令路径。 */
+export function helpTopicTokens(topic?: unknown): string[] {
+  if (topic === undefined || topic === null) return [];
+  if (Array.isArray(topic)) return topic.map(String).map((s) => s.trim()).filter(Boolean);
+  const s = String(topic).trim();
+  return s ? s.split(/\s+/) : [];
+}
+
+/** 主题 token 恰好等于某条命令的 CLI 路径（或别名）时返回那条命令。
+ *  多词主题的本意是「点名一条命令」，等价于 `<命令> --help`。 */
+export function commandByTopicPath(
+  commands: readonly AnyAction[],
+  tokens: readonly string[],
+): AnyAction | undefined {
+  if (!tokens.length) return undefined;
+  return commands.find((c) => cliPathsOf(c).some((p) => p.length === tokens.length && p.every((seg, i) => seg === tokens[i])));
+}
+
+/** 解析帮助主题。既接受模块 id（repos），也接受命令组（repo）、完整命令路径
+ *  （`localtask get`，多词）与命令 id（`repo.add`）——用户脑子里想的是「相关的东西」，
+ *  不会去记内部命名。
  *  这条路径不能报错退出：`nx-kv help <随便什么>` 失败会让最需要帮助的人卡住。 */
 export function helpEntries(commands: readonly AnyAction[], topic?: unknown): readonly AnyAction[] {
-  if (!topic) return commands;
+  const tokens = helpTopicTokens(topic);
+  if (!tokens.length) return commands;
 
-  const t = String(topic);
-  if (MODULES.some((m) => m.id === t)) return commands.filter((c) => (c.module || 'platform') === t);
+  // 完整命令路径优先于组名：`help localtask get` 指的是那一条，不是整个 localtask
+  const exact = commandByTopicPath(commands, tokens);
+  if (exact) return [exact];
+
+  const t = tokens.join(' ');
+  if (tokens.length === 1 && MODULES.some((m) => m.id === t)) {
+    return commands.filter((c) => (c.module || 'platform') === t);
+  }
 
   // 命令组：匹配 CLI 路径首段（`nx-kv repo add` 的 repo）
-  const byRoot = commands.filter((c) => cliPathsOf(c)[0]?.[0] === t);
+  const byRoot = tokens.length === 1 ? commands.filter((c) => cliPathsOf(c)[0]?.[0] === t) : [];
   if (byRoot.length) return byRoot;
 
   // 命令本身的 id 也认（如 `nx-kv help repo.add`）
@@ -66,10 +93,19 @@ export function helpEntries(commands: readonly AnyAction[], topic?: unknown): re
   throw badInput(`未知帮助主题: ${t}（可用模块: ${topics}；或命令组如 repo / skill / gh）`);
 }
 
+/** 按主题 token 渲染帮助：空 = 概览；完整命令路径 = 该条详情；其余 = 分组骨架表。
+ *  `help <主题…>` 与 `<组> --help` / `<命令> --help` 共用它，三处不会漂移。 */
+export function renderHelpTopic(actions: readonly AnyAction[], topic: unknown, version: string): string {
+  const tokens = helpTopicTokens(topic);
+  if (!tokens.length) return renderHelp(actions, undefined, version);
+  const cmd = commandByTopicPath(actions, tokens);
+  return cmd ? commandHelpText(cmd) : renderHelp(actions, tokens.join(' '), version);
+}
+
 export function renderHelp(actions: readonly AnyAction[], topic: unknown, version: string): string {
   const entries = helpEntries(actions, topic);
   const lines: string[] = [];
-  if (!topic) {
+  if (!helpTopicTokens(topic).length) {
     lines.push(`${APP_NAME} · nx-kv v${version}`);
     lines.push('本机任务队列 + 仓库/文档中枢：serve 驱动 CLI 与 Web，同源同构。');
     lines.push('');
@@ -161,9 +197,9 @@ function renderFlagSection(rows: readonly FlagRow[]): string[] {
   return lines;
 }
 
-/** `nx-kv <命令> --help`：只打印这一条，而不是整个模块——
+/** `nx-kv <命令> --help` 的正文：只讲这一条，而不是整个模块——
  *  之前这里传的是 cmd.cli[0]，对别名 action（cli 是数组的数组）会拼出 "bundled,list"。 */
-export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = console.log): void {
+export function commandHelpText(cmd: AnyAction): string {
   const lines: string[] = ['用法: ' + shortUsageOf(cmd)];
   if (cmd.summary) lines.push('', cmd.summary);
   lines.push('');
@@ -174,10 +210,7 @@ export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = co
   lines.push('所属模块: ' + (cmd.module || 'platform'));
 
   const fields = (cmd.fields ?? []) as FieldDesc[] | undefined;
-  if (!fields?.length) {
-    write(lines.join('\n'));
-    return;
-  }
+  if (!fields?.length) return lines.join('\n');
 
   const positionals = fields.filter((f) => f.positional);
   const flags = fields.filter((f) => !f.positional);
@@ -187,7 +220,8 @@ export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = co
     const cells = positionals.map((f) => (f.required ? `<${f.name}>` : `[${f.name}]`));
     const width = Math.max(...cells.map((c) => c.length));
     positionals.forEach((f, i) => {
-      lines.push('  ' + cells[i]!.padEnd(width + 2) + (f.hint ?? ''));
+      const note = f.required ? '必填' : '可选';
+      lines.push('  ' + cells[i]!.padEnd(width + 2) + [note, f.hint ?? ''].filter(Boolean).join(' · '));
     });
   }
 
@@ -196,5 +230,10 @@ export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = co
     lines.push(...renderFlagSection(mergeAliasFlags(flags)));
   }
 
-  write(lines.join('\n'));
+  return lines.join('\n');
+}
+
+/** `nx-kv <命令> --help` 的出口；write 可注入（缺必填参数的错误路径补打到 stderr）。 */
+export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = console.log): void {
+  write(commandHelpText(cmd));
 }

@@ -2,6 +2,19 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased] - 2027-01-01 CLI action 层：没带参数不直接拒绝
+
+### Changed
+
+- **命令组 / 模块不带子命令**（`nx-kv localtask`）：不再报「未知命令」，直接给出该组
+  `--help` 并点明「缺少子命令: localtask」（`<参数>` 必填 / `[参数]` 可选 / `[选项]` 可选开关）；
+  退出码仍为 1，`--json` 返回 `INVALID_INPUT` + `details.subcommands`。
+- **缺必填参数**（`nx-kv localtask done`）：错误从 zod 泛化文案改为
+  `缺少必填参数: --id --summary`（仍以「用法:」开头），并把该命令的 `--help`（必填/可选表）
+  补打到 stderr；`--json` 的 `details.missing` 列出缺失项。
+- 真未知命令保持「未知命令」；`printCommandHelp` 可注入输出通道（错误路径走 stderr）。
+- 测试：`tests/unit/help.test.mjs` 新增 5 条。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Added

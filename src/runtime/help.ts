@@ -163,7 +163,7 @@ function renderFlagSection(rows: readonly FlagRow[]): string[] {
 
 /** `nx-kv <命令> --help`：只打印这一条，而不是整个模块——
  *  之前这里传的是 cmd.cli[0]，对别名 action（cli 是数组的数组）会拼出 "bundled,list"。 */
-export function printCommandHelp(cmd: AnyAction): void {
+export function printCommandHelp(cmd: AnyAction, write: (s: string) => void = console.log): void {
   const lines: string[] = ['用法: ' + shortUsageOf(cmd)];
   if (cmd.summary) lines.push('', cmd.summary);
   lines.push('');
@@ -175,7 +175,7 @@ export function printCommandHelp(cmd: AnyAction): void {
 
   const fields = (cmd.fields ?? []) as FieldDesc[] | undefined;
   if (!fields?.length) {
-    console.log(lines.join('\n'));
+    write(lines.join('\n'));
     return;
   }
 
@@ -196,5 +196,5 @@ export function printCommandHelp(cmd: AnyAction): void {
     lines.push(...renderFlagSection(mergeAliasFlags(flags)));
   }
 
-  console.log(lines.join('\n'));
+  write(lines.join('\n'));
 }

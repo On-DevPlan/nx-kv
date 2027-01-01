@@ -196,6 +196,16 @@ export function parseZodChannel(cmd: ZodBoundAction, tail: readonly string[]): R
     if (!(f.name in raw)) continue;
     normalized[f.name] = normalizeCliValue(f, raw[f.name]);
   }
+  // 缺必填项在 zod 之前先拦：点名叫什么缺了（必填），并把清单放 details.missing；
+  // CLI 据此把该命令的 --help（含必填/可选表）补打到 stderr。zod 的泛化文案不够用。
+  const missing = fields.filter((f) => f.required && !(f.name in normalized));
+  if (missing.length) {
+    const labels = missing.map((f) => (f.positional ? `<${f.name}>` : `--${f.name}`));
+    throw badInput(`用法: ${usageOf(cmd)} —— 缺少必填参数: ${labels.join(' ')}`, {
+      action: cmd.id,
+      missing: labels,
+    });
+  }
   return parseZodInput(cmd.input, normalized, usageOf(cmd)) as Record<string, unknown>;
 }
 
@@ -273,6 +283,33 @@ export function wizardHintFor(
   return `提示: 缺参数可交互补全 —— ${APP_NAME} ${path} --wizard`;
 }
 
+// 命令组/模块/单条命令被点名但没带齐参数时的提示文案（缺什么 + 必填/可选清单）。
+function describeMissingTopic(
+  label: string,
+  entries: readonly AnyAction[],
+): { message: string; details: Record<string, unknown> } {
+  if (entries.length === 1) {
+    const fields = (entries[0]!.fields || []) as FieldDesc[];
+    const required = fields.filter((f) => f.required).map((f) => (f.positional ? `<${f.name}>` : `--${f.name}`));
+    const optional = fields.filter((f) => !f.required).map((f) => (f.positional ? `[${f.name}]` : `[--${f.name}]`));
+    const optText = optional.length ? optional.join(' ') : '无';
+    const message = required.length
+      ? `缺少必填参数: ${required.join(' ')}（必填: ${required.join(' ')}；可选: ${optText}）`
+      : `需要子命令或参数: ${label}（必填: 无；可选: ${optText}）`;
+    return { message, details: { topic: label, required, optional } };
+  }
+  const message =
+    `缺少子命令: ${label} —— ${label} 下必须选择一个子命令（共 ${entries.length} 条）；` +
+    '<参数> 为必填，[参数] 为可选，[选项] 为可选开关。';
+  return {
+    message,
+    details: {
+      topic: label,
+      subcommands: entries.map((e) => ({ id: e.id, command: 'nx-kv ' + (cliPathsOf(e)[0] || []).join(' ') })),
+    },
+  };
+}
+
 // ---- CliApp ----
 
 export class CliApp {
@@ -331,6 +368,29 @@ export class CliApp {
             /* 不是已知帮助主题 → 落回未知命令报错 */
           }
         }
+        // 已知命令组 / 模块 / 单条命令但没带齐参数（如 `nx-kv localtask`）：
+        // 不当作「未知命令」直接拒绝，直接给出该命令（组）的 --help 结果，
+        // 并说清缺什么：命令组缺子命令；单条缺哪些必填、哪些可选。退出码仍为 1。
+        const label = target.join(' ');
+        let topic: readonly AnyAction[] | null = null;
+        try {
+          topic = helpEntries(this.commands, label);
+        } catch {
+          /* 未知主题 → 下面的「未知命令」 */
+        }
+        if (topic && topic.length) {
+          const missing = describeMissingTopic(label, topic);
+          if (json) {
+            fail(badInput(missing.message, missing.details), json);
+            return;
+          }
+          console.log(missing.message);
+          console.log('');
+          if (topic.length === 1) printCommandHelp(topic[0]!);
+          else console.log(renderHelp(this.commands, label, VERSION));
+          process.exitCode = 1;
+          return;
+        }
         console.error(`未知命令: ${target.join(' ')}`);
         console.error('运行 ' + APP_NAME + ' help 查看用法');
         process.exitCode = 1;
@@ -361,6 +421,14 @@ export class CliApp {
       await emit(cmd, data, json, input, xml);
     } catch (err) {
       fail(err, json);
+      // 缺必填参数时把该命令的 --help（含必填/可选表）补打到 stderr——
+      // 用法串一行读不完，分节表才看得出哪个必填、哪个可选。
+      const details = toErrorPayload(err).details as { missing?: unknown } | undefined;
+      if (!json && failedCmd && Array.isArray(details?.missing)) {
+        console.error('');
+        printCommandHelp(failedCmd, (s) => console.error(s));
+        console.error('');
+      }
       const hint = wizardHintFor(err, failedCmd, failedTail, { json, viaWizard });
       if (hint) console.error(hint);
     }

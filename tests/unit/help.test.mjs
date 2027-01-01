@@ -92,3 +92,54 @@ test('`help --json` 仍是可解析的命令表（entry 形状不变）', async 
     assert.ok(key in rows[0], `entry 缺 ${key}`);
   }
 });
+
+// ---- 没带参数不直接拒绝：给该组 help + 说清缺什么（必填 / 可选）----
+// 失败路径会把 process.exitCode 置 1；跑完立刻复位，别把「本测试进程失败」漏给 runner。
+async function runStep(argv) {
+  const out = await run(argv);
+  const code = process.exitCode;
+  process.exitCode = 0;
+  return { out, code };
+}
+
+test('命令组不带子命令 → 该组 help + 缺子命令说明（不再报未知命令）', async () => {
+  const { out, code } = await runStep(['localtask']);
+  assert.equal(code, 1, '没真正执行命令，退出码仍为 1');
+  assert.match(out, /缺少子命令: localtask/);
+  assert.match(out, /nx-kv localtask done/);
+  assert.match(out, /<参数> 为必填/);
+  assert.doesNotMatch(out, /未知命令/);
+});
+
+test('命令组不带子命令 + --json → INVALID_INPUT 与子命令清单', async () => {
+  const { out, code } = await runStep(['localtask', '--json']);
+  assert.equal(code, 1);
+  const payload = JSON.parse(out);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.code, 'INVALID_INPUT');
+  assert.match(payload.error, /缺少子命令: localtask/);
+  assert.equal(payload.details.topic, 'localtask');
+  assert.ok(payload.details.subcommands.some((s) => s.command === 'nx-kv localtask done'));
+});
+
+test('缺必填参数：错误点名缺什么，并补打该命令 --help 的必填/可选表', async () => {
+  const { out, code } = await runStep(['localtask', 'done']);
+  assert.equal(code, 1);
+  assert.match(out, /缺少必填参数: --id --summary/);
+  assert.match(out, /选项:/);
+  assert.match(out, /--summary <值> \(必填\)/);
+});
+
+test('缺必填参数 + --json → details.missing 列出缺失项', async () => {
+  const { out } = await runStep(['localtask', 'done', '--json']);
+  const payload = JSON.parse(out);
+  assert.equal(payload.code, 'INVALID_INPUT');
+  assert.deepEqual(payload.details.missing, ['--id', '--summary']);
+});
+
+test('真未知命令仍报未知命令（不误判成组 help）', async () => {
+  const { out, code } = await runStep(['nosuch']);
+  assert.equal(code, 1);
+  assert.match(out, /未知命令: nosuch/);
+  assert.doesNotMatch(out, /缺少子命令/);
+});

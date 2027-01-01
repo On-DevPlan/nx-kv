@@ -101,6 +101,7 @@ test('变量目录：六种 kind 的关键字段都在（这是设置页「可�
   const need = [
     // 公共清单字段
     'attach.count', 'attach.inlineCount', 'attach.areaCount', 'attach.hasInline', 'attach.hasArea',
+    'attach.hasMandatory', 'attach.hasOptional', 'attach.mandatoryList', 'attach.optionalList',
     'attach.list', 'attach.list[].kind', 'attach.list[].kindLabel', 'attach.list[].name',
     'attach.list[].sizeText', 'attach.list[].originLabel', 'attach.list[].usage', 'attach.list[].note',
     // 各 kind 的取用方式 / 子对象

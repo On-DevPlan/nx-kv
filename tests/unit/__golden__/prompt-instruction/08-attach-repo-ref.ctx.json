@@ -24,6 +24,7 @@
     "hasArea": true,
     "mandatoryCount": 1,
     "hasMandatory": true,
+    "hasOptional": false,
     "list": [
       {
         "id": "att_repo_1",
@@ -90,7 +91,75 @@
           "cmd": "nx-kv repo get --id github.com/eqarx/agentdaw"
         }
       }
-    ]
+    ],
+    "mandatoryList": [
+      {
+        "id": "att_repo_1",
+        "kind": "repo",
+        "kindLabel": "仓库",
+        "isImage": false,
+        "name": "agentdaw",
+        "size": 0,
+        "sizeText": "",
+        "mime": "",
+        "storage": "",
+        "role": "",
+        "origin": "area",
+        "originLabel": "附件区",
+        "area": "area",
+        "areaLabel": "附件区",
+        "usage": "这是参考仓库附件 repo:github.com/eqarx/agentdaw（nxkv://repo/github.com/eqarx/agentdaw，不是副本，字节就在 D:/a_other/nxkvrepo/agentdaw）：先用 nx-kv repo get --id github.com/eqarx/agentdaw 确认元数据，再读源码",
+        "cmd": "nx-kv repo get --id github.com/eqarx/agentdaw",
+        "locator": "agentdaw（参考仓库 · repo:github.com/eqarx/agentdaw · D:/a_other/nxkvrepo/agentdaw）",
+        "needsSync": false,
+        "note": "API 口径以它为准",
+        "mandatory": true,
+        "access": "实现必须参考该仓库源码（标识 repo:github.com/eqarx/agentdaw，绝对路径 D:/a_other/nxkvrepo/agentdaw，nxkv://repo/github.com/eqarx/agentdaw），禁止凭记忆臆测 API / 文件结构：先 nx-kv repo get --id github.com/eqarx/agentdaw 确认仓库元数据，再列 D:/a_other/nxkvrepo/agentdaw 结构、用 Read 读关键文件；已整理文档用 nx-kv repo doc list --id github.com/eqarx/agentdaw 列出后用 nx-kv docs get --ref <refId> 读取",
+        "target": "",
+        "targetKind": "",
+        "targetKey": "",
+        "targetSeq": null,
+        "repoKey": "github.com/eqarx/agentdaw",
+        "repoName": "agentdaw",
+        "repoDesc": "参考实现",
+        "repoType": "ref",
+        "typeLabel": "参考仓库",
+        "repoId": "repo:github.com/eqarx/agentdaw",
+        "repoUri": "nxkv://repo/github.com/eqarx/agentdaw",
+        "localPath": "D:/a_other/nxkvrepo/agentdaw",
+        "path": "D:/a_other/nxkvrepo/agentdaw",
+        "exists": true,
+        "missing": false,
+        "branch": "main",
+        "docs": [
+          "ref_aaa111"
+        ],
+        "docCount": 1,
+        "getCmd": "nx-kv repo get --id github.com/eqarx/agentdaw",
+        "docCmd": "nx-kv repo doc list --id github.com/eqarx/agentdaw",
+        "repo": {
+          "key": "github.com/eqarx/agentdaw",
+          "id": "repo:github.com/eqarx/agentdaw",
+          "uri": "nxkv://repo/github.com/eqarx/agentdaw",
+          "name": "agentdaw",
+          "desc": "参考实现",
+          "repoType": "ref",
+          "typeLabel": "参考仓库",
+          "localPath": "D:/a_other/nxkvrepo/agentdaw",
+          "exists": true,
+          "missing": false,
+          "branch": "main",
+          "docs": [
+            "ref_aaa111"
+          ],
+          "docCount": 1,
+          "getCmd": "nx-kv repo get --id github.com/eqarx/agentdaw",
+          "docCmd": "nx-kv repo doc list --id github.com/eqarx/agentdaw",
+          "cmd": "nx-kv repo get --id github.com/eqarx/agentdaw"
+        }
+      }
+    ],
+    "optionalList": []
   },
   "ext": null,
   "getloop": {

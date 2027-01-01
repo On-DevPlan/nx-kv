@@ -215,7 +215,10 @@ const schema = z.strictObject({
       hasArea: z.boolean(),
       mandatoryCount: z.number().describe('#184：内部资源（任务 / 文档 / 仓库）数量'),
       hasMandatory: z.boolean().describe('#184：是否存在必须访问的内部资源'),
+      hasOptional: z.boolean().describe('#311：是否有外部附件（file / url / folder）——「取用方式」段只列这些'),
       list: z.array(attachItem).describe('结构化清单：模板用 {{#each attach.list}} 展开'),
+      mandatoryList: z.array(attachItem).describe('#311：内部资源子集（task / ref / repo），「必须访问」段展开的就是它'),
+      optionalList: z.array(attachItem).describe('#311：外部附件子集（file / url / folder），「取用方式」段展开的就是它'),
     })
     .nullable(),
 });
@@ -233,15 +236,17 @@ const BUILTIN: TemplateText = {
 {{/each}}
 {{#if attach.hasMandatory}}
 必须访问（内部资源，逐条执行，不得跳过）：
-{{#each attach.list}}{{#if mandatory}}
+{{#each attach.mandatoryList}}
   - {{kindLabel}}《{{name}}》：{{access}}
-{{/if}}{{/each}}
+{{/each}}
 {{/if}}
+{{#if attach.hasOptional}}
 
 取用方式：
-{{#each attach.list}}
+{{#each attach.optionalList}}
   - {{kindLabel}} 《{{name}}》：{{usage}}
 {{/each}}
+{{/if}}
 
 {{#each attach.list}}{{#if ref}}{{#if ref.content}}〔文档原文 · {{ref.title}}〕：
 

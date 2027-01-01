@@ -19,15 +19,19 @@ export const DEFAULT_ATTACH_TEMPLATE = [
   '{{/each}}',
   '{{#if attach.hasMandatory}}',
   '必须访问（内部资源，逐条执行，不得跳过）：',
-  '{{#each attach.list}}{{#if mandatory}}',
+  '{{#each attach.mandatoryList}}',
   '  - {{kindLabel}}《{{name}}》：{{access}}',
-  '{{/if}}{{/each}}',
+  '{{/each}}',
   '{{/if}}',
+  // #311：内部资源已在上面「必须访问」逐条给过完整说明，这里只列外部附件（file/url/folder）——
+  // 同一附件在提示词里出现两次取用说明只是白烧 token。
+  '{{#if attach.hasOptional}}',
   '',
   '取用方式：',
-  '{{#each attach.list}}',
+  '{{#each attach.optionalList}}',
   '  - {{kindLabel}} 《{{name}}》：{{usage}}',
   '{{/each}}',
+  '{{/if}}',
   '{{#each attach.list}}{{#if ref}}{{#if ref.content}}〔文档原文 · {{ref.title}}〕：',
   '',
   '{{ref.content}}',
@@ -159,7 +163,11 @@ function ctxItemOf(a: any): any {
       usage: String(a.usage || `这是任务引用而不是副本（地址 ${task.address}）：用 ${showCmd} 读取最新正文`),
       // #184：任务是系统内部资源——必须先读正文再干活
       mandatory: true,
-      access: `必须先读这条任务的最新正文：${showCmd}（读完再开始实现，不得只凭标题猜内容）`,
+      // #311：「取用方式」不再重复内部资源，软删 / 地址漂移这类状态提示在这里落一次
+      access:
+        `必须先读这条任务的最新正文：${showCmd}（读完再开始实现，不得只凭标题猜内容）` +
+        (task.deleted ? '；目标任务已软删，正文可能已失效' : '') +
+        (task.addressDrift ? `；任务已移动到 ${task.address}，原地址 ${task.storedAddress}` : ''),
       cmd: String(a.cmd !== undefined ? a.cmd : showCmd),
       locator: String(a.locator || `#${seq} ${title}${task.topicName || topicKey ? ` · ${task.topicName || topicKey}` : ''}`),
       needsSync: false,
@@ -276,9 +284,10 @@ function ctxItemOf(a: any): any {
     // #184：文档是系统内部资源——必须先读全文（已内联时指向「文档原文」段）
     mandatory: true,
     access: content
-      ? `文档全文已内联在本清单末尾的「文档原文」段${truncated ? `（有截断，完整版用 ${readCmd}）` : ''}：先读完再实现`
+      ? `文档全文已内联在本清单末尾的「文档原文」段${truncated ? `（内容有截断，完整版用 ${readCmd}）` : ''}：先读完再实现`
       : readCmd
-        ? `必须先读文档全文：${readCmd}（读完再开始实现）`
+        // #311：「取用方式」不再重复内部资源，未内联的原因在这里落一次
+        ? `必须先读文档全文：${readCmd}（读完再开始实现）${a.role === 'doc' && a.docMissing ? `；本次无法内联：${String(a.docMissingReason || '正文缺失')}${a.docRegisterCmd ? `（先登记为附件：${a.docRegisterCmd}）` : ''}` : ''}`
         : '必须先定位并读取该文档（refId 缺失）：先用 nx-kv docs list 找到它',
     cmd: String(a.cmd !== undefined ? a.cmd : readCmd),
     locator: String(a.locator || title),
@@ -306,8 +315,14 @@ export function attachTemplateCtx(attachments: unknown): Record<string, any> {
       // #184：内部资源（任务 / 文档 / 仓库）数量——模板据此决定是否输出「必须访问」段
       mandatoryCount: items.filter((a) => a.mandatory).length,
       hasMandatory: items.some((a) => a.mandatory),
+      // #311：两段各自的分组（内部资源只在「必须访问」说一次，外部附件才进「取用方式」）
+      hasOptional: items.some((a) => !a.mandatory),
       // 结构化数组：模板用循环组织清单。
       list: items,
+      // #311：内部资源只在「必须访问」里说一遍，外部附件才进「取用方式」——两组各一遍，
+      // 不让同一条附件在提示词里带着重复的取用说明占两段（分好组也能让循环行干净输出）。
+      mandatoryList: items.filter((a) => a.mandatory),
+      optionalList: items.filter((a) => !a.mandatory),
     },
   };
 }
@@ -332,9 +347,9 @@ export function attachLinesText(attachments: unknown): string {
 /**
  * 交付 instruction 里的〔附件〕段（纯函数）。
  *
- * 固定三段：总数（正文内嵌 X · 附件区 Y）/ 逐条清单 / 取用方式。
- * 输出由内置模板 DEFAULT_ATTACH_TEMPLATE 渲染，保证「配置模板」与「内置默认」
- * 走同一份 ctx、同一套口径；渲染失败时用最朴素的逐条文本兜底（fail-open）。
+ * 总数（正文内嵌 X · 附件区 Y）/ 逐条清单 / 必须访问（内部资源）/ 取用方式（外部附件）。
+ * 内部资源只在「必须访问」里说一次取用办法，#311 起不再重复。输出由内置模板 DEFAULT_ATTACH_TEMPLATE 渲染，
+ * 保证「配置模板」与「内置默认」走同一份 ctx、同一套口径；渲染失败时用最朴素的逐条文本兜底（fail-open）。
  *
  * 没有附件 → ''（整段消失）。
  */
@@ -349,9 +364,16 @@ export function attachmentInstruction(attachments: unknown): string {
       `〔附件〕本任务包含 ${ctx.count} 个附件（正文内嵌 ${ctx.inlineCount} · 附件区 ${ctx.areaCount}）。`,
       '附件清单：',
       ...ctx.list.map((a: any) => `- [${a.originLabel}] ${a.kindLabel} ${a.name}${a.locator ? `：${a.locator}` : ''}${a.note ? `  # ${a.note}` : ''}`),
-      '取用方式：',
-      ...ctx.list.map((a: any) => `- ${a.name}：${a.usage}`),
     ];
+    // 内部资源 / 外部附件分开：与默认模板同口径（#311 起不再重复一遍取用说明）
+    if (ctx.hasMandatory) {
+      lines.push('必须访问（内部资源，逐条执行，不得跳过）：');
+      for (const a of ctx.list) if (a.mandatory) lines.push(`- ${a.kindLabel}《${a.name}》：${a.access}`);
+    }
+    if (ctx.hasOptional) {
+      lines.push('取用方式：');
+      for (const a of ctx.list) if (!a.mandatory) lines.push(`- ${a.name}：${a.usage}`);
+    }
     // 文档原文段与默认模板同口径（#162）：模板挂了也不许把「进原文」的内容丢掉
     for (const a of ctx.list) {
       if (a.kind === 'ref' && a.ref && a.ref.content) {

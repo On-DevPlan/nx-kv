@@ -109,7 +109,7 @@ test('交付内联：inlineDocs=true 读自有树全文，指令段出现〔文�
   const seg = attachmentInstruction(att.task.attachments, null);
   assert.match(seg, /〔文档原文 · 使用指南〕/);
   assert.match(seg, /供内联测试使用/);
-  assert.match(seg, /文档资料绑定（进原文）/, 'usage 指向原文段');
+  assert.match(seg, /文档全文已内联在本清单末尾的「文档原文」段/, '指向原文段');
 });
 
 test('不传 inlineDocs：载荷不带内容、指令段无〔文档原文〕（旧行为不变）', async () => {

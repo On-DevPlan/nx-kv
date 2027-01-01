@@ -195,3 +195,34 @@ test('#184 只有外部附件时：不出现强制段，仍提示先识别附件
   assert.doesNotMatch(text, /必须访问（内部资源/);
   assert.match(text, /请先识别附件内容/);
 });
+
+// #311：同一条附件不再在「必须访问」和「取用方式」里各说一遍
+test('#311 只有内部资源：取用方式段整段不出，命令只出现一次', () => {
+  const text = attachmentInstruction([REPO_ATT]);
+  assert.match(text, /必须访问（内部资源/);
+  assert.doesNotMatch(text, /取用方式：/);
+  assert.equal((text.match(/nx-kv repo get --id/g) || []).length, 1, 'repo get 命令只该有一遍');
+  assert.equal((text.match(/docs get --ref <refId>/g) || []).length, 1, 'doc list → docs get 指引只该有一遍');
+  assert.ok(text.includes('D:/a_other/nxkvrepo/agentdaw'), '绝对路径不丢');
+  assert.ok(text.includes('nxkv://repo/github.com/eqarx/agentdaw'), '内部资源地址不丢');
+});
+
+test('#311 内部 + 外部混合：取用方式只列外部附件', () => {
+  const plainFile = { id: 'att_file_1', kind: 'file', name: '图.png', localPath: 'D:/att/图.png', exists: true };
+  const text = attachmentInstruction([REPO_ATT, plainFile]);
+  const usage = text.slice(text.indexOf('取用方式：'));
+  assert.match(usage, /图\.png/);
+  assert.doesNotMatch(usage, /agentdaw/, '仓库不该在取用方式里再说一遍');
+});
+
+test('#311 内部资源的附加状态并进「必须访问」：软删 / 地址漂移 / 读正文命令', () => {
+  const taskAtt = {
+    id: 'att_task_1', kind: 'task', name: '#9 x', taskId: 9, seq: 9, topicKey: 'nx-kv',
+    title: 'x', resolved: true, status: 'done', deleted: true, addressDrift: true,
+    address: 'nx-kv:9', storedAddress: 'old-key:9',
+  };
+  const text = attachmentInstruction([taskAtt]);
+  assert.match(text, /已软删/);
+  assert.match(text, /任务已移动到 nx-kv:9，原地址 old-key:9/);
+  assert.match(text, /localtask show --id 9/);
+});

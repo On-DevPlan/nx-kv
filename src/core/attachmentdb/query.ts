@@ -2,7 +2,8 @@
 import { existsSync, readdirSync, renameSync, unlinkSync } from 'node:fs';
 import type { Dirent } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { metaOf } from './ids.js';
+import { metaOf, parseAttachmentRefs } from './ids.js';
+import { normalizeRepoKey, repoAttachmentSeed } from './repo.js';
 
 const ATT_SELECT = `SELECT id, kind, name, local_path, url, mime, size, hash, storage, group_id,
        target_kind, target_key, target_seq, meta,
@@ -73,8 +74,48 @@ export function getAttachment(conn: any, id?: string | number): AttachmentView |
   return row ? rowView(row) : null;
 }
 
+/**
+ * 正文里 nxkv://repo/<key> 的只读补全（#309）：关系表缺边的存量任务也要能在
+ * 附件区 / 交付里看到仓库。只读——不写 attachments / task_attach；下次保存正文
+ * 时 syncTaskAttachments 会把真边补上。
+ */
+function derivedRepoRows(conn: any, body: unknown, rows: LinkedAttachmentView[]): LinkedAttachmentView[] {
+  const text = String(body || '');
+  if (!text.includes('nxkv://repo/')) return [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.kind !== 'repo') continue;
+    const key = normalizeRepoKey(row.meta.repoKey || row.targetKey || '');
+    if (key) seen.add(key);
+  }
+  const out: LinkedAttachmentView[] = [];
+  for (const ref of parseAttachmentRefs(text)) {
+    if (ref.kind !== 'repo') continue;
+    const seed = repoAttachmentSeed(conn, ref.targetRepoId);
+    if (!seed || seen.has(seed.repoKey)) continue;
+    seen.add(seed.repoKey);
+    out.push({
+      id: seed.id, kind: 'repo', name: seed.name, localPath: seed.localPath, url: '', mime: '',
+      size: 0, hash: '', storage: 'external', groupId: 0, targetKind: 'repo',
+      targetKey: seed.repoKey, targetSeq: null, meta: seed.meta,
+      absPath: seed.localPath, anchorDir: seed.localPath, missingAt: null, lastSeenAt: null,
+      deletedAt: null, createdAt: 0, updatedAt: 0,
+      role: 'inline', position: Number(ref.position) || 0, note: null,
+    });
+  }
+  return out;
+}
+
+function withDerivedRepoRows(conn: any, body: unknown, rows: LinkedAttachmentView[]): LinkedAttachmentView[] {
+  const extra = derivedRepoRows(conn, body, rows);
+  if (!extra.length) return rows;
+  return [...rows, ...extra].sort(
+    (a, b) => a.position - b.position || String(a.id).localeCompare(String(b.id))
+  );
+}
+
 export function listTaskAttachments(conn: any, taskId?: string | number): LinkedAttachmentView[] {
-  return conn
+  const rows: LinkedAttachmentView[] = conn
     .all(
       `SELECT a.id, a.kind, a.name, a.local_path, a.url, a.mime, a.size, a.hash, a.storage,
               a.group_id, a.target_kind, a.target_key, a.target_seq, a.meta,
@@ -86,6 +127,8 @@ export function listTaskAttachments(conn: any, taskId?: string | number): Linked
       { id: Number(taskId) }
     )
     .map((r: any) => ({ ...rowView(r), role: r.role, position: Number(r.position) || 0, note: r.note }));
+  const t = conn.get('SELECT body FROM tasks WHERE id = :id', { id: Number(taskId) });
+  return withDerivedRepoRows(conn, t ? t.body : '', rows);
 }
 
 /** tasks 表指向队列的列名（#197 起是 repo_topic_id，迁移期的旧结构是 topic_id）——按实际列探测。 */
@@ -107,7 +150,7 @@ export function listTaskAttachmentsBySeq(conn: any, { topicKey, seq }: {
 }
 
 export function listRefAttachments(conn: any, refId?: string | number): LinkedAttachmentView[] {
-  return conn
+  const rows: LinkedAttachmentView[] = conn
     .all(
       `SELECT a.id, a.kind, a.name, a.local_path, a.url, a.mime, a.size, a.hash, a.storage,
               a.group_id, a.target_kind, a.target_key, a.target_seq, a.meta,
@@ -119,6 +162,8 @@ export function listRefAttachments(conn: any, refId?: string | number): LinkedAt
       { id: String(refId || '') }
     )
     .map((r: any) => ({ ...rowView(r), role: r.role, position: Number(r.position) || 0, note: '' }));
+  const b = conn.get('SELECT body FROM ref_bodies WHERE ref_id = :id', { id: String(refId || '') });
+  return withDerivedRepoRows(conn, b ? b.body : '', rows);
 }
 
 /**

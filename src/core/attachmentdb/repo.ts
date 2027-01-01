@@ -154,6 +154,58 @@ export function ensureRepoAttachment(conn: any, { id, name = '', atMs = Date.now
   return rec.id;
 }
 
+/** 正文 repo 引用的只读视图源（不落库）：与 registerRepoAttachment 写出的 meta 同形。 */
+export interface RepoAttachmentSeed {
+  id: string;
+  name: string;
+  repoKey: string;
+  localPath: string;
+  meta: Record<string, any>;
+}
+
+/**
+ * 只读取一个仓库引用的附件视图源：已有资源行就沿用它的 id/元数据，
+ * 否则按 repos 登记现算；未登记的仓库返回 null（不编造指针）。
+ */
+export function repoAttachmentSeed(conn: any, key: unknown): RepoAttachmentSeed | null {
+  const repoKey = normalizeRepoKey(key);
+  if (!repoKey) return null;
+  const row = conn.get(
+    "SELECT id, name, target_key, abs_path, meta FROM attachments WHERE kind = 'repo' AND deleted_at IS NULL AND (dedupe_key = :dedupe OR target_key = :key) ORDER BY updated_at DESC LIMIT 1",
+    { dedupe: `repo:${repoKey}`, key: repoKey }
+  );
+  if (row) {
+    const m = parseExt(row.meta);
+    const rk = normalizeRepoKey(m.repoKey || row.target_key || repoKey) || repoKey;
+    const localPath = String(m.localPath || row.abs_path || '');
+    const name = String(m.name || row.name || rk);
+    return { id: String(row.id), name, repoKey: rk, localPath, meta: { ...m, repoKey: rk, name, localPath } };
+  }
+  const repo = conn.get(
+    "SELECT key, name, description, path, ext FROM repos WHERE key = :key AND type <> 'group' AND deleted_at IS NULL",
+    { key: repoKey }
+  );
+  if (!repo) return null;
+  const ext = parseExt(repo.ext);
+  const name = String(repo.name || '').trim() || repoKey;
+  const localPath = String(repo.path || '');
+  return {
+    id: repoAttachmentId(repoKey),
+    name,
+    repoKey,
+    localPath,
+    meta: {
+      repoKey,
+      name,
+      desc: String(repo.description || ''),
+      repoType: ext.ext_legacy_type || 'dev',
+      localPath,
+      branch: '',
+      docs: repoDocIds(conn, repoKey),
+    },
+  };
+}
+
 /** 盘上是否还有这个 checkout（交付时现判，不用登记时的快照）。 */
 export function repoLocalExists(localPath: unknown): boolean {
   const p = String(localPath || '');

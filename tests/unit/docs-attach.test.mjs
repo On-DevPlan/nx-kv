@@ -73,6 +73,27 @@ test('#306 docs attach --repo：登记 repo 指针并嵌入 nxkv://repo/<key>', 
   assert.equal(hit.targetKey, 'demo/doc-repo');
 });
 
+test('#309 文档关系表缺边时正文 repo 引用仍在附件清单里（只读补全，不写库）', async () => {
+  const repos = await import('../../src/modules/repos/service.js');
+  const checkout = mkdtempSync(join(sb, 'doc-legacy-repo-'));
+  await repos.addRepo({ path: checkout, key: 'demo/doc-legacy', type: 'dev', name: 'doc-legacy' });
+  const refId = await seedDoc('ref_dddddddddddddddd', '# D\n\n参考 [doc-legacy](nxkv://repo/demo/doc-legacy)');
+  const pre = (await action('docs.attachments').run({ ref: docId(refId) })).attachments.find((a) => a.kind === 'repo');
+  assert.ok(pre, '前置：新文档落真边');
+
+  const db = getDb();
+  db.run('DELETE FROM ref_attach WHERE ref_id = :id', { id: refId });
+  db.run("DELETE FROM attachments WHERE kind = 'repo' AND target_key = 'demo/doc-legacy'");
+
+  const listed = await action('docs.attachments').run({ ref: docId(refId) });
+  const hit = listed.attachments.find((a) => a.kind === 'repo');
+  assert.ok(hit, '缺边时正文 repo 引用仍进附件清单');
+  assert.equal(hit.targetKey, 'demo/doc-legacy');
+  assert.equal(hit.localPath, checkout);
+  assert.equal(hit.meta.repoKey, 'demo/doc-legacy');
+  assert.equal(db.all('SELECT 1 AS x FROM ref_attach WHERE ref_id = :id', { id: refId }).length, 0, '读路径不补写关系表');
+});
+
 test('#189 docs detach 只解除关联：资源行与字节都留在孤儿池', async () => {
   const refId = 'ref_aaaaaaaaaaaaaaaa';
   const src = join(sb, '回收.pdf');

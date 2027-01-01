@@ -14,6 +14,7 @@ const repos = await import('../../src/modules/repos/service.js');
 const lt = await import('../../src/modules/localtask/service.js');
 const ops = await import('../../src/modules/localtask/ops/attach.js');
 const { attachTemplateCtx, attachmentInstruction } = await import('../../src/modules/localtask/ops/attach-template.js');
+const { previewTaskDelivery } = await import('../../src/modules/claim/preview.js');
 
 const cwd = join(root, 'work');
 
@@ -60,4 +61,36 @@ test('#306 CLI --repo 嵌进正文的写法是 nxkv://repo/<归一化 key>', asy
   const r = await ops.attachToTask({ id: task.id, cwd, repo: 'demo/self' });
   assert.equal(r.kind, 'repo');
   assert.equal(r.markdown, '[nx-kv-self](nxkv://repo/demo/self)');
+});
+
+test('#309 关系表缺边时按正文补全 repo 附件（附件区 / 预览都不丢，且只读）', async () => {
+  const checkout = mkdtempSync(join(root, 'checkout-legacy-'));
+  await repos.addRepo({ path: checkout, key: 'Demo/Legacy', type: 'dev', name: 'legacy-repo' });
+  const { task } = await lt.addTask({ cwd, text: '# 旧任务\n\n参考 [legacy-repo](nxkv://repo/Demo/Legacy) 实现。' });
+  const key = lt.normalizeCwd(cwd).key;
+  const db = lt.repo.db();
+  const before = await ops.listTaskAttachments({ cwd, id: task.id });
+  assert.equal(before.attachments.filter((a) => a.kind === 'repo').length, 1, '前置：新任务落真边');
+  const beforePreview = await previewTaskDelivery({ task, cwd, key, summary: '' });
+
+  // 模拟旧进程写入：只留正文，关系边与资源行都不存在
+  const gid = db.get('SELECT id FROM tasks WHERE repo_topic_id = (SELECT id FROM topics WHERE key = :k) AND seq = :s', { k: key, s: task.id }).id;
+  db.run('DELETE FROM task_attach WHERE task_id = :id', { id: gid });
+  db.run("DELETE FROM attachments WHERE kind = 'repo' AND target_key = 'demo/legacy'");
+
+  const after = await ops.listTaskAttachments({ cwd, id: task.id });
+  const hit = after.attachments.find((a) => a.kind === 'repo');
+  assert.ok(hit, '缺边时正文引用仍进附件清单');
+  assert.equal(hit.repoKey, 'demo/legacy');
+  assert.equal(hit.localPath, checkout);
+  assert.equal(hit.repoId, 'repo:demo/legacy');
+  assert.equal(hit.origin, 'inline');
+
+  const pre = await previewTaskDelivery({ task, cwd, key, summary: '' });
+  assert.equal(pre.instruction, beforePreview.instruction, '补全后的预览与有真边时逐字一致');
+  assert.match(pre.instruction, /必须访问/);
+  assert.ok(pre.instruction.includes(checkout), '提示词里仍有绝对路径');
+
+  assert.equal(db.all('SELECT 1 AS x FROM task_attach WHERE task_id = :id', { id: gid }).length, 0, '读路径不补写关系表');
+  assert.equal(db.all("SELECT 1 AS x FROM attachments WHERE kind = 'repo' AND target_key = 'demo/legacy'").length, 0, '读路径不补写资源行');
 });

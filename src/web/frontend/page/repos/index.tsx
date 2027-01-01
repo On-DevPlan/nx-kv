@@ -325,6 +325,7 @@ export default function ReposView() {
     gotoRefRepo: (key) => { setRefRepoFocus(key); setRefOpen(true); },
     bind: (r) => setBindRepoFor(r),
     unbindBoard: unbindBoardOfRepo,
+    detail: (r) => app.onNavigate?.('#/repo/' + encodeURIComponent(r.key || r.id)),
   };
 
   // ---- 区块按钮（组分支没有文档区块：改成右侧一个「文档 N →」按钮） ----

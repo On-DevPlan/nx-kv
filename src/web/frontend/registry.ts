@@ -30,4 +30,6 @@ export const VIEWS: ViewDef[] = [
   { id: 'repos', module: 'repos', component: lazy(() => import('./page/repos/index.jsx')) },
   // 项目组详情：组里的子目录以表格呈现（点击侧栏的项目组行进来）
   { id: 'group', module: 'repos', component: lazy(() => import('./page/group/index.jsx')) },
+  // 单个仓库的属性页（#/repo/<repoKey>）：仓库管理页之下的再深一层
+  { id: 'repo', module: 'repos', component: lazy(() => import('./page/repo/index.jsx')) },
 ];

@@ -7,6 +7,7 @@
     "dir-global": "#/global",
     "group": "#/group/B",
     "repos": "#/repos",
+    "repo": "#/repo/github.com%2Fx%2Fy",
     "cloud": "#/cloud",
     "plugin-page": "#/plugin/task-template/manage",
     "plugin-entry": "#/plugin/task-template/entry-form/ps_1",
@@ -117,6 +118,22 @@
         "component": "repos",
         "name": "仓库管理",
         "config": {}
+      }
+    },
+    "repo": {
+      "empty": {
+        "component": "repo",
+        "name": "仓库详情",
+        "config": {
+          "repoKey": "github.com/x/y"
+        }
+      },
+      "named": {
+        "component": "repo",
+        "name": "仓库名",
+        "config": {
+          "repoKey": "github.com/x/y"
+        }
       }
     },
     "cloud": {

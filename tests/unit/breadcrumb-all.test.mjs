@@ -158,6 +158,15 @@ test('crumbTrailOf：doc 归属段可点（仓库→仓库管理 / 组→组页�
   assert.deepEqual(crumbTrailOf({ view: 'doc' }, {}), [{ label: '文档', hash: '' }]);
 });
 
+test('#313 仓库属性页（#/repo/<key>）：面包屑用仓库名，返回回仓库管理', () => {
+  assert.deepEqual(crumbsOf({ view: 'repo', key: 'k_a' }, { repoName: 'nx-kv' }), ['nx-kv']);
+  assert.deepEqual(crumbsOf({ view: 'repo', key: 'k_a' }, {}), ['仓库详情']);
+  assert.deepEqual(crumbTrailOf({ view: 'repo', key: 'k_a' }, { repoName: 'nx-kv' }), [{ label: 'nx-kv', hash: '' }]);
+  assert.equal(parentRouteOf({ view: 'repo', key: 'k_a' }), '#/repos');
+  const ctx = crumbCtxOf({ view: 'repo', key: 'k_a' }, [], { repos: [{ id: 'r1', key: 'k_a', name: 'nx-kv' }] });
+  assert.equal(ctx.repoName, 'nx-kv');
+});
+
 test('crumbTrailOf：插件页面是顶层当前段；未知视图无可点段', () => {
   assert.deepEqual(
     crumbTrailOf({ view: 'plugin', pluginId: 'task-template', pageId: 'manage' }, {}),

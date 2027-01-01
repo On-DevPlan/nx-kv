@@ -182,6 +182,8 @@ export interface RepoActs {
   filter: (id: string) => void;
   gotoRefRepo: (key: string) => void;
   bind: (r: RepoRecord) => void;
+  /** 打开仓库属性页（#/repo/<key>） */
+  detail?: (r: RepoRecord) => void;
   /** 组分组专用：只从这个分组摘除（不影响仓库本体与其它分组） */
   unbindBoard?: (r: RepoRecord, groupId: string) => void;
 }
@@ -255,7 +257,10 @@ function RepoRow({ r, mode, filterBoard, refRepoChipsByRepo, acts }: {
       <td className="rp-name">
         <strong>
           {r.icon ? <span className="rp-icon" aria-hidden>{r.icon}</span> : null}
-          {r.name}
+          {acts.detail ? (
+            <button type="button" className="rp-name-link" title={`查看「${r.name}」的属性与绑定`}
+              onClick={() => acts.detail?.(r)}>{r.name}</button>
+          ) : r.name}
           </strong>
         <span className="mono rp-name-path"><RepoPath path={r.path} /></span>
       </td>

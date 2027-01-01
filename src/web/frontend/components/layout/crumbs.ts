@@ -48,6 +48,8 @@ export function crumbsOf(route: Partial<AppRoute> | null | undefined, ctx: SpecC
       return ctx.boardName ? [ctx.boardName] : ['项目组'];
     case 'repos':
       return ['仓库管理'];
+    case 'repo':
+      return [ctx.repoName || '仓库详情'];
     case 'plugin':
       return ['插件'];
     // 文档页（#88）：只画**归属**（仓库 / 项目组）——文档名已经在 DocHead 的
@@ -99,6 +101,8 @@ export function crumbTrailOf(route: Partial<AppRoute> | null | undefined, ctx: S
     }
     case 'repos':
       return [{ label: '仓库管理', hash: '' }];
+    case 'repo':
+      return [{ label: ctx.repoName || '仓库详情', hash: '' }];
     case 'plugin':
       return [{ label: '插件', hash: '' }];
     // 文档页：归属段可点（仓库 → 仓库管理；项目组 → 组页），文档自身是当前层
@@ -173,6 +177,16 @@ export function crumbCtxOf(
       ? (topic.tasks || []).find((t) => String(t.id) === String(route.task))
       : null;
   // 文档页（#88）：归属名从仓库登记 / 看板名单里查（路由自己带 boardName 时优先用它）
+  // 仓库详情页（#/repo/<key>）：仓库名从登记里查
+  if (route.view === 'repo') {
+    const repo = (repoData.repos || []).find((r) => r.key === route.key || r.id === route.key);
+    return {
+      boardName: '',
+      dirName: '',
+      pageTitle: '',
+      repoName: (repo && repo.name) || '',
+    };
+  }
   if (route.view === 'doc') {
     const repo = (repoData.repos || []).find((r) => r.key === route.repoKey);
     const board = (repoData.boards || []).find((b) => b.id === route.boardKey || b.key === route.boardKey);

@@ -201,7 +201,10 @@ export default function Sidebar({
   };
 
   const isActive = (row: SideRow) => {
-    if (row.type === 'repo') return route.view === 'dir' && route.key === row.topicKey;
+    if (row.type === 'repo') {
+      return (route.view === 'dir' && route.key === row.topicKey)
+        || (route.view === 'repo' && (route.key === row.key || route.key === row.repoId));
+    }
     if (row.type === 'board') {
       return (route.view === 'group' && route.key === row.id)
         || (route.view === 'repos' && !!reposBoardId && reposBoardId === row.id);
@@ -325,6 +328,7 @@ export default function Sidebar({
         row, prefs, patchPrefs, onNavigate,
         onDataChanged: refreshRepos, refreshLocal, toast, dialog,
         onQuickGroup: rowGroupHost.onQuickGroup, onQuickJoin: rowGroupHost.onQuickJoin, onAddMembers: rowGroupHost.onAddMembers,
+        repos,
       }),
     });
   };

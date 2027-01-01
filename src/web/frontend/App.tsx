@@ -123,6 +123,10 @@ function routeFromHash(): AppRoute {
     }
   }
   if (path === 'repos') return { view: 'repos', key: '', task: '' };
+  // 单个仓库的属性页：`#/repo/<repoKey>`（仓库 key 可能含 `/`，已整体编码）
+  if (path.startsWith('repo/')) {
+    return { view: 'repo', key: decodeURIComponent(path.slice(5)), task: '' };
+  }
   // 旧深链（#/localtask…、#/global…）与未知路径统一落仓库管理（#190 全局池已删除）
   return { view: 'repos', key: '', task: '' };
 }
@@ -385,6 +389,15 @@ export default function App() {
     // 文档页（#88）：面板名用文档末段名**原始**字节——面板名一旦被二次解码/编码，
     // panelSpecOfRoute 与当前面板的 name 就对不上，去重会裂。归属名供面包屑用。
     // 注意 route.key 是 parse 过的原文：hash 剥 ref 时 URLSearchParams 已解码过一次，这里只管切段。
+    if (route.view === 'repo') {
+      const repo = (repoData.repos || []).find((r) => r.key === route.key || r.id === route.key);
+      return {
+        boardName: '',
+        dirName: '',
+        pageTitle: '',
+        repoName: (repo && repo.name) || route.key || '',
+      };
+    }
     if (route.view === 'doc') {
       const seg = String(route.key || '').replace(/^(ref|path):/, '').split(/[\\/]/).filter(Boolean).pop() || '';
       // `x || []` 在联合数组上会把 find 的回调解成 never，先落到显式类型再查
@@ -421,7 +434,7 @@ export default function App() {
   // 只在「路由变了」或「面板名变了」时重开 —— 名字没变就别抢焦点。
   const specCtxRef = useRef<SpecCtx>(specCtx);
   useEffect(() => { specCtxRef.current = specCtx; }, [specCtx]);
-  const specCtxKey = `${specCtx.boardName}|${specCtx.dirName}|${specCtx.pageTitle}`;
+  const specCtxKey = `${specCtx.boardName}|${specCtx.dirName}|${specCtx.pageTitle}|${specCtx.repoName || ''}`;
   const openedRef = useRef({ route: '', key: '' });
 
   useEffect(() => {

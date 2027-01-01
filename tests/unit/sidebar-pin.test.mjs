@@ -92,11 +92,11 @@ test('#272 旧存盘没有 pinPrev：取消置顶也能把条目从首位挪走'
   assert.deepEqual(unpinned.namespaces[0].items, ['k/alpha', 'k/beta']);
 });
 
-test('#272 仓库行菜单：打开详情 / 文件资源管理器 / 快速成组 / 快速加入某个组 / 置顶（或取消置顶）', () => {
+test('#272 仓库行菜单：查看属性 / 工作台 topic / 文件资源管理器 / 快速成组 / 快速加入某个组 / 置顶（或取消置顶）', () => {
   const noop = () => {};
   const plain = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: [] }, toast: noop, dialog: async () => null });
   const labels = plain.filter((x) => typeof x === 'object').map((x) => x.label);
-  assert.deepEqual(labels, ['打开详情', '在文件资源管理器中打开', '快速成组（拉入其他仓库）…', '快速加入某个组…', '置顶']);
+  assert.deepEqual(labels, ['查看仓库属性', '打开工作台（topic）', '在文件资源管理器中打开', '快速成组（拉入其他仓库）…', '快速加入某个组…', '置顶']);
   assert.ok(!labels.some((l) => l.includes('归入') || l.includes('移入') || l.includes('移出')));
 
   const pinned = rowMenuItems({ row: repoRow('k/alpha'), prefs: { order: ['k/alpha'] }, toast: noop, dialog: async () => null });
@@ -205,6 +205,39 @@ test('#272 文件资源管理器项：按 repoId 调 repo.open；失败走 toast
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('#313 右键菜单快速跳转：仓库行跳属性页与分组 topic；看板行跳组 topic 与成员仓库属性', () => {
+  const nav = [];
+  const onNavigate = (h) => nav.push(h);
+  const repoItems = rowMenuItems({
+    row: { ...repoRow('github.com/me/x'), name: 'x', boards: [{ id: 'b1', key: 'bx', name: '组一' }] },
+    prefs: {},
+    toast: () => {},
+    dialog: async () => null,
+    onNavigate,
+  });
+  const labels = repoItems.filter((x) => typeof x === 'object' && x.kind === undefined).map((x) => x.label);
+  assert.ok(labels.includes('查看仓库属性'));
+  assert.ok(labels.includes('分组 topic · 组一'));
+  repoItems.find((x) => typeof x === 'object' && x.label === '查看仓库属性').onClick();
+  repoItems.find((x) => typeof x === 'object' && x.label === '分组 topic · 组一').onClick();
+  assert.deepEqual(nav, ['#/repo/github.com%2Fme%2Fx', '#/group/b1']);
+
+  const boardItems = rowMenuItems({
+    row: { type: 'board', id: 'b1', key: 'bx', name: '组一', count: 1, members: ['k/alpha'], pending: 0, claimed: 0, waiting: false },
+    prefs: {},
+    repos: [{ key: 'k/alpha', name: 'alpha 项目' }],
+    toast: () => {},
+    dialog: async () => null,
+    onNavigate,
+  });
+  const boardLabels = boardItems.filter((x) => typeof x === 'object' && x.kind === undefined).map((x) => x.label);
+  assert.ok(boardLabels.includes('打开该组 topic'));
+  assert.ok(boardLabels.includes('仓库属性 · alpha 项目'));
+  boardItems.find((x) => typeof x === 'object' && x.label === '打开该组 topic').onClick();
+  boardItems.find((x) => typeof x === 'object' && x.label === '仓库属性 · alpha 项目').onClick();
+  assert.deepEqual(nav.slice(2), ['#/group/b1', '#/repo/k%2Falpha']);
 });
 
 test('#271 看板行菜单不再有移入/移出分区', () => {

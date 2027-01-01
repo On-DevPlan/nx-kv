@@ -10,13 +10,17 @@ import { crumbsOf, crumbCtxOf, parentRouteOf } from './crumbs.js';
 import { popRoute } from './route-history.js';
 import Breadcrumb from './breadcrumb.jsx';
 
-export default function RouteBreadcrumb() {
+export default function RouteBreadcrumb({ repoName }: { repoName?: string } = {}) {
   const app = useApp();
   const route = app.route || {};
   const rows = app.rows || [];
   const repoData = app.repoData || {};
 
-  const ctx = useMemo(() => crumbCtxOf(route, rows, repoData), [route, rows, repoData]);
+  // 参考仓库不进侧栏数据（app.repoData 只留开发仓库），仓库属性页自己抓到名字后显式补进来
+  const ctx = useMemo(() => {
+    const base = crumbCtxOf(route, rows, repoData);
+    return repoName ? { ...base, repoName } : base;
+  }, [route, rows, repoData, repoName]);
   const crumbs = useMemo(() => crumbsOf(route, ctx), [route, ctx]);
   if (!crumbs.length) return null;
 

@@ -101,7 +101,10 @@ export default function RefBlock({ rows, mode, group, boardList, refRepoBackLink
                   <strong>
                     <span className={'rp-ref-dot' + (c ? (c.ok ? ' ok' : ' bad') : '')}
                       title={c ? (c.ok ? '检查通过' : (c.issues || []).join('\n')) : '尚未检查'} />
-                    {r.name}
+                    {acts.detail ? (
+                      <button type="button" className="rp-name-link" title={`查看「${r.name}」的属性与绑定`}
+                        onClick={() => acts.detail?.(r)}>{r.name}</button>
+                    ) : r.name}
                   </strong>
                   <DocsEntry docs={r.descDocs} repoKey={r.key} repoName={r.name} onOpen={() => onDocs(r)} />
                 </td>

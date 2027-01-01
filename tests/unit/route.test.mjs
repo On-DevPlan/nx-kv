@@ -65,6 +65,7 @@ const PANEL_CASES = [
   ['dir', 'dir', { dirKey: 'D' }],
   ['group', 'group', { boardId: 'B' }],
   ['repos', 'repos', {}],
+  ['repo', 'repo', { repoKey: 'github.com/x/y' }],
   ['plugin-page', 'plugin-page', { pluginId: 'task-template', pageId: 'manage' }],
   ['plugin-entry', 'plugin-page', { pluginId: 'task-template', pageId: 'entry-form', sessionId: 'ps_1' }],
   ['doc-repo', 'doc', { docId: 'ref:ref_0123456789abcdef', repoKey: 'r1' }],
@@ -85,6 +86,7 @@ const ROUTE_CASES = [
   ['group-page', { view: 'group', key: 'B', task: '7' }],
   ['group-plain', { view: 'group', key: 'B', task: '' }],
   ['repos', { view: 'repos', key: '', task: '' }],
+  ['repo', { view: 'repo', key: 'github.com/x/y', task: '' }],
   ['plugin-page', { view: 'plugin', key: '', task: '', pluginId: 'task-template', pageId: 'manage' }],
   ['plugin-entry', { view: 'plugin', key: '', task: '', pluginId: 'task-template', pageId: 'entry-form', sessionId: 'ps_1' }],
   ['doc-repo', { view: 'doc', key: 'ref:ref_0123456789abcdef', task: '', repoKey: 'r1' }],
@@ -95,7 +97,7 @@ const ROUTE_CASES = [
 
 const CTXS = [
   ['empty', {}],
-  ['named', { dirName: 'D名', pageTitle: '页标题', docTitle: '文档标题', boardName: '组名' }],
+  ['named', { dirName: 'D名', pageTitle: '页标题', docTitle: '文档标题', boardName: '组名', repoName: '仓库名' }],
 ];
 
 test('面板 → 路由：与表化前的输出逐字一致', () => {

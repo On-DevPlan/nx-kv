@@ -96,7 +96,7 @@ export interface SideRow {
   repoType?: string;
   cwd?: string;
   desc?: string;
-  boards?: Array<{ key?: string; id?: string }>;
+  boards?: Array<{ key?: string; id?: string; name?: string }>;
   summary?: string;
   /** 待领取数（按走向重数；每行都有） */
   pending: number;

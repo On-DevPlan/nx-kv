@@ -28,6 +28,7 @@ export const PANEL_AREA: Record<string, AreaName> = {
   page: AREA.MAIN,
   group: AREA.MAIN,
   repos: AREA.MAIN,
+  repo: AREA.MAIN,
   'plugin-page': AREA.MAIN,
   'plugin-visibility': AREA.MAIN,
   doc: AREA.MAIN,

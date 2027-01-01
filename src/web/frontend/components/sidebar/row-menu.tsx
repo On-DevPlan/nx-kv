@@ -4,7 +4,7 @@
 // 只回答「菜单里有什么」——怎么弹、怎么关、键盘怎么走，在 components/popup 的 PopMenu；
 // 菜单项点了之后改什么，由调用方传进来的回调决定。
 import { api } from '../../api/client.js';
-import type { Prefs } from '../../types.js';
+import type { Prefs, RepoRow } from '../../types.js';
 import type { DialogFn, PopMenuItem } from '../popup/index.js';
 import type { SideRow } from './model.js';
 import { ensureQueueAndGo } from './queue-nav.js';
@@ -26,6 +26,8 @@ export interface RowMenuArgs {
   onQuickJoin?: (row: SideRow) => void;
   /** 看板行「添加成员」：父级弹成员选择器 */
   onAddMembers?: (row: SideRow) => void;
+  /** 侧栏仓库清单：看板行菜单列成员仓库的快速跳转用 */
+  repos?: RepoRow[] | null;
 }
 
 async function openInExplorer(row: SideRow, toast: (msg: string) => void): Promise<void> {
@@ -42,13 +44,24 @@ async function openInExplorer(row: SideRow, toast: (msg: string) => void): Promi
 }
 
 /** 仓库行 / 看板行的菜单项 */
-export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog, onQuickGroup, onQuickJoin, onAddMembers }: RowMenuArgs): PopMenuItem[] {
+export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataChanged, refreshLocal, toast, dialog, onQuickGroup, onQuickJoin, onAddMembers, repos }: RowMenuArgs): PopMenuItem[] {
   if (row.type === 'repo') {
     const pinned = isPinned(prefs, row);
+    // 快速跳转：跳到所属各分组的 topic 页（组页）；超过上限只列前几个
+    const groupJumps: PopMenuItem[] = (row.boards || [])
+      .filter((b) => b && (b.id || b.key))
+      .slice(0, 6)
+      .map((b) => ({
+        label: `分组 topic · ${b.name || b.key || b.id}`,
+        icon: 'board',
+        onClick: () => onNavigate?.('#/group/' + encodeURIComponent(String(b.id || b.key))),
+      }));
     return [
+      { label: '查看仓库属性', icon: row.repoType === 'ref' ? 'repo-ref' : 'repo', onClick: () => onNavigate?.('#/repo/' + encodeURIComponent(String(row.key || row.repoId || ''))) },
       // 没队列的仓库也能进详情：先建队列再跳（幂等，见 queue-nav.js）
-      { label: '打开详情', icon: 'folder', onClick: () => ensureQueueAndGo({ row, onNavigate, refreshLocal, toast }) },
+      { label: '打开工作台（topic）', icon: 'folder', onClick: () => ensureQueueAndGo({ row, onNavigate, refreshLocal, toast }) },
       { label: '在文件资源管理器中打开', icon: 'open', onClick: () => void openInExplorer(row, toast) },
+      ...(groupJumps.length ? [{ kind: 'heading' as const, label: '快速跳转到分组 topic' }, ...groupJumps] : []),
       // 参考仓库不进组（与成员选择器同一口径）
       ...(row.repoType === 'ref'
         ? []
@@ -66,9 +79,20 @@ export function rowMenuItems({ row, prefs = {}, patchPrefs, onNavigate, onDataCh
   }
 
   if (row.type === 'board') {
+    const repoName = new Map((repos || []).map((r) => [r.key, r.name]));
+    const memberJumps: PopMenuItem[] = (row.members || [])
+      .filter(Boolean)
+      .slice(0, 8)
+      .map((k) => ({
+        label: `仓库属性 · ${repoName.get(k) || k}`,
+        icon: 'repo',
+        onClick: () => onNavigate?.('#/repo/' + encodeURIComponent(k)),
+      }));
     return [
+      { label: '打开该组 topic', icon: 'board', onClick: () => onNavigate?.('#/group/' + encodeURIComponent(String(row.id || row.key))) },
       { label: '添加成员…', icon: 'users', onClick: () => onAddMembers?.(row) },
       { label: '在仓库页打开该看板', icon: 'repo', onClick: () => onNavigate?.('#/repos?board=' + encodeURIComponent(String(row.id || row.key))) },
+      ...(memberJumps.length ? [{ kind: 'heading' as const, label: '快速跳转到成员仓库' }, ...memberJumps] : []),
       'sep',
       {
         label: '删除看板（成员仓库回到未分组）', icon: 'trash', danger: true, onClick: async () => {

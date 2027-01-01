@@ -176,6 +176,19 @@ export function getTopicById(id: number): TopicObject | null {
   return assembleTopic(conn, row);
 }
 
+/**
+ * 按内部 id 取主题的**轻量身份**（key / name / cwd），**不装载任务**。
+ *
+ * 只要「这条链节点属于哪个队列」时用它：getTopicById 会把整条队列（几百条任务的
+ * 全量正文）装一遍，而链节点是按节点数反复问的 —— 反馈链越长、队列越大，链查询
+ * 越慢（O(节点数 × 队列规模)），这是 #413「反馈内容渲染很慢」的服务端主因。
+ */
+export function getTopicBriefById(id: number): { key: string; name: string; cwd: string } | null {
+  const row = db().get('SELECT key, name, cwd FROM topics WHERE id = :id AND deleted_at IS NULL', { id });
+  if (!row) return null;
+  return { key: String(row.key ?? ''), name: String(row.name ?? ''), cwd: String(row.cwd ?? '') };
+}
+
 /** 全部主题（JSON 形态）。任务与 presence 一次批量取，避免逐主题 N+1。 */
 export function listTopics(): TopicObject[] {
   const conn = db();

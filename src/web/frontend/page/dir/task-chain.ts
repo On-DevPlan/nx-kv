@@ -20,24 +20,36 @@ export function useChain({
   app, historyId,
 }: UseChainArgs) {
   const [chainApi, setChainApi] = useState<ChainApi | null>(null);
+  // 链请求是否已定论（成功或失败）：页面据此决定要不要自己兜底再拉一次。
+  const [chainSettled, setChainSettled] = useState(false);
   useEffect(() => {
     if (task == null) {
       setChainApi(null);
+      setChainSettled(false);
       return undefined;
     }
     let cancelled = false;
-    const q = `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
+    // 换任务 → 上一次的链不作数（标记页据此知道「页面那条链还没定论」）
+    setChainSettled(false);
+    // 寻址用 key 不用 cwd：cwd 可能为空（组队列），会解析到别的队列而 404；
+    // 用 key 也让本页与「评论锚」那条链请求**逐字同一个 URL**（同一条反馈链只拉一次）。
+    const q = topicKey
+      ? `key=${encodeURIComponent(topicKey)}&id=${Number(task)}`
+      : `cwd=${encodeURIComponent(topic?.cwd || '')}&id=${Number(task)}`;
     getTaskChain(q)
       .then((d) => {
         if (!cancelled) setChainApi(d);
       })
       .catch(() => {
         if (!cancelled) setChainApi(null);
+      })
+      .finally(() => {
+        if (!cancelled) setChainSettled(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [task, topic?.cwd, taskRow?.history?.length, taskRow?.forkOf, taskRow?.reopenCount]);
+  }, [task, topicKey, topic?.cwd, taskRow?.history?.length, taskRow?.forkOf, taskRow?.reopenCount]);
 
   const historyNode = useMemo<HistorySnapshot | null>(() => {
     if (historyId == null || !taskRow) return null;
@@ -63,6 +75,6 @@ export function useChain({
   }, [latestChild, app.openPage, groupAnchored, groupId, topicKey]);
 
   return {
-    chainApi, historyNode, chainChildren, isChainTip, latestChild, openLatestRound,
+    chainApi, chainSettled, historyNode, chainChildren, isChainTip, latestChild, openLatestRound,
   };
 }

@@ -512,7 +512,9 @@ export async function taskChain({ id, cwd, key }: TaskChainInput = {}): Promise<
   // 链边类型（feedback=反馈轮次 / comment=评论旁支）从**边**上取——旧 forkKind 字段多半是空的，
   // 空着的话面板每格都显示成「起点」（#172）。
   const nodeOf = (wrapper: any, linkType?: string): Record<string, any> => {
-    const owner = topicsRepo.getTopicById(wrapper.row.topicId);
+    // 归属主题只要 key/name（chainLite 不用别的）：装载整条队列会按节点数反复付全额，
+    // 反馈链越长越慢（#413 的服务端主因）——取轻量身份，不装任务。
+    const owner = topicsRepo.getTopicBriefById(wrapper.row.topicId);
     const lite = chainLite(owner || { key: k, name: t.name }, wrapper.task);
     return {
       ...lite,

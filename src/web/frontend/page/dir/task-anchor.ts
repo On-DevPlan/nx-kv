@@ -7,7 +7,7 @@
 //
 // 单独成文件的原因：task.tsx 被行数门禁盯着（≤600 干净 / >600 需登记），
 // 这几块约 100 行，拆出去页面文件刚好回到宽松区。
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { liveBodyBlocks } from '../../modules/md/md-parse.js';
 import { onAnchorJump } from '../../modules/md/doc-bus.js';
@@ -18,8 +18,11 @@ import { findChainNodeWithParent, findTaskRefByRowId } from './task-utils.js';
 import { openBesideMain } from '../../workspace.js';
 import type { Model } from 'flexlayout-react';
 import type { LocalTopic } from '../../types.js';
-import type { ChainTreeNode } from './task-utils.js';
+import type { ChainApi, ChainTreeNode } from './task-utils.js';
 import type { EditorApi } from './task-utils.js';
+
+/** 块索引为空时的稳定引用（useMemo 依赖用，避免每次渲染新建数组）。 */
+const EMPTY_BLOCK_ROWS: BlockIndexRow[] = [];
 
 /** 原文里被评论的一段（反向标记）。 */
 export interface AnchorMark {
@@ -228,49 +231,73 @@ function anchoredDescendants(node: any, out: any[] = []): any[] {
  *
  * 数据来自链（子评论节点带 anchor）+ 块索引（解析锚到块与块内偏移）。
  * 解析不中的（漂移 / 指向别的文档）直接略过——宁可少标，不标错。
+ *
+ * **链与块索引优先复用页面已经拉过的**（useChain / useBodyBlocks）：#413 实测
+ * 旧实现自己再拉一遍链+块索引，且把 body 放进依赖——正文一变就重拉，同一条反馈链
+ * 被反复拉取、每次都触发一次正文整体重装饰（PM 装饰事务）。现在只在页面那条链
+ * 还没定论时才兜底拉一次，且**只拉一次**；正文变化只重算标记，不重拉。
  */
 export function useAnchorMarks({
   task,
   topicKey,
   body,
+  chain,
+  blocks,
+  chainSettled,
 }: {
   task?: number | string | null;
   topicKey?: string;
   body?: string;
+  /** 页面已经拉到的链（useChain）；给了就直接用，不再自己发一次请求 */
+  chain?: ChainApi | null;
+  /** 页面已经拉到的块索引（useBodyBlocks） */
+  blocks?: BlockIndexRow[];
+  /** 页面那条链请求是否已定论（成功或失败） */
+  chainSettled?: boolean;
 }): AnchorMark[] {
-  const [marks, setMarks] = useState<AnchorMark[]>([]);
+  const [fallback, setFallback] = useState<{ chain: ChainApi | null; blocks: BlockIndexRow[] } | null>(null);
   useEffect(() => {
-    let cancelled = false;
     if (task == null) {
-      setMarks([]);
+      setFallback(null);
       return undefined;
     }
+    // 页面链已到位 → 用它的；还在飞 → 等它（别并行再拉一条一样的）；
+    // 定论了却没链（失败）→ 才兜底拉一次。
+    if (chain || !chainSettled) return undefined;
+    let cancelled = false;
     const q = `key=${encodeURIComponent(topicKey || '')}&id=${Number(task)}`;
     Promise.all([getTaskChain(q), getTaskBlocks(q)])
-      .then(([chain, blk]) => {
+      .then(([c, blk]) => {
         if (cancelled) return;
-        const texts = liveBodyBlocks(body || '');
-        const out: AnchorMark[] = [];
-        for (const node of anchoredDescendants((chain as any)?.tree)) {
-          const hit = resolveAnchor(node.anchor, blk?.blocks || [], texts);
-          if (!hit.blockId || hit.seq == null) continue;
-          out.push({
-            blockId: hit.blockId,
-            seq: hit.seq,
-            start: hit.range?.start ?? 0,
-            end: hit.range?.end ?? 0,
-            cid: Number(node.id),
-            srcLen: String(texts[hit.seq] ?? '').length,
-          });
-        }
-        setMarks(out);
+        setFallback({ chain: (c as ChainApi) || null, blocks: (Array.isArray(blk?.blocks) ? blk.blocks : []) as BlockIndexRow[] });
       })
       .catch(() => {
-        if (!cancelled) setMarks([]);
+        if (!cancelled) setFallback(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [task, topicKey, body]);
-  return marks;
+  }, [task, topicKey, chain, chainSettled]);
+
+  const chainTree = chain ?? fallback?.chain ?? null;
+  // 页面块索引为空时优先兜底那份（页面那条请求失败时仍能解析锚）
+  const blockRows = blocks?.length ? blocks : (fallback?.blocks ?? EMPTY_BLOCK_ROWS);
+  return useMemo(() => {
+    if (!chainTree) return [];
+    const texts = liveBodyBlocks(body || '');
+    const out: AnchorMark[] = [];
+    for (const node of anchoredDescendants((chainTree as any)?.tree)) {
+      const hit = resolveAnchor(node.anchor, blockRows || [], texts);
+      if (!hit.blockId || hit.seq == null) continue;
+      out.push({
+        blockId: hit.blockId,
+        seq: hit.seq,
+        start: hit.range?.start ?? 0,
+        end: hit.range?.end ?? 0,
+        cid: Number(node.id),
+        srcLen: String(texts[hit.seq] ?? '').length,
+      });
+    }
+    return out;
+  }, [chainTree, blockRows, body]);
 }

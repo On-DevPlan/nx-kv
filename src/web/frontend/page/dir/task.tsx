@@ -156,7 +156,7 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
     task, taskRow, topicKey, topic, groupAnchored, groupId,
     app, historyId,
   });
-  const { historyNode, isChainTip, latestChild, openLatestRound, chainApi } = chainState;
+  const { historyNode, isChainTip, latestChild, openLatestRound, chainApi, chainSettled } = chainState;
 
   const selMenuState = useSelMenu({ id });
   const { selMenu, lastSel, onEditorTextSel, closeSelMenu } = selMenuState;
@@ -172,8 +172,8 @@ export default function PagePanel({ dirKey, groupId, task, beside = false, tabId
   const articleRef = useRef<HTMLDivElement | null>(null);
   // 正文块索引（PM 内核挂载用：持久块 ID 回到编辑器 → 评论锚能精确命中）
   const blocks = useBodyBlocks({ task, topicKey });
-  // 原文里被评论的文字（反向标记）：虚线下划线 + 点击跳到那条评论
-  const anchorMarks = useAnchorMarks({ task, topicKey, body: doc?.body ?? '' });
+  // 原文里被评论的文字（反向标记）；链与块索引复用 useChain / useBodyBlocks 已拉的——同一条反馈链只拉一次（#413）。
+  const anchorMarks = useAnchorMarks({ task, topicKey, body: doc?.body ?? '', chain: chainApi, blocks, chainSettled });
   // 评论标记：块级由 PM 装饰接管；这里只挂视图态的历史兜底
   useEffect(() => {
     const root = articleRef.current;

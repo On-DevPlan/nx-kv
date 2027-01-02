@@ -18,6 +18,7 @@ import {
 import type { GoalCheckRecord } from '../../promptplug/plugins/goal-prompt.js';
 import { compose } from '../../promptplug/compose.js';
 import { buildPlugins } from '../../promptplug/factory.js';
+import { checkHookEvent, invokePromptPlugHook } from '../prompt-hook.js';
 import {
   clampDuration,
   durationLabel,
@@ -208,6 +209,8 @@ export async function checkGoalByKey(rawKey: unknown, { summary: rawSummary }: C
   // （timecheck-oncheck 段模板）实时渲染；设置页编辑该段模板后立即生效。
   // 自定义 prompt 作为 goal.check 进 seed（timecheck-oncheck 段的 if 分支输出）。
   if (payload && payload.hasGoal !== false && payload.goal) {
+    // prompt-plug-hook：插件按 ctx 决策路由，返回的 rt 进模板运行时变量域（失败/缺席 → {}）。
+    payload.rt = (await invokePromptPlugHook(checkHookEvent(payload))).rt;
     payload.promptRendered = await renderGoalChainPrompt(payload);
   }
   return payload;
@@ -221,6 +224,7 @@ async function renderGoalChainPrompt(payload: Record<string, any>): Promise<stri
   const seed = {
     task: payload.task || null,
     goal: { ...(payload.goal || {}), check: payload.promptRendered || '', statusLine: '' },
+    rt: payload.rt && typeof payload.rt === 'object' ? payload.rt : {},
   };
   try {
     return (await compose({ plugins: buildPlugins('check'), group: 'check', seed })).trim();
@@ -283,7 +287,7 @@ function applyGoalCheck(conn: any, row: any, parsed: { topicKey: string; seq: nu
   const totalChecks = goalsRepo.countChecks(Number(row.id), conn);
   // 每轮 check 同源渲染（任务 #87）：读任务**当下**的原文与附加要求，用与交付时同一套 ctx 重渲，
   // 占位符里的时间/任务永远是最新的；附加要求领取后动态改，下一轮 check 即生效。
-  const taskRow = conn.get('SELECT id, seq, body, ext FROM tasks WHERE id = :id', {
+  const taskRow = conn.get('SELECT id, seq, round, body, ext FROM tasks WHERE id = :id', {
     id: Number(row.task_id),
   });
   let extra = '';
@@ -317,8 +321,9 @@ function applyGoalCheck(conn: any, row: any, parsed: { topicKey: string; seq: nu
     ...result,
     prompt: promptTemplate, // 自定义模板原文（占位符保留；未自定义 = ''）
     promptRendered: renderCustomGoalPrompt(ctx, promptTemplate), // 自定义部分的实时渲染
-    task: { id: taskSeq, text: String((taskRow && taskRow.body) || '') },
+    task: { id: taskSeq, ...(taskRow && taskRow.round !== undefined ? { round: Number(taskRow.round) } : {}), text: String((taskRow && taskRow.body) || '') },
     goal: ctx.goal,
+    topicKey: parsed.topicKey,
     summary,
     checkedAt,
     startedAt: goal.startedAt,

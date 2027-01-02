@@ -2,10 +2,36 @@
 
 本文件对外可见的变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased] - 2027-01-01 CLI action 层：没带参数不直接拒绝 + 多词 help 主题
+## [Unreleased] - 2027-01-02 timecheck 路由（hook 总线 / rt / router 插件）
+
+### Added
+
+- **提示词运行时变量 `rt`**：模板变量域新增 seed 段 `rt`（与 `params` 一样按动态段放行，
+  `{{#each rt.routes}}` 的目标也放行）；三个 timecheck 段的 schema 声明
+  `rt.plugin / rt.prompt / rt.route.* / rt.data`，设置页「可用变量」自动出现。
+  没有插件 / 插件失败时 `rt = {}`，`{{#if rt.prompt}}` 走静态分支——**老模板零迁移**。
+- **prompt-plug-hook（hook 总线）**：`src/core/hook-bus.ts` 提供字符串键总线
+  （按 order 调 provider、第一个非空结果生效、单 provider 5s 超时、失败跳过）；
+  插件侧 provider 在 `src/modules/plugin/prompt-hook.ts`，claim / check / done 三处
+  渲染前调用（claim 预览零副作用不调）。ctx 带齐任务 / 目标 / check 历史 /
+  宿主采集的 git 证据，以及进程内只读句柄 `host.file / host.tree / host.gitSummary`
+  （CLI 也能用，不依赖 serve）；`hostBaseUrl` 仅在 serve 在跑时提供。
+- **`packages/plugin-router`（时间目标路由插件）**：repo 级路由节点 CRUD
+  （key / label / directive / prompt / forbid / kind / enabled，每仓库最多 50 个）；
+  库里没有节点时用内存出厂默认（读路径不写库），本仓库有行但全禁用 = 显式关闭不回落。
+  策略三选一：`rule`（连续自测 → 外部节点；过 30% 无提交 → 独立评审；其余轮转）、
+  `jev`（jevmodel.org `POST /v1/systemone` choice，取 probabilities 最大）、
+  `openai`（兼容 `/chat/completions`，只回节点 key）。Base URL / model / API Key /
+  超时在插件设置页配，决策流水存插件自有表，任务页 dock 可看。
+- 单测：`hook-bus`（注册/顺序/超时/失败）、`prompt-rt`（`rt` 放行与静态兜底）、
+  `router-nodes`（节点 CRUD / 生效规则 / 确定性路由）。
 
 ### Changed
 
+- `timecheck-oncheck` 出厂正文末尾新增「本轮路由」块（只有 `rt.prompt` 有值才出）。
+- seed 键保护名单加入 `rt`（`--param rt=...` 不能覆盖运行时变量）。
+- 模块依赖边基线：`claim→goals` 3→4、`localtask→goals` 8→9（都收敛在
+  `goals/prompt-hook.ts` 单文件出口）。
 - **多词 help 主题**：`help` 的 `topic` 改为尾部收参（rest），`nx-kv help localtask get`、
   `nx-kv localtask help get` 与 `nx-kv localtask get --help` 现在是**同一份**单条详情；
   只写组名（`help localtask` / `localtask help`）仍给该组骨架表。

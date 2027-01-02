@@ -5,9 +5,9 @@
 // goal.check 只装用户自定义 prompt（timegoal set/update --prompt），有值时整体替换。
 import { z } from 'zod';
 import { PromptPlugin, type TemplateText } from '../base.js';
-import { goalShape, taskShape } from './goal-shape.js';
+import { goalShape, rtShape, taskShape } from './goal-shape.js';
 
-const schema = z.strictObject({ goal: goalShape, task: taskShape });
+const schema = z.strictObject({ goal: goalShape, task: taskShape, rt: rtShape });
 
 // 出厂指令正文（#161）：完整写在段模板里——设置页所见即所得，编辑这里的正文
 // 对 get 交付与 timegoal check CLI 同时生效（CLI 的「本轮提示词」也走这条链渲染）。

@@ -2,7 +2,16 @@
 import { ModuleBase } from '../../runtime/types/module.js';
 import { zodActionsOf, type ZodBoundAction } from '../../runtime/action-decorator.js';
 import { container, type Container } from '../../runtime/container.js';
+import { registerHookProvider } from '../../core/hook-bus.js';
 import { ACTIONS } from './actions/_manifest.generated.js';
+import { invokePluginPromptHooks, type PromptHookInput } from './prompt-hook.js';
+
+// 插件宿主是 prompt-plug-hook 的 provider：业务模块只经 core hook-bus 触发，不 import 本模块。
+registerHookProvider({
+  id: 'plugins:prompt-plug-hook',
+  order: 100,
+  hooks: { 'prompt-plug-hook': (ctx) => invokePluginPromptHooks(ctx as PromptHookInput) },
+});
 
 export class PluginModule extends ModuleBase {
   override readonly id = 'plugin';

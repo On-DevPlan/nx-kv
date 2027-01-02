@@ -16,6 +16,7 @@ import { assembleDelivery, type AssembledDelivery } from './assemble.js';
 import { annotateTaskDelivery, attachTemplateCtx } from '../localtask/ops/attach.js';
 import { readGroupContext } from './groupctx.js';
 import { ensureTaskGoal, previewTaskGoal } from '../goals/taskgoal.js';
+import { claimHookEvent, invokePromptPlugHook } from '../goals/prompt-hook.js';
 import * as timegoal from '../goals/timegoal.js';
 
 export interface DeliveryOptions {
@@ -179,6 +180,19 @@ export async function buildTaskDelivery(
           statusLine: goalStatus || '',
         }
       : null;
+    // prompt-plug-hook（claim 阶段）：起表后问插件要 rt（预览零副作用不调）。
+    let rt: Record<string, unknown> = {};
+    if (!preview && taskGoalCtx && task) {
+      try {
+        rt = (
+          await invokePromptPlugHook(
+            claimHookEvent({ task, topicKey, cwd, goal: goalCtx, goalKey: taskGoalCtx.goalKey }),
+          )
+        ).rt;
+      } catch {
+        /* fail-open：hook 失败不影响交付 */
+      }
+    }
     const attach = att ? attachTemplateCtx(att.task.attachments).attach : null;
 
     // ext（队列余量）：同主题还有多少待领取任务 + 标题。现算（同主题一次读取）；
@@ -251,6 +265,7 @@ export async function buildTaskDelivery(
       getLoopEnabled,
       getLoopWaitMinutes,
       params,
+      rt,
       source: source || '',
       summary,
       cwd,

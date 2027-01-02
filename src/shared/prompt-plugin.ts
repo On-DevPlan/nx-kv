@@ -40,8 +40,11 @@ export interface TemplateText {
  * 来源 / 现状 / 名字 / 外部参数。**这不是「共享 ctx」**——它每段都有一份，只读。
  */
 export const SEED_SEGMENTS: readonly string[] = Object.freeze([
-  'task', 'cwd', 'goal', 'source', 'summary', 'name', 'params',
+  'task', 'cwd', 'goal', 'source', 'summary', 'name', 'params', 'rt',
 ]);
+
+/** 动态段：字段由运行时对象自由决定（不按全路径声明；{{params.k}} / {{rt.prompt}} 整段放行） */
+export const DYNAMIC_SEED_SEGMENTS: readonly string[] = Object.freeze(['params', 'rt']);
 
 /** 注册面：注册表 / compose / uiDescriptor 只认这一层。 */
 export interface AnyPromptPlugin {
@@ -167,7 +170,7 @@ export function undeclaredTemplateVars(
   allowedSegments: readonly string[],
   fieldKeys: readonly string[],
 ): string[] {
-  const dynamicSegments = new Set<string>(allowedSegments.filter((s) => s === 'params'));
+  const dynamicSegments = new Set<string>(allowedSegments.filter((s) => DYNAMIC_SEED_SEGMENTS.includes(s)));
   const fields = new Set(fieldKeys);
   const bad = new Set<string>();
   const check = (text: string): void => {
@@ -184,10 +187,11 @@ export function undeclaredTemplateVars(
       }
     }
   };
-  // 1. each 目标必须已声明
+  // 1. each 目标必须已声明（动态段按顶层段放行：{{#each rt.routes}}）
   for (const m of String(template || '').matchAll(/\{\{#each\s+([A-Za-z_$][\w$.]*)\s*\}\}/g)) {
     const target = m[1]!;
-    if (!fields.has(target) && !dynamicSegments.has(target)) bad.add(target);
+    if (fields.has(target) || dynamicSegments.has(target) || dynamicSegments.has(target.split('.')[0]!)) continue;
+    bad.add(target);
   }
   // 2. 剥掉 each 块（迭代剥最内层；each 不嵌套是现状模板的形态）后校验其余路径
   let rest = String(template || '');

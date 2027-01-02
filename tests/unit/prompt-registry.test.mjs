@@ -45,7 +45,7 @@ test('prompt.registry：按时机分组、链内按 order 升序、fields 由 sc
   assert.ok(context.fields.some((f) => f.key === 'repo.name'), 'fields 由 zod schema 派生');
   assert.ok(context.template.includes('{{repo.name}}'), 'template = 类里的内置模板正文');
   assert.deepEqual(
-    context.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params'].includes(s)),
+    context.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params', 'rt'].includes(s)),
     ['repo', 'group', 'refRepos', 'groups'],
     'varScope = seed ∪ 自己的 dataSchema 顶层',
   );
@@ -55,7 +55,7 @@ test('prompt.registry：按时机分组、链内按 order 升序、fields 由 sc
   assert.equal(oncheck.group, 'check');
   // goal 本来就是 seed 段（宿主传的），所以它不额外引入任何非 seed 段
   assert.deepEqual(
-    oncheck.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params'].includes(s)),
+    oncheck.varScope.filter((s) => !['task', 'cwd', 'goal', 'source', 'summary', 'name', 'params', 'rt'].includes(s)),
     [],
     '只消费 seed，不暴露别的段',
   );

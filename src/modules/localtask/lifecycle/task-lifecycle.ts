@@ -23,7 +23,7 @@ import { deriveFeedback } from './feedback.js';
  * （与其余系统段同一套 Handlebars 引擎与 ctx）。渲染失败退回 ''，调用方仍用内置 hint，
  * 门禁本身的业务结果不受模板影响。
  */
-function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; taskText: string; goalKey: string; st: any }): string {
+async function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; taskText: string; goalKey: string; st: any }): Promise<string> {
   try {
     const tpl = activeTemplateOf('timecheck-ondone');
     const goal = st.goal || {};
@@ -39,6 +39,13 @@ function renderDoneGuard({ taskId, taskText, goalKey, st }: { taskId: number; ta
     });
     // 只在这一条路径上置真：正常交付渲染时没有这个变量，timecheck-ondone 段整段省略
     ctx.goal.blocked = true;
+    // prompt-plug-hook（done 阶段）：插件返回的 rt 进模板运行时变量域；失败/缺席 → {}。
+    try {
+      const { doneHookEvent, invokePromptPlugHook } = await import('../../goals/prompt-hook.js');
+      ctx.rt = (await invokePromptPlugHook(doneHookEvent({ taskId, taskText, goalKey, state: st }))).rt;
+    } catch {
+      ctx.rt = {};
+    }
     return String(renderInstruction(tpl, ctx) || '').trim();
   } catch {
     return '';
@@ -145,7 +152,7 @@ export async function completeTask({ cwd: rawCwd, key: rawKey, id, summary: rawS
     const st = await taskGoalStateOf(key, want);
     if (st.hasGoal && !st.reached) {
       // timecheck-ondone 提示模板取不到就退回内置 hint，不挡业务结果。
-      const guard = renderDoneGuard({
+      const guard = await renderDoneGuard({
         taskId: want,
         taskText: task.text,
         goalKey: st.key,

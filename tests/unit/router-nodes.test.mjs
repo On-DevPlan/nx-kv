@@ -1,0 +1,192 @@
+// router 插件：节点 CRUD / 节点生效规则 / 确定性路由（不碰宿主库，用内存 sqlite）。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+
+const {
+  migrateStorage,
+  STORAGE_VERSION,
+} = await import('../../packages/plugin-router/src/server/storage.ts');
+const {
+  decisionNodes,
+  deleteNode,
+  listNodes,
+  MAX_NODES,
+  nodesForUi,
+  saveNode,
+  seedDefaultNodes,
+  DEFAULT_NODES,
+} = await import('../../packages/plugin-router/src/server/nodes.ts');
+const { ruleDecision } = await import('../../packages/plugin-router/src/server/route.ts');
+
+/** PluginDb 形状的内存实现（插件用 ? 占位 + 数组参数）。 */
+function memDb() {
+  const sqlite = new DatabaseSync(':memory:');
+  const argsOf = (params) => (Array.isArray(params) ? params : params === undefined ? [] : [params]);
+  return {
+    exec: (sql) => sqlite.exec(sql),
+    get: (sql, params) => sqlite.prepare(sql).get(...argsOf(params)),
+    all: (sql, params) => sqlite.prepare(sql).all(...argsOf(params)),
+    run: (sql, params) => sqlite.prepare(sql).run(...argsOf(params)),
+  };
+}
+
+function freshDb() {
+  const db = memDb();
+  migrateStorage(db, 0);
+  return db;
+}
+
+/** 造一条 check 事件（只填 ruleDecision 读的字段）。 */
+function eventOf({ summary = '', history = [], reached = false, elapsedSec = 60, durationSec = 3600, commits = 0, changed = 0 } = {}) {
+  return {
+    hook: 'prompt-plug-hook',
+    phase: 'check',
+    task: { id: 1, text: 't' },
+    goal: { key: 'task:t:1', durationSec, elapsedSec, remainingSec: Math.max(0, durationSec - elapsedSec), overtimeSec: 0, reached },
+    check: { summary, at: '', count: history.length + 1, history },
+    evidence: { head: commits ? 'abc1234' : '', commits: Array.from({ length: commits }, () => ({ sha: 'x', short: 'x', at: '', subject: 's' })), changedFiles: Array.from({ length: changed }, () => 'a.ts') },
+  };
+}
+
+test('migrateStorage：建表幂等，版本号推进', () => {
+  const db = memDb();
+  assert.equal(migrateStorage(db, 0), STORAGE_VERSION);
+  assert.equal(migrateStorage(db, STORAGE_VERSION), STORAGE_VERSION);
+  const tables = db.all("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'plugin_router%'").map((r) => r.name);
+  assert.deepEqual(tables.sort(), ['plugin_router_decisions', 'plugin_router_nodes', 'plugin_router_settings']);
+});
+
+test('decisionNodes：无库内节点 → 出厂默认（不写盘）', () => {
+  const db = freshDb();
+  const { nodes, source } = decisionNodes(db, 'r1');
+  assert.equal(source, 'default');
+  assert.equal(nodes.length, DEFAULT_NODES.length);
+  assert.equal(listNodes(db, 'r1').length, 0, '决策是读路径，不能往库里灌默认节点');
+});
+
+test('decisionNodes：本仓库节点优先，全局兜底，全禁用 = 显式关闭', () => {
+  const db = freshDb();
+  saveNode(db, '', { key: 'global_only', label: '全局', kind: 'external' });
+  assert.equal(decisionNodes(db, 'r2').source, 'global');
+  assert.deepEqual(decisionNodes(db, 'r2').nodes.map((n) => n.key), ['global_only']);
+
+  saveNode(db, 'r2', { key: 'own', label: '自己的', kind: 'internal' });
+  assert.equal(decisionNodes(db, 'r2').source, 'db');
+  assert.deepEqual(decisionNodes(db, 'r2').nodes.map((n) => n.key), ['own']);
+
+  const own = listNodes(db, 'r2')[0];
+  saveNode(db, 'r2', { id: own.id, key: 'own', label: '自己的', enabled: false });
+  const off = decisionNodes(db, 'r2');
+  assert.equal(off.nodes.length, 0, '有行但全禁用 = 用户显式关闭，不回落默认也不回落全局');
+});
+
+test('saveNode：key 校验 / 重复 key / 更新 / 删除', () => {
+  const db = freshDb();
+  assert.throws(() => saveNode(db, 'r', { key: 'Bad Key', label: 'x' }), /节点 key/);
+  assert.throws(() => saveNode(db, 'r', { key: 'ok', label: '' }), /名称/);
+
+  const a = saveNode(db, 'r', { key: 'a', label: 'A' });
+  assert.equal(a.id > 0, true);
+  assert.throws(() => saveNode(db, 'r', { key: 'a', label: 'A2' }), /已存在/);
+
+  const updated = saveNode(db, 'r', { id: a.id, key: 'a', label: 'A2', kind: 'consolidate', forbid: '禁A\n禁B' });
+  assert.equal(updated.label, 'A2');
+  assert.equal(updated.kind, 'consolidate');
+  assert.deepEqual(updated.forbid, ['禁A', '禁B']);
+
+  assert.equal(deleteNode(db, 'r', a.id), true);
+  assert.equal(deleteNode(db, 'r', a.id), false);
+  assert.equal(listNodes(db, 'r').length, 0);
+});
+
+test('nodesForUi：没有行时给默认占位；seedDefaultNodes 只补缺失', () => {
+  const db = freshDb();
+  assert.equal(nodesForUi(db, 'r').source, 'default');
+  const seeded = seedDefaultNodes(db, 'r');
+  assert.equal(seeded.added, DEFAULT_NODES.length);
+  assert.equal(nodesForUi(db, 'r').source, 'db');
+  assert.equal(seedDefaultNodes(db, 'r').added, 0, '第二次不重复补');
+
+  const first = listNodes(db, 'r')[0];
+  saveNode(db, 'r', { id: first.id, key: first.key, label: '用户改过' });
+  seedDefaultNodes(db, 'r');
+  assert.equal(listNodes(db, 'r').find((n) => n.key === first.key).label, '用户改过', '不覆盖用户改过的节点');
+});
+
+test('saveNode：节点数上限', () => {
+  const db = freshDb();
+  for (let i = 0; i < MAX_NODES; i += 1) saveNode(db, 'r', { key: `n${i}`, label: `N${i}` });
+  assert.throws(() => saveNode(db, 'r', { key: 'overflow', label: 'x' }), /最多/);
+});
+
+test('ruleDecision：最近两轮都在自测 → 强制切外部节点，且避开上一轮', () => {
+  const db = freshDb();
+  const nodes = decisionNodes(db, 'r').nodes;
+  const history = [
+    { at: '', elapsedSec: 60, remainingSec: 3540, overtimeSec: 0, reached: false, summary: '补了单测，tsc 全绿' },
+    { at: '', elapsedSec: 120, remainingSec: 3480, overtimeSec: 0, reached: false, summary: '又补了两个用例，eslint 全绿' },
+  ];
+  const d = ruleDecision(eventOf({ summary: 'smoke 回归全绿', history }), nodes, 'web_research');
+  const external = new Set(['web_research', 'browser_walkthrough', 'real_data_probe', 'independent_review']);
+  assert.equal(external.has(d.route), true);
+  assert.notEqual(d.route, 'web_research');
+  assert.match(d.prompt, /本轮路由/);
+  assert.match(d.prompt, /本轮禁止/);
+});
+
+test('ruleDecision：到点选收口节点；无提交且过半也走外部', () => {
+  const db = freshDb();
+  const nodes = decisionNodes(db, 'r').nodes;
+  const reached = ruleDecision(eventOf({ reached: true, elapsedSec: 3600 }), nodes, null);
+  assert.equal(reached.route, 'consolidate');
+
+  const noCommits = ruleDecision(eventOf({ summary: '实现完了', elapsedSec: 2000, durationSec: 3600 }), nodes, null);
+  assert.equal(noCommits.route, 'independent_review');
+
+  const withCommits = ruleDecision(eventOf({ summary: '实现完了', elapsedSec: 2000, durationSec: 3600, commits: 2, changed: 3 }), nodes, 'perf_bench');
+  assert.notEqual(withCommits.route, 'perf_bench', '轮转避开上一轮');
+});
+
+test('ruleDecision：节点全禁用 → null（不编造节点，尊重显式关闭）', () => {
+  const db = freshDb();
+  const nodes = decisionNodes(db, 'r').nodes;
+  const only = nodes.map((n) => ({ ...n, enabled: false }));
+  assert.equal(ruleDecision(eventOf({ summary: 'x' }), only, null), null);
+  assert.equal(ruleDecision(eventOf({ summary: 'x' }), [], null), null);
+});
+
+test('migrateStorage：v1（旧 settings 形状）→ v2 补列 + 建节点表', () => {
+  // 真实库的 router 插件在本次改动前就停在 v1：先手工建出 v1 的两张表，再按 fromVersion=1 迁移。
+  const db = memDb();
+  db.exec(
+    `CREATE TABLE plugin_router_settings (
+       id INTEGER PRIMARY KEY CHECK (id = 1),
+       model_url TEXT NOT NULL DEFAULT '',
+       timeout_ms INTEGER NOT NULL DEFAULT 3000,
+       updated_at INTEGER NOT NULL
+     )`,
+  );
+  db.exec(
+    `CREATE TABLE plugin_router_decisions (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, at INTEGER NOT NULL,
+       check_count INTEGER NOT NULL DEFAULT 0, route TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+       source TEXT NOT NULL DEFAULT 'rule', directive TEXT NOT NULL DEFAULT '', forbid TEXT NOT NULL DEFAULT '[]',
+       prompt TEXT NOT NULL DEFAULT '', evidence_head TEXT NOT NULL DEFAULT '', evidence_changed INTEGER NOT NULL DEFAULT 0
+     )`,
+  );
+  db.run("INSERT INTO plugin_router_settings (id, model_url, timeout_ms, updated_at) VALUES (1, 'http://old/endpoint', 2000, 1)");
+
+  assert.equal(migrateStorage(db, 1), STORAGE_VERSION);
+  const cols = db.all("SELECT name FROM pragma_table_info('plugin_router_settings')").map((r) => r.name);
+  for (const c of ['strategy', 'base_url', 'model', 'api_key']) assert.equal(cols.includes(c), true, `缺列 ${c}`);
+
+  // 旧的 model_url 回填到 base_url，其余走默认
+  const s = db.get('SELECT * FROM plugin_router_settings WHERE id = 1');
+  assert.equal(s.base_url, 'http://old/endpoint');
+  assert.equal(s.strategy, 'rule');
+  assert.equal(s.api_key, '');
+
+  saveNode(db, 'r', { key: 'after_migrate', label: '迁移后可写节点' });
+  assert.equal(listNodes(db, 'r').length, 1);
+});

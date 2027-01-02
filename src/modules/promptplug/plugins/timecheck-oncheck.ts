@@ -5,9 +5,9 @@
 // goal.goalKey（任务级 goal）；目录级目标只有 statusLine 一行。
 import { z } from 'zod';
 import { PromptPlugin, type TemplateText } from '../base.js';
-import { goalShape, taskShape } from './goal-shape.js';
+import { goalShape, rtShape, taskShape } from './goal-shape.js';
 
-const schema = z.strictObject({ goal: goalShape, task: taskShape });
+const schema = z.strictObject({ goal: goalShape, task: taskShape, rt: rtShape });
 
 const BUILTIN: TemplateText = {
   id: 'builtin',
@@ -47,6 +47,10 @@ const BUILTIN: TemplateText = {
 {{/if}}
 一直进行check 不要等待时间完成才done
 每轮检查：nx-kv timegoal check --task {{goal.goalKey}} --summary "<本轮具体产出与证据>"
+{{#if rt.prompt}}
+〔本轮路由{{#if rt.route.id}} · {{rt.route.id}}{{/if}}〕
+{{rt.prompt}}
+{{/if}}
 {{#if goal.extra}}
 附加要求（发布方）：
 {{goal.extra}}

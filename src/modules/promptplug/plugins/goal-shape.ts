@@ -53,3 +53,28 @@ export const taskShape = z
   .optional()
   .nullable()
   .describe('当前任务（seed，宿主传入）');
+
+/**
+ * rt 运行时变量（prompt-plug-hook 插件填）。缺席时为空对象 → 模板 `{{#if rt.prompt}}` 走静态分支。
+ * rt 是动态段（任意 rt.* 都放行）；这里声明的固定字段只是给设置页「可用变量」目录用。
+ */
+export const rtShape = z
+  .looseObject({
+    plugin: z.string().optional().describe('给出 rt 的插件 id（没有插件时为空）'),
+    prompt: z.string().optional().describe('插件动态生成的本轮提示词正文（prompt-plug-hook 返回）'),
+    route: z
+      .looseObject({
+        id: z.string().describe('路由 id（如 web_research / independent_review / consolidate）'),
+        reason: z.string().optional().describe('选这条路由的理由'),
+        directive: z.string().optional().describe('本轮唯一指令'),
+        forbid: z.array(z.string()).optional().describe('本轮禁止做的事'),
+        confidence: z.number().optional().describe('0~1 置信度'),
+      })
+      .optional()
+      .nullable()
+      .describe('插件给出的本轮路由决策'),
+    data: z.record(z.string(), z.unknown()).optional().describe('插件自定义扩展数据'),
+  })
+  .optional()
+  .nullable()
+  .describe('运行时变量对象（插件经 prompt-plug-hook 填充；缺席时为空 → 模板走静态分支）');

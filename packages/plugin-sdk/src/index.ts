@@ -257,6 +257,107 @@ export interface PluginToolbarAction {
   rpc: string;
 }
 
+/** prompt-plug-hook 的宿主只读句柄（进程内，不依赖 serve）。 */
+export interface PluginHookHost {
+  /** 读仓库内文件（只允许已登记 repo，路径限制在 repo 根内） */
+  file(path: string, opts?: { maxBytes?: number }): Promise<{
+    repoKey: string;
+    path: string;
+    size: number;
+    binary: boolean;
+    truncated: boolean;
+    content: string;
+  }>;
+  /** 列仓库内目录 */
+  tree(prefix?: string, opts?: { showHidden?: boolean }): Promise<{
+    repoKey: string;
+    repoName: string;
+    repoRoot: string;
+    path: string;
+    entries: Array<{ name: string; path: string; type: 'dir' | 'file'; size?: number }>;
+    truncated: boolean;
+  }>;
+  /** 一段时间内的 git 摘要（commits + 变更文件；非 git 仓库返回空） */
+  gitSummary(sinceMs?: number): Promise<{
+    head: string;
+    commits: Array<{ sha: string; short: string; at: string; subject: string }>;
+    changedFiles: string[];
+  }>;
+}
+
+export interface PromptHookTask {
+  id: number;
+  seq?: number;
+  round?: number;
+  text: string;
+  status?: string;
+  topicKey?: string;
+  cwd?: string;
+  repoKey?: string;
+  groupKey?: string;
+  boardKey?: string;
+  projectKey?: string;
+}
+
+export interface PromptHookGoal {
+  key: string;
+  durationSec: number;
+  startedAt: string;
+  deadline: string;
+  elapsedSec: number;
+  remainingSec: number;
+  overtimeSec: number;
+  reached: boolean;
+  archived?: boolean;
+  customPrompt?: string;
+}
+
+export interface PromptHookCheck {
+  summary: string;
+  at: string;
+  count: number;
+  sinceLastCheckSec?: number;
+  history: Array<{
+    at: string;
+    elapsedSec: number;
+    remainingSec: number;
+    overtimeSec: number;
+    reached: boolean;
+    summary: string;
+  }>;
+}
+
+export interface PromptHookEvidence {
+  head: string;
+  commits: Array<{ sha: string; short: string; at: string; subject: string }>;
+  changedFiles: string[];
+}
+
+/**
+ * prompt-plug-hook 的事件上下文：宿主在 timecheck / claim / done 时交给插件。
+ * 宿主与插件之间的形状契约；字段随宿主版本只增不改。
+ */
+export interface PromptHookEvent {
+  hook: 'prompt-plug-hook';
+  phase: 'claim' | 'check' | 'done';
+  task?: PromptHookTask | null;
+  goal?: PromptHookGoal | null;
+  check?: PromptHookCheck | null;
+  evidence?: PromptHookEvidence | null;
+  params?: Record<string, string>;
+  /** 进程内只读句柄：默认路径不依赖 HTTP（CLI 也能工作） */
+  host?: PluginHookHost;
+  /** 仅 serve 在跑时提供（可选逃生口，插件想走 HTTP 时用） */
+  hostBaseUrl?: string;
+}
+
+export interface PromptHookResult {
+  /** 直接进提示词模板的 rt 运行时变量域（模板用 {{rt.xxx}} 取） */
+  rt?: Record<string, unknown>;
+  /** 声明独占：后续 provider 不再调用 */
+  stop?: boolean;
+}
+
 export interface NxkvPlugin {
   id: string;
   version: string;
@@ -286,6 +387,11 @@ export interface NxkvPlugin {
    * 声明与具体页面无关（ctx 可能为空）；点击时宿主调用本条 rpc 指定的插件方法。
    */
   toolbar?(ctx: PluginContext): Promise<PluginToolbarAction[]> | PluginToolbarAction[];
+  /**
+   * 第四生命周期点 prompt-plug-hook：时间目标流程（claim / check / done）的提示词/provider。
+   * 宿主在渲染提示词前调用（带超时）；返回 `{ rt }` 进模板运行时变量域，返回 null/空跳过。
+   */
+  promptHook?(ctx: PluginContext, event: PromptHookEvent): Promise<PromptHookResult | null | undefined> | PromptHookResult | null | undefined;
   /**
    * @deprecated 新建任务即真实实体，不再有草稿键迁移。宿主保留调用点仅为兼容旧插件。
    */

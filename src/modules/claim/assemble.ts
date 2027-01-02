@@ -30,7 +30,7 @@ export const DELIVERY_SEGMENTS: SegmentMeta[] = [
 
 // 平面扩展的**内建键保护名单**：外部参数（--param k=v）顶层直达 {{k}}，
 // 但不许覆盖 seed 的内建键（ctx 形状是插件 dataSchema 白名单的前提）。
-const SEED_PROTECTED_KEYS = ['task', 'rounds', 'goal', 'cwd', 'source', 'summary', 'name', 'repo', 'group', 'refRepos', 'groups'];
+const SEED_PROTECTED_KEYS = ['task', 'rounds', 'goal', 'cwd', 'source', 'summary', 'name', 'repo', 'group', 'refRepos', 'groups', 'rt'];
 
 /** 外部参数 → 平面扩展表（{{k}} 顶层直达；内建键被保护不被覆盖；{{params.k}} 永远可用）。 */
 export function flatParamsOf(params?: Record<string, string>): Record<string, unknown> {
@@ -79,6 +79,8 @@ export interface DeliveryHostData {
   getLoopWaitMinutes?: number;
   /** 外部参数（--param k=v 解析产物）：{{params.k}} + 平面扩展 {{k}} */
   params?: Record<string, string>;
+  /** 运行时变量对象（prompt-plug-hook 插件给；模板用 {{rt.xxx}} 取；缺省 {}） */
+  rt?: Record<string, unknown>;
   /** seed 原样透传的上下文键（保持 unknown：宿主传什么 seed 就是什么） */
   source?: unknown;
   summary?: unknown;
@@ -163,6 +165,7 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
     getLoopEnabled = false,
     getLoopWaitMinutes = 0,
     params,
+    rt,
     trace,
   } = host;
   const renderWarnings: RenderWarning[] = [];
@@ -185,6 +188,7 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
     cwd: host.cwd || '',
     name: host.name || '',
     params: { ...(params || {}) },
+    rt: rt && typeof rt === 'object' ? rt : {},
     ...flat,
   };
 

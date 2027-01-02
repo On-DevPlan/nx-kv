@@ -582,5 +582,18 @@ export async function pluginEnabled(pluginId: string): Promise<boolean> {
   return stateOf(pluginId) ?? !!plugin.defaultEnabled;
 }
 
+/** hook 分发用：启用且激活成功的插件 + 已建好的上下文（顺序由调用方按 order 排） */
+export async function activePluginsForHook(ctx: PretaskContext = {}): Promise<Array<{ plugin: NxkvPlugin; ctx: PluginContext }>> {
+  ensureDbScope();
+  const loaded = await loadPlugins();
+  const states = stateMap();
+  const out: Array<{ plugin: NxkvPlugin; ctx: PluginContext }> = [];
+  for (const l of loaded) {
+    if (!l.plugin || !isEnabled(l.plugin, states) || (await ensureActivated(l))) continue;
+    out.push({ plugin: l.plugin, ctx: contextOf(l.plugin, ctx) });
+  }
+  return out;
+}
+
 export { loadPlugins } from './registry.js';
 export type { LoadedPlugin } from './registry.js';

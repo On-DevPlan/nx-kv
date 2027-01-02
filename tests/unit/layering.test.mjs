@@ -166,7 +166,9 @@ test('后端模块目录里不允许出现 .jsx/.tsx（视图归前端）', () =
 const EDGE_BASELINE = {
   'repos→docs': 19,
   'claim→localtask': 9,
-  'localtask→goals': 8,
+  // prompt-plug-hook（done 门禁）：渲染 timecheck-ondone 前经 goals/prompt-hook 问插件要 rt。
+  // 收敛在 goals/prompt-hook.ts 单文件出口（只 import core/hook-bus）。
+  'localtask→goals': 9,
   'claim→promptplug': 5,
   // gettask（第二生命周期点）：交付组装要按一条确定任务向插件取区块。
   // claim 只调用 plugin/gettask 的门面（取数 + 降级都在那边），模板/拼链仍在 promptplug。
@@ -176,7 +178,8 @@ const EDGE_BASELINE = {
   'plugin→promptplug': 1,
   'goals→localtask': 5,
   'goals→promptplug': 4,
-  'claim→goals': 3,
+  // prompt-plug-hook（claim）：起表后问插件要 rt（进交付 seed）。收敛在 goals/prompt-hook.ts。
+  'claim→goals': 4,
   // #184：localtask 挂参考仓库附件要读仓库元数据（key/type/path）——
   // 评审通过：这是「附件挂仓库」的必需依赖，不是顺手 import。
   'localtask→repos': 4,

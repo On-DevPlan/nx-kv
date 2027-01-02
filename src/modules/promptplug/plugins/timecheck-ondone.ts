@@ -4,9 +4,9 @@
 // 条件渲染（goal.blocked）——时间没到才输出，到了就整段消失。
 import { z } from 'zod';
 import { PromptPlugin, type TemplateText } from '../base.js';
-import { goalShape, taskShape } from './goal-shape.js';
+import { goalShape, rtShape, taskShape } from './goal-shape.js';
 
-const schema = z.strictObject({ goal: goalShape, task: taskShape });
+const schema = z.strictObject({ goal: goalShape, task: taskShape, rt: rtShape });
 
 const BUILTIN: TemplateText = {
   id: 'builtin',

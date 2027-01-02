@@ -23,7 +23,7 @@ interface ProbeResult {
   error: string;
 }
 
-const DEFAULTS: Settings = { strategy: 'rule', baseUrl: '', model: '', timeoutMs: 3000, apiKeySet: false };
+const DEFAULTS: Settings = { strategy: 'rule', baseUrl: '', model: '', timeoutMs: 8000, apiKeySet: false };
 
 const STRATEGIES: Array<{ id: string; label: string; hint: string; baseUrl: string; model: string }> = [
   {
@@ -58,7 +58,7 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [timeoutMs, setTimeoutMs] = useState('3000');
+  const [timeoutMs, setTimeoutMs] = useState('8000');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [probing, setProbing] = useState(false);
@@ -72,7 +72,7 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
     setStrategy(next.strategy || 'rule');
     setBaseUrl(next.baseUrl || '');
     setModel(next.model || '');
-    setTimeoutMs(String(next.timeoutMs || 3000));
+    setTimeoutMs(String(next.timeoutMs || 8000));
     setApiKey('');
     setProbe(null);
   };
@@ -215,13 +215,13 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
               <label className="pr-field">
                 <span>
                   超时（毫秒）
-                  <InfoDot tip="300 ~ 4000；hook 总线单 provider 预算 5s，模型更慢会被掐掉、整段路由丢失" label="超时说明" />
+                  <InfoDot tip="300 ~ 15000；默认 8000（与 nx-sk 的 Jev 默认一致；真机 jev-latest 1.4~6.9s）。超过它本轮路由会被放弃、回落规则。" label="超时说明" />
                 </span>
                 <input
                   className="pr-input"
                   type="number"
                   min={300}
-                  max={4000}
+                  max={15000}
                   value={timeoutMs}
                   onChange={(e) => { setTimeoutMs(e.target.value); touchProbe(); }}
                 />
@@ -255,7 +255,11 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
           </div>
           {probe && (
             <div className={probe.ok ? 'pr-ok pr-probe' : 'pr-err pr-probe'}>
-              {probe.ok ? `模型连通 ✓ ${probe.latencyMs}ms` : `模型不通：${probe.error || '未知错误'}`}
+              {probe.ok
+                ? `模型连通 ✓ ${probe.latencyMs}ms${
+                    probe.latencyMs > Number(timeoutMs) ? `（超过路由超时 ${timeoutMs}ms，实际路由会被掐断）` : ''
+                  }`
+                : `模型不通：${probe.error || '未知错误'}`}
             </div>
           )}
           <div className="pr-meta-line">

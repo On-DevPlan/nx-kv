@@ -363,8 +363,16 @@ test('probeModel：jev / openai 连通性（本地 mock http，不碰真实服�
           res.end(JSON.stringify({ error: 'bad key' }));
           return;
         }
+        // 真机口径：choice 题至少要 2 个 criteria 选项，否则 422。
+        const reqJson = JSON.parse(body || '{}');
+        const crit = reqJson?.questions?.ping?.criteria || {};
+        if (Object.keys(crit).length < 2) {
+          res.writeHead(422, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ error: { message: 'Choice question needs criteria with at least 2 options.' } }));
+          return;
+        }
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ answers: { ping: { probabilities: { ok: 1 } } } }));
+        res.end(JSON.stringify({ answers: { ping: { probabilities: { ok: 0.95, err: 0.05 } } } }));
         return;
       }
       if (req.url === '/chat/completions') {
@@ -384,6 +392,10 @@ test('probeModel：jev / openai 连通性（本地 mock http，不碰真实服�
     assert.equal(jevOk.ok, true, JSON.stringify(jevOk));
     assert.ok(jevOk.latencyMs >= 0);
     assert.ok(seen[0].body.includes('jev-small'), 'jev 默认模型进请求体');
+    assert.ok(
+      Object.keys(JSON.parse(seen[0].body).questions.ping.criteria).length >= 2,
+      'jev choice 题至少 2 个 criteria（1 个会被 422）',
+    );
     const badKey = await probeModel({ strategy: 'jev', baseUrl: base, model: 'm', apiKey: 'nope', timeoutMs: 1500 });
     assert.equal(badKey.ok, false);
     assert.match(badKey.error, /http 401/);

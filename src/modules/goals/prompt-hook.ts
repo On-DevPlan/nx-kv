@@ -12,7 +12,10 @@ export interface PromptHookOutcome {
 
 export async function invokePromptPlugHook(event: Record<string, unknown>): Promise<PromptHookOutcome> {
   try {
+    // 路由插件要调外部模型（Jev 真机 1.4~6.9s，nx-sk 默认超时 8s）：总线预算必须大于插件
+    // 自己配的超时（上限 15s），否则模型算完结果也被总线丢掉；预算 20s 兜底。
     const res = await invokeHook<{ pluginId?: string; rt?: Record<string, unknown> }>('prompt-plug-hook', event, {
+      timeoutMs: 20000,
       onError: (id, err) =>
         console.warn(`[hook] prompt-plug-hook provider ${id} 失败: ${String((err as Error)?.message || err)}`),
     });

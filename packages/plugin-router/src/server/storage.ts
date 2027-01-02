@@ -31,7 +31,8 @@ export const DEFAULT_SETTINGS: RouterSettings = {
   baseUrl: '',
   model: '',
   apiKey: '',
-  timeoutMs: 3000,
+  // 与 nx-sk 的 Jev 默认超时对齐（8000ms）：真机 jev-latest 一次 1.4~6.9s，3s 经常被掐。
+  timeoutMs: 8000,
 };
 
 export interface RouterDecisionRow {
@@ -205,9 +206,10 @@ export function mergeSettings(cur: RouterSettings, patch: SettingsPatch): Router
   const model = patch.model === undefined ? cur.model : String(patch.model || '').trim().slice(0, 120);
   const apiKey = patch.apiKey === undefined ? cur.apiKey : String(patch.apiKey || '').trim().slice(0, 400);
   const rawTimeout = patch.timeoutMs === undefined ? cur.timeoutMs : Number(patch.timeoutMs);
-  // 上限 4000：hook 总线的单 provider 预算是 5s——模型更慢时会被总线掐掉、整段 rt 丢失。
+  // 上限 15000：prompt-plug-hook 的总线预算已放到 20s（npm/goals prompt-hook），插件自己的
+  // 超时不超过它就不会被总线提前掐掉；真机 jev-latest 1.4~6.9s，默认 8000 与 nx-sk 一致。
   const timeoutMs = Number.isFinite(rawTimeout)
-    ? Math.min(Math.max(Math.floor(rawTimeout), 300), 4000)
+    ? Math.min(Math.max(Math.floor(rawTimeout), 300), 15000)
     : DEFAULT_SETTINGS.timeoutMs;
   return { strategy, baseUrl, model, apiKey, timeoutMs };
 }

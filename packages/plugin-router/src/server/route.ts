@@ -287,6 +287,8 @@ export async function probeModel(settings: RouterSettings): Promise<ModelProbeRe
     return { ok: false, latencyMs: 0, error: '当前是规则策略（不调模型），切到 Jev / OpenAI 后再测' };
   }
   const t0 = Date.now();
+  // 探测比路由超时更宽松（至少 15s、比配置超时再宽 5s，上限 20s）：慢模型也能测出来，但不无限挂着。
+  const probeTimeoutMs = Math.min(Math.max(settings.timeoutMs + 5000, 15000), 20000);
   try {
     if (settings.strategy === 'jev') {
       if (!settings.apiKey) return { ok: false, latencyMs: 0, error: 'missing apiKey（jev 策略需要 key）' };
@@ -298,9 +300,10 @@ export async function probeModel(settings: RouterSettings): Promise<ModelProbeRe
         body: JSON.stringify({
           state: '连通性测试：确认模型接口能正常返回。',
           model,
-          questions: { ping: { type: 'choice', instructions: '只回 ok', criteria: { ok: '接口正常' } } },
+          // systemOne 的 choice 题至少要 2 个候选，只给 1 个会被 422 拒（真机实测）。
+          questions: { ping: { type: 'choice', instructions: '选 ok', criteria: { ok: '接口正常', err: '接口异常' } } },
         }),
-        signal: AbortSignal.timeout(settings.timeoutMs),
+        signal: AbortSignal.timeout(probeTimeoutMs),
       });
       const text = await res.text().catch(() => '');
       const latencyMs = Date.now() - t0;
@@ -323,7 +326,7 @@ export async function probeModel(settings: RouterSettings): Promise<ModelProbeRe
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {}) },
       body: JSON.stringify({ model, temperature: 0, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }] }),
-      signal: AbortSignal.timeout(settings.timeoutMs),
+      signal: AbortSignal.timeout(probeTimeoutMs),
     });
     const text = await res.text().catch(() => '');
     const latencyMs = Date.now() - t0;

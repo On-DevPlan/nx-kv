@@ -99,6 +99,14 @@
   全部命中（⑤轮转 / ③换外部 / ②连续自测 / ④无提交→独立评审 / ①到点→收口），
   每轮带完整 `promptRendered`、route/reason、`rt.prompt`、`context_json`、`outcome_json`。
 
+### Fixed（#320）
+
+- **CI 上 `hook-bus` 三个用例连环失败**（`超时 → 跳过该 provider 走兜底` 及其后两条）：
+  `withTimeout` 的超时计时器调了 `timer.unref()`。provider 返回 pending promise 时不占句柄，
+  Linux 上进程会先于超时退出，node:test 判「Promise resolution is still pending but the event loop
+  has already resolved」并取消后续子测试。超时是兜底语义，计时器必须自己撑住事件循环——
+  去掉 `unref()` 并加 `settled` 守卫防重复结算。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

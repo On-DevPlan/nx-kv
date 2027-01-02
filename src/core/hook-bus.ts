@@ -46,14 +46,26 @@ export function listHookProviders(): HookProvider[] {
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   if (!Number.isFinite(ms) || ms <= 0) return promise;
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`hook timeout after ${ms}ms`)), ms);
-    timer.unref?.();
+    // **不能 unref**：超时是兜底语义，它必须自己把事件循环撑到点。
+    // provider 返回的 pending promise 在 Linux 上不占句柄，计时器一 unref，
+    // 进程会先于超时退出（CI 上表现为「Promise resolution is still pending but
+    // the event loop has already resolved」）。
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`hook timeout after ${ms}ms`));
+    }, ms);
     promise.then(
       (v) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         resolve(v);
       },
       (e) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         reject(e);
       },

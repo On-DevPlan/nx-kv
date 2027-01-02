@@ -143,7 +143,7 @@ export default function RouterDockPanel({ api }: { api: PluginClientApi }) {
           repoKey={repoKey}
           compact
           title="本仓库路由节点"
-          hint="本任务每轮从这些节点里选一个。本仓库没有自己的节点时用全局节点；节点全禁用 = 显式关闭路由。"
+          hint="本任务每轮从这些节点里选一个。本仓库没有自己的节点时用全局节点；全部停用 = 关闭路由（本轮不注入指令）。"
         />
       </details>
     </div>

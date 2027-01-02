@@ -180,7 +180,7 @@ export function deleteNode(db: PluginDb, repoKey: string, id: number): boolean {
   return true;
 }
 
-/** 出厂默认节点（只在库里没有行时作为占位；「铺开默认节点」才写库）。 */
+/** 出厂默认节点（只在库里没有行时作为占位；nodesSeed 或首次编辑/切换启用时才写库）。 */
 export const DEFAULT_NODES: ReadonlyArray<Omit<RouterNode, 'id' | 'repoKey' | 'position'>> = [
   {
     key: 'web_research',

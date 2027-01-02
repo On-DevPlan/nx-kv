@@ -81,6 +81,17 @@
   在 `build.rolldownOptions.checks` 里关掉 `pluginTimings`。
 - 浏览器回归：doc / refs / repos 页正常加载，零 console 错误（`.tool/present/318/`）。
 
+### Changed（#319）
+
+- **路由节点改成逐行启用开关**：去掉「铺开默认节点」按钮（它只是把内存里的 7 个出厂默认写进库，
+  名字不表意）。现在点某行开关 = 默认先落库 + 翻转该行 `enabled`；停用行降权且不参与本轮决策。
+  某仓库有行但全停用仍等于「显式关闭路由」；行全删光回落到内存默认。
+- **新增/编辑节点的表单紧贴按钮组**（原来落在整张表下面，按钮到编辑框隔 80px）；
+  顺带修 `.pr-meta-line` 的 `word-break: break-all` 把 `consolidate` 劈成 `consolid/ate`。
+- 证据：`.tool/present/319/router-rule-demo.log` —— 隔离环境跑 6 轮 check，五条规则分支
+  全部命中（⑤轮转 / ③换外部 / ②连续自测 / ④无提交→独立评审 / ①到点→收口），
+  每轮带完整 `promptRendered`、route/reason、`rt.prompt`、`context_json`、`outcome_json`。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

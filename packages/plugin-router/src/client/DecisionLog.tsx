@@ -150,7 +150,7 @@ export function DecisionLog({ api, repoKey = '' }: { api: PluginClientApi; repoK
                   任务 #{r.taskId} · check #{r.checkCount} · {SOURCE_LABEL[r.source] || r.source}
                   {r.strategy && r.strategy !== r.source ? `（策略 ${r.strategy}）` : ''} · {fmtTime(r.at)}
                   {r.latencyMs > 0 ? ` · ${r.latencyMs}ms` : ''}
-                  {r.repoKey ? ` · ${r.repoKey}` : ''}
+                  {r.repoKey ? ` · 仓库 ${r.repoKey}` : ''}
                 </span>
                 {outcome && (
                   <span className={`pr-badge ${outcome.progressed ? 'pr-badge-ok' : 'pr-badge-warn'}`}>

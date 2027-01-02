@@ -167,9 +167,11 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
             {msg && <span className="pr-ok">{msg}</span>}
           </div>
           <div className="pr-meta-line">
-            当前：{hinted?.label} · {settings.baseUrl || hinted?.baseUrl || '（默认地址）'} ·{' '}
-            {settings.model || hinted?.model || '（默认模型）'} · key {settings.apiKeySet ? '已设' : '未设'} · 超时{' '}
-            {settings.timeoutMs}ms
+            {strategy === 'rule'
+              ? `当前：${hinted?.label} · 不调模型（地址 / key / 超时只在 jev / openai 策略下生效）`
+              : `当前：${hinted?.label} · ${settings.baseUrl || hinted?.baseUrl || '（默认地址）'} · ${
+                  settings.model || hinted?.model || '（默认模型）'
+                } · key ${settings.apiKeySet ? '已设' : '未设'} · 超时 ${settings.timeoutMs}ms`}
           </div>
         </div>
       )}
@@ -178,7 +180,7 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
         api={api}
         repoKey=""
         title="全局路由节点"
-        hint="所有仓库共用的兜底节点（某仓库自己没有节点时用它）。kind 决定规则策略怎么调度：连续自测会被切到「外部证据」类。"
+        hint="所有仓库共用的兜底节点（某仓库自己没有节点时用它）。「性质」决定规则策略怎么调度：连续自测会被切到「外部证据」类；全部停用 = 关闭路由（本轮不注入指令）。"
       />
 
       <DecisionLog api={api} />

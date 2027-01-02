@@ -1,7 +1,10 @@
 // 路由节点管理器：一处实现，任务页 dock（repo 级）与设置页（全局，repoKey=''）共用。
 //
-// 节点就是「一种本轮可以做的推进路线」：key 进 rt.route.id，directive/prompt 进本轮提示词，
+// 节点 = 「一种本轮可以做的推进路线」：key 进 rt.route.id，directive/prompt 进本轮提示词，
 // forbid 是本轮禁止项，kind 决定规则策略怎么用它（external / internal / consolidate）。
+//
+// 出厂默认只在内存里（读路径不写库）；用户第一次编辑或切换启用时，默认节点才一起落库
+// ——没有单独的「写入默认」按钮：编辑或切换启用任意一行时，默认会一起落库。
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 
@@ -28,6 +31,8 @@ const KINDS: Array<{ id: string; label: string; hint: string }> = [
 
 interface Draft {
   id?: number;
+  /** 只有「新增节点」为真；编辑已有行（含内存里的出厂默认）时 key 不可改。 */
+  isNew?: boolean;
   key: string;
   label: string;
   description: string;
@@ -39,6 +44,7 @@ interface Draft {
 }
 
 const EMPTY: Draft = {
+  isNew: true,
   key: '',
   label: '',
   description: '',
@@ -52,6 +58,7 @@ const EMPTY: Draft = {
 function draftOf(node: RouterNode): Draft {
   return {
     id: node.id,
+    isNew: false,
     key: node.key,
     label: node.label,
     description: node.description,
@@ -108,17 +115,22 @@ export function NodeManager({
     setError('');
     setMsg('');
     try {
-      // 首次写入前先把出厂默认落库：库里一有行，UI 与决策都只认库内行——
-      // 不补这一步，「新增一个节点」会把内存里的 7 个默认静默替换掉。
+      // 内存里的出厂默认还没落库：先落库，再按 key 认回行 id——
+      // 不认回的话，「编辑某个默认节点」会走新增分支撞上同 key（key 已存在）。
+      let id = draft.id;
       let seededCount = 0;
-      if (!draft.id && source === 'default') {
+      if (source === 'default') {
         const seeded = await api.rpc<{ added?: number }>('nodesSeed', { repoKey });
         seededCount = Number(seeded?.added) || 0;
+        if (!id) {
+          const res = await api.rpc<{ nodes?: RouterNode[] }>('nodesList', { repoKey });
+          id = (res?.nodes || []).find((x) => x.key === draft.key)?.id;
+        }
       }
       await api.rpc('nodesSave', {
         repoKey,
         node: {
-          ...(draft.id ? { id: draft.id } : {}),
+          ...(id ? { id } : {}),
           key: draft.key,
           label: draft.label,
           description: draft.description,
@@ -129,7 +141,7 @@ export function NodeManager({
           enabled: draft.enabled,
         },
       });
-      setMsg(seededCount ? `已保存（同时把 ${seededCount} 个出厂默认节点写入本库，可删除）` : '已保存');
+      setMsg(seededCount ? `已保存（${seededCount} 个出厂默认节点一并写入本库，可停用或删除）` : '已保存');
       setDraft(null);
       await load();
     } catch (e) {
@@ -150,33 +162,55 @@ export function NodeManager({
     setBusy(false);
   };
 
-  const seed = async () => {
+  /** 启用 / 停用一行；内存里的出厂默认先落库再翻（一次点击完成）。 */
+  const toggle = async (node: RouterNode) => {
     setBusy(true);
     setError('');
+    setMsg('');
     try {
-      const res = await api.rpc<{ added?: number; nodes?: RouterNode[] }>('nodesSeed', { repoKey });
-      setMsg(`已铺开 ${Number(res?.added) || 0} 个默认节点`);
-      setNodes(Array.isArray(res?.nodes) ? res.nodes : []);
-      setSource('db');
+      let id = node.id;
+      if (id <= 0) {
+        const seeded = await api.rpc<{ added?: number }>('nodesSeed', { repoKey });
+        const res = await api.rpc<{ nodes?: RouterNode[] }>('nodesList', { repoKey });
+        const hit = (res?.nodes || []).find((x) => x.key === node.key);
+        if (!hit || hit.id <= 0) throw new Error(`出厂默认落库后找不到节点 ${node.key}`);
+        id = hit.id;
+        if (Number(seeded?.added)) setMsg(`已把 ${Number(seeded?.added)} 个出厂默认节点写入本库`);
+      }
+      await api.rpc('nodesSave', {
+        repoKey,
+        node: {
+          id,
+          key: node.key,
+          label: node.label,
+          description: node.description,
+          directive: node.directive,
+          prompt: node.prompt,
+          forbid: node.forbid,
+          kind: node.kind,
+          enabled: !node.enabled,
+        },
+      });
+      await load();
     } catch (e) {
       setError(String((e as Error)?.message || e));
     }
     setBusy(false);
   };
 
+  // 性质说明做成独立一行（放进网格会撑高那一列，把整行输入框顶歪）。
+  const kindHint = KINDS.find((k) => k.id === (draft?.kind || 'auto'))?.hint || '';
+
   return (
     <div className="pr-nodes">
       <div className="pr-nodes-head">
         <div>
-          <div className="pr-section-title">{title}</div>
+          {title ? <div className="pr-section-title">{title}</div> : null}
           <div className="pr-sub">{hint}</div>
         </div>
         <div className="pr-actions">
           <button className="pr-btn" onClick={() => setDraft({ ...EMPTY })} disabled={busy}>
             新增节点
-          </button>
-          <button className="pr-btn pr-btn-ghost" onClick={() => void seed()} disabled={busy}>
-            铺开默认节点
           </button>
           <button className="pr-btn pr-btn-ghost" onClick={() => void load()} disabled={busy || loading}>
             刷新
@@ -186,63 +220,32 @@ export function NodeManager({
 
       {error && <div className="pr-err">{error}</div>}
       {msg && <div className="pr-ok">{msg}</div>}
-      {source === 'default' && !loading && (
-        <div className="pr-hint">
-          当前用的是出厂默认节点（只在内存里，不落库）。要改就「铺开默认节点」把它们写进{repoKey ? '本仓库' : '全局节点'}，或直接新增自己的节点。
-        </div>
-      )}
-
-      {loading ? (
-        <div className="pr-empty">加载中…</div>
-      ) : nodes.length === 0 ? (
-        <div className="pr-empty">还没有节点——新增一个，或铺开默认节点。</div>
-      ) : (
-        <table className={`pr-table pr-node-table${compact ? ' pr-table-compact' : ''}`}>
-          <thead>
-            <tr>
-              <th>key</th>
-              <th>名称</th>
-              <th>性质</th>
-              <th>启用</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {nodes.map((n) => (
-              <tr key={`${n.repoKey}:${n.id}:${n.key}`}>
-                <td className="pr-code">{n.key}</td>
-                <td>
-                  <div>{n.label}</div>
-                  <div className={`pr-meta${compact ? ' pr-meta-1line' : ''}`}>{n.description || '（无说明）'}</div>
-                </td>
-                <td>{KINDS.find((k) => k.id === (n.kind || 'auto'))?.label || n.kind}</td>
-                <td>{n.enabled ? '是' : '否'}</td>
-                <td className="pr-row-actions">
-                  <button className="pr-link" onClick={() => setDraft(draftOf(n))}>
-                    编辑
-                  </button>
-                  {n.id > 0 && (
-                    <button className="pr-link pr-danger" onClick={() => void remove(n)} disabled={busy}>
-                      删除
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
+      {/* 编辑器紧跟按钮（不再落到整张表下面） */}
       {draft && (
         <div className="pr-editor">
-          <div className="pr-section-title">{draft.id ? `编辑节点：${draft.key}` : '新增节点'}</div>
+          <div className="pr-editor-head">
+            <div className="pr-section-title">{draft.id ? `编辑节点：${draft.key}` : '新增节点'}</div>
+            <div className="pr-enabled">
+              <span>启用</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.enabled}
+                className={`pr-switch${draft.enabled ? ' is-on' : ''}`}
+                title={draft.enabled ? '保存后参与路由' : '保存后不参与路由'}
+                onClick={() => setDraft({ ...draft, enabled: !draft.enabled })}
+              >
+                <span className="pr-switch-dot" />
+              </button>
+            </div>
+          </div>
           <div className="pr-grid">
             <label className="pr-field">
               <span>key（进 rt.route.id；小写字母/数字/_/-）</span>
               <input
                 className="pr-input"
                 value={draft.key}
-                disabled={!!draft.id}
+                disabled={!draft.isNew}
                 onChange={(e) => setDraft({ ...draft, key: e.target.value })}
               />
             </label>
@@ -259,15 +262,9 @@ export function NodeManager({
                   </option>
                 ))}
               </select>
-              {KINDS.find((k) => k.id === draft.kind)?.hint && (
-                <span className="pr-meta-line">{KINDS.find((k) => k.id === draft.kind)?.hint}</span>
-              )}
-            </label>
-            <label className="pr-field pr-check">
-              <span>启用</span>
-              <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
             </label>
           </div>
+          {kindHint && <div className="pr-meta-line">{kindHint}</div>}
           <label className="pr-field">
             <span>一句话说明（给模型决策看）</span>
             <input
@@ -312,6 +309,66 @@ export function NodeManager({
             </button>
           </div>
         </div>
+      )}
+
+      {source === 'default' && !loading && (
+        <div className="pr-hint">
+          当前用的是出厂默认节点（只在内存里，不落库）。编辑或切换启用任意一行时，这些默认会一起写进
+          {repoKey ? '本仓库' : '全局'}节点（之后可停用 / 删除）。
+        </div>
+      )}
+
+      {loading ? (
+        <div className="pr-empty">加载中…</div>
+      ) : nodes.length === 0 ? (
+        <div className="pr-empty">还没有节点——新增一个，或把出厂默认写进本仓库（切换任意默认行的启用即可）。</div>
+      ) : (
+        <table className={`pr-table pr-node-table${compact ? ' pr-table-compact' : ''}`}>
+          <thead>
+            <tr>
+              <th>key</th>
+              <th>名称</th>
+              <th>性质</th>
+              <th className="pr-col-toggle">启用</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {nodes.map((n) => (
+              <tr key={`${n.repoKey}:${n.id}:${n.key}`} className={n.enabled ? '' : 'is-off'}>
+                <td className="pr-code">{n.key}</td>
+                <td>
+                  <div>{n.label}</div>
+                  <div className={`pr-meta${compact ? ' pr-meta-1line' : ''}`}>{n.description || '（无说明）'}</div>
+                </td>
+                <td>{KINDS.find((k) => k.id === (n.kind || 'auto'))?.label || n.kind}</td>
+                <td>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={n.enabled}
+                    className={`pr-switch${n.enabled ? ' is-on' : ''}`}
+                    title={n.enabled ? '已启用：规则策略会从它里面挑' : '已停用：不参与本轮路由'}
+                    disabled={busy}
+                    onClick={() => void toggle(n)}
+                  >
+                    <span className="pr-switch-dot" />
+                  </button>
+                </td>
+                <td className="pr-row-actions">
+                  <button className="pr-link" onClick={() => setDraft(draftOf(n))}>
+                    编辑
+                  </button>
+                  {n.id > 0 && (
+                    <button className="pr-link pr-danger" onClick={() => void remove(n)} disabled={busy}>
+                      删除
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );

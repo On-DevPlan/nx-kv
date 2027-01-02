@@ -52,7 +52,6 @@
 
 .pr-form { display: flex; flex-direction: column; gap: 9px; margin: 8px 0; }
 .pr-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--label, #555); }
-.pr-check { flex-direction: row; align-items: center; gap: 7px; }
 .pr-input {
   width: 100%;
   box-sizing: border-box;
@@ -66,7 +65,9 @@
 .pr-input:focus { outline: none; border-color: var(--mdw-accent-line, #b7d4c8); }
 .pr-area { resize: vertical; }
 .pr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pr-meta-line { font-size: 11px; color: var(--faint, #b6b1a6); word-break: break-all; }
+/* 别用 break-all：中文场景下它会把 consolidate 这类英文 key 从中间劈开（consolid/ate）。
+   长路径仍能折行，靠 overflow-wrap: anywhere。 */
+.pr-meta-line { font-size: 11px; color: var(--faint, #b6b1a6); overflow-wrap: anywhere; word-break: normal; }
 .pr-section-title { font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
 
 .pr-table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -96,7 +97,7 @@
 .pr-nodes-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .pr-node-table { margin-top: 4px; }
 .pr-row-actions { white-space: nowrap; }
-.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 9px; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px; }
 .pr-editor {
   border: 1px solid var(--line, #e4e2dc);
   border-radius: 8px;
@@ -161,3 +162,40 @@
    约定插件页根元素自己 flex:1 + min-height:0 + overflow:auto 负责整页滚动（dock 里的 .pr-root
    由 .mdw-dock-body 滚，不需要这条）。 */
 .pr-settings { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; }
+
+/* 节点行的启用开关（替换原来的「铺开默认节点」按钮：启用 / 停用就是逐行切） */
+.pr-switch {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line, #e4e2dc);
+  background: var(--soft, #f1f0ec);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.pr-switch.is-on { background: var(--mdw-accent, #2f6f5e); border-color: var(--mdw-accent, #2f6f5e); }
+.pr-switch:disabled { opacity: 0.5; cursor: default; }
+.pr-switch-dot {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--paper, #fff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: transform 0.12s ease;
+}
+.pr-switch.is-on .pr-switch-dot { transform: translateX(13px); }
+/* 停用行降权：还能编辑，但一眼看出它不参与路由 */
+.pr-node-table tr.is-off td { opacity: 0.56; }
+.pr-node-table tr.is-off td:last-child { opacity: 1; }
+/* 编辑器紧跟按钮组（JSX 里已挪到提示条之前），只留 8px 间距 */
+.pr-editor { margin-top: 8px; }
+.pr-node-table .pr-col-toggle { width: 52px; }
+
+/* 编辑器标题行：启用开关放右边，不再占网格列（4 列时会被挤成一条窄缝） */
+.pr-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pr-enabled { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--label, #555); white-space: nowrap; }

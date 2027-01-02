@@ -14,12 +14,14 @@ import {
   lastDecision,
   listDecisions,
   listRecentDecisions,
+  mergeSettings,
   migrateStorage,
   publicSettingsOf,
   readSettings,
   STORAGE_VERSION,
   updateDecisionOutcome,
   writeSettings,
+  type SettingsPatch,
 } from './storage.js';
 import {
   decisionNodes,
@@ -29,7 +31,7 @@ import {
   seedDefaultNodes,
   type RouterNodeInput,
 } from './nodes.js';
-import { modelDecision, ruleDecision, type PrevOutcome } from './route.js';
+import { modelDecision, probeModel as probeModelConfig, ruleDecision, type PrevOutcome } from './route.js';
 
 function nodeInputOf(raw: unknown): RouterNodeInput | null {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as RouterNodeInput) : null;
@@ -193,6 +195,18 @@ export default definePlugin({
     },
     async settingsSave(ctx, raw) {
       return publicSettingsOf(writeSettings(ctx.storage, paramsOf(raw)));
+    },
+    /** 连通性测试：用表单当前值（未保存也能测）发一次最小请求；apiKey 留空 = 沿用已存的。 */
+    async probeModel(ctx, raw) {
+      const p = paramsOf(raw);
+      const patch: SettingsPatch = {
+        ...(p.strategy !== undefined ? { strategy: p.strategy } : {}),
+        ...(p.baseUrl !== undefined ? { baseUrl: p.baseUrl } : {}),
+        ...(p.model !== undefined ? { model: p.model } : {}),
+        ...(p.apiKey !== undefined && String(p.apiKey).trim() !== '' ? { apiKey: p.apiKey } : {}),
+        ...(p.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
+      };
+      return probeModelConfig(mergeSettings(readSettings(ctx.storage), patch));
     },
     async nodesList(ctx, raw) {
       const p = paramsOf(raw);

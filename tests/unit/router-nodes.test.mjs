@@ -17,7 +17,7 @@ const {
   seedDefaultNodes,
   DEFAULT_NODES,
 } = await import('../../packages/plugin-router/src/server/nodes.ts');
-const { ruleDecision } = await import('../../packages/plugin-router/src/server/route.ts');
+const { ruleDecision, probeModel } = await import('../../packages/plugin-router/src/server/route.ts');
 
 /** PluginDb 形状的内存实现（插件用 ? 占位 + 数组参数）。 */
 function memDb() {
@@ -345,4 +345,57 @@ test('instructionsOf：只给原始任务 / 之前的反馈历史 / 本轮反馈
   assert.doesNotMatch(text, /deadbeef|HEAD|提交数/, '不再带证据结构化字段');
   const reached = instructionsOf({ ...ev, goal: { ...ev.goal, reached: true } });
   assert.match(reached, /已到点/);
+});
+
+test('probeModel：jev / openai 连通性（本地 mock http，不碰真实服务）', async () => {
+  const { createServer } = await import('node:http');
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+    });
+    req.on('end', () => {
+      seen.push({ url: req.url, auth: req.headers.authorization || '', body });
+      if (req.url === '/v1/systemone') {
+        if (req.headers.authorization !== 'Bearer k1') {
+          res.writeHead(401, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ error: 'bad key' }));
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ answers: { ping: { probabilities: { ok: 1 } } } }));
+        return;
+      }
+      if (req.url === '/chat/completions') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: '{"route":"x"}' } }] }));
+        return;
+      }
+      res.writeHead(404);
+      res.end('nope');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const jevOk = await probeModel({ strategy: 'jev', baseUrl: base, model: '', apiKey: 'k1', timeoutMs: 1500 });
+    assert.equal(jevOk.ok, true, JSON.stringify(jevOk));
+    assert.ok(jevOk.latencyMs >= 0);
+    assert.ok(seen[0].body.includes('jev-small'), 'jev 默认模型进请求体');
+    const badKey = await probeModel({ strategy: 'jev', baseUrl: base, model: 'm', apiKey: 'nope', timeoutMs: 1500 });
+    assert.equal(badKey.ok, false);
+    assert.match(badKey.error, /http 401/);
+    const noKey = await probeModel({ strategy: 'jev', baseUrl: base, model: '', apiKey: '', timeoutMs: 1500 });
+    assert.equal(noKey.ok, false);
+    assert.match(noKey.error, /missing apiKey/);
+    const openaiOk = await probeModel({ strategy: 'openai', baseUrl: base, model: 'gpt-x', apiKey: '', timeoutMs: 1500 });
+    assert.equal(openaiOk.ok, true, JSON.stringify(openaiOk));
+    const rule = await probeModel({ strategy: 'rule', baseUrl: '', model: '', apiKey: '', timeoutMs: 1000 });
+    assert.equal(rule.ok, false);
+    assert.match(rule.error, /规则/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

@@ -267,6 +267,87 @@ async function openaiOutcome(
   return { decision: buildDecision(hit, `模型 ${model} 选中`, 'openai'), error: '' };
 }
 
+export interface ModelProbeResult {
+  ok: boolean;
+  latencyMs: number;
+  error: string;
+}
+
+function bodySnippet(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+/**
+ * 连通性测试：按当前配置发一次最小请求（只读——不改设置、不写决策流水）。
+ * jev 走 /v1/systemone 的最小 choice 问题；openai 走 /chat/completions 的单 token 请求。
+ * 失败原因只回 http 状态 + 响应片段，绝不回 key。
+ */
+export async function probeModel(settings: RouterSettings): Promise<ModelProbeResult> {
+  if (settings.strategy === 'rule') {
+    return { ok: false, latencyMs: 0, error: '当前是规则策略（不调模型），切到 Jev / OpenAI 后再测' };
+  }
+  const t0 = Date.now();
+  try {
+    if (settings.strategy === 'jev') {
+      if (!settings.apiKey) return { ok: false, latencyMs: 0, error: 'missing apiKey（jev 策略需要 key）' };
+      const base = normalizeBaseUrl(settings.baseUrl, 'jev');
+      const model = settings.model || 'jev-small';
+      const res = await fetch(`${base}/v1/systemone`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${settings.apiKey}` },
+        body: JSON.stringify({
+          state: '连通性测试：确认模型接口能正常返回。',
+          model,
+          questions: { ping: { type: 'choice', instructions: '只回 ok', criteria: { ok: '接口正常' } } },
+        }),
+        signal: AbortSignal.timeout(settings.timeoutMs),
+      });
+      const text = await res.text().catch(() => '');
+      const latencyMs = Date.now() - t0;
+      if (!res.ok) return { ok: false, latencyMs, error: `http ${res.status}${bodySnippet(text) ? `：${bodySnippet(text)}` : ''}` };
+      let parsed: { answers?: Record<string, unknown> } | null = null;
+      try {
+        parsed = JSON.parse(text) as { answers?: Record<string, unknown> };
+      } catch {
+        parsed = null;
+      }
+      const answers = parsed && parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : null;
+      if (!answers || !Object.keys(answers).length) {
+        return { ok: false, latencyMs, error: `响应缺少 answers：${bodySnippet(text) || '（空）'}` };
+      }
+      return { ok: true, latencyMs, error: '' };
+    }
+    const base = normalizeBaseUrl(settings.baseUrl, 'openai');
+    const model = settings.model || 'gpt-4o-mini';
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {}) },
+      body: JSON.stringify({ model, temperature: 0, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(settings.timeoutMs),
+    });
+    const text = await res.text().catch(() => '');
+    const latencyMs = Date.now() - t0;
+    if (!res.ok) return { ok: false, latencyMs, error: `http ${res.status}${bodySnippet(text) ? `：${bodySnippet(text)}` : ''}` };
+    let parsed: { choices?: unknown[] } | null = null;
+    try {
+      parsed = JSON.parse(text) as { choices?: unknown[] };
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || !Array.isArray(parsed.choices)) {
+      return { ok: false, latencyMs, error: `响应缺少 choices：${bodySnippet(text) || '（空）'}` };
+    }
+    return { ok: true, latencyMs, error: '' };
+  } catch (e) {
+    const err = e as Error & { cause?: { code?: string; message?: string } };
+    const msg = String(err?.message || e);
+    const cause = String(err?.cause?.code || err?.cause?.message || '');
+    const full = cause && !msg.includes(cause) ? `${msg}（${cause}）` : msg;
+    const error = /timeout|aborted/i.test(msg) ? `timeout/aborted：${full.slice(0, 160)}` : full.slice(0, 240);
+    return { ok: false, latencyMs: Date.now() - t0, error };
+  }
+}
+
 export interface ModelDecisionResult {
   decision: RouteDecision | null;
   /** 模型调用耗时（规则策略 / 未走模型 = 0） */

@@ -195,12 +195,8 @@ export interface SettingsPatch {
   timeoutMs?: unknown;
 }
 
-/**
- * 写设置。apiKey 三态：undefined = 保持不变；'' = 清空；其它 = 覆盖。
- * 策略由用户显式选，不因为 key 空了就自动改回 rule。
- */
-export function writeSettings(db: PluginDb, patch: SettingsPatch): RouterSettings {
-  const cur = readSettings(db);
+/** 合并 + 归一设置补丁（写路径与「测试连通」共用，保证校验口径一致）。 */
+export function mergeSettings(cur: RouterSettings, patch: SettingsPatch): RouterSettings {
   const strategy = patch.strategy === undefined ? cur.strategy : normalizeStrategy(patch.strategy);
   const baseUrlRaw = patch.baseUrl === undefined ? cur.baseUrl : String(patch.baseUrl || '').trim();
   const baseUrl = baseUrlRaw.replace(/\/+$/, '');
@@ -213,6 +209,15 @@ export function writeSettings(db: PluginDb, patch: SettingsPatch): RouterSetting
   const timeoutMs = Number.isFinite(rawTimeout)
     ? Math.min(Math.max(Math.floor(rawTimeout), 300), 4000)
     : DEFAULT_SETTINGS.timeoutMs;
+  return { strategy, baseUrl, model, apiKey, timeoutMs };
+}
+
+/**
+ * 写设置。apiKey 三态：undefined = 保持不变；'' = 清空；其它 = 覆盖。
+ * 策略由用户显式选，不因为 key 空了就自动改回 rule。
+ */
+export function writeSettings(db: PluginDb, patch: SettingsPatch): RouterSettings {
+  const next = mergeSettings(readSettings(db), patch);
   db.run(
     `INSERT INTO plugin_router_settings (id, model_url, timeout_ms, strategy, base_url, model, api_key, updated_at)
      VALUES (1, '', ?, ?, ?, ?, ?, ?)
@@ -223,9 +228,9 @@ export function writeSettings(db: PluginDb, patch: SettingsPatch): RouterSetting
        model      = excluded.model,
        api_key    = excluded.api_key,
        updated_at = excluded.updated_at`,
-    [timeoutMs, strategy, baseUrl, model, apiKey, Date.now()],
+    [next.timeoutMs, next.strategy, next.baseUrl, next.model, next.apiKey, Date.now()],
   );
-  return { strategy, baseUrl, model, apiKey, timeoutMs };
+  return next;
 }
 
 // ─── 决策流水 ─────────────────────────────────────────────────────────────

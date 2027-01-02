@@ -204,3 +204,50 @@
 
 /* 输出提示词：保留换行、长行折行（pr-json 是 nowrap 风格，这里要能读整段） */
 .pr-prompt { white-space: pre-wrap; word-break: break-word; }
+
+/* ⓘ 悬浮解释：说明从页面正文收进 data-tip，hover/focus 才出现 */
+.pr-title-row { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.pr-i {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 4px;
+  border-radius: 50%;
+  border: 1px solid var(--line, #e4e2dc);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mid, #8a8578);
+  cursor: help;
+  vertical-align: 1px;
+  user-select: none;
+}
+.pr-i:hover, .pr-i:focus { color: var(--ink, #222); border-color: var(--mdw-accent-line, #b7d4c8); outline: none; }
+.pr-i:hover::after, .pr-i:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: max-content;
+  max-width: 300px;
+  white-space: normal;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink, #222);
+  background: var(--paper, #fff);
+  border: 1px solid var(--line, #e4e2dc);
+  border-radius: 6px;
+  padding: 5px 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+.pr-field > span { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pr-field > span .pr-i { margin-left: 0; }
+.pr-node-name { font-weight: 500; }
+.pr-probe { margin-left: 4px; font-size: 12px; }

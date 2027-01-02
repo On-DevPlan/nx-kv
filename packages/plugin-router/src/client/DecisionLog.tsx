@@ -4,6 +4,7 @@
 // 策略/耗时/模型失败原因，以及下一轮回写的「有没有新证据」。点开一条能看到完整 JSON。
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
+import { InfoDot } from './InfoDot.js';
 
 interface Decision {
   id: number;
@@ -97,11 +98,12 @@ export function DecisionLog({ api, repoKey = '' }: { api: PluginClientApi; repoK
   return (
     <div className="pr-nodes">
       <div className="pr-nodes-head">
-        <div>
+        <div className="pr-title-row">
           <div className="pr-section-title">决策日志</div>
-          <div className="pr-sub">
-            每次 timecheck 的输入上下文（原始任务 / 之前反馈 / 本轮反馈）、输出的完整提示词、耗时与下一轮结果。点一行展开；可按仓库 key 过滤。
-          </div>
+          <InfoDot
+            tip="每次 timecheck 的输入上下文（原始任务 / 之前反馈 / 本轮反馈）、输出的完整提示词、耗时与下一轮结果。点一行展开；可按仓库 key 过滤。"
+            label="决策日志说明"
+          />
         </div>
         <div className="pr-actions">
           <input

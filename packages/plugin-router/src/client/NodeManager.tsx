@@ -7,6 +7,7 @@
 // ——没有单独的「写入默认」按钮：编辑或切换启用任意一行时，默认会一起落库。
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
+import { InfoDot } from './InfoDot.js';
 
 export interface RouterNode {
   id: number;
@@ -204,9 +205,18 @@ export function NodeManager({
   return (
     <div className="pr-nodes">
       <div className="pr-nodes-head">
-        <div>
+        <div className="pr-title-row">
           {title ? <div className="pr-section-title">{title}</div> : null}
-          <div className="pr-sub">{hint}</div>
+          <InfoDot tip={hint} label={`${title || '路由节点'}说明`} />
+          {source === 'default' && !loading ? (
+            <>
+              <span className="pr-badge pr-badge-warn">出厂默认（未落库）</span>
+              <InfoDot
+                tip={`编辑或切换启用任意一行时，这些出厂默认会一起写进${repoKey ? '本仓库' : '全局'}节点（之后可停用 / 删除）。`}
+                label="出厂默认节点说明"
+              />
+            </>
+          ) : null}
         </div>
         <div className="pr-actions">
           <button className="pr-btn" onClick={() => setDraft({ ...EMPTY })} disabled={busy}>
@@ -241,7 +251,10 @@ export function NodeManager({
           </div>
           <div className="pr-grid">
             <label className="pr-field">
-              <span>key（进 rt.route.id；小写字母/数字/_/-）</span>
+              <span>
+                key
+                <InfoDot tip="进 rt.route.id；只能小写字母 / 数字 / _ / -；编辑已有节点时不可改" label="key 说明" />
+              </span>
               <input
                 className="pr-input"
                 value={draft.key}
@@ -254,7 +267,10 @@ export function NodeManager({
               <input className="pr-input" value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
             </label>
             <label className="pr-field">
-              <span>性质（规则策略据此分类）</span>
+              <span>
+                性质
+                <InfoDot tip={`规则策略据此分类。当前：${kindHint}`} label="性质说明" />
+              </span>
               <select className="pr-input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
                 {KINDS.map((k) => (
                   <option key={k.id} value={k.id}>
@@ -264,9 +280,11 @@ export function NodeManager({
               </select>
             </label>
           </div>
-          {kindHint && <div className="pr-meta-line">{kindHint}</div>}
           <label className="pr-field">
-            <span>一句话说明（给模型决策看）</span>
+            <span>
+              一句话说明
+              <InfoDot tip="给模型决策看的一句话（也是列表里的悬浮说明）" label="一句话说明" />
+            </span>
             <input
               className="pr-input"
               value={draft.description}
@@ -274,7 +292,10 @@ export function NodeManager({
             />
           </label>
           <label className="pr-field">
-            <span>本轮指令 directive（进提示词）</span>
+            <span>
+              本轮指令
+              <InfoDot tip="directive：选中该节点时进本轮提示词的第一段指令" label="本轮指令说明" />
+            </span>
             <textarea
               className="pr-input pr-area"
               rows={3}
@@ -283,7 +304,10 @@ export function NodeManager({
             />
           </label>
           <label className="pr-field">
-            <span>附加提示词（可省，追加在指令后）</span>
+            <span>
+              附加提示词
+              <InfoDot tip="可省；追加在指令后面" label="附加提示词说明" />
+            </span>
             <textarea
               className="pr-input pr-area"
               rows={3}
@@ -292,7 +316,10 @@ export function NodeManager({
             />
           </label>
           <label className="pr-field">
-            <span>本轮禁止项（一行一条）</span>
+            <span>
+              本轮禁止项
+              <InfoDot tip="一行一条；选中该节点时进提示词的「本轮禁止」列表" label="本轮禁止项说明" />
+            </span>
             <textarea
               className="pr-input pr-area"
               rows={3}
@@ -308,13 +335,6 @@ export function NodeManager({
               取消
             </button>
           </div>
-        </div>
-      )}
-
-      {source === 'default' && !loading && (
-        <div className="pr-hint">
-          当前用的是出厂默认节点（只在内存里，不落库）。编辑或切换启用任意一行时，这些默认会一起写进
-          {repoKey ? '本仓库' : '全局'}节点（之后可停用 / 删除）。
         </div>
       )}
 
@@ -338,8 +358,8 @@ export function NodeManager({
               <tr key={`${n.repoKey}:${n.id}:${n.key}`} className={n.enabled ? '' : 'is-off'}>
                 <td className="pr-code">{n.key}</td>
                 <td>
-                  <div>{n.label}</div>
-                  <div className={`pr-meta${compact ? ' pr-meta-1line' : ''}`}>{n.description || '（无说明）'}</div>
+                  <span className="pr-node-name">{n.label}</span>
+                  {n.description ? <InfoDot tip={n.description} label={`${n.label} 说明`} /> : null}
                 </td>
                 <td>{KINDS.find((k) => k.id === (n.kind || 'auto'))?.label || n.kind}</td>
                 <td className="pr-col-toggle">

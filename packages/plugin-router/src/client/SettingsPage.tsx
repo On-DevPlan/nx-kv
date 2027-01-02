@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import type { PluginClientApi } from '@nx-kv/plugin-sdk/client';
 import { NodeManager } from './NodeManager.js';
+import { DecisionLog } from './DecisionLog.js';
 
 interface Settings {
   strategy: string;
@@ -17,7 +18,7 @@ interface Settings {
 const DEFAULTS: Settings = { strategy: 'rule', baseUrl: '', model: '', timeoutMs: 3000, apiKeySet: false };
 
 const STRATEGIES: Array<{ id: string; label: string; hint: string; baseUrl: string; model: string }> = [
-  { id: 'rule', label: '规则（不联网）', hint: '连续自测 → 切外部节点；无新提交 → 独立评审；其余轮转', baseUrl: '', model: '' },
+  { id: 'rule', label: '规则（不联网）', hint: '按优先级：到点→收口；连续两轮自测→外部节点；过 30% 无新提交→独立评审；其余按 check 次数轮转（先剔除上一轮，不是固定顺序）', baseUrl: '', model: '' },
   { id: 'jev', label: 'Jev（systemOne）', hint: '一个 choice 问题，criteria 是候选节点，取概率最大', baseUrl: 'https://jevmodel.org', model: 'jev-small' },
   { id: 'openai', label: 'OpenAI 兼容（chat/completions）', hint: '把节点清单交给模型，要求只回一个节点 key', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
 ];
@@ -179,6 +180,8 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
         title="全局路由节点"
         hint="所有仓库共用的兜底节点（某仓库自己没有节点时用它）。kind 决定规则策略怎么调度：连续自测会被切到「外部证据」类。"
       />
+
+      <DecisionLog api={api} />
     </div>
   );
 }

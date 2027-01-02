@@ -83,10 +83,11 @@ test('add --duration：任务记录带 timegoal 声明；领取交付带 check �
   // #87：check 返回对象带任务实时原文，prompt 按当下 ctx 同源渲染（占位符不残留）
   assert.equal(chk.task.id, 1);
   assert.match(chk.task.text, /改登录页/);
-  // #161 三段化：check 链唯一段 = 进度行 + 每轮检查提醒（出厂正文搬进段模板）
-  assert.match(chk.promptRendered, /正在计时/);
-  assert.match(chk.promptRendered, /每轮检查：/);
-  assert.match(chk.promptRendered, /10 分制/);
+  // 三段化：check 链唯一段 = 进度事实 + 上一轮自报 + 固定 check 命令（#315 起 action 判断归插件）
+  assert.match(chk.promptRendered, /〔时间目标〕任务 #1：/);
+  assert.match(chk.promptRendered, /已过 .+（\d+%）/);
+  assert.match(chk.promptRendered, /剩余 \d+(\.\d+)? (秒|分钟|小时)/);
+  assert.match(chk.promptRendered, /每轮推进后回报：nx-kv timegoal check --task/);
   assert.match(chk.promptRendered, /重点看表单/, '附加要求参与每轮渲染');
   assert.doesNotMatch(chk.promptRendered, /\{\{/, '渲染后不应残留占位符');
   assert.ok(Number.isFinite(chk.goal.remainingSec), 'goal.remainingSec 是渲染期实时值');

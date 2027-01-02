@@ -190,3 +190,139 @@ test('migrateStorage：v1（旧 settings 形状）→ v2 补列 + 建节点表',
   saveNode(db, 'r', { key: 'after_migrate', label: '迁移后可写节点' });
   assert.equal(listNodes(db, 'r').length, 1);
 });
+
+test('storage v3：决策流水存完整上下文 / 结果回写 / 最近日志 / 统计', async () => {
+  const {
+    appendDecision,
+    lastDecision,
+    listDecisions,
+    listRecentDecisions,
+    updateDecisionOutcome,
+    decisionStats,
+  } = await import('../../packages/plugin-router/src/server/storage.ts');
+  const db = freshDb();
+  const contextJson = JSON.stringify({
+    phase: 'check',
+    task: { id: 7, text: 't' },
+    goal: { durationSec: 3600, elapsedSec: 600, reached: false },
+    check: { summary: '补了单测', count: 1, history: [] },
+    evidence: { head: 'abc', commits: [], changedFiles: ['a.ts'] },
+  });
+  const id = appendDecision(db, {
+    taskId: 7,
+    at: 1000,
+    checkCount: 1,
+    route: 'web_research',
+    reason: '最近两轮都在自测',
+    source: 'rule',
+    directive: 'd',
+    forbid: ['f'],
+    prompt: 'p',
+    evidenceHead: 'abc',
+    evidenceChanged: 1,
+    repoKey: 'r1',
+    topicKey: 'tk',
+    taskText: 't',
+    strategy: 'rule',
+    nodesSource: 'default',
+    candidates: ['web_research', 'perf_bench'],
+    contextJson,
+    latencyMs: 0,
+    modelError: '',
+  });
+  assert.ok(id > 0, 'appendDecision 返回新行 id');
+
+  const row = lastDecision(db, 7);
+  assert.equal(row.id, id);
+  assert.equal(row.route, 'web_research');
+  assert.equal(row.repoKey, 'r1');
+  assert.deepEqual(row.candidates, ['web_research', 'perf_bench']);
+  assert.equal(row.contextJson, contextJson);
+  assert.equal(row.outcomeJson, '', '初次写入 outcome 为空');
+
+  updateDecisionOutcome(db, id, JSON.stringify({ progressed: true, nextSummary: '有新提交' }));
+  assert.match(lastDecision(db, 7).outcomeJson, /"progressed":true/);
+  assert.equal(listDecisions(db, 7, 10).length, 1);
+
+  // 第二条决策（模型失败回落）
+  appendDecision(db, {
+    taskId: 7,
+    at: 2000,
+    checkCount: 2,
+    route: 'perf_bench',
+    reason: '轮转',
+    source: 'rule',
+    directive: 'd2',
+    forbid: [],
+    prompt: 'p2',
+    evidenceHead: 'def',
+    evidenceChanged: 2,
+    repoKey: 'r1',
+    topicKey: 'tk',
+    taskText: 't',
+    strategy: 'jev',
+    nodesSource: 'default',
+    candidates: ['web_research', 'perf_bench'],
+    contextJson: '{}',
+    latencyMs: 321,
+    modelError: 'http 500',
+  });
+
+  const recent = listRecentDecisions(db, 10, 'r1');
+  assert.equal(recent.length, 2);
+  assert.equal(recent[0].route, 'perf_bench', '按时间倒序');
+  assert.equal(recent[0].latencyMs, 321);
+  assert.equal(recent[0].modelError, 'http 500');
+  assert.equal(listRecentDecisions(db, 10, 'other-repo').length, 0, '按仓库过滤');
+
+  const stats = decisionStats(db, 'r1');
+  assert.equal(stats.total, 2);
+  assert.equal(stats.modelErrors, 1);
+  assert.equal(stats.withOutcome, 1);
+  assert.equal(stats.outcomeImproved, 1);
+  assert.deepEqual(stats.byRoute.map((r) => r.route).sort(), ['perf_bench', 'web_research']);
+});
+
+test('migrateStorage：v2 → v3 补决策上下文列（老行仍可读）', async () => {
+  const { appendDecision, lastDecision } = await import('../../packages/plugin-router/src/server/storage.ts');
+  const db = memDb();
+  // 手工造一个 v2 库（只有 v2 的 decisions 列）
+  db.exec(
+    `CREATE TABLE plugin_router_settings (
+       id INTEGER PRIMARY KEY CHECK (id = 1), model_url TEXT NOT NULL DEFAULT '',
+       timeout_ms INTEGER NOT NULL DEFAULT 3000, strategy TEXT NOT NULL DEFAULT 'rule',
+       base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+       api_key TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
+     )`,
+  );
+  db.exec(
+    `CREATE TABLE plugin_router_decisions (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, at INTEGER NOT NULL,
+       check_count INTEGER NOT NULL DEFAULT 0, route TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+       source TEXT NOT NULL DEFAULT 'rule', directive TEXT NOT NULL DEFAULT '', forbid TEXT NOT NULL DEFAULT '[]',
+       prompt TEXT NOT NULL DEFAULT '', evidence_head TEXT NOT NULL DEFAULT '', evidence_changed INTEGER NOT NULL DEFAULT 0
+     )`,
+  );
+  db.run(
+    `INSERT INTO plugin_router_decisions (task_id, at, check_count, route, reason, source)
+     VALUES (1, 10, 1, 'old_route', 'old', 'rule')`,
+  );
+  assert.equal(migrateStorage(db, 2), STORAGE_VERSION);
+  const cols = db.all("SELECT name FROM pragma_table_info('plugin_router_decisions')").map((r) => r.name);
+  for (const c of ['context_json', 'outcome_json', 'latency_ms', 'model_error', 'candidates', 'repo_key', 'strategy']) {
+    assert.equal(cols.includes(c), true, `缺列 ${c}`);
+  }
+  const old = lastDecision(db, 1);
+  assert.equal(old.route, 'old_route');
+  assert.equal(old.contextJson, '{}');
+  assert.equal(old.outcomeJson, '');
+  assert.deepEqual(old.candidates, []);
+
+  appendDecision(db, {
+    taskId: 1, at: 20, checkCount: 2, route: 'new_route', reason: 'r', source: 'rule',
+    directive: '', forbid: [], prompt: '', evidenceHead: '', evidenceChanged: 0,
+    repoKey: '', topicKey: '', taskText: '', strategy: 'rule', nodesSource: 'default',
+    candidates: [], contextJson: '{}', latencyMs: 0, modelError: '',
+  });
+  assert.equal(lastDecision(db, 1).route, 'new_route');
+});

@@ -13,8 +13,13 @@ interface Decision {
   route: string;
   reason: string;
   source: string;
+  strategy: string;
   directive: string;
   forbid: string[];
+  latencyMs: number;
+  modelError: string;
+  contextJson: string;
+  outcomeJson: string;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -30,12 +35,30 @@ function fmtTime(ms: number): string {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function pickJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw || '（无）';
+  }
+}
+
+function progressedOf(outcomeJson: string): boolean | null {
+  try {
+    const v = JSON.parse(outcomeJson);
+    return typeof v?.progressed === 'boolean' ? v.progressed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function RouterDockPanel({ api }: { api: PluginClientApi }) {
   const taskId = String(api.ctx.location?.taskId || '');
   const repoKey = String(api.ctx.repoKey || '');
   const [rows, setRows] = useState<Decision[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [openId, setOpenId] = useState(0);
 
   const load = async () => {
     setLoading(true);
@@ -69,19 +92,46 @@ export default function RouterDockPanel({ api }: { api: PluginClientApi }) {
         <div className="pr-empty">本任务还没有路由决策（带时间目标的任务在第一次 timegoal check 后出现）。</div>
       )}
       <ul className="pr-list">
-        {rows.map((r) => (
-          <li key={r.id} className="pr-item">
-            <div className="pr-row">
-              <span className="pr-route">{r.route}</span>
-              <span className="pr-meta">
-                check #{r.checkCount} · {SOURCE_LABEL[r.source] || r.source} · {fmtTime(r.at)}
-              </span>
-            </div>
-            <div className="pr-reason">{r.reason}</div>
-            <div className="pr-directive">{r.directive}</div>
-            {r.forbid.length > 0 && <div className="pr-forbid">禁止：{r.forbid.join('；')}</div>}
-          </li>
-        ))}
+        {rows.map((r) => {
+          const progressed = progressedOf(r.outcomeJson);
+          const open = openId === r.id;
+          return (
+            <li key={r.id} className="pr-item">
+              <div className="pr-row">
+                <button className="pr-link pr-link-route" onClick={() => setOpenId(open ? 0 : r.id)}>
+                  {open ? '▾' : '▸'} {r.route}
+                </button>
+                <span className="pr-meta">
+                  check #{r.checkCount} · {SOURCE_LABEL[r.source] || r.source}
+                  {r.strategy && r.strategy !== r.source ? `（策略 ${r.strategy}）` : ''} · {fmtTime(r.at)}
+                  {r.latencyMs > 0 ? ` · ${r.latencyMs}ms` : ''}
+                </span>
+                {progressed !== null && (
+                  <span className={`pr-badge ${progressed ? 'pr-badge-ok' : 'pr-badge-warn'}`}>
+                    {progressed ? '之后有推进' : '之后无新证据'}
+                  </span>
+                )}
+                {r.modelError && <span className="pr-badge pr-badge-warn">模型失败</span>}
+              </div>
+              <div className="pr-reason">{r.reason}</div>
+              <div className="pr-directive">{r.directive}</div>
+              {r.forbid.length > 0 && <div className="pr-forbid">禁止：{r.forbid.join('；')}</div>}
+              {open && (
+                <div className="pr-detail">
+                  {r.modelError && <div className="pr-err">模型失败原因：{r.modelError}</div>}
+                  <div className="pr-detail-title">输入上下文</div>
+                  <pre className="pr-json">{pickJson(r.contextJson)}</pre>
+                  {r.outcomeJson && (
+                    <>
+                      <div className="pr-detail-title">下一轮回写的结果</div>
+                      <pre className="pr-json">{pickJson(r.outcomeJson)}</pre>
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       <details className="pr-fold">

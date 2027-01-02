@@ -92,7 +92,7 @@ export async function run(ctx) {
   const ttGet = await cliJson(['localtask', 'get', '--cwd', ttDir, '--json']);
   check(
     'tasktool: get 领取交付带 check 指令',
-    ttGet.status === 'ok' && /timegoal check --task task:/.test(ttGet.instruction || '') && /sub agent/.test(ttGet.instruction || ''),
+    ttGet.status === 'ok' && /timegoal check --task task:/.test(ttGet.instruction || '') && /localtask done --id/.test(ttGet.instruction || ''),
     String(ttGet.instruction || '').slice(0, 160)
   );
   const ttDone = await cliJson(['localtask', 'done', '--id', '1', '--cwd', ttDir, '--summary', '提前收工', '--json']);

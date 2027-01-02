@@ -41,6 +41,27 @@
   收位置参数的命令里 `help` 仍是参数值（`nx-kv docs get help` 查的是名为 help 的文档，
   不是求助）：只有当 `help` 之前的 token 解析不出「收位置参数的命令」时才当求助词。
 
+### Changed（#315）
+
+- **三段 timecheck 提示词重构为「只讲事实、判断归插件」**：
+  - `timecheck-oncheck` 只留进度行、上一轮自报、固定 check 命令与 `rt` 路由块；
+    删掉 1/6、过半、时间尚足等阶段提示，删掉静态「可用角度」菜单（review/空转/口径全部改由
+    router 插件的节点与 prompt-plug-hook 决定）。rt 缺席时不再给兜底菜单。
+  - `timecheck-onget` 只留启动契约（计时 / 固定 check、done 命令 / 附加要求）。
+  - `timecheck-ondone` 只留门禁事实与命令，并支持 done 阶段的 `rt` 路由块。
+  - prompt golden 基线随之重生成。
+- **router 插件决策日志升级（storage v3）**：每条决策存完整输入上下文
+  （task / goal / check 历史 / evidence / params / 候选节点 / 策略 / 耗时 / 模型失败原因），
+  下一轮 check 时把「上一轮之后实际发生了什么」（证据是否推进 + 本轮 summary）回写到上一行
+  `outcome_json`；新增 `decisionsRecent` RPC（跨任务最近 N 条 + 统计，可按仓库过滤）。
+  决策策略 rule 的判定顺序在设置页提示与代码注释里写明：到点→收口；连续两轮自测→外部节点；
+  过 30% 无新提交→独立评审；其余按 check 次数轮转（先剔除上一轮，非固定顺序）。
+- **router 插件 UI**：设置页新增「决策日志」区块（统计徽章 + 列表 + 展开看完整上下文与结果回写）；
+  dock 决策条目也支持展开上下文、显示耗时 / 模型失败 / 推进徽章。
+- **done 阶段也走 prompt-plug-hook**：router 插件对 `phase=done` 同样产出 rt，供 ondone 模板渲染。
+- 单测：`router-nodes` 增加 storage v3 上下文/回写/最近日志/统计与 v2→v3 迁移用例；
+  `taskgoal` 断言更新为新 check 段文案。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

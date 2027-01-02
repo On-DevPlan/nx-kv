@@ -3,9 +3,13 @@
 // 表名前缀 plugin_router_；宿主只记 storageVersion。
 // 路由节点（repo 级可增删改）在 nodes.ts——本文件只管连接与流水。
 // apiKey 明文落本机插件库（与 nx-sk 的 key 纪律一致：都是本机自己用的凭据；不上传、不进日志）。
+//
+// v3 起每条决策额外存**完整输入上下文**（task/goal/check/evidence/params + 候选节点 +
+// 策略与耗时 + 模型失败原因），下一轮开始时再把「这一轮实际发生了什么」回写到上一行的
+// outcome_json——这样决策可以按上下文做量化对比，而不是只剩一句 route。
 import type { PluginDb } from '@nx-kv/plugin-sdk';
 
-export const STORAGE_VERSION = 2;
+export const STORAGE_VERSION = 3;
 
 export type RouterStrategy = 'rule' | 'jev' | 'openai';
 export const STRATEGIES: readonly RouterStrategy[] = ['rule', 'jev', 'openai'];
@@ -43,6 +47,22 @@ export interface RouterDecisionRow {
   prompt: string;
   evidenceHead: string;
   evidenceChanged: number;
+  /** v3：决策时的仓库 / 主题定位（便于按仓库过滤与量化） */
+  repoKey: string;
+  topicKey: string;
+  taskText: string;
+  strategy: string;
+  nodesSource: string;
+  /** v3：本轮候选节点 key（按库内顺序） */
+  candidates: string[];
+  /** v3：完整输入上下文（JSON：phase/task/goal/check/evidence/params/prevRoute） */
+  contextJson: string;
+  /** v3：模型调用耗时（规则策略为 0） */
+  latencyMs: number;
+  /** v3：模型失败原因（空 = 没失败 / 没走模型） */
+  modelError: string;
+  /** v3：下一轮回写的实际结果（JSON；空 = 还没到下一轮） */
+  outcomeJson: string;
 }
 
 export function migrateStorage(db: PluginDb, fromVersion: number): number {
@@ -103,6 +123,24 @@ export function migrateStorage(db: PluginDb, fromVersion: number): number {
     db.exec(
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_plugin_router_nodes_key
          ON plugin_router_nodes (repo_key, node_key)`,
+    );
+  }
+  if (fromVersion < 3) {
+    // v3：决策流水补「输入上下文 + 策略元信息 + 下一轮回写的结果」。
+    // 全部带默认值——老行照常可读，只是没有上下文可回溯。
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN repo_key TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN topic_key TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN task_text TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN strategy TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN nodes_source TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN context_json TEXT NOT NULL DEFAULT '{}'`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN latency_ms INTEGER NOT NULL DEFAULT 0`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN model_error TEXT NOT NULL DEFAULT ''`);
+    db.exec(`ALTER TABLE plugin_router_decisions ADD COLUMN outcome_json TEXT NOT NULL DEFAULT ''`);
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_plugin_router_decisions_repo
+         ON plugin_router_decisions (repo_key, at DESC)`,
     );
   }
   return STORAGE_VERSION;
@@ -192,11 +230,16 @@ export function writeSettings(db: PluginDb, patch: SettingsPatch): RouterSetting
 
 // ─── 决策流水 ─────────────────────────────────────────────────────────────
 
-export function appendDecision(db: PluginDb, d: Omit<RouterDecisionRow, 'id'>): void {
-  db.run(
+export type DecisionInput = Omit<RouterDecisionRow, 'id' | 'outcomeJson'>;
+
+/** 写一条决策，返回新行 id（下一轮用它回写结果）。 */
+export function appendDecision(db: PluginDb, d: DecisionInput): number {
+  const res = db.run(
     `INSERT INTO plugin_router_decisions
-       (task_id, at, check_count, route, reason, source, directive, forbid, prompt, evidence_head, evidence_changed)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (task_id, at, check_count, route, reason, source, directive, forbid, prompt,
+        evidence_head, evidence_changed, repo_key, topic_key, task_text, strategy,
+        nodes_source, candidates, context_json, latency_ms, model_error, outcome_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`,
     [
       d.taskId,
       d.at,
@@ -209,25 +252,44 @@ export function appendDecision(db: PluginDb, d: Omit<RouterDecisionRow, 'id'>): 
       d.prompt,
       d.evidenceHead,
       d.evidenceChanged,
+      d.repoKey,
+      d.topicKey,
+      d.taskText,
+      d.strategy,
+      d.nodesSource,
+      JSON.stringify(d.candidates || []),
+      d.contextJson,
+      d.latencyMs,
+      d.modelError,
     ],
   );
-  // 每任务只留最近 50 条
+  const id = Number(res?.lastInsertRowid) || 0;
+  // 每任务只留最近 50 条（量化看最近的就够，避免库无限长大）
   db.run(
     `DELETE FROM plugin_router_decisions
       WHERE task_id = ?
         AND id NOT IN (SELECT id FROM plugin_router_decisions WHERE task_id = ? ORDER BY id DESC LIMIT 50)`,
     [d.taskId, d.taskId],
   );
+  return id;
+}
+
+/** 下一轮开始时，把「上一轮之后实际发生了什么」回写到上一行（决策 → 结果的闭环）。 */
+export function updateDecisionOutcome(db: PluginDb, id: number, outcomeJson: string): void {
+  if (!Number.isFinite(id) || id <= 0) return;
+  db.run('UPDATE plugin_router_decisions SET outcome_json = ? WHERE id = ?', [String(outcomeJson || ''), Number(id)]);
+}
+
+function jsonArrayOf(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw || '[]'));
+    return Array.isArray(parsed) ? parsed.map((x) => String(x)) : [];
+  } catch {
+    return [];
+  }
 }
 
 function rowToDecision(row: Record<string, unknown>): RouterDecisionRow {
-  let forbid: string[] = [];
-  try {
-    const parsed = JSON.parse(String(row.forbid || '[]'));
-    if (Array.isArray(parsed)) forbid = parsed.map((x) => String(x));
-  } catch {
-    forbid = [];
-  }
   return {
     id: Number(row.id) || 0,
     taskId: Number(row.task_id) || 0,
@@ -237,10 +299,20 @@ function rowToDecision(row: Record<string, unknown>): RouterDecisionRow {
     reason: String(row.reason || ''),
     source: String(row.source || 'rule'),
     directive: String(row.directive || ''),
-    forbid,
+    forbid: jsonArrayOf(row.forbid),
     prompt: String(row.prompt || ''),
     evidenceHead: String(row.evidence_head || ''),
     evidenceChanged: Number(row.evidence_changed) || 0,
+    repoKey: String(row.repo_key || ''),
+    topicKey: String(row.topic_key || ''),
+    taskText: String(row.task_text || ''),
+    strategy: String(row.strategy || ''),
+    nodesSource: String(row.nodes_source || ''),
+    candidates: jsonArrayOf(row.candidates),
+    contextJson: String(row.context_json || '{}'),
+    latencyMs: Number(row.latency_ms) || 0,
+    modelError: String(row.model_error || ''),
+    outcomeJson: String(row.outcome_json || ''),
   };
 }
 
@@ -253,4 +325,49 @@ export function listDecisions(db: PluginDb, taskId: number, limit = 20): RouterD
 export function lastDecision(db: PluginDb, taskId: number): RouterDecisionRow | null {
   const row = db.get('SELECT * FROM plugin_router_decisions WHERE task_id = ? ORDER BY id DESC LIMIT 1', [taskId]);
   return row ? rowToDecision(row as Record<string, unknown>) : null;
+}
+
+/** 设置页的「决策日志」：跨任务最近 N 条，可按仓库过滤。 */
+export function listRecentDecisions(db: PluginDb, limit = 50, repoKey = ''): RouterDecisionRow[] {
+  const n = Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 200) : 50;
+  const repo = String(repoKey || '');
+  const rows = repo
+    ? db.all('SELECT * FROM plugin_router_decisions WHERE repo_key = ? ORDER BY id DESC LIMIT ?', [repo, n])
+    : db.all('SELECT * FROM plugin_router_decisions ORDER BY id DESC LIMIT ?', [n]);
+  return (Array.isArray(rows) ? rows : []).map(rowToDecision);
+}
+
+/** 决策概览（设置页顶部的小数字）：总数 / 按节点 / 按来源 / 模型失败数 / 有结果回写的比例。 */
+export interface DecisionStats {
+  total: number;
+  byRoute: Array<{ route: string; count: number }>;
+  bySource: Array<{ source: string; count: number }>;
+  modelErrors: number;
+  withOutcome: number;
+  outcomeImproved: number;
+}
+
+export function decisionStats(db: PluginDb, repoKey = ''): DecisionStats {
+  const repo = String(repoKey || '');
+  const where = repo ? 'WHERE repo_key = ?' : '';
+  const params = repo ? [repo] : [];
+  const total = Number((db.get(`SELECT COUNT(*) AS n FROM plugin_router_decisions ${where}`, params) as { n?: number })?.n) || 0;
+  const byRoute = (db.all(
+    `SELECT route, COUNT(*) AS n FROM plugin_router_decisions ${where} GROUP BY route ORDER BY n DESC`,
+    params,
+  ) || []).map((r) => ({ route: String(r.route || ''), count: Number(r.n) || 0 }));
+  const bySource = (db.all(
+    `SELECT source, COUNT(*) AS n FROM plugin_router_decisions ${where} GROUP BY source ORDER BY n DESC`,
+    params,
+  ) || []).map((r) => ({ source: String(r.source || ''), count: Number(r.n) || 0 }));
+  const modelErrors =
+    Number((db.get(`SELECT COUNT(*) AS n FROM plugin_router_decisions ${where ? `${where} AND` : 'WHERE'} model_error <> ''`, params) as { n?: number })?.n) || 0;
+  const withOutcome =
+    Number((db.get(`SELECT COUNT(*) AS n FROM plugin_router_decisions ${where ? `${where} AND` : 'WHERE'} outcome_json <> ''`, params) as { n?: number })?.n) || 0;
+  const outcomeImproved =
+    Number((db.get(
+      `SELECT COUNT(*) AS n FROM plugin_router_decisions ${where ? `${where} AND` : 'WHERE'} outcome_json LIKE '%"progressed":true%'`,
+      params,
+    ) as { n?: number })?.n) || 0;
+  return { total, byRoute, bySource, modelErrors, withOutcome, outcomeImproved };
 }

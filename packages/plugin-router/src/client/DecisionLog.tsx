@@ -36,6 +36,12 @@ interface Stats {
 
 const EMPTY_STATS: Stats = { total: 0, byRoute: [], bySource: [], modelErrors: 0, withOutcome: 0, outcomeImproved: 0 };
 const SOURCE_LABEL: Record<string, string> = { rule: '规则', jev: 'Jev', openai: '模型' };
+/** 节点来源：db=本仓库自己的节点，global=全局兜底，default=出厂默认（只在内存里）。 */
+const NODES_SOURCE_LABEL: Record<string, string> = {
+  db: '本仓库节点',
+  global: '全局节点',
+  default: '出厂默认（未落库）',
+};
 
 function fmtTime(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
@@ -163,7 +169,8 @@ export function DecisionLog({ api, repoKey = '' }: { api: PluginClientApi; repoK
               {open && (
                 <div className="pr-detail">
                   <div className="pr-meta-line">
-                    候选：{r.candidates.join(' / ') || '（无）'} · 节点来源：{r.nodesSource || '-'} · 证据 HEAD：
+                    候选：{r.candidates.join(' / ') || '（无）'} · 节点来源：
+                    {NODES_SOURCE_LABEL[r.nodesSource] || r.nodesSource || '-'} · 证据 HEAD：
                     {r.evidenceHead || '（无）'}（{r.evidenceChanged} 个变更文件）
                   </div>
                   {r.modelError && <div className="pr-err">模型失败原因：{r.modelError}</div>}

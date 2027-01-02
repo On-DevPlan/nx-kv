@@ -3,9 +3,9 @@
 // 宿主（goals）在 check 后经 core hook-bus 调到这里：读任务 / 目标 / 检查历史 / 宿主采集的证据，
 // 按设置里的策略决策（rule 规则兜底 / jev systemOne / openai 兼容），把节点内容作为 rt 返回。
 //
-// #315：每条决策都落**完整输入上下文**（task/goal/check/evidence/params + 候选节点 +
-// 策略 / 耗时 / 模型失败原因），并在下一轮开始时把「上一轮之后实际发生了什么」回写到上一行——
-// 决策日志因此可以按上下文做量化对比（哪类上下文选了哪条路由、之后有没有新证据）。
+// #315：每条决策都落输入上下文，并在下一轮开始时把「上一轮之后实际发生了什么」回写到上一行。
+// #322：输入上下文精简成三样——原始任务 / 之前的反馈历史 / 本轮反馈（别的结构化字段对
+// 没有上下文的模型没意义）；完整的输出提示词（rt.prompt）留在 prompt 列，日志里也看得到。
 import { definePlugin, paramsOf } from '@nx-kv/plugin-sdk';
 import type { PromptHookEvent, PromptHookResult } from '@nx-kv/plugin-sdk';
 import {
@@ -39,30 +39,20 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-/** 决策时的完整输入（落 context_json；给后续量化用，所以字段名保持稳定）。 */
-function contextOf(event: PromptHookEvent, extra: Record<string, unknown>): Record<string, unknown> {
+/**
+ * 决策时的输入上下文（落 context_json）。只留对「这一轮该做什么」真正有用的三样：
+ * 原始任务 / 之前的反馈历史 / 这一轮的反馈——别的结构化字段（goal 数值、evidence HEAD、
+ * params、候选节点……）对没有上下文的模型没有意义，也不再往日志里堆。
+ */
+function contextOf(event: PromptHookEvent): Record<string, unknown> {
   const check = event.check || null;
-  const history = Array.isArray(check?.history) ? check.history.slice(-10) : [];
-  const commits = Array.isArray(event.evidence?.commits) ? event.evidence!.commits.slice(0, 10) : [];
-  const changedFiles = Array.isArray(event.evidence?.changedFiles) ? event.evidence!.changedFiles.slice(0, 50) : [];
+  const history = Array.isArray(check?.history)
+    ? check.history.map((h) => String(h.summary || '').trim()).filter(Boolean)
+    : [];
   return {
-    phase: event.phase,
-    task: event.task
-      ? { ...event.task, text: truncate(String(event.task.text || ''), 2000) }
-      : null,
-    goal: event.goal || null,
-    check: check
-      ? {
-          summary: truncate(String(check.summary || ''), 1000),
-          at: check.at,
-          count: check.count,
-          sinceLastCheckSec: check.sinceLastCheckSec,
-          history,
-        }
-      : null,
-    evidence: event.evidence ? { head: event.evidence.head, commits, changedFiles } : null,
-    params: event.params || {},
-    ...extra,
+    task: truncate(String(event.task?.text || '').trim(), 2000),
+    history: history.map((x) => truncate(x, 1000)),
+    feedback: truncate(String(check?.summary || '').trim(), 1000),
   };
 }
 
@@ -124,26 +114,14 @@ export default definePlugin({
       }
     }
 
-    const modelRes = await modelDecision(settings, event, nodes, prevRoute, prevOutcome);
+    const modelRes = await modelDecision(settings, event, nodes, prevRoute);
     let decision = modelRes.decision;
     if (!decision) decision = ruleDecision(event, nodes, prevRoute);
     // 节点全禁用 / 规则也选不出 → 本轮不注入路由（不回落出厂默认，尊重显式关闭）。
     if (!decision) return null;
 
     const candidates = nodes.map((n) => n.key);
-    const contextJson = truncate(
-      JSON.stringify(
-        contextOf(event, {
-          strategy: settings.strategy,
-          nodesSource: source,
-          candidates,
-          prevRoute,
-          prevOutcome,
-          model: { latencyMs: modelRes.latencyMs, error: modelRes.error, used: !!modelRes.decision },
-        }),
-      ),
-      20000,
-    );
+    const contextJson = truncate(JSON.stringify(contextOf(event)), 20000);
 
     appendDecision(ctx.storage, {
       taskId,

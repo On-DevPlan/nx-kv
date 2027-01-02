@@ -146,29 +146,29 @@ function criteriaOf(nodes: RouterNode[]): Record<string, string> {
   return out;
 }
 
-/** 给模型看的输入摘要：进度 / 本轮自报产出 / 上一轮结果 / 工作区证据。 */
-export function instructionsOf(event: PromptHookEvent, prevOutcome?: PrevOutcome | null): string {
+/** 给模型看的输入：原始任务 / 之前的反馈历史 / 这一轮的反馈（其它结构化字段对没有上下文的模型没有意义）。 */
+export function instructionsOf(event: PromptHookEvent): string {
+  const taskText = String(event.task?.text || '').trim();
+  const check = event.check || null;
+  const history = (Array.isArray(check?.history) ? check.history : [])
+    .map((h) => String(h.summary || '').trim())
+    .filter(Boolean);
+  const feedback = String(check?.summary || '').trim();
   const goal = event.goal || ({} as NonNullable<PromptHookEvent['goal']>);
-  const percent = goal.durationSec > 0 ? Math.round((goal.elapsedSec / goal.durationSec) * 100) : 0;
-  const last = (event.check?.history || []).slice(-2).map((h) => h.summary).filter(Boolean);
-  const outcomeLine = prevOutcome
-    ? prevOutcome.progressed
-      ? '上一轮之后有可验证的新产出（证据有变化）。'
-      : '上一轮之后没有可验证的新产出（证据没变化）。'
-    : '';
-  return [
-    '你在给一个正在带时间目标推进的开发任务选「本轮该做什么」。',
-    `进度：已过 ${percent}%，剩余 ${goal.remainingSec ?? 0} 秒${goal.reached ? '（已到点，应选收口）' : ''}。`,
-    `本轮自报产出：${String(event.check?.summary || '（无）').slice(0, 400)}`,
-    last.length ? `前几轮产出：${last.map((s) => String(s).slice(0, 160)).join(' / ')}` : '',
-    outcomeLine,
-    '已知的工作区证据（宿主采集）：',
-    `- HEAD：${event.evidence?.head || '（无提交）'}`,
-    `- 期间提交数：${event.evidence?.commits?.length || 0}，变更文件数：${event.evidence?.changedFiles?.length || 0}`,
-    '选择最能把任务往前推的一个候选；如果最近都在自测，优先选外部证据类；不要选和上一轮相同的。',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const lines = [
+    '你在给一个带时间目标的开发任务选「本轮该做什么」。',
+    '',
+    '【原始任务】',
+    taskText || '（无）',
+    '',
+    '【之前的反馈】',
+    ...(history.length ? history.map((s, i) => `${i + 1}. ${s}`) : ['（无）']),
+    '',
+    '【这一轮反馈】',
+    feedback || '（无）',
+  ];
+  if (goal.reached) lines.push('', '时间目标已到点：本轮应选收口节点。');
+  return lines.join('\n');
 }
 
 async function jevOutcome(
@@ -176,13 +176,12 @@ async function jevOutcome(
   event: PromptHookEvent,
   nodes: RouterNode[],
   prev: string | null,
-  prevOutcome: PrevOutcome | null,
 ): Promise<ModelOutcome> {
   if (!settings.apiKey) return { decision: null, error: 'missing apiKey（jev 策略需要 key）' };
   const base = normalizeBaseUrl(settings.baseUrl, 'jev');
   const model = settings.model || 'jev-small';
   const body = {
-    state: instructionsOf(event, prevOutcome),
+    state: instructionsOf(event),
     model,
     questions: {
       route: {
@@ -243,7 +242,6 @@ async function openaiOutcome(
   event: PromptHookEvent,
   nodes: RouterNode[],
   prev: string | null,
-  prevOutcome: PrevOutcome | null,
 ): Promise<ModelOutcome> {
   const base = normalizeBaseUrl(settings.baseUrl, 'openai');
   const model = settings.model || 'gpt-4o-mini';
@@ -256,7 +254,7 @@ async function openaiOutcome(
       temperature: 0,
       messages: [
         { role: 'system', content: '你是阅读/开发任务的推进策略路由器。只回一个 JSON：{"route":"<key>"}，不要解释。' },
-        { role: 'user', content: `${instructionsOf(event, prevOutcome)}\n上一轮：${prev || '（无）'}\n候选节点：\n${list}` },
+        { role: 'user', content: `${instructionsOf(event)}\n上一轮：${prev || '（无）'}\n候选节点：\n${list}` },
       ],
     }),
     signal: AbortSignal.timeout(settings.timeoutMs),
@@ -286,15 +284,14 @@ export async function modelDecision(
   event: PromptHookEvent,
   nodes: RouterNode[],
   prev: string | null,
-  prevOutcome: PrevOutcome | null = null,
 ): Promise<ModelDecisionResult> {
   if (settings.strategy === 'rule') return { decision: null, latencyMs: 0, error: '' };
   const t0 = Date.now();
   try {
     const out =
       settings.strategy === 'jev'
-        ? await jevOutcome(settings, event, nodes, prev, prevOutcome)
-        : await openaiOutcome(settings, event, nodes, prev, prevOutcome);
+        ? await jevOutcome(settings, event, nodes, prev)
+        : await openaiOutcome(settings, event, nodes, prev);
     return { decision: out.decision, latencyMs: Date.now() - t0, error: out.error };
   } catch (e) {
     const msg = String((e as Error)?.message || e);

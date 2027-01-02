@@ -201,3 +201,6 @@
 /* 编辑器标题行：启用开关放右边，不再占网格列（4 列时会被挤成一条窄缝） */
 .pr-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pr-enabled { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--label, #555); white-space: nowrap; }
+
+/* 输出提示词：保留换行、长行折行（pr-json 是 nowrap 风格，这里要能读整段） */
+.pr-prompt { white-space: pre-wrap; word-break: break-word; }

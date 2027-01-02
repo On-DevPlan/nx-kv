@@ -18,6 +18,8 @@ interface Decision {
   forbid: string[];
   latencyMs: number;
   modelError: string;
+  /** 输出上下文：router 动态拼出来的完整 rt.prompt 文本 */
+  prompt: string;
   contextJson: string;
   outcomeJson: string;
 }
@@ -121,6 +123,8 @@ export default function RouterDockPanel({ api }: { api: PluginClientApi }) {
                   {r.modelError && <div className="pr-err">模型失败原因：{r.modelError}</div>}
                   <div className="pr-detail-title">输入上下文</div>
                   <pre className="pr-json">{pickJson(r.contextJson)}</pre>
+                  <div className="pr-detail-title">输出上下文（完整提示词）</div>
+                  <pre className="pr-json pr-prompt">{r.prompt || '（无）'}</pre>
                   {r.outcomeJson && (
                     <>
                       <div className="pr-detail-title">下一轮回写的结果</div>

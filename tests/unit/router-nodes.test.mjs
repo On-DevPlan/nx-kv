@@ -326,3 +326,23 @@ test('migrateStorage：v2 → v3 补决策上下文列（老行仍可读）', as
   });
   assert.equal(lastDecision(db, 1).route, 'new_route');
 });
+
+test('instructionsOf：只给原始任务 / 之前的反馈历史 / 本轮反馈（不带证据 HEAD 等无用字段）', async () => {
+  const { instructionsOf } = await import('../../packages/plugin-router/src/server/route.ts');
+  const ev = {
+    hook: 'prompt-plug-hook',
+    phase: 'check',
+    task: { id: 1, text: '改登录页' },
+    goal: { key: 'task:t:1', durationSec: 3600, elapsedSec: 600, remainingSec: 3000, overtimeSec: 0, reached: false },
+    check: { summary: '本轮：补了单测', at: '', count: 3, history: [{ summary: '第1轮：读了入口' }, { summary: '第2轮：补了用例' }] },
+    evidence: { head: 'deadbeef', commits: [{ sha: 'x', short: 'x', at: '', subject: 's' }], changedFiles: ['a.ts'] },
+  };
+  const text = instructionsOf(ev);
+  assert.match(text, /改登录页/, '原始任务');
+  assert.match(text, /第1轮：读了入口/);
+  assert.match(text, /第2轮：补了用例/);
+  assert.match(text, /本轮：补了单测/);
+  assert.doesNotMatch(text, /deadbeef|HEAD|提交数/, '不再带证据结构化字段');
+  const reached = instructionsOf({ ...ev, goal: { ...ev.goal, reached: true } });
+  assert.match(reached, /已到点/);
+});

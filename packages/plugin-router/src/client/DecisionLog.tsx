@@ -21,6 +21,8 @@ interface Decision {
   modelError: string;
   evidenceHead: string;
   evidenceChanged: number;
+  /** 输出上下文：router 动态拼出来的完整 rt.prompt 文本（写进本轮提示词的整段） */
+  prompt: string;
   contextJson: string;
   outcomeJson: string;
 }
@@ -98,7 +100,7 @@ export function DecisionLog({ api, repoKey = '' }: { api: PluginClientApi; repoK
         <div>
           <div className="pr-section-title">决策日志</div>
           <div className="pr-sub">
-            每次 timecheck 的完整输入上下文、选中节点、耗时与下一轮结果。点一行展开原始 JSON；可按仓库 key 过滤。
+            每次 timecheck 的输入上下文（原始任务 / 之前反馈 / 本轮反馈）、输出的完整提示词、耗时与下一轮结果。点一行展开；可按仓库 key 过滤。
           </div>
         </div>
         <div className="pr-actions">
@@ -177,6 +179,8 @@ export function DecisionLog({ api, repoKey = '' }: { api: PluginClientApi; repoK
                   {outcome?.nextSummary && <div className="pr-detail-line">下一轮自报：{outcome.nextSummary}</div>}
                   <div className="pr-detail-title">输入上下文</div>
                   <pre className="pr-json">{JSON.stringify(parsed(r.contextJson), null, 2)}</pre>
+                  <div className="pr-detail-title">输出上下文（完整提示词）</div>
+                  <pre className="pr-json pr-prompt">{r.prompt || '（无）'}</pre>
                   {r.outcomeJson && (
                     <>
                       <div className="pr-detail-title">下一轮回写的结果</div>

@@ -107,6 +107,14 @@
   has already resolved」并取消后续子测试。超时是兜底语义，计时器必须自己撑住事件循环——
   去掉 `unref()` 并加 `settled` 守卫防重复结算。
 
+### Changed（#322）
+
+- **router 输入上下文精简**：`context_json` 只留三样——原始任务 / 之前的反馈历史 /
+  这一轮的反馈；去掉 goal 数值、evidence HEAD/提交数/变更文件、params、候选节点等结构化字段
+  （对没有上下文的模型没意义）。`instructionsOf`（Jev / OpenAI 的 state）同步改成这三段。
+- **决策日志补「输出上下文（完整提示词）」**：设置页决策日志与 dock 决策条目展开后显示
+  router 动态拼出的整段 `rt.prompt`（以前只存了但界面没展示）。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

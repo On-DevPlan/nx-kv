@@ -68,6 +68,19 @@
   约定插件页根元素自带 `flex:1; min-height:0; overflow:auto`；router 设置页根缺这几条被裁掉。
   新增 `.pr-settings` 给根元素自己滚（dock 里的 `.pr-root` 仍由 `.mdw-dock-body` 滚）。
 
+### Build（#318）
+
+- **`INEFFECTIVE_DYNAMIC_IMPORT`（doc 页假懒加载）**：`use-intro` / `refs` / `repos` 三处
+  只为 `useWikiNav` 静态 import 了整个 `page/doc/index`，把 `panels.tsx` 的 `lazy()`
+  拖成无效动态导入。改为直接 import `page/doc/use-wiki-nav.js`，doc 页真正独立分包
+  （`doc-*.js` 28.6kB，主 chunk 213.8 → 136.1kB）。
+- **chunk > 500kB 告警**：唯一超限块是 `crepe-editor`（@milkdown/crepe 整包，1073kB /
+  gzip 341kB），只在打开文档编辑器时懒加载；试过 `codeSplitting` 按 vendor 分组反而把
+  更多模块并进来（1.48MB），故 `chunkSizeWarningLimit` 调到 1200，其余块超 500kB 照常告警。
+- **`PLUGIN_TIMINGS` 提示**：rolldown 的构建性能诊断（只说 hook 占比高、无可行动项），
+  在 `build.rolldownOptions.checks` 里关掉 `pluginTimings`。
+- 浏览器回归：doc / refs / repos 页正常加载，零 console 错误（`.tool/present/318/`）。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

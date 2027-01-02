@@ -24,8 +24,8 @@ import {
 import { Icon } from '../../components/icons.jsx';
 import { ListSearch } from '../../components/list-search.jsx';
 import { filterByKeyword } from '../../modules/list-filter.js';
-import { useWikiNav } from '../doc/index.jsx';
-import type { DocOpenExtra } from '../doc/index.jsx';
+import { useWikiNav } from '../doc/use-wiki-nav.js';
+import type { DocOpenExtra } from '../doc/use-wiki-nav.js';
 import { closeRightPanelOf } from '../../workspace.js';
 import { useApp } from '../../app-context.jsx';
 import { RowMenu, useDialog } from '../../components/popup/index.jsx';

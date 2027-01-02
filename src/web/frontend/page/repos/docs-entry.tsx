@@ -9,7 +9,7 @@ import { useRef, useState } from 'react';
 import { useApp } from '../../app-context.jsx';
 import { useToast } from '../../components/toast/index.jsx';
 import { BindTag } from '../../components/bindings/bind-tags.js';
-import { useWikiNav } from '../doc/index.jsx';
+import { useWikiNav } from '../doc/use-wiki-nav.js';
 import { createDoc } from '../../refs/ops.js';
 import { Icon } from '../../components/icons.jsx';
 import { IconPlus } from './icons.jsx';

@@ -12,7 +12,7 @@ import { addRepo, detectRepo, updateRepo } from './api.js';
 import { useGuard, useToast } from '../../components/toast/index.jsx';
 import { useDialog, Modal } from '../../components/popup/index.jsx';
 import { Button } from '../../components/button/index.jsx';
-import { useWikiNav } from '../doc/index.jsx';
+import { useWikiNav } from '../doc/use-wiki-nav.js';
 // key 归一化与后端共用同一份纯函数（shared/repo-key.js 无 Node 依赖，可直接进前端包），
 // 避免面板里显示/自动填充的 key 和后端登记时算出来的 key 不一致。
 import { keyFromRemote, normalizeKey } from '../../../../shared/repo-key.js';

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '../../components/toast/index.jsx';
 import { useDialog } from '../../components/popup/index.jsx';
-import { useWikiNav } from '../doc/index.jsx';
+import { useWikiNav } from '../doc/use-wiki-nav.js';
 import { listDocBindings, listDocs, removeDocItem } from './api.js';
 import Pager from '../../components/pager.jsx';
 import type { BoardRecord, RepoRecord } from './repo-table.js';

@@ -29,6 +29,15 @@ export default defineConfig({
   build: {
     outDir: '../public',
     emptyOutDir: true,
+    // crepe-editor（@milkdown/crepe 整包）是唯一 >500kB 的块：只在打开文档编辑器时由
+    // pm-editor-host 懒加载（gzip ~341kB），拆 vendor 分组反而会把更多模块并进来（实测 1.48MB）。
+    // 阈值调到 1200kB，其余块超 500kB 仍会告警。
+    chunkSizeWarningLimit: 1200,
+    rolldownOptions: {
+      // rolldown 的插件耗时提示（PLUGIN_TIMINGS）只说「有 hook 占比高」、给不出可行动项；
+      // 本仓库构建 1s 级，关掉这条构建性能诊断。
+      checks: { pluginTimings: false },
+    },
   },
   server: {
     port: Number(process.env.NX_KV_VITE_PORT) || 5181,

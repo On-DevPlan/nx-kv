@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Model } from 'flexlayout-react';
 import { api } from '../../api/client.js';
 import { createDoc } from '../../refs/ops.js';
-import { useWikiNav } from '../../page/doc/index.jsx';
-import type { DocOpenExtra } from '../../page/doc/index.jsx';
+import { useWikiNav } from '../../page/doc/use-wiki-nav.js';
+import type { DocOpenExtra } from '../../page/doc/use-wiki-nav.js';
 
 /** 简介归属：仓库（repo）或看板 / 项目组（board）。 */
 export type IntroKind = 'repo' | 'board';

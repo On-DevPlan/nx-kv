@@ -156,3 +156,8 @@
   color: var(--ink, #222);
 }
 .pr-input-inline { width: 220px; max-width: 50vw; }
+
+/* 插件设置页是插件页宿主里的整页：宿主的 .plugin-page-host 是 height:100% + overflow:hidden，
+   约定插件页根元素自己 flex:1 + min-height:0 + overflow:auto 负责整页滚动（dock 里的 .pr-root
+   由 .mdw-dock-body 滚，不需要这条）。 */
+.pr-settings { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; }

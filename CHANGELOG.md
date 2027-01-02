@@ -62,6 +62,12 @@
 - 单测：`router-nodes` 增加 storage v3 上下文/回写/最近日志/统计与 v2→v3 迁移用例；
   `taskgoal` 断言更新为新 check 段文案。
 
+### Fixed（#316）
+
+- **router 插件设置页无法上下滚动**：插件页宿主 `.plugin-page-host` 固定 `height:100% + overflow:hidden`，
+  约定插件页根元素自带 `flex:1; min-height:0; overflow:auto`；router 设置页根缺这几条被裁掉。
+  新增 `.pr-settings` 给根元素自己滚（dock 里的 `.pr-root` 仍由 `.mdw-dock-body` 滚）。
+
 ## [0.82.0] - 2026-12-26 插件中心收敛 + 文档/评论编辑器补齐 + 侧栏打磨
 
 ### Changed

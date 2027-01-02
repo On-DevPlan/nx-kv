@@ -86,7 +86,7 @@ export default function RouterSettingsPage({ api }: { api: PluginClientApi }) {
   const hinted = STRATEGIES.find((s) => s.id === strategy);
 
   return (
-    <div className="pr-root">
+    <div className="pr-root pr-settings">
       <div className="pr-title">时间目标路由（router）</div>
       <div className="pr-sub">
         每轮 <code>timegoal check</code> 后宿主经 <code>prompt-plug-hook</code> 调本插件；插件从

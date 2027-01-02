@@ -191,6 +191,8 @@
 .pr-switch.is-on .pr-switch-dot { transform: translateX(13px); }
 /* 停用行降权：还能编辑，但一眼看出它不参与路由 */
 .pr-node-table tr.is-off td { opacity: 0.56; }
+/* 开关与行尾操作还要点：降权行里保持全亮，否则看不出能点回来 */
+.pr-node-table tr.is-off td.pr-col-toggle,
 .pr-node-table tr.is-off td:last-child { opacity: 1; }
 /* 编辑器紧跟按钮组（JSX 里已挪到提示条之前），只留 8px 间距 */
 .pr-editor { margin-top: 8px; }

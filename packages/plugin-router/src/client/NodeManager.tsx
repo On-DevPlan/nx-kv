@@ -342,7 +342,7 @@ export function NodeManager({
                   <div className={`pr-meta${compact ? ' pr-meta-1line' : ''}`}>{n.description || '（无说明）'}</div>
                 </td>
                 <td>{KINDS.find((k) => k.id === (n.kind || 'auto'))?.label || n.kind}</td>
-                <td>
+                <td className="pr-col-toggle">
                   <button
                     type="button"
                     role="switch"

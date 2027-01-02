@@ -4,6 +4,8 @@
 </nx-kv.context>
 <nx-kv.timecheck-oncheck>
 〔时间目标〕任务 #205：持续 2小时，已过 1小时23分钟（69%），剩余 37分钟。
+〔任务本体〕
+到点前的 done 尝试
 
 每轮推进后回报：nx-kv timegoal check --task tg_216 --summary "<本轮产出与证据>"
 </nx-kv.timecheck-oncheck>

@@ -53,8 +53,8 @@ export function renderCheck(d: any) {
     : `未到点（reached:false）· 剩余 ${fmtDur(d.remainingSec)}（已用 ${fmtDur(d.elapsedSec)}）`;
   // 任务 #87：任务级 goal 的 prompt 是模板，这里优先展示**本轮实时渲染**的结果
   // （时间变量 + 任务实时原文都按当下取值）；目录级 goal 仍回显 store 原文。
-  const full: any = d.promptRendered || d.prompt || '';
-  const prompt: any = full.length > 2000 ? full.slice(0, 2000) + '…' : full;
+  // #324：不截断——本轮提示词里带完整任务本体，截 2000 字等于把任务拦腰砍掉。
+  const prompt: any = d.promptRendered || d.prompt || '';
   const lines: any = [
     `[timegoal] 主题「${d.name}」`,
     `  状态：${status}`,
@@ -64,9 +64,11 @@ export function renderCheck(d: any) {
     `  本轮提示词（${d.promptRendered ? '实时渲染' : 'store 原文'}）：`,
     prompt,
   ];
-  if (d.task && d.task.text) {
-    const text: any = d.task.text.length > 2000 ? d.task.text.slice(0, 2000) + '…' : d.task.text;
-    lines.push(`  任务 #${d.task.id} 实时原文：`, text);
+  // 提示词里已经自带任务本体（oncheck 段模板 {{task.text}}）；只有用户把模板改到不带、
+  // 或链渲染失败时才补一行原文——否则同一份任务正文会出现两遍。
+  const taskText = d.task && d.task.text ? String(d.task.text) : '';
+  if (taskText && !prompt.includes(taskText)) {
+    lines.push(`  任务 #${d.task.id} 实时原文：`, taskText);
   }
   return lines.join('\n');
 }

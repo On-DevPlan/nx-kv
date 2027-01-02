@@ -4,6 +4,8 @@
 </nx-kv.context>
 <nx-kv.timecheck-oncheck>
 〔时间目标〕任务 #301：持续 2小时，已过 5分钟（4%），剩余 1小时55分钟。
+〔任务本体〕
+带时间目标但没有自定义提示词的任务
 
 每轮推进后回报：nx-kv timegoal check --task task:nx-kv:301 --summary "<本轮产出与证据>"
 〔附加要求（发布方）〕

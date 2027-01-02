@@ -139,7 +139,7 @@ function gettaskPluginOf(
 export interface AssembledDelivery {
   /** 拼好的完整指令；空串 = 没有任何段输出（宿主按「只回任务」降级） */
   instruction: string;
-  /** 任一模板含 {{task.text}} → 指令自包含任务正文（服务端判定，CLI 不做子串猜测） */
+  /** 渲染结果含任务正文 → 指令自包含（服务端判定，CLI 不做子串猜测） */
   coversBody: boolean;
   /** 渲染告警（段渲染失败但交付继续的口径），已并宿主告警 */
   renderWarnings: RenderWarning[];
@@ -171,11 +171,12 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
   const renderWarnings: RenderWarning[] = [];
 
   const flat = flatParamsOf(params);
+  const seedTaskText = task ? reorderRoundsForDelivery(String(task.text || '')) : '';
   const seedCtx: Record<string, any> = {
     task: task
       ? {
           id: task.id,
-          text: reorderRoundsForDelivery(String(task.text || '')),
+          text: seedTaskText,
           // 轮次交给 rounds 段：第 1 轮（原始任务）不出段，反馈派生的轮次说明历史去哪查
           ...(Number(task.round) > 0 ? { round: Number(task.round) } : {}),
         }
@@ -215,11 +216,12 @@ export async function assembleDelivery(host: DeliveryHostData): Promise<Assemble
     trace,
     segments: DELIVERY_SEGMENTS,
   });
-  // coversBody = 本次交付链的任一模板含 {{task.text}}（instruction 自包含任务正文）。
-  // 由服务端判定，避免 CLI 端做子串猜测。
+  // coversBody = 渲染结果真的含任务正文（instruction 自包含），不是「模板里写了 {{task.text}}」：
+  // 条件段（timecheck-oncheck 只在有 goal 时出）里引用了正文，静态看模板会把没时间目标的
+  // 普通任务也算成自包含，deliveryBodyText 就会把正文块替掉 → 正文从 get 输出里消失。
   return {
     instruction: full,
-    coversBody: plugins.some((p) => /\{\{\s*task\.text\s*\}\}/.test(p.get())),
+    coversBody: !!seedTaskText && full.includes(seedTaskText),
     renderWarnings: [...renderWarnings, ...(host.hostWarnings || [])],
   };
 }

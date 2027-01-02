@@ -60,6 +60,10 @@ test('add --duration：任务记录带 timegoal 声明；领取交付带 check �
   assert.doesNotMatch(r.instruction, /剩余 。/, '交付里的「剩余」必须有人话时长（remainingHuman 已补齐）');
   assert.match(r.instruction, /剩余 \d+(\.\d+)? (秒|分钟|小时)/);
   assert.match(r.instruction, /重点看表单/, '发布方附加要求随指令固化');
+  // #324：有任务级目标时 instruction 自包含任务正文（coversBody 按渲染结果判定），正文只出现一次
+  assert.equal(r.coversBody, true, '有 goal → instruction 自包含任务本体');
+  const { deliveryBodyText } = await import('../../src/shared/delivery-text.js');
+  assert.equal(deliveryBodyText(r).split('改登录页').length - 1, 1, '正文在交付里只出现一遍');
 
   // done 门禁：未到点 → blocked（业务结果，不是抛错）
   const done = await localtask.completeTask({ cwd, id: 1, summary: '提前收工' });
@@ -83,6 +87,9 @@ test('add --duration：任务记录带 timegoal 声明；领取交付带 check �
   // #87：check 返回对象带任务实时原文，prompt 按当下 ctx 同源渲染（占位符不残留）
   assert.equal(chk.task.id, 1);
   assert.match(chk.task.text, /改登录页/);
+  // #324：check 返回的提示词自带任务本体（agent 只拿到本轮提示词也能看懂任务）
+  assert.match(chk.promptRendered, /〔任务本体〕/);
+  assert.match(chk.promptRendered, /改登录页/);
   // 三段化：check 链唯一段 = 进度事实 + 上一轮自报 + 固定 check 命令（#315 起 action 判断归插件）
   assert.match(chk.promptRendered, /〔时间目标〕任务 #1：/);
   assert.match(chk.promptRendered, /已过 .+（\d+%）/);
@@ -163,6 +170,9 @@ test('get：项目开启持续 get → 交付文本带「继续 get」模板；d
   assert.equal(r.getLoop, true);
   assert.match(r.instruction, /localtask get/, '交付文本带继续 get 模板');
   assert.match(r.instruction, /每次最多阻塞 1 分钟/, '阻塞窗口分钟数要传给 getloop 模板');
+  // #324：无时间目标的普通任务走不进 oncheck 段 → coversBody 必须为 false，正文仍单列
+  assert.equal(r.coversBody, false, '没有 goal 的交付不自包含正文');
+  assert.doesNotMatch(r.instruction, /被领取的任务/, '正文不混进 instruction');
 
   // 阻塞形态：队列空 + 持续 get 开 → 阻塞到窗口上限（这里 1s 显式缩短验证 timeout 出口）
   const t0 = Date.now();
@@ -392,4 +402,25 @@ test('#123 get --timeout 在未开启持续 get 时也阻塞', async () => {
   const r2 = await getTask({ cwd });
   assert.equal(r2.status, 'timeout');
   assert.ok(Date.now() - t1 < 2000, '不给参数仍是立即返回（默认直接领）');
+});
+
+// #324：check 的返回就是 agent 拿到的整段提示词——必须带完整任务本体（不截断），
+// 且 CLI 人读渲染不再在块外重复一遍。
+test('#324 check 提示词带完整任务本体（>2000 字也不截断）', async () => {
+  const localtask = await import('../../src/modules/localtask/service.js');
+  const { waitForTask } = await import('../../src/modules/claim/wait.js');
+  const tg = await import('../../src/modules/goals/timegoal.js');
+  const { renderCheck } = await import('../../src/modules/goals/support.js');
+  const cwd = join(dir, 'long-body');
+  const tail = 'END-OF-LONG-BODY-324';
+  const body = `长任务开头\n${'x'.repeat(2600)}\n${tail}`;
+  await localtask.addTask({ text: body, cwd, timegoal: { duration: '1m' } });
+  await waitForTask({ cwd, summary: '领活', timeoutSec: 1, open: false });
+  const key = tg.taskGoalKey(localtask.normalizeCwd(cwd).key, 1);
+  const chk = await tg.checkGoalByKey(key, { summary: '第 1 轮' });
+  assert.equal(chk.task.text, body, '返回对象里的正文是原文');
+  assert.ok(chk.promptRendered.includes(tail), '提示词里正文完整（不截 2000 字）');
+  const human = renderCheck(chk);
+  assert.ok(human.includes(tail), 'CLI 人读渲染也完整');
+  assert.equal(human.split(tail).length - 1, 1, '正文在 check 输出里只出现一遍');
 });

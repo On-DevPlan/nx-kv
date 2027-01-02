@@ -54,6 +54,14 @@
 </nx-kv.attachment>
 <nx-kv.timecheck-oncheck>
 〔时间目标〕任务 #216：持续 2小时，已过 48分钟（40%），剩余 1小时12分钟。
+〔任务本体〕
+# 调研
+
+把提示词模板做成完全插件注册中心。
+
+## 验收
+
+- [x] 出方案
 
 每轮推进后回报：nx-kv timegoal check --task tg_216 --summary "<本轮产出与证据>"
 〔附加要求（发布方）〕
